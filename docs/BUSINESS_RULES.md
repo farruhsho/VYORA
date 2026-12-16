@@ -1,4 +1,4 @@
-# VYORA - Business Rules (BR-xxx)
+# DASTOVIA - Business Rules (BR-xxx)
 
 | Field | Value |
 |---|---|
@@ -120,7 +120,7 @@
 | ID | Rule |
 |---|---|
 | BR-300 | Coins are integers. Each credit is ≥ 1. There are no fractional coins. |
-| BR-301 | **Invariant.** Coins have no cash value. They cannot be withdrawn, transferred between users, or exchanged for physical goods, and are usable only inside VYORA (Google Payments policy: virtual currency only within the app [S5]). |
+| BR-301 | **Invariant.** Coins have no cash value. They cannot be withdrawn, transferred between users, or exchanged for physical goods, and are usable only inside DASTOVIA (Google Payments policy: virtual currency only within the app [S5]). |
 | BR-302 | The wallet holds three buckets: **PURCHASED**, **BONUS** and **TEST**. Every credit creates a lot `{lot_id, bucket, source, original_amount, remaining, unit_value_micros, unit_currency, usd_unit_value_micros, expires_at (BONUS only), is_test, payment_id?, created_at}`. |
 | BR-303 | **Bucket assignment (invariant).** Coin packs bought via Apple, Google or web, **including any pack "bonus" coins**, go to PURCHASED. Coins included in a paid premium plan go to PURCHASED. Daily bonus, tasks, rewarded ads, referral, promo codes, admin grants and compensation go to BONUS. Sandbox/test purchases and test ad units go to TEST. Rationale: coins delivered by an IAP are "purchased via in-app purchase" and may not expire (Apple 3.1.1 [S1]). |
 | BR-304 | `unit_value_micros` of a PURCHASED lot = (gross price - tax) / `original_amount`, in the purchase currency, plus a USD value at the daily FX rate of the purchase date. BONUS and TEST lots have unit value 0. |
@@ -181,7 +181,7 @@
 | BR-401 | Credit only after server verification. Apple: signed transaction verified (signature chain, bundleId, productId, environment). Google: Play Developer API purchase state PURCHASED for the token. Web: PSP webhook signature valid and payment `succeeded`. |
 | BR-402 | `product_id → coins` comes from the server catalog. An unknown product_id gives no credit, a P1 alert and a support case. |
 | BR-403 | **Exactly-once.** Unique on `(store, store_transaction_id)`: Apple `transactionId`, Google `orderId` (fallback purchase token), web PSP payment ID. Duplicate notifications or client re-sends return the original result. |
-| BR-404 | **Account binding.** Apple `appAccountToken` = VYORA user UUID. Google `obfuscatedAccountId` = SHA-256(user UUID) [S4]. If the binding identifies another user, coins go to the bound user and a support log is written. If unbound, they go to the authenticated requester. |
+| BR-404 | **Account binding.** Apple `appAccountToken` = DASTOVIA user UUID. Google `obfuscatedAccountId` = SHA-256(user UUID) [S4]. If the binding identifies another user, coins go to the bound user and a support log is written. If unbound, they go to the authenticated requester. |
 | BR-405 | **Default pack catalog (FOUNDER to approve prices).** Base rate 100 coins ≈ USD 0.99. Proposed packs (USD → coins credited): 0.99 → 100; 4.99 → 550; 9.99 → 1,150; 19.99 → 2,400; 49.99 → 6,250. One first-purchase offer: 0.99 → 300, once per account lifetime. All credited to PURCHASED. Coin amounts per product are identical in all regions; fiat price follows store tiers and the web price list. |
 | BR-406 | Google: acknowledge/consume after the credit commits, and always within 3 days, or Google auto-refunds [S4]. Alert when an un-acknowledged purchase is older than 24 h. |
 | BR-407 | Google PENDING purchases: no credit until PURCHASED. Cancelled pending purchases produce no ledger rows [S4]. |
@@ -225,7 +225,7 @@
 
 | ID | Rule |
 |---|---|
-| BR-470 | **Referee qualifies** when all hold: (a) the code was applied ≤ 7 days after the referee registered; (b) email or phone is verified; (c) ≥ 3 distinct episodes are completed (≥ 90 %) within 14 days of registration; (d) the referee's device was never linked to another VYORA account; (e) the referee shares no `device_hash` or payment fingerprint with the referrer. |
+| BR-470 | **Referee qualifies** when all hold: (a) the code was applied ≤ 7 days after the referee registered; (b) email or phone is verified; (c) ≥ 3 distinct episodes are completed (≥ 90 %) within 14 days of registration; (d) the referee's device was never linked to another DASTOVIA account; (e) the referee shares no `device_hash` or payment fingerprint with the referrer. |
 | BR-471 | Rewards at qualification, in one transaction: referrer **100**, referee **50** BONUS coins. Keys `referral:{referee_id}:referrer` and `referral:{referee_id}:referee`. |
 | BR-472 | A referrer is credited for at most 10 qualified referrals per calendar month (UTC) and 50 in their lifetime. |
 | BR-473 | Self-referral (same user, device or payment fingerprint) is rejected at code application. |
@@ -292,12 +292,12 @@
 | BR-615 | Paused (Google): no access while paused. RESUMED gives `active`. A resume with a failed payment goes to `on_hold` [S3]. |
 | BR-616 | `grace` keeps access [S2][S3]. `on_hold` removes access [S3]. RECOVERED from either gives `active`. |
 | BR-617 | REVOKED: immediate loss of access [S3]. |
-| BR-618 | REFUNDED: immediate loss of access. Plan bonus coins of the refunded period are clawed back per BR-701. VYORA does not prorate store refunds. |
+| BR-618 | REFUNDED: immediate loss of access. Plan bonus coins of the refunded period are clawed back per BR-701. DASTOVIA does not prorate store refunds. |
 | BR-619 | When premium access ends, the next resolver call follows BR-254. In-flight playback stops at token expiry (≤ 10 min). |
 | BR-621 | Apple Family Sharing is **off** for subscription products by default (**FOUNDER**). If enabled, an Apple `REVOKE` revokes the family member's entitlement [S2]. |
 | BR-622 | Price-increase notifications (Apple `PRICE_INCREASE` [S2], Google price-change RTDNs [S3]) trigger an in-app notice. State changes only on the resulting provider state. |
 | BR-623 | **Web dunning.** On a failed renewal: `grace` for 7 days with retries on days 1, 3, 5 and 7. Then `on_hold` until day 30 with weekly retries. Then `expired` and the PSP subscription is cancelled. Any successful retry gives `active` (RECOVERED). |
-| BR-624 | **Restore** re-syncs store transactions for the signed-in account. If a store subscription is bound to another VYORA account, it moves to the current account at most once per 90 days per `originalTransactionId` / purchase token (audited). Otherwise the user is told to contact support. |
+| BR-624 | **Restore** re-syncs store transactions for the signed-in account. If a store subscription is bound to another DASTOVIA account, it moves to the current account at most once per 90 days per `originalTransactionId` / purchase token (audited). Otherwise the user is told to contact support. |
 | BR-625 | Entitlement changes propagate to clients within 60 s (invalidation event). Clients also refresh entitlements on app foreground. |
 
 ### 7.1 Entitlement state transitions
@@ -365,7 +365,7 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | BR-721 | Dispute won: BR-712 reversal; the block is lifted unless BR-713 applies. |
 | BR-722 | Dispute lost: clawback is final; the dispute fee is recorded in finance; account flagged. |
 | BR-723 | **Web refund policy**: a refund requested ≤ 14 days after purchase is granted automatically iff `L.remaining = L.original_amount` (no coins of that lot consumed). Otherwise it is discretionary (finance). Full lot only. |
-| BR-724 | Store refunds are decided by Apple/Google. VYORA support links users to the store refund flow and never promises store outcomes. |
+| BR-724 | Store refunds are decided by Apple/Google. DASTOVIA support links users to the store refund flow and never promises store outcomes. |
 | BR-725 | Every refund, chargeback and fee record stores gross, fee, currency, FX, `is_test` and links to the payment and the ledger operation. |
 
 ## 9. Guest sessions, merge and watch progress
@@ -469,8 +469,8 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | BR-1007 | Scene regeneration touches only that scene plus downstream assembly and QC. Other scenes' assets are reused. |
 | BR-1008 | The G8 record stores approver, timestamp, episode version, language versions, QC report ID, rights checklist ID and cost summary. |
 | BR-1009 | Scheduled publication re-validates BR-1001 at `publish_at`. On failure: no publish, state `SCHEDULE_FAILED`, owner and approver notified. |
-| BR-1010 | **Automated QC thresholds (VYORA defaults).** Blocking checks: the file decodes end to end; aspect exactly 9:16 (1080×1920 or 720×1280 renditions); duration within ±10 % of the script target; no black segment > 0.5 s unless tagged as an intentional fade; no frozen video > 2.0 s unless tagged; audio-video offset ≤ 80 ms; true peak ≤ -1 dBTP; no missing scenes vs the scene list; subtitle cues non-overlapping and within ±200 ms of the dialogue line; every dialogue line has a subtitle cue. |
-| BR-1014 | Loudness target: integrated -16 LUFS ±1 LU, true peak ≤ -1 dBTP (VYORA default; not a cited standard). |
+| BR-1010 | **Automated QC thresholds (DASTOVIA defaults).** Blocking checks: the file decodes end to end; aspect exactly 9:16 (1080×1920 or 720×1280 renditions); duration within ±10 % of the script target; no black segment > 0.5 s unless tagged as an intentional fade; no frozen video > 2.0 s unless tagged; audio-video offset ≤ 80 ms; true peak ≤ -1 dBTP; no missing scenes vs the scene list; subtitle cues non-overlapping and within ±200 ms of the dialogue line; every dialogue line has a subtitle cue. |
+| BR-1014 | Loudness target: integrated -16 LUFS ±1 LU, true peak ≤ -1 dBTP (DASTOVIA default; not a cited standard). |
 | BR-1015 | **Rights checklist (G6)**, all items required: (a) every asset has a rights record (`ORIGINAL_AI`, `LICENSED`, `OWNED_UPLOAD`) with territory and term covering the publication; (b) music licensed for the territory and term; (c) each cloned voice has an active consent record whose scope covers this project and language (BR-1335); (d) no real-person likeness without a release record; (e) every model used has `commercial_use_allowed = true` and terms checked ≤ 180 days ago (BR-1337); (f) AI disclosure flags set (BR-1336). |
 | BR-1016 | Unpublish/republish needs no new approvals if no artifact version changed. |
 
@@ -484,7 +484,7 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | BR-1103 | **Auto-publish policy (opt-in).** A super admin may enable `loc.auto_publish` per (series, language, track type). It is audited, needs four-eyes, and expires after 90 days unless renewed. While enabled, a track with zero blocking QC issues is auto-APPROVED with `auto_approved = true` and is labelled per BR-1107. It cannot be enabled globally, or for series rated 18+. |
 | BR-1104 | The original-language version must be PUBLISHED no later than any localized version of the same episode. |
 | BR-1105 | Glossary lock: character names and glossary terms follow the series glossary per language. A deviation is a blocking QC issue. |
-| BR-1106 | **Localization QC (blocking)**: dialogue line count equals the source; speaker of each line equals the source speaker; each dubbed line's duration ≤ 115 % of its slot after retiming; true peak ≤ -1 dBTP; subtitle cue start within ±200 ms of the dubbed line start; each character uses the voice assigned for that language; reading speed ≤ 20 characters/s (≤ 10 for zh, ja, ko) (VYORA defaults). Non-blocking warnings: back-translation similarity below threshold; untranslated-token detection. |
+| BR-1106 | **Localization QC (blocking)**: dialogue line count equals the source; speaker of each line equals the source speaker; each dubbed line's duration ≤ 115 % of its slot after retiming; true peak ≤ -1 dBTP; subtitle cue start within ±200 ms of the dubbed line start; each character uses the voice assigned for that language; reading speed ≤ 20 characters/s (≤ 10 for zh, ja, ko) (DASTOVIA defaults). Non-blocking warnings: back-translation similarity below threshold; untranslated-token detection. |
 | BR-1107 | **Labels.** Tracks generated by TTS show "AI voice". Auto-approved, unreviewed subtitles show "Auto-translated". Reviewed machine translations show "AI-assisted translation". This is consistent with MR-24 [S24]. |
 | BR-1108 | A reviewer correction creates a new version. Approval binds to its hash (BR-1003). |
 | BR-1109 | A cloned character voice may be used in language X only if the consent scope covers X. Otherwise a licensed library voice must be cast (G2 for that language). |
@@ -556,7 +556,7 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | BR-1315 | Report abuse controls: ≥ 10 reports per day per actor are rate-limited. Reporters with > 80 % of their last ≥ 30 reports rejected are deprioritized. |
 | BR-1320 | **Copyright notice intake**: web form plus designated agent email. Completeness is checked against the 512(c)(3) elements: signature, identification of the work and material, contact details, good-faith statement, accuracy statement under penalty of perjury [S14]. An incomplete notice gets a request to complete it and no takedown. |
 | BR-1321 | A complete notice leads to disabling access to the identified material within 24 h ("expeditiously" [S14]) and notifying the uploader or producer with a redacted copy. |
-| BR-1322 | **Repeat infringer policy** (required by 512 [S14]; thresholds are VYORA's): 3 valid strikes in 12 months terminate upload/creator privileges. Strikes expire after 12 months. Strikes whose material was restored after a counter-notice are removed. |
+| BR-1322 | **Repeat infringer policy** (required by 512 [S14]; thresholds are DASTOVIA's): 3 valid strikes in 12 months terminate upload/creator privileges. Strikes expire after 12 months. Strikes whose material was restored after a counter-notice are removed. |
 | BR-1323 | **Counter-notice**: forwarded to the claimant. The material is restored no less than 10 and no more than 14 business days after receipt, unless the claimant reports a court action [S14]. |
 | BR-1324 | During a copyright dispute the episode is UNPUBLISHED (not REMOVED). Final removal triggers the BR-260 refunds. |
 | BR-1325 | A licence `end_date` or territory end auto-unpublishes (or geo-restricts) at that instant. Alerts go out 30 days ahead. |

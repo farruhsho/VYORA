@@ -32,11 +32,11 @@ async function bootstrap(): Promise<void> {
 
   if (!config.isProduction) {
     const doc = new DocumentBuilder()
-      .setTitle('VYORA API')
-      .setDescription('VYORA platform API (viewer, studio, admin, webhooks)')
+      .setTitle('DASTOVIA API')
+      .setDescription('DASTOVIA platform API (viewer, studio, admin, webhooks)')
       .setVersion('0.1.0')
       .addBearerAuth()
-      .addCookieAuth('vyora_at')
+      .addCookieAuth('app_at')
       .build();
     SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, doc));
   }

@@ -410,7 +410,7 @@ export const SeoRedirectParamsSchema = z.object({
 // ---- performance -------------------------------------------------------------------------------
 
 /**
- * Imported values come from the search engines and are null without a connection. Measured values come from VYORA's own
+ * Imported values come from the search engines and are null without a connection. Measured values come from DASTOVIA's own
  * events and are always there. The two groups are never added up.
  */
 const IMPORTED_SHAPE = {

@@ -3,8 +3,8 @@
 
 import 'package:flutter/material.dart';
 
-/// Primitive palette. Prefer [VyoraTokens] semantic roles in widgets.
-abstract final class VyoraColors {
+/// Primitive palette. Prefer [AppTokens] semantic roles in widgets.
+abstract final class AppColors {
   static const Color ink0 = Color(0xFFFFFFFF);
   static const Color ink50 = Color(0xFFF4F5F8);
   static const Color ink100 = Color(0xFFE4E7ED);
@@ -81,7 +81,7 @@ abstract final class VyoraColors {
 
 /// Font families. Bundle Inter, Noto Serif Display and JetBrains Mono (SIL OFL 1.1) as assets;
 /// Noto script fonts come from the OS on Android/iOS or are bundled per locale.
-abstract final class VyoraFonts {
+abstract final class AppFonts {
   static const String display = 'Noto Serif Display';
   static const List<String> displayFallback = <String>['Noto Serif', 'Georgia', 'Times New Roman'];
   static const String sans = 'Inter';
@@ -95,7 +95,7 @@ abstract final class VyoraFonts {
 }
 
 /// Mobile (default) type scale.
-abstract final class VyoraTypeMobile {
+abstract final class AppTypeMobile {
   static const TextStyle displayXl = TextStyle(fontFamily: 'Noto Serif Display', fontFamilyFallback: <String>['Noto Serif', 'Georgia', 'Times New Roman'], fontSize: 40.0, height: 1.1, letterSpacing: -0.4, fontWeight: FontWeight.w600, fontVariations: <FontVariation>[FontVariation('wght', 600.0), FontVariation('wdth', 80.0)], leadingDistribution: TextLeadingDistribution.even);
   static const TextStyle displayLg = TextStyle(fontFamily: 'Noto Serif Display', fontFamilyFallback: <String>['Noto Serif', 'Georgia', 'Times New Roman'], fontSize: 32.0, height: 1.125, letterSpacing: -0.32, fontWeight: FontWeight.w600, fontVariations: <FontVariation>[FontVariation('wght', 600.0), FontVariation('wdth', 80.0)], leadingDistribution: TextLeadingDistribution.even);
   static const TextStyle displayMd = TextStyle(fontFamily: 'Noto Serif Display', fontFamilyFallback: <String>['Noto Serif', 'Georgia', 'Times New Roman'], fontSize: 28.0, height: 1.1429, letterSpacing: -0.14, fontWeight: FontWeight.w600, fontVariations: <FontVariation>[FontVariation('wght', 600.0), FontVariation('wdth', 80.0)], leadingDistribution: TextLeadingDistribution.even);
@@ -117,8 +117,8 @@ abstract final class VyoraTypeMobile {
   static const TextStyle subtitle = TextStyle(fontFamily: 'Inter', fontFamilyFallback: <String>['Noto Sans', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial'], fontSize: 17.0, height: 1.4118, letterSpacing: 0.0, fontWeight: FontWeight.w600, fontVariations: <FontVariation>[FontVariation('wght', 600.0)], leadingDistribution: TextLeadingDistribution.even);
 }
 
-/// Desktop / tablet (width >= VyoraBreakpoints.md) type scale.
-abstract final class VyoraTypeDesktop {
+/// Desktop / tablet (width >= AppBreakpoints.md) type scale.
+abstract final class AppTypeDesktop {
   static const TextStyle displayXl = TextStyle(fontFamily: 'Noto Serif Display', fontFamilyFallback: <String>['Noto Serif', 'Georgia', 'Times New Roman'], fontSize: 64.0, height: 1.0625, letterSpacing: -0.96, fontWeight: FontWeight.w600, fontVariations: <FontVariation>[FontVariation('wght', 600.0), FontVariation('wdth', 80.0)], leadingDistribution: TextLeadingDistribution.even);
   static const TextStyle displayLg = TextStyle(fontFamily: 'Noto Serif Display', fontFamilyFallback: <String>['Noto Serif', 'Georgia', 'Times New Roman'], fontSize: 48.0, height: 1.0833, letterSpacing: -0.48, fontWeight: FontWeight.w600, fontVariations: <FontVariation>[FontVariation('wght', 600.0), FontVariation('wdth', 80.0)], leadingDistribution: TextLeadingDistribution.even);
   static const TextStyle displayMd = TextStyle(fontFamily: 'Noto Serif Display', fontFamilyFallback: <String>['Noto Serif', 'Georgia', 'Times New Roman'], fontSize: 36.0, height: 1.1111, letterSpacing: -0.36, fontWeight: FontWeight.w600, fontVariations: <FontVariation>[FontVariation('wght', 600.0), FontVariation('wdth', 80.0)], leadingDistribution: TextLeadingDistribution.even);
@@ -141,11 +141,11 @@ abstract final class VyoraTypeDesktop {
 }
 
 /// Helpers for applying the type scale.
-abstract final class VyoraTypography {
-  /// Material [TextTheme] mapped onto VYORA roles.
+abstract final class AppTypography {
+  /// Material [TextTheme] mapped onto DASTOVIA roles.
   static TextTheme textTheme({bool desktop = false}) {
-    return desktop ? _theme(VyoraTypeDesktop.displayXl, VyoraTypeDesktop.displayLg, VyoraTypeDesktop.displayMd, VyoraTypeDesktop.headlineLg, VyoraTypeDesktop.headlineMd, VyoraTypeDesktop.titleLg, VyoraTypeDesktop.titleMd, VyoraTypeDesktop.titleSm, VyoraTypeDesktop.bodyLg, VyoraTypeDesktop.bodyMd, VyoraTypeDesktop.bodySm, VyoraTypeDesktop.labelLg, VyoraTypeDesktop.labelMd, VyoraTypeDesktop.labelSm)
-        : _theme(VyoraTypeMobile.displayXl, VyoraTypeMobile.displayLg, VyoraTypeMobile.displayMd, VyoraTypeMobile.headlineLg, VyoraTypeMobile.headlineMd, VyoraTypeMobile.titleLg, VyoraTypeMobile.titleMd, VyoraTypeMobile.titleSm, VyoraTypeMobile.bodyLg, VyoraTypeMobile.bodyMd, VyoraTypeMobile.bodySm, VyoraTypeMobile.labelLg, VyoraTypeMobile.labelMd, VyoraTypeMobile.labelSm);
+    return desktop ? _theme(AppTypeDesktop.displayXl, AppTypeDesktop.displayLg, AppTypeDesktop.displayMd, AppTypeDesktop.headlineLg, AppTypeDesktop.headlineMd, AppTypeDesktop.titleLg, AppTypeDesktop.titleMd, AppTypeDesktop.titleSm, AppTypeDesktop.bodyLg, AppTypeDesktop.bodyMd, AppTypeDesktop.bodySm, AppTypeDesktop.labelLg, AppTypeDesktop.labelMd, AppTypeDesktop.labelSm)
+        : _theme(AppTypeMobile.displayXl, AppTypeMobile.displayLg, AppTypeMobile.displayMd, AppTypeMobile.headlineLg, AppTypeMobile.headlineMd, AppTypeMobile.titleLg, AppTypeMobile.titleMd, AppTypeMobile.titleSm, AppTypeMobile.bodyLg, AppTypeMobile.bodyMd, AppTypeMobile.bodySm, AppTypeMobile.labelLg, AppTypeMobile.labelMd, AppTypeMobile.labelSm);
   }
 
   static TextTheme _theme(TextStyle dXl, TextStyle dLg, TextStyle dMd, TextStyle hLg, TextStyle hMd, TextStyle tLg, TextStyle tMd, TextStyle tSm, TextStyle bLg, TextStyle bMd, TextStyle bSm, TextStyle lLg, TextStyle lMd, TextStyle lSm) {
@@ -154,10 +154,10 @@ abstract final class VyoraTypography {
 
   /// Adapts a style to a language: script fonts, line-height multiplier, zero tracking, no condensed width.
   static TextStyle forLanguage(TextStyle style, String languageCode) {
-    final double? leading = VyoraFonts.leadingByLanguage[languageCode];
+    final double? leading = AppFonts.leadingByLanguage[languageCode];
     if (leading == null) return style;
-    final bool isDisplay = style.fontFamily == VyoraFonts.display;
-    final List<String> fonts = (isDisplay ? VyoraFonts.displayByLanguage : VyoraFonts.sansByLanguage)[languageCode] ?? const <String>[];
+    final bool isDisplay = style.fontFamily == AppFonts.display;
+    final List<String> fonts = (isDisplay ? AppFonts.displayByLanguage : AppFonts.sansByLanguage)[languageCode] ?? const <String>[];
     return style.copyWith(
       fontFamily: fonts.isNotEmpty ? fonts.first : style.fontFamily,
       fontFamilyFallback: fonts.length > 1 ? fonts.sublist(1) : style.fontFamilyFallback,
@@ -169,7 +169,7 @@ abstract final class VyoraTypography {
 }
 
 /// Spacing in logical pixels (4px grid).
-abstract final class VyoraSpacing {
+abstract final class AppSpacing {
   static const double s0 = 0.0;
   static const double s1 = 4.0;
   static const double s2 = 8.0;
@@ -188,7 +188,7 @@ abstract final class VyoraSpacing {
 }
 
 /// Corner radii in logical pixels.
-abstract final class VyoraRadii {
+abstract final class AppRadii {
   static const double none = 0.0;
   static const double xs = 4.0;
   static const double sm = 8.0;
@@ -207,7 +207,7 @@ abstract final class VyoraRadii {
 }
 
 /// Min-width breakpoints in logical pixels.
-abstract final class VyoraBreakpoints {
+abstract final class AppBreakpoints {
   static const double sm = 600.0;
   static const double md = 840.0;
   static const double lg = 1200.0;
@@ -215,7 +215,7 @@ abstract final class VyoraBreakpoints {
 }
 
 /// Sizes in logical pixels.
-abstract final class VyoraSizes {
+abstract final class AppSizes {
   static const double touchTarget = 44.0;
   static const double touchTargetFloor = 24.0;
   static const double iconXs = 16.0;
@@ -237,13 +237,13 @@ abstract final class VyoraSizes {
 }
 
 /// Opacity values.
-abstract final class VyoraOpacity {
+abstract final class AppOpacity {
   static const double disabled = 0.4;
   static const double muted = 0.64;
 }
 
 /// Stacking order (web parity; use for Overlay ordering where relevant).
-abstract final class VyoraZIndex {
+abstract final class AppZIndex {
   static const int base = 0;
   static const int raised = 10;
   static const int sticky = 100;
@@ -258,15 +258,15 @@ abstract final class VyoraZIndex {
 }
 
 /// Aspect ratios (width / height).
-abstract final class VyoraAspect {
+abstract final class AppAspect {
   static const double poster = 2 / 3;
   static const double cover = 9 / 16;
   static const double landscape = 16 / 9;
   static const double square = 1 / 1;
 }
 
-/// Motion durations. Use [VyoraMotion.adaptive] to honour the OS reduced-motion setting.
-abstract final class VyoraDurations {
+/// Motion durations. Use [AppMotion.adaptive] to honour the OS reduced-motion setting.
+abstract final class AppDurations {
   static const Duration instant = Duration(milliseconds: 75);
   static const Duration fast = Duration(milliseconds: 120);
   static const Duration base = Duration(milliseconds: 200);
@@ -281,7 +281,7 @@ abstract final class VyoraDurations {
 }
 
 /// Easing curves (cubic-bezier).
-abstract final class VyoraEasings {
+abstract final class AppEasings {
   static const Cubic standard = Cubic(0.2, 0.0, 0.0, 1.0);
   static const Cubic enter = Cubic(0.05, 0.7, 0.1, 1.0);
   static const Cubic exit = Cubic(0.3, 0.0, 0.8, 0.15);
@@ -289,18 +289,18 @@ abstract final class VyoraEasings {
   static const Cubic linear = Cubic(0.0, 0.0, 1.0, 1.0);
 }
 
-abstract final class VyoraMotion {
+abstract final class AppMotion {
   /// Returns [duration], or the reduced-motion equivalent when the platform asks to disable animations.
-  /// Opacity-only fades keep a short [VyoraDurations.fadeReduced]; everything else becomes instant.
+  /// Opacity-only fades keep a short [AppDurations.fadeReduced]; everything else becomes instant.
   static Duration adaptive(BuildContext context, Duration duration) {
     final bool reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (!reduce) return duration;
-    return duration == VyoraDurations.fade ? VyoraDurations.fadeReduced : Duration.zero;
+    return duration == AppDurations.fade ? AppDurations.fadeReduced : Duration.zero;
   }
 }
 
-/// Component dimensions in logical pixels (colors live in [VyoraTokens]).
-abstract final class VyoraComponentSizes {
+/// Component dimensions in logical pixels (colors live in [AppTokens]).
+abstract final class AppComponentSizes {
   static const double buttonHeightSm = 36.0;
   static const double buttonHeightMd = 44.0;
   static const double buttonHeightLg = 52.0;
@@ -357,12 +357,12 @@ abstract final class VyoraComponentSizes {
   static const double lockedEpisodeBlur = 0.0;
 }
 
-/// Theme-dependent VYORA tokens (semantic roles, component colors, elevation).
-/// Register with `ThemeData(extensions: const <ThemeExtension<dynamic>>[VyoraTokens.dark])` and read with `VyoraTokens.of(context)`.
-/// The player and locked-episode overlay always use [VyoraTokens.dark].
+/// Theme-dependent DASTOVIA tokens (semantic roles, component colors, elevation).
+/// Register with `ThemeData(extensions: const <ThemeExtension<dynamic>>[AppTokens.dark])` and read with `AppTokens.of(context)`.
+/// The player and locked-episode overlay always use [AppTokens.dark].
 @immutable
-class VyoraTokens extends ThemeExtension<VyoraTokens> {
-  const VyoraTokens({required this.bgCanvas, required this.bgBase, required this.surface1, required this.surface2, required this.surface3, required this.surfaceRaised, required this.surfaceInverse, required this.textPrimary, required this.textSecondary, required this.textTertiary, required this.textDisabled, required this.textOnAccent, required this.textInverse, required this.textLink, required this.borderSubtle, required this.borderDefault, required this.borderStrong, required this.borderInput, required this.borderInputHover, required this.borderFocus, required this.accentDefault, required this.accentHover, required this.accentPressed, required this.accentText, required this.accentSubtle, required this.statusDangerFg, required this.statusDangerSolid, required this.statusDangerOnSolid, required this.statusDangerSubtle, required this.statusSuccessFg, required this.statusSuccessSolid, required this.statusSuccessOnSolid, required this.statusSuccessSubtle, required this.statusWarningFg, required this.statusWarningSolid, required this.statusWarningOnSolid, required this.statusWarningSubtle, required this.statusInfoFg, required this.statusInfoSolid, required this.statusInfoOnSolid, required this.statusInfoSubtle, required this.featureCoin, required this.featurePremium, required this.featurePremiumSubtle, required this.featureLike, required this.featureAi, required this.featureAiSubtle, required this.overlayHover, required this.overlayPressed, required this.overlayScrim, required this.overlayScrimStrong, required this.overlayLocked, required this.overlayMediaTop, required this.overlayMediaBottom, required this.mediaText, required this.mediaTextSecondary, required this.mediaIcon, required this.mediaSubtitleBg, required this.mediaTrack, required this.mediaBuffered, required this.mediaPlayed, required this.buttonPrimaryBg, required this.buttonPrimaryBgHover, required this.buttonPrimaryBgPressed, required this.buttonPrimaryFg, required this.buttonSecondaryBg, required this.buttonSecondaryBgHover, required this.buttonSecondaryBgPressed, required this.buttonSecondaryFg, required this.buttonSecondaryBorder, required this.buttonGhostBg, required this.buttonGhostBgHover, required this.buttonGhostBgPressed, required this.buttonGhostFg, required this.buttonDangerBg, required this.buttonDangerBgHover, required this.buttonDangerBgPressed, required this.buttonDangerFg, required this.buttonDisabledBg, required this.buttonDisabledFg, required this.buttonDisabledBorder, required this.buttonFocusRing, required this.inputBg, required this.inputBgDisabled, required this.inputBorder, required this.inputBorderHover, required this.inputBorderFocus, required this.inputBorderError, required this.inputFg, required this.inputPlaceholder, required this.inputLabel, required this.inputHelper, required this.inputError, required this.cardBg, required this.cardBgHover, required this.cardBorder, required this.posterPlaceholder, required this.posterTitle, required this.posterMeta, required this.chipBg, required this.chipBgHover, required this.chipBorder, required this.chipFg, required this.chipSelectedBg, required this.chipSelectedFg, required this.badgeNeutralBg, required this.badgeNeutralFg, required this.badgePremiumBg, required this.badgePremiumFg, required this.badgeCoinBg, required this.badgeCoinFg, required this.badgeNewBg, required this.badgeNewFg, required this.badgeFreeBg, required this.badgeFreeFg, required this.badgeHotBg, required this.badgeHotFg, required this.badgeAiBg, required this.badgeAiFg, required this.playerScrimTop, required this.playerScrimBottom, required this.playerIcon, required this.playerText, required this.playerTextSecondary, required this.playerTrack, required this.playerBuffered, required this.playerPlayed, required this.playerThumb, required this.playerSubtitleBg, required this.playerSubtitleFg, required this.playerLikeActive, required this.lockedEpisodeScrim, required this.lockedEpisodePanelBg, required this.lockedEpisodeLockBadgeBg, required this.lockedEpisodeLockIcon, required this.lockedEpisodeTitle, required this.lockedEpisodeBody, required this.lockedEpisodePrice, required this.shadowE1, required this.shadowE2, required this.shadowE3, required this.shadowE4});
+class AppTokens extends ThemeExtension<AppTokens> {
+  const AppTokens({required this.bgCanvas, required this.bgBase, required this.surface1, required this.surface2, required this.surface3, required this.surfaceRaised, required this.surfaceInverse, required this.textPrimary, required this.textSecondary, required this.textTertiary, required this.textDisabled, required this.textOnAccent, required this.textInverse, required this.textLink, required this.borderSubtle, required this.borderDefault, required this.borderStrong, required this.borderInput, required this.borderInputHover, required this.borderFocus, required this.accentDefault, required this.accentHover, required this.accentPressed, required this.accentText, required this.accentSubtle, required this.statusDangerFg, required this.statusDangerSolid, required this.statusDangerOnSolid, required this.statusDangerSubtle, required this.statusSuccessFg, required this.statusSuccessSolid, required this.statusSuccessOnSolid, required this.statusSuccessSubtle, required this.statusWarningFg, required this.statusWarningSolid, required this.statusWarningOnSolid, required this.statusWarningSubtle, required this.statusInfoFg, required this.statusInfoSolid, required this.statusInfoOnSolid, required this.statusInfoSubtle, required this.featureCoin, required this.featurePremium, required this.featurePremiumSubtle, required this.featureLike, required this.featureAi, required this.featureAiSubtle, required this.overlayHover, required this.overlayPressed, required this.overlayScrim, required this.overlayScrimStrong, required this.overlayLocked, required this.overlayMediaTop, required this.overlayMediaBottom, required this.mediaText, required this.mediaTextSecondary, required this.mediaIcon, required this.mediaSubtitleBg, required this.mediaTrack, required this.mediaBuffered, required this.mediaPlayed, required this.buttonPrimaryBg, required this.buttonPrimaryBgHover, required this.buttonPrimaryBgPressed, required this.buttonPrimaryFg, required this.buttonSecondaryBg, required this.buttonSecondaryBgHover, required this.buttonSecondaryBgPressed, required this.buttonSecondaryFg, required this.buttonSecondaryBorder, required this.buttonGhostBg, required this.buttonGhostBgHover, required this.buttonGhostBgPressed, required this.buttonGhostFg, required this.buttonDangerBg, required this.buttonDangerBgHover, required this.buttonDangerBgPressed, required this.buttonDangerFg, required this.buttonDisabledBg, required this.buttonDisabledFg, required this.buttonDisabledBorder, required this.buttonFocusRing, required this.inputBg, required this.inputBgDisabled, required this.inputBorder, required this.inputBorderHover, required this.inputBorderFocus, required this.inputBorderError, required this.inputFg, required this.inputPlaceholder, required this.inputLabel, required this.inputHelper, required this.inputError, required this.cardBg, required this.cardBgHover, required this.cardBorder, required this.posterPlaceholder, required this.posterTitle, required this.posterMeta, required this.chipBg, required this.chipBgHover, required this.chipBorder, required this.chipFg, required this.chipSelectedBg, required this.chipSelectedFg, required this.badgeNeutralBg, required this.badgeNeutralFg, required this.badgePremiumBg, required this.badgePremiumFg, required this.badgeCoinBg, required this.badgeCoinFg, required this.badgeNewBg, required this.badgeNewFg, required this.badgeFreeBg, required this.badgeFreeFg, required this.badgeHotBg, required this.badgeHotFg, required this.badgeAiBg, required this.badgeAiFg, required this.playerScrimTop, required this.playerScrimBottom, required this.playerIcon, required this.playerText, required this.playerTextSecondary, required this.playerTrack, required this.playerBuffered, required this.playerPlayed, required this.playerThumb, required this.playerSubtitleBg, required this.playerSubtitleFg, required this.playerLikeActive, required this.lockedEpisodeScrim, required this.lockedEpisodePanelBg, required this.lockedEpisodeLockBadgeBg, required this.lockedEpisodeLockIcon, required this.lockedEpisodeTitle, required this.lockedEpisodeBody, required this.lockedEpisodePrice, required this.shadowE1, required this.shadowE2, required this.shadowE3, required this.shadowE4});
 
   final Color bgCanvas;
   final Color bgBase;
@@ -507,7 +507,7 @@ class VyoraTokens extends ThemeExtension<VyoraTokens> {
   final List<BoxShadow> shadowE3;
   final List<BoxShadow> shadowE4;
 
-  static const VyoraTokens dark = VyoraTokens(
+  static const AppTokens dark = AppTokens(
     bgCanvas: Color(0xFF000000),
     bgBase: Color(0xFF0A0C10),
     surface1: Color(0xFF111419),
@@ -652,7 +652,7 @@ class VyoraTokens extends ThemeExtension<VyoraTokens> {
     shadowE4: <BoxShadow>[BoxShadow(color: Color(0x80000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0), BoxShadow(color: Color(0xA6000000), offset: Offset(0.0, 32.0), blurRadius: 72.0, spreadRadius: 0.0)],
   );
 
-  static const VyoraTokens light = VyoraTokens(
+  static const AppTokens light = AppTokens(
     bgCanvas: Color(0xFF000000),
     bgBase: Color(0xFFF4F5F8),
     surface1: Color(0xFFFFFFFF),
@@ -797,17 +797,17 @@ class VyoraTokens extends ThemeExtension<VyoraTokens> {
     shadowE4: <BoxShadow>[BoxShadow(color: Color(0x26111419), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0), BoxShadow(color: Color(0x2E111419), offset: Offset(0.0, 32.0), blurRadius: 64.0, spreadRadius: 0.0)],
   );
 
-  static VyoraTokens of(BuildContext context) => Theme.of(context).extension<VyoraTokens>() ?? dark;
+  static AppTokens of(BuildContext context) => Theme.of(context).extension<AppTokens>() ?? dark;
 
   @override
-  VyoraTokens copyWith({Color? bgCanvas, Color? bgBase, Color? surface1, Color? surface2, Color? surface3, Color? surfaceRaised, Color? surfaceInverse, Color? textPrimary, Color? textSecondary, Color? textTertiary, Color? textDisabled, Color? textOnAccent, Color? textInverse, Color? textLink, Color? borderSubtle, Color? borderDefault, Color? borderStrong, Color? borderInput, Color? borderInputHover, Color? borderFocus, Color? accentDefault, Color? accentHover, Color? accentPressed, Color? accentText, Color? accentSubtle, Color? statusDangerFg, Color? statusDangerSolid, Color? statusDangerOnSolid, Color? statusDangerSubtle, Color? statusSuccessFg, Color? statusSuccessSolid, Color? statusSuccessOnSolid, Color? statusSuccessSubtle, Color? statusWarningFg, Color? statusWarningSolid, Color? statusWarningOnSolid, Color? statusWarningSubtle, Color? statusInfoFg, Color? statusInfoSolid, Color? statusInfoOnSolid, Color? statusInfoSubtle, Color? featureCoin, Color? featurePremium, Color? featurePremiumSubtle, Color? featureLike, Color? featureAi, Color? featureAiSubtle, Color? overlayHover, Color? overlayPressed, Color? overlayScrim, Color? overlayScrimStrong, Color? overlayLocked, Color? overlayMediaTop, Color? overlayMediaBottom, Color? mediaText, Color? mediaTextSecondary, Color? mediaIcon, Color? mediaSubtitleBg, Color? mediaTrack, Color? mediaBuffered, Color? mediaPlayed, Color? buttonPrimaryBg, Color? buttonPrimaryBgHover, Color? buttonPrimaryBgPressed, Color? buttonPrimaryFg, Color? buttonSecondaryBg, Color? buttonSecondaryBgHover, Color? buttonSecondaryBgPressed, Color? buttonSecondaryFg, Color? buttonSecondaryBorder, Color? buttonGhostBg, Color? buttonGhostBgHover, Color? buttonGhostBgPressed, Color? buttonGhostFg, Color? buttonDangerBg, Color? buttonDangerBgHover, Color? buttonDangerBgPressed, Color? buttonDangerFg, Color? buttonDisabledBg, Color? buttonDisabledFg, Color? buttonDisabledBorder, Color? buttonFocusRing, Color? inputBg, Color? inputBgDisabled, Color? inputBorder, Color? inputBorderHover, Color? inputBorderFocus, Color? inputBorderError, Color? inputFg, Color? inputPlaceholder, Color? inputLabel, Color? inputHelper, Color? inputError, Color? cardBg, Color? cardBgHover, Color? cardBorder, Color? posterPlaceholder, Color? posterTitle, Color? posterMeta, Color? chipBg, Color? chipBgHover, Color? chipBorder, Color? chipFg, Color? chipSelectedBg, Color? chipSelectedFg, Color? badgeNeutralBg, Color? badgeNeutralFg, Color? badgePremiumBg, Color? badgePremiumFg, Color? badgeCoinBg, Color? badgeCoinFg, Color? badgeNewBg, Color? badgeNewFg, Color? badgeFreeBg, Color? badgeFreeFg, Color? badgeHotBg, Color? badgeHotFg, Color? badgeAiBg, Color? badgeAiFg, Color? playerScrimTop, Color? playerScrimBottom, Color? playerIcon, Color? playerText, Color? playerTextSecondary, Color? playerTrack, Color? playerBuffered, Color? playerPlayed, Color? playerThumb, Color? playerSubtitleBg, Color? playerSubtitleFg, Color? playerLikeActive, Color? lockedEpisodeScrim, Color? lockedEpisodePanelBg, Color? lockedEpisodeLockBadgeBg, Color? lockedEpisodeLockIcon, Color? lockedEpisodeTitle, Color? lockedEpisodeBody, Color? lockedEpisodePrice, List<BoxShadow>? shadowE1, List<BoxShadow>? shadowE2, List<BoxShadow>? shadowE3, List<BoxShadow>? shadowE4}) {
-    return VyoraTokens(bgCanvas: bgCanvas ?? this.bgCanvas, bgBase: bgBase ?? this.bgBase, surface1: surface1 ?? this.surface1, surface2: surface2 ?? this.surface2, surface3: surface3 ?? this.surface3, surfaceRaised: surfaceRaised ?? this.surfaceRaised, surfaceInverse: surfaceInverse ?? this.surfaceInverse, textPrimary: textPrimary ?? this.textPrimary, textSecondary: textSecondary ?? this.textSecondary, textTertiary: textTertiary ?? this.textTertiary, textDisabled: textDisabled ?? this.textDisabled, textOnAccent: textOnAccent ?? this.textOnAccent, textInverse: textInverse ?? this.textInverse, textLink: textLink ?? this.textLink, borderSubtle: borderSubtle ?? this.borderSubtle, borderDefault: borderDefault ?? this.borderDefault, borderStrong: borderStrong ?? this.borderStrong, borderInput: borderInput ?? this.borderInput, borderInputHover: borderInputHover ?? this.borderInputHover, borderFocus: borderFocus ?? this.borderFocus, accentDefault: accentDefault ?? this.accentDefault, accentHover: accentHover ?? this.accentHover, accentPressed: accentPressed ?? this.accentPressed, accentText: accentText ?? this.accentText, accentSubtle: accentSubtle ?? this.accentSubtle, statusDangerFg: statusDangerFg ?? this.statusDangerFg, statusDangerSolid: statusDangerSolid ?? this.statusDangerSolid, statusDangerOnSolid: statusDangerOnSolid ?? this.statusDangerOnSolid, statusDangerSubtle: statusDangerSubtle ?? this.statusDangerSubtle, statusSuccessFg: statusSuccessFg ?? this.statusSuccessFg, statusSuccessSolid: statusSuccessSolid ?? this.statusSuccessSolid, statusSuccessOnSolid: statusSuccessOnSolid ?? this.statusSuccessOnSolid, statusSuccessSubtle: statusSuccessSubtle ?? this.statusSuccessSubtle, statusWarningFg: statusWarningFg ?? this.statusWarningFg, statusWarningSolid: statusWarningSolid ?? this.statusWarningSolid, statusWarningOnSolid: statusWarningOnSolid ?? this.statusWarningOnSolid, statusWarningSubtle: statusWarningSubtle ?? this.statusWarningSubtle, statusInfoFg: statusInfoFg ?? this.statusInfoFg, statusInfoSolid: statusInfoSolid ?? this.statusInfoSolid, statusInfoOnSolid: statusInfoOnSolid ?? this.statusInfoOnSolid, statusInfoSubtle: statusInfoSubtle ?? this.statusInfoSubtle, featureCoin: featureCoin ?? this.featureCoin, featurePremium: featurePremium ?? this.featurePremium, featurePremiumSubtle: featurePremiumSubtle ?? this.featurePremiumSubtle, featureLike: featureLike ?? this.featureLike, featureAi: featureAi ?? this.featureAi, featureAiSubtle: featureAiSubtle ?? this.featureAiSubtle, overlayHover: overlayHover ?? this.overlayHover, overlayPressed: overlayPressed ?? this.overlayPressed, overlayScrim: overlayScrim ?? this.overlayScrim, overlayScrimStrong: overlayScrimStrong ?? this.overlayScrimStrong, overlayLocked: overlayLocked ?? this.overlayLocked, overlayMediaTop: overlayMediaTop ?? this.overlayMediaTop, overlayMediaBottom: overlayMediaBottom ?? this.overlayMediaBottom, mediaText: mediaText ?? this.mediaText, mediaTextSecondary: mediaTextSecondary ?? this.mediaTextSecondary, mediaIcon: mediaIcon ?? this.mediaIcon, mediaSubtitleBg: mediaSubtitleBg ?? this.mediaSubtitleBg, mediaTrack: mediaTrack ?? this.mediaTrack, mediaBuffered: mediaBuffered ?? this.mediaBuffered, mediaPlayed: mediaPlayed ?? this.mediaPlayed, buttonPrimaryBg: buttonPrimaryBg ?? this.buttonPrimaryBg, buttonPrimaryBgHover: buttonPrimaryBgHover ?? this.buttonPrimaryBgHover, buttonPrimaryBgPressed: buttonPrimaryBgPressed ?? this.buttonPrimaryBgPressed, buttonPrimaryFg: buttonPrimaryFg ?? this.buttonPrimaryFg, buttonSecondaryBg: buttonSecondaryBg ?? this.buttonSecondaryBg, buttonSecondaryBgHover: buttonSecondaryBgHover ?? this.buttonSecondaryBgHover, buttonSecondaryBgPressed: buttonSecondaryBgPressed ?? this.buttonSecondaryBgPressed, buttonSecondaryFg: buttonSecondaryFg ?? this.buttonSecondaryFg, buttonSecondaryBorder: buttonSecondaryBorder ?? this.buttonSecondaryBorder, buttonGhostBg: buttonGhostBg ?? this.buttonGhostBg, buttonGhostBgHover: buttonGhostBgHover ?? this.buttonGhostBgHover, buttonGhostBgPressed: buttonGhostBgPressed ?? this.buttonGhostBgPressed, buttonGhostFg: buttonGhostFg ?? this.buttonGhostFg, buttonDangerBg: buttonDangerBg ?? this.buttonDangerBg, buttonDangerBgHover: buttonDangerBgHover ?? this.buttonDangerBgHover, buttonDangerBgPressed: buttonDangerBgPressed ?? this.buttonDangerBgPressed, buttonDangerFg: buttonDangerFg ?? this.buttonDangerFg, buttonDisabledBg: buttonDisabledBg ?? this.buttonDisabledBg, buttonDisabledFg: buttonDisabledFg ?? this.buttonDisabledFg, buttonDisabledBorder: buttonDisabledBorder ?? this.buttonDisabledBorder, buttonFocusRing: buttonFocusRing ?? this.buttonFocusRing, inputBg: inputBg ?? this.inputBg, inputBgDisabled: inputBgDisabled ?? this.inputBgDisabled, inputBorder: inputBorder ?? this.inputBorder, inputBorderHover: inputBorderHover ?? this.inputBorderHover, inputBorderFocus: inputBorderFocus ?? this.inputBorderFocus, inputBorderError: inputBorderError ?? this.inputBorderError, inputFg: inputFg ?? this.inputFg, inputPlaceholder: inputPlaceholder ?? this.inputPlaceholder, inputLabel: inputLabel ?? this.inputLabel, inputHelper: inputHelper ?? this.inputHelper, inputError: inputError ?? this.inputError, cardBg: cardBg ?? this.cardBg, cardBgHover: cardBgHover ?? this.cardBgHover, cardBorder: cardBorder ?? this.cardBorder, posterPlaceholder: posterPlaceholder ?? this.posterPlaceholder, posterTitle: posterTitle ?? this.posterTitle, posterMeta: posterMeta ?? this.posterMeta, chipBg: chipBg ?? this.chipBg, chipBgHover: chipBgHover ?? this.chipBgHover, chipBorder: chipBorder ?? this.chipBorder, chipFg: chipFg ?? this.chipFg, chipSelectedBg: chipSelectedBg ?? this.chipSelectedBg, chipSelectedFg: chipSelectedFg ?? this.chipSelectedFg, badgeNeutralBg: badgeNeutralBg ?? this.badgeNeutralBg, badgeNeutralFg: badgeNeutralFg ?? this.badgeNeutralFg, badgePremiumBg: badgePremiumBg ?? this.badgePremiumBg, badgePremiumFg: badgePremiumFg ?? this.badgePremiumFg, badgeCoinBg: badgeCoinBg ?? this.badgeCoinBg, badgeCoinFg: badgeCoinFg ?? this.badgeCoinFg, badgeNewBg: badgeNewBg ?? this.badgeNewBg, badgeNewFg: badgeNewFg ?? this.badgeNewFg, badgeFreeBg: badgeFreeBg ?? this.badgeFreeBg, badgeFreeFg: badgeFreeFg ?? this.badgeFreeFg, badgeHotBg: badgeHotBg ?? this.badgeHotBg, badgeHotFg: badgeHotFg ?? this.badgeHotFg, badgeAiBg: badgeAiBg ?? this.badgeAiBg, badgeAiFg: badgeAiFg ?? this.badgeAiFg, playerScrimTop: playerScrimTop ?? this.playerScrimTop, playerScrimBottom: playerScrimBottom ?? this.playerScrimBottom, playerIcon: playerIcon ?? this.playerIcon, playerText: playerText ?? this.playerText, playerTextSecondary: playerTextSecondary ?? this.playerTextSecondary, playerTrack: playerTrack ?? this.playerTrack, playerBuffered: playerBuffered ?? this.playerBuffered, playerPlayed: playerPlayed ?? this.playerPlayed, playerThumb: playerThumb ?? this.playerThumb, playerSubtitleBg: playerSubtitleBg ?? this.playerSubtitleBg, playerSubtitleFg: playerSubtitleFg ?? this.playerSubtitleFg, playerLikeActive: playerLikeActive ?? this.playerLikeActive, lockedEpisodeScrim: lockedEpisodeScrim ?? this.lockedEpisodeScrim, lockedEpisodePanelBg: lockedEpisodePanelBg ?? this.lockedEpisodePanelBg, lockedEpisodeLockBadgeBg: lockedEpisodeLockBadgeBg ?? this.lockedEpisodeLockBadgeBg, lockedEpisodeLockIcon: lockedEpisodeLockIcon ?? this.lockedEpisodeLockIcon, lockedEpisodeTitle: lockedEpisodeTitle ?? this.lockedEpisodeTitle, lockedEpisodeBody: lockedEpisodeBody ?? this.lockedEpisodeBody, lockedEpisodePrice: lockedEpisodePrice ?? this.lockedEpisodePrice, shadowE1: shadowE1 ?? this.shadowE1, shadowE2: shadowE2 ?? this.shadowE2, shadowE3: shadowE3 ?? this.shadowE3, shadowE4: shadowE4 ?? this.shadowE4);
+  AppTokens copyWith({Color? bgCanvas, Color? bgBase, Color? surface1, Color? surface2, Color? surface3, Color? surfaceRaised, Color? surfaceInverse, Color? textPrimary, Color? textSecondary, Color? textTertiary, Color? textDisabled, Color? textOnAccent, Color? textInverse, Color? textLink, Color? borderSubtle, Color? borderDefault, Color? borderStrong, Color? borderInput, Color? borderInputHover, Color? borderFocus, Color? accentDefault, Color? accentHover, Color? accentPressed, Color? accentText, Color? accentSubtle, Color? statusDangerFg, Color? statusDangerSolid, Color? statusDangerOnSolid, Color? statusDangerSubtle, Color? statusSuccessFg, Color? statusSuccessSolid, Color? statusSuccessOnSolid, Color? statusSuccessSubtle, Color? statusWarningFg, Color? statusWarningSolid, Color? statusWarningOnSolid, Color? statusWarningSubtle, Color? statusInfoFg, Color? statusInfoSolid, Color? statusInfoOnSolid, Color? statusInfoSubtle, Color? featureCoin, Color? featurePremium, Color? featurePremiumSubtle, Color? featureLike, Color? featureAi, Color? featureAiSubtle, Color? overlayHover, Color? overlayPressed, Color? overlayScrim, Color? overlayScrimStrong, Color? overlayLocked, Color? overlayMediaTop, Color? overlayMediaBottom, Color? mediaText, Color? mediaTextSecondary, Color? mediaIcon, Color? mediaSubtitleBg, Color? mediaTrack, Color? mediaBuffered, Color? mediaPlayed, Color? buttonPrimaryBg, Color? buttonPrimaryBgHover, Color? buttonPrimaryBgPressed, Color? buttonPrimaryFg, Color? buttonSecondaryBg, Color? buttonSecondaryBgHover, Color? buttonSecondaryBgPressed, Color? buttonSecondaryFg, Color? buttonSecondaryBorder, Color? buttonGhostBg, Color? buttonGhostBgHover, Color? buttonGhostBgPressed, Color? buttonGhostFg, Color? buttonDangerBg, Color? buttonDangerBgHover, Color? buttonDangerBgPressed, Color? buttonDangerFg, Color? buttonDisabledBg, Color? buttonDisabledFg, Color? buttonDisabledBorder, Color? buttonFocusRing, Color? inputBg, Color? inputBgDisabled, Color? inputBorder, Color? inputBorderHover, Color? inputBorderFocus, Color? inputBorderError, Color? inputFg, Color? inputPlaceholder, Color? inputLabel, Color? inputHelper, Color? inputError, Color? cardBg, Color? cardBgHover, Color? cardBorder, Color? posterPlaceholder, Color? posterTitle, Color? posterMeta, Color? chipBg, Color? chipBgHover, Color? chipBorder, Color? chipFg, Color? chipSelectedBg, Color? chipSelectedFg, Color? badgeNeutralBg, Color? badgeNeutralFg, Color? badgePremiumBg, Color? badgePremiumFg, Color? badgeCoinBg, Color? badgeCoinFg, Color? badgeNewBg, Color? badgeNewFg, Color? badgeFreeBg, Color? badgeFreeFg, Color? badgeHotBg, Color? badgeHotFg, Color? badgeAiBg, Color? badgeAiFg, Color? playerScrimTop, Color? playerScrimBottom, Color? playerIcon, Color? playerText, Color? playerTextSecondary, Color? playerTrack, Color? playerBuffered, Color? playerPlayed, Color? playerThumb, Color? playerSubtitleBg, Color? playerSubtitleFg, Color? playerLikeActive, Color? lockedEpisodeScrim, Color? lockedEpisodePanelBg, Color? lockedEpisodeLockBadgeBg, Color? lockedEpisodeLockIcon, Color? lockedEpisodeTitle, Color? lockedEpisodeBody, Color? lockedEpisodePrice, List<BoxShadow>? shadowE1, List<BoxShadow>? shadowE2, List<BoxShadow>? shadowE3, List<BoxShadow>? shadowE4}) {
+    return AppTokens(bgCanvas: bgCanvas ?? this.bgCanvas, bgBase: bgBase ?? this.bgBase, surface1: surface1 ?? this.surface1, surface2: surface2 ?? this.surface2, surface3: surface3 ?? this.surface3, surfaceRaised: surfaceRaised ?? this.surfaceRaised, surfaceInverse: surfaceInverse ?? this.surfaceInverse, textPrimary: textPrimary ?? this.textPrimary, textSecondary: textSecondary ?? this.textSecondary, textTertiary: textTertiary ?? this.textTertiary, textDisabled: textDisabled ?? this.textDisabled, textOnAccent: textOnAccent ?? this.textOnAccent, textInverse: textInverse ?? this.textInverse, textLink: textLink ?? this.textLink, borderSubtle: borderSubtle ?? this.borderSubtle, borderDefault: borderDefault ?? this.borderDefault, borderStrong: borderStrong ?? this.borderStrong, borderInput: borderInput ?? this.borderInput, borderInputHover: borderInputHover ?? this.borderInputHover, borderFocus: borderFocus ?? this.borderFocus, accentDefault: accentDefault ?? this.accentDefault, accentHover: accentHover ?? this.accentHover, accentPressed: accentPressed ?? this.accentPressed, accentText: accentText ?? this.accentText, accentSubtle: accentSubtle ?? this.accentSubtle, statusDangerFg: statusDangerFg ?? this.statusDangerFg, statusDangerSolid: statusDangerSolid ?? this.statusDangerSolid, statusDangerOnSolid: statusDangerOnSolid ?? this.statusDangerOnSolid, statusDangerSubtle: statusDangerSubtle ?? this.statusDangerSubtle, statusSuccessFg: statusSuccessFg ?? this.statusSuccessFg, statusSuccessSolid: statusSuccessSolid ?? this.statusSuccessSolid, statusSuccessOnSolid: statusSuccessOnSolid ?? this.statusSuccessOnSolid, statusSuccessSubtle: statusSuccessSubtle ?? this.statusSuccessSubtle, statusWarningFg: statusWarningFg ?? this.statusWarningFg, statusWarningSolid: statusWarningSolid ?? this.statusWarningSolid, statusWarningOnSolid: statusWarningOnSolid ?? this.statusWarningOnSolid, statusWarningSubtle: statusWarningSubtle ?? this.statusWarningSubtle, statusInfoFg: statusInfoFg ?? this.statusInfoFg, statusInfoSolid: statusInfoSolid ?? this.statusInfoSolid, statusInfoOnSolid: statusInfoOnSolid ?? this.statusInfoOnSolid, statusInfoSubtle: statusInfoSubtle ?? this.statusInfoSubtle, featureCoin: featureCoin ?? this.featureCoin, featurePremium: featurePremium ?? this.featurePremium, featurePremiumSubtle: featurePremiumSubtle ?? this.featurePremiumSubtle, featureLike: featureLike ?? this.featureLike, featureAi: featureAi ?? this.featureAi, featureAiSubtle: featureAiSubtle ?? this.featureAiSubtle, overlayHover: overlayHover ?? this.overlayHover, overlayPressed: overlayPressed ?? this.overlayPressed, overlayScrim: overlayScrim ?? this.overlayScrim, overlayScrimStrong: overlayScrimStrong ?? this.overlayScrimStrong, overlayLocked: overlayLocked ?? this.overlayLocked, overlayMediaTop: overlayMediaTop ?? this.overlayMediaTop, overlayMediaBottom: overlayMediaBottom ?? this.overlayMediaBottom, mediaText: mediaText ?? this.mediaText, mediaTextSecondary: mediaTextSecondary ?? this.mediaTextSecondary, mediaIcon: mediaIcon ?? this.mediaIcon, mediaSubtitleBg: mediaSubtitleBg ?? this.mediaSubtitleBg, mediaTrack: mediaTrack ?? this.mediaTrack, mediaBuffered: mediaBuffered ?? this.mediaBuffered, mediaPlayed: mediaPlayed ?? this.mediaPlayed, buttonPrimaryBg: buttonPrimaryBg ?? this.buttonPrimaryBg, buttonPrimaryBgHover: buttonPrimaryBgHover ?? this.buttonPrimaryBgHover, buttonPrimaryBgPressed: buttonPrimaryBgPressed ?? this.buttonPrimaryBgPressed, buttonPrimaryFg: buttonPrimaryFg ?? this.buttonPrimaryFg, buttonSecondaryBg: buttonSecondaryBg ?? this.buttonSecondaryBg, buttonSecondaryBgHover: buttonSecondaryBgHover ?? this.buttonSecondaryBgHover, buttonSecondaryBgPressed: buttonSecondaryBgPressed ?? this.buttonSecondaryBgPressed, buttonSecondaryFg: buttonSecondaryFg ?? this.buttonSecondaryFg, buttonSecondaryBorder: buttonSecondaryBorder ?? this.buttonSecondaryBorder, buttonGhostBg: buttonGhostBg ?? this.buttonGhostBg, buttonGhostBgHover: buttonGhostBgHover ?? this.buttonGhostBgHover, buttonGhostBgPressed: buttonGhostBgPressed ?? this.buttonGhostBgPressed, buttonGhostFg: buttonGhostFg ?? this.buttonGhostFg, buttonDangerBg: buttonDangerBg ?? this.buttonDangerBg, buttonDangerBgHover: buttonDangerBgHover ?? this.buttonDangerBgHover, buttonDangerBgPressed: buttonDangerBgPressed ?? this.buttonDangerBgPressed, buttonDangerFg: buttonDangerFg ?? this.buttonDangerFg, buttonDisabledBg: buttonDisabledBg ?? this.buttonDisabledBg, buttonDisabledFg: buttonDisabledFg ?? this.buttonDisabledFg, buttonDisabledBorder: buttonDisabledBorder ?? this.buttonDisabledBorder, buttonFocusRing: buttonFocusRing ?? this.buttonFocusRing, inputBg: inputBg ?? this.inputBg, inputBgDisabled: inputBgDisabled ?? this.inputBgDisabled, inputBorder: inputBorder ?? this.inputBorder, inputBorderHover: inputBorderHover ?? this.inputBorderHover, inputBorderFocus: inputBorderFocus ?? this.inputBorderFocus, inputBorderError: inputBorderError ?? this.inputBorderError, inputFg: inputFg ?? this.inputFg, inputPlaceholder: inputPlaceholder ?? this.inputPlaceholder, inputLabel: inputLabel ?? this.inputLabel, inputHelper: inputHelper ?? this.inputHelper, inputError: inputError ?? this.inputError, cardBg: cardBg ?? this.cardBg, cardBgHover: cardBgHover ?? this.cardBgHover, cardBorder: cardBorder ?? this.cardBorder, posterPlaceholder: posterPlaceholder ?? this.posterPlaceholder, posterTitle: posterTitle ?? this.posterTitle, posterMeta: posterMeta ?? this.posterMeta, chipBg: chipBg ?? this.chipBg, chipBgHover: chipBgHover ?? this.chipBgHover, chipBorder: chipBorder ?? this.chipBorder, chipFg: chipFg ?? this.chipFg, chipSelectedBg: chipSelectedBg ?? this.chipSelectedBg, chipSelectedFg: chipSelectedFg ?? this.chipSelectedFg, badgeNeutralBg: badgeNeutralBg ?? this.badgeNeutralBg, badgeNeutralFg: badgeNeutralFg ?? this.badgeNeutralFg, badgePremiumBg: badgePremiumBg ?? this.badgePremiumBg, badgePremiumFg: badgePremiumFg ?? this.badgePremiumFg, badgeCoinBg: badgeCoinBg ?? this.badgeCoinBg, badgeCoinFg: badgeCoinFg ?? this.badgeCoinFg, badgeNewBg: badgeNewBg ?? this.badgeNewBg, badgeNewFg: badgeNewFg ?? this.badgeNewFg, badgeFreeBg: badgeFreeBg ?? this.badgeFreeBg, badgeFreeFg: badgeFreeFg ?? this.badgeFreeFg, badgeHotBg: badgeHotBg ?? this.badgeHotBg, badgeHotFg: badgeHotFg ?? this.badgeHotFg, badgeAiBg: badgeAiBg ?? this.badgeAiBg, badgeAiFg: badgeAiFg ?? this.badgeAiFg, playerScrimTop: playerScrimTop ?? this.playerScrimTop, playerScrimBottom: playerScrimBottom ?? this.playerScrimBottom, playerIcon: playerIcon ?? this.playerIcon, playerText: playerText ?? this.playerText, playerTextSecondary: playerTextSecondary ?? this.playerTextSecondary, playerTrack: playerTrack ?? this.playerTrack, playerBuffered: playerBuffered ?? this.playerBuffered, playerPlayed: playerPlayed ?? this.playerPlayed, playerThumb: playerThumb ?? this.playerThumb, playerSubtitleBg: playerSubtitleBg ?? this.playerSubtitleBg, playerSubtitleFg: playerSubtitleFg ?? this.playerSubtitleFg, playerLikeActive: playerLikeActive ?? this.playerLikeActive, lockedEpisodeScrim: lockedEpisodeScrim ?? this.lockedEpisodeScrim, lockedEpisodePanelBg: lockedEpisodePanelBg ?? this.lockedEpisodePanelBg, lockedEpisodeLockBadgeBg: lockedEpisodeLockBadgeBg ?? this.lockedEpisodeLockBadgeBg, lockedEpisodeLockIcon: lockedEpisodeLockIcon ?? this.lockedEpisodeLockIcon, lockedEpisodeTitle: lockedEpisodeTitle ?? this.lockedEpisodeTitle, lockedEpisodeBody: lockedEpisodeBody ?? this.lockedEpisodeBody, lockedEpisodePrice: lockedEpisodePrice ?? this.lockedEpisodePrice, shadowE1: shadowE1 ?? this.shadowE1, shadowE2: shadowE2 ?? this.shadowE2, shadowE3: shadowE3 ?? this.shadowE3, shadowE4: shadowE4 ?? this.shadowE4);
   }
 
   @override
-  VyoraTokens lerp(covariant ThemeExtension<VyoraTokens>? other, double t) {
-    if (other is! VyoraTokens) return this;
-    return VyoraTokens(
+  AppTokens lerp(covariant ThemeExtension<AppTokens>? other, double t) {
+    if (other is! AppTokens) return this;
+    return AppTokens(
       bgCanvas: Color.lerp(bgCanvas, other.bgCanvas, t)!,
       bgBase: Color.lerp(bgBase, other.bgBase, t)!,
       surface1: Color.lerp(surface1, other.surface1, t)!,

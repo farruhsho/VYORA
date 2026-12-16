@@ -940,7 +940,7 @@ erDiagram
 
 Audit, approvals, settings, flags, expenses, reconciliation, events. Written by: `kernel`, `approvals`, `finance`, `analytics`.
 
-- `audit_logs` is a hash chain. `vyora_audit_chain_breaks()` finds a changed or missing row.
+- `audit_logs` is a hash chain. `app_audit_chain_breaks()` finds a changed or missing row.
 - `analytics_events` is raw and short-lived. Dashboards read the daily tables.
 
 ```mermaid
@@ -1757,7 +1757,7 @@ erDiagram
 
 ### 3.4 Append-only, retention and TRUNCATE
 
-Rows with a purge age can be deleted only by the job `retention.purge`, which sets `vyora.allow_purge = 'on'` with `SET LOCAL`, and only when older than the age in the trigger.
+Rows with a purge age can be deleted only by the job `retention.purge`, which sets `app.allow_purge = 'on'` with `SET LOCAL`, and only when older than the age in the trigger.
 
 | Age | Tables |
 |---|---|
@@ -1769,7 +1769,7 @@ Rows with a purge age can be deleted only by the job `retention.purge`, which se
 
 These switches protect against mistakes, not against an attacker with the application's password. The protection against that is the role split in section 6.3: the application role does not own the tables, so it cannot disable a trigger.
 
-`TRUNCATE` of protected tables works only in a database whose name ends in `_test`, with `vyora.allow_truncate = 'on'`. Test suites use that.
+`TRUNCATE` of protected tables works only in a database whose name ends in `_test`, with `app.allow_truncate = 'on'`. Test suites use that.
 
 ### 3.5 Database errors
 
@@ -1919,7 +1919,7 @@ Targets (NFR-AVAIL-02): lose at most 5 minutes of financial data, be back within
 Restore drill every quarter, and once before launch:
 
 1. Restore to a new instance at a chosen minute.
-2. Run `vyora_audit_chain_breaks(0)` and the full wallet reconciliation.
+2. Run `app_audit_chain_breaks(0)` and the full wallet reconciliation.
 3. Ask Stripe, Google and Apple for everything after that minute (`billing.reconcile`), because payments went on while the database was lost.
 4. Re-apply deletions: compare with the list of erased accounts kept outside the database, so a restore does not bring back deleted people.
 5. Set AI attempts that were in flight to `UNKNOWN`, so nothing paid is sent twice.

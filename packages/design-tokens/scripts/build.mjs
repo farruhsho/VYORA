@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @vyora/design-tokens build: tokens.json -> dist/{tokens.css, theme.css, tokens.ts, vyora_tokens.dart, contrast-report.md}
+// @platform/design-tokens build: tokens.json -> dist/{tokens.css, theme.css, tokens.ts, app_tokens.dart, contrast-report.md}
 // Pure Node (>= 18), no dependencies. Fails (exit 1) on unresolved aliases or on any WCAG contrast check below its minimum.
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const SRC = JSON.parse(readFileSync(join(ROOT, 'tokens.json'), 'utf8'));
-const EXT = SRC.$extensions?.['com.vyora'] ?? {};
+const EXT = SRC.$extensions?.['com.platform'] ?? {};
 const P = EXT.cssPrefix ?? 'vy';
 const REM = EXT.remBase ?? 16;
 const THEMES = Object.keys(SRC.theme).filter((k) => !k.startsWith('$'));
@@ -212,7 +212,7 @@ function buildCss() {
   L.push('', '  /* Component tokens */');
   for (const t of under(['component'])) L.push(decl(t));
   L.push('}', '');
-  const bp = cssDim(resolve(SRC.$extensions['com.vyora'].desktopTypeBreakpoint));
+  const bp = cssDim(resolve(SRC.$extensions['com.platform'].desktopTypeBreakpoint));
   L.push(`@media (min-width: ${bp}) {`, `  ${scopes.replace(/\n/g, '\n  ')} {`);
   for (const role of TYPE_ROLES) {
     const m = typeVars('mobile', role), d = typeVars('desktop', role);
@@ -266,7 +266,7 @@ const semVar = (p) => `var(--${cssName(['theme', '_', ...p.split('.')])})`;
 function buildTailwind(tokensCss) {
   for (const p of Object.values(TW_COLOR_MAP)) if (!INDEX.get(`theme.dark.${p}`)) throw new Error(`Tailwind map points at missing role ${p}`);
   const L = [];
-  L.push(`/* ${HEADER}`, ' * Tailwind CSS v4 theme for VYORA. Usage (globals.css):', ' *   @import "tailwindcss";', ' *   @import "@vyora/design-tokens/theme.css";', ' * Self-contained: includes every custom property from tokens.css. Tailwind default palettes are kept;', ' * add `--color-*: initial;` to the first @theme block below for a strict palette. */', '');
+  L.push(`/* ${HEADER}`, ' * Tailwind CSS v4 theme for DASTOVIA. Usage (globals.css):', ' *   @import "tailwindcss";', ' *   @import "@platform/design-tokens/theme.css";', ' * Self-contained: includes every custom property from tokens.css. Tailwind default palettes are kept;', ' * add `--color-*: initial;` to the first @theme block below for a strict palette. */', '');
   L.push(tokensCss.replace(`/* ${HEADER} */\n`, ''));
   L.push('/* ---------- Static theme values (generate utilities + :root variables) ---------- */');
   L.push('@theme {');
@@ -411,7 +411,7 @@ export default tokens;
 `;
 }
 
-// ---------------------------------------------------------------- vyora_tokens.dart
+// ---------------------------------------------------------------- app_tokens.dart
 function dartIdent(name, prefixIfDigit = 'v') {
   const c = camel(name);
   return /^[0-9]/.test(c) ? prefixIfDigit + c : c;
@@ -452,12 +452,12 @@ function buildDart() {
   L.push(`// ${HEADER}`, '// ignore_for_file: public_member_api_docs, constant_identifier_names, lines_longer_than_80_chars', '');
   L.push("import 'package:flutter/material.dart';", '');
   // Primitive colors
-  L.push('/// Primitive palette. Prefer [VyoraTokens] semantic roles in widgets.', 'abstract final class VyoraColors {');
+  L.push('/// Primitive palette. Prefer [AppTokens] semantic roles in widgets.', 'abstract final class AppColors {');
   for (const t of under(['color'])) L.push(`  static const Color ${dartIdent(t.path.slice(1).join('-'))} = ${dartColor(resolve(t.value))};`);
   L.push('}', '');
   // Fonts
   const fam = (k) => resolve(SRC.font.family[k].$value);
-  L.push('/// Font families. Bundle Inter, Noto Serif Display and JetBrains Mono (SIL OFL 1.1) as assets;', '/// Noto script fonts come from the OS on Android/iOS or are bundled per locale.', 'abstract final class VyoraFonts {');
+  L.push('/// Font families. Bundle Inter, Noto Serif Display and JetBrains Mono (SIL OFL 1.1) as assets;', '/// Noto script fonts come from the OS on Android/iOS or are bundled per locale.', 'abstract final class AppFonts {');
   for (const k of ['display', 'sans', 'mono']) {
     L.push(`  static const String ${k} = ${dartStr(fam(k)[0])};`);
     L.push(`  static const List<String> ${k}Fallback = ${dartList(fam(k).slice(1).filter((f) => !GENERIC_FAMILIES.has(f)))};`);
@@ -470,25 +470,25 @@ function buildDart() {
   L.push('}', '');
   // Type scales
   for (const scale of ['mobile', 'desktop']) {
-    L.push(`/// ${scale === 'mobile' ? 'Mobile (default)' : 'Desktop / tablet (width >= VyoraBreakpoints.md)'} type scale.`, `abstract final class VyoraType${pascal(scale)} {`);
+    L.push(`/// ${scale === 'mobile' ? 'Mobile (default)' : 'Desktop / tablet (width >= AppBreakpoints.md)'} type scale.`, `abstract final class AppType${pascal(scale)} {`);
     for (const role of TYPE_ROLES) L.push(`  static const TextStyle ${dartIdent(role)} = ${dartTextStyle(scale, role)};`);
     L.push('}', '');
   }
-  L.push('/// Helpers for applying the type scale.', 'abstract final class VyoraTypography {');
-  L.push('  /// Material [TextTheme] mapped onto VYORA roles.');
+  L.push('/// Helpers for applying the type scale.', 'abstract final class AppTypography {');
+  L.push('  /// Material [TextTheme] mapped onto DASTOVIA roles.');
   L.push('  static TextTheme textTheme({bool desktop = false}) {');
-  L.push('    return desktop ? _theme(VyoraTypeDesktop.displayXl, VyoraTypeDesktop.displayLg, VyoraTypeDesktop.displayMd, VyoraTypeDesktop.headlineLg, VyoraTypeDesktop.headlineMd, VyoraTypeDesktop.titleLg, VyoraTypeDesktop.titleMd, VyoraTypeDesktop.titleSm, VyoraTypeDesktop.bodyLg, VyoraTypeDesktop.bodyMd, VyoraTypeDesktop.bodySm, VyoraTypeDesktop.labelLg, VyoraTypeDesktop.labelMd, VyoraTypeDesktop.labelSm)');
-  L.push('        : _theme(VyoraTypeMobile.displayXl, VyoraTypeMobile.displayLg, VyoraTypeMobile.displayMd, VyoraTypeMobile.headlineLg, VyoraTypeMobile.headlineMd, VyoraTypeMobile.titleLg, VyoraTypeMobile.titleMd, VyoraTypeMobile.titleSm, VyoraTypeMobile.bodyLg, VyoraTypeMobile.bodyMd, VyoraTypeMobile.bodySm, VyoraTypeMobile.labelLg, VyoraTypeMobile.labelMd, VyoraTypeMobile.labelSm);');
+  L.push('    return desktop ? _theme(AppTypeDesktop.displayXl, AppTypeDesktop.displayLg, AppTypeDesktop.displayMd, AppTypeDesktop.headlineLg, AppTypeDesktop.headlineMd, AppTypeDesktop.titleLg, AppTypeDesktop.titleMd, AppTypeDesktop.titleSm, AppTypeDesktop.bodyLg, AppTypeDesktop.bodyMd, AppTypeDesktop.bodySm, AppTypeDesktop.labelLg, AppTypeDesktop.labelMd, AppTypeDesktop.labelSm)');
+  L.push('        : _theme(AppTypeMobile.displayXl, AppTypeMobile.displayLg, AppTypeMobile.displayMd, AppTypeMobile.headlineLg, AppTypeMobile.headlineMd, AppTypeMobile.titleLg, AppTypeMobile.titleMd, AppTypeMobile.titleSm, AppTypeMobile.bodyLg, AppTypeMobile.bodyMd, AppTypeMobile.bodySm, AppTypeMobile.labelLg, AppTypeMobile.labelMd, AppTypeMobile.labelSm);');
   L.push('  }', '');
   L.push('  static TextTheme _theme(TextStyle dXl, TextStyle dLg, TextStyle dMd, TextStyle hLg, TextStyle hMd, TextStyle tLg, TextStyle tMd, TextStyle tSm, TextStyle bLg, TextStyle bMd, TextStyle bSm, TextStyle lLg, TextStyle lMd, TextStyle lSm) {');
   L.push('    return TextTheme(displayLarge: dXl, displayMedium: dLg, displaySmall: dMd, headlineLarge: hLg, headlineMedium: hMd, headlineSmall: tLg, titleLarge: tLg, titleMedium: tMd, titleSmall: tSm, bodyLarge: bLg, bodyMedium: bMd, bodySmall: bSm, labelLarge: lLg, labelMedium: lMd, labelSmall: lSm);');
   L.push('  }', '');
   L.push('  /// Adapts a style to a language: script fonts, line-height multiplier, zero tracking, no condensed width.');
   L.push('  static TextStyle forLanguage(TextStyle style, String languageCode) {');
-  L.push('    final double? leading = VyoraFonts.leadingByLanguage[languageCode];');
+  L.push('    final double? leading = AppFonts.leadingByLanguage[languageCode];');
   L.push('    if (leading == null) return style;');
-  L.push('    final bool isDisplay = style.fontFamily == VyoraFonts.display;');
-  L.push('    final List<String> fonts = (isDisplay ? VyoraFonts.displayByLanguage : VyoraFonts.sansByLanguage)[languageCode] ?? const <String>[];');
+  L.push('    final bool isDisplay = style.fontFamily == AppFonts.display;');
+  L.push('    final List<String> fonts = (isDisplay ? AppFonts.displayByLanguage : AppFonts.sansByLanguage)[languageCode] ?? const <String>[];');
   L.push('    return style.copyWith(');
   L.push('      fontFamily: fonts.isNotEmpty ? fonts.first : style.fontFamily,');
   L.push('      fontFamilyFallback: fonts.length > 1 ? fonts.sublist(1) : style.fontFamilyFallback,');
@@ -504,32 +504,32 @@ function buildDart() {
     L.push('}', '');
   };
   const dbl = (t, n) => `  static const double ${n} = ${dartNum(jsValue(t, resolve(t.value)))};`;
-  scalar('VyoraSpacing', ['spacing'], 's', (t, n) => dbl(t, n === 'half' ? 'sHalf' : /^s/.test(n) ? n : 's' + pascal(n)), 'Spacing in logical pixels (4px grid).');
-  scalar('VyoraRadii', ['radius'], 'r', dbl, 'Corner radii in logical pixels.');
-  scalar('VyoraBreakpoints', ['breakpoint'], 'b', dbl, 'Min-width breakpoints in logical pixels.');
-  scalar('VyoraSizes', ['size'], 'z', dbl, 'Sizes in logical pixels.');
-  scalar('VyoraOpacity', ['opacity'], 'o', dbl, 'Opacity values.');
-  scalar('VyoraZIndex', ['z'], 'z', (t, n) => `  static const int ${n} = ${resolve(t.value)};`, 'Stacking order (web parity; use for Overlay ordering where relevant).');
-  scalar('VyoraAspect', ['aspect'], 'a', (t, n) => `  static const double ${n} = ${resolve(t.value).replace('/', ' / ')};`, 'Aspect ratios (width / height).');
+  scalar('AppSpacing', ['spacing'], 's', (t, n) => dbl(t, n === 'half' ? 'sHalf' : /^s/.test(n) ? n : 's' + pascal(n)), 'Spacing in logical pixels (4px grid).');
+  scalar('AppRadii', ['radius'], 'r', dbl, 'Corner radii in logical pixels.');
+  scalar('AppBreakpoints', ['breakpoint'], 'b', dbl, 'Min-width breakpoints in logical pixels.');
+  scalar('AppSizes', ['size'], 'z', dbl, 'Sizes in logical pixels.');
+  scalar('AppOpacity', ['opacity'], 'o', dbl, 'Opacity values.');
+  scalar('AppZIndex', ['z'], 'z', (t, n) => `  static const int ${n} = ${resolve(t.value)};`, 'Stacking order (web parity; use for Overlay ordering where relevant).');
+  scalar('AppAspect', ['aspect'], 'a', (t, n) => `  static const double ${n} = ${resolve(t.value).replace('/', ' / ')};`, 'Aspect ratios (width / height).');
   // Motion
-  L.push('/// Motion durations. Use [VyoraMotion.adaptive] to honour the OS reduced-motion setting.', 'abstract final class VyoraDurations {');
+  L.push('/// Motion durations. Use [AppMotion.adaptive] to honour the OS reduced-motion setting.', 'abstract final class AppDurations {');
   for (const t of under(['motion', 'duration'])) L.push(`  static const Duration ${dartIdent(t.path[2])} = Duration(milliseconds: ${jsValue(t, t.value)});`);
   for (const t of under(['motion', 'delay'])) L.push(`  static const Duration ${dartIdent(t.path[2])}Delay = Duration(milliseconds: ${jsValue(t, t.value)});`);
   L.push(`  static const Duration fadeReduced = Duration(milliseconds: ${jsValue(INDEX.get('motion.duration-reduced.fade'), INDEX.get('motion.duration-reduced.fade').value)});`);
   L.push('}', '');
-  L.push('/// Easing curves (cubic-bezier).', 'abstract final class VyoraEasings {');
+  L.push('/// Easing curves (cubic-bezier).', 'abstract final class AppEasings {');
   for (const t of under(['motion', 'easing'])) L.push(`  static const Cubic ${dartIdent(t.path[2])} = Cubic(${t.value.map(dartNum).join(', ')});`);
   L.push('}', '');
-  L.push('abstract final class VyoraMotion {');
+  L.push('abstract final class AppMotion {');
   L.push('  /// Returns [duration], or the reduced-motion equivalent when the platform asks to disable animations.');
-  L.push('  /// Opacity-only fades keep a short [VyoraDurations.fadeReduced]; everything else becomes instant.');
+  L.push('  /// Opacity-only fades keep a short [AppDurations.fadeReduced]; everything else becomes instant.');
   L.push('  static Duration adaptive(BuildContext context, Duration duration) {');
   L.push('    final bool reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;');
   L.push('    if (!reduce) return duration;');
-  L.push('    return duration == VyoraDurations.fade ? VyoraDurations.fadeReduced : Duration.zero;');
+  L.push('    return duration == AppDurations.fade ? AppDurations.fadeReduced : Duration.zero;');
   L.push('  }', '}', '');
   // Component sizes
-  L.push('/// Component dimensions in logical pixels (colors live in [VyoraTokens]).', 'abstract final class VyoraComponentSizes {');
+  L.push('/// Component dimensions in logical pixels (colors live in [AppTokens]).', 'abstract final class AppComponentSizes {');
   for (const t of under(['component']).filter((t) => t.type === 'dimension')) L.push(`  static const double ${themeFieldName(t.path)} = ${dartNum(jsValue(t, resolve(t.value, 'dark')))};`);
   L.push('}', '');
   // ThemeExtension
@@ -547,27 +547,27 @@ function buildDart() {
     const v = resolve(tok.value, th);
     return f.type === 'Color' ? dartColor(v) : dartShadow(v);
   };
-  L.push('/// Theme-dependent VYORA tokens (semantic roles, component colors, elevation).');
-  L.push('/// Register with `ThemeData(extensions: const <ThemeExtension<dynamic>>[VyoraTokens.dark])` and read with `VyoraTokens.of(context)`.');
-  L.push('/// The player and locked-episode overlay always use [VyoraTokens.dark].');
-  L.push('@immutable', 'class VyoraTokens extends ThemeExtension<VyoraTokens> {');
-  L.push(`  const VyoraTokens({${fields.map((f) => `required this.${f.name}`).join(', ')}});`, '');
+  L.push('/// Theme-dependent DASTOVIA tokens (semantic roles, component colors, elevation).');
+  L.push('/// Register with `ThemeData(extensions: const <ThemeExtension<dynamic>>[AppTokens.dark])` and read with `AppTokens.of(context)`.');
+  L.push('/// The player and locked-episode overlay always use [AppTokens.dark].');
+  L.push('@immutable', 'class AppTokens extends ThemeExtension<AppTokens> {');
+  L.push(`  const AppTokens({${fields.map((f) => `required this.${f.name}`).join(', ')}});`, '');
   for (const f of fields) L.push(`  final ${f.type} ${f.name};`);
   L.push('');
   for (const th of THEMES) {
-    L.push(`  static const VyoraTokens ${th} = VyoraTokens(`);
+    L.push(`  static const AppTokens ${th} = AppTokens(`);
     for (const f of fields) L.push(`    ${f.name}: ${valueFor(f, th)},`);
     L.push('  );', '');
   }
-  L.push('  static VyoraTokens of(BuildContext context) => Theme.of(context).extension<VyoraTokens>() ?? dark;', '');
+  L.push('  static AppTokens of(BuildContext context) => Theme.of(context).extension<AppTokens>() ?? dark;', '');
   L.push('  @override');
-  L.push(`  VyoraTokens copyWith({${fields.map((f) => `${f.type}? ${f.name}`).join(', ')}}) {`);
-  L.push(`    return VyoraTokens(${fields.map((f) => `${f.name}: ${f.name} ?? this.${f.name}`).join(', ')});`);
+  L.push(`  AppTokens copyWith({${fields.map((f) => `${f.type}? ${f.name}`).join(', ')}}) {`);
+  L.push(`    return AppTokens(${fields.map((f) => `${f.name}: ${f.name} ?? this.${f.name}`).join(', ')});`);
   L.push('  }', '');
   L.push('  @override');
-  L.push('  VyoraTokens lerp(covariant ThemeExtension<VyoraTokens>? other, double t) {');
-  L.push('    if (other is! VyoraTokens) return this;');
-  L.push('    return VyoraTokens(');
+  L.push('  AppTokens lerp(covariant ThemeExtension<AppTokens>? other, double t) {');
+  L.push('    if (other is! AppTokens) return this;');
+  L.push('    return AppTokens(');
   for (const f of fields) L.push(f.type === 'Color' ? `      ${f.name}: Color.lerp(${f.name}, other.${f.name}, t)!,` : `      ${f.name}: BoxShadow.lerpList(${f.name}, other.${f.name}, t) ?? other.${f.name},`);
   L.push('    );', '  }', '}', '');
   return L.join('\n');
@@ -603,12 +603,12 @@ const outputs = {
   'tokens.css': css,
   'theme.css': buildTailwind(css),
   'tokens.ts': buildTs(),
-  'vyora_tokens.dart': buildDart(),
+  'app_tokens.dart': buildDart(),
 };
 const { rows, failed } = runContrast();
 outputs['contrast-report.md'] = [
   `<!-- ${HEADER} -->`,
-  '# VYORA contrast report',
+  '# DASTOVIA contrast report',
   '',
   'WCAG 2.x relative luminance (sRGB, 0.04045 threshold). Translucent colors are composited first; "over #FFFFFF" means a worst-case white video frame under the overlay.',
   '',
@@ -619,7 +619,7 @@ outputs['contrast-report.md'] = [
 ].join('\n');
 for (const [file, body] of Object.entries(outputs)) writeFileSync(join(DIST, file), body.endsWith('\n') ? body : body + '\n', 'utf8');
 
-console.log(`@vyora/design-tokens: ${ALL.length} tokens, themes: ${THEMES.join(', ')}`);
+console.log(`@platform/design-tokens: ${ALL.length} tokens, themes: ${THEMES.join(', ')}`);
 for (const f of Object.keys(outputs)) console.log(`  dist/${f}`);
 console.log(`  contrast checks: ${rows.length - failed}/${rows.length} pass`);
 if (failed) {

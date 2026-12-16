@@ -1,4 +1,4 @@
-# VYORA user flows
+# DASTOVIA user flows
 
 **Status:** v0.1 draft, 2026-12-16. Owner: UX architect.
 **Read with:** `SCREENS.md` (screen IDs, capability IDs `C-…`), `NAVIGATION.md` (routes, guards `G-…`), PRD section 3 (journeys `J-…`, critical journeys `CJ-…`), `BUSINESS_RULES.md` (`BR-…`). This document joins them: who does what, on which screen, with which call, and how each step recovers.
@@ -32,7 +32,7 @@ Each flow has a small diagram (shape of the flow, main branches) and a step tabl
 
 | Flow | Title | CJ / journey | Screens |
 |---|---|---|---|
-| F01 | Guest opens VYORA | CJ-01 · J-01 | V01, V02 |
+| F01 | Guest opens DASTOVIA | CJ-01 · J-01 | V01, V02 |
 | F02 | Guest watches episodes 1 to 10 | CJ-02, CJ-03 · J-02 | V08, V30, V10, V31 |
 | F03 | Guest tries to open episode 11 | CJ-04 · J-03 | V10, V11 |
 | F04 | Registration and guest-to-account merge | J-04 | V26, V25, merge prompt |
@@ -63,7 +63,7 @@ Each flow has a small diagram (shape of the flow, main branches) and a step tabl
 
 ## 2. Viewer flows
 
-### F01 Guest opens VYORA (CJ-01)
+### F01 Guest opens DASTOVIA (CJ-01)
 
 ```mermaid
 flowchart LR
@@ -79,7 +79,7 @@ flowchart LR
 
 | # | Actor | Screen | Action | API call | Success | Failure → recovery |
 |---|---|---|---|---|---|---|
-| 1 | G | V01 (web) or V02 (app) | Opens VYORA; on web taps "Start watching" | Landing content (C-LANDING) | Landing readable without a session | R-NET: landing is cached HTML |
+| 1 | G | V01 (web) or V02 (app) | Opens DASTOVIA; on web taps "Start watching" | Landing content (C-LANDING) | Landing readable without a session | R-NET: landing is cached HTML |
 | 2 | S | shell | Creates the guest session, 90 days sliding | Create guest session (C-GUEST) | Token stored; locale and content language set from the device | 3 retries with backoff → error state; landing still works (J-01 F2) |
 | 3 | G | consent dialog (EEA, UK, CH) | Accepts, rejects or customizes | Consent stored by the CMP and on the server | Choice kept; rejecting costs nothing | Dialog fails to load → no ads, no non-essential SDKs; feed works |
 | 4 | G | V02 | Sees the first video | Feed page (C-FEED), playback token (C-PLAY) | First frame ≤ 2.5 s p75 (NFR-PERF-01); muted on web with "Tap for sound" | Feed ranking down → popularity feed, silent |
@@ -242,7 +242,7 @@ flowchart TD
 | 2 Android | V | Play sheet | Confirms | Send purchase token (C-IAP-VERIFY) | Credited, then consumed, always within 3 days (BR-406) | PENDING → "Coins arrive when it completes" (BR-407). Not consumed in 24 h → alert in A22 |
 | 2 web | V | V17 | Adult account; in the EU ticks the delivery acknowledgement; pays on the provider page | Create checkout (C-CHECKOUT-WEB), then read status (C-PAYMENT-STATUS) | "Payment processing…", then coins, **only after the signed webhook** | Cancelled → back to V17, nothing charged. Webhook late → status keeps polling, inbox notice when credited. Minor → no web checkout. Daily limit → message (BR-409) |
 | 3 | S | none | Repays coin debt first, if any | Credit and repayment in one transaction (BR-710) | Wallet shows both rows | Mismatch found later → wallet frozen, finance case (BR-358) |
-| 4 | V | origin | Returns to the locked sheet | C-ACCESS | "Unlock for 50 coins" is now primary | Purchase bound to another VYORA user → coins go to that user, support log (BR-404) |
+| 4 | V | origin | Returns to the locked sheet | C-ACCESS | "Unlock for 50 coins" is now primary | Purchase bound to another DASTOVIA user → coins go to that user, support log (BR-404) |
 
 ### F08 Rewarded ad for coins (CJ-06, CJ-07)
 
@@ -766,11 +766,11 @@ flowchart TD
 | 11 Packages (Marketing QA) | S, MM | S28 | Instagram, YouTube, TikTok packages with cover, caption, tags, tracked link, alt text; Submit | Posts, links (C-POSTS, C-MKT-LINKS), submit (C-MKT-CAMPAIGN) | 17 deliverables checked off | Spelling, aspect, brand or rights issue → back to that item only |
 | Approval | SA | A39 | Approves the campaign or single posts | Decisions (C-MKT-CAMPAIGN) | Approved posts scheduled | Changes → comment; any later edit needs approval again (UR-06) |
 | Publish | S or MM | A38, A39 | API publish at the slot, or manual package | C-POSTS | Post URL stored | Platform error → Retry with the same post key; unknown result → check the account first. Token expired → A37 |
-| Attribution | S | `/go/{code}`, V30, V26 | Click → visit → registration → first episode → payment | C-LINK, attribution (UR-08) | Measured from VYORA events | No consent → click counted without a cookie; share of unknown shown |
+| Attribution | S | `/go/{code}`, V30, V26 | Click → visit → registration → first episode → payment | C-LINK, attribution (UR-08) | Measured from DASTOVIA events | No consent → click counted without a cookie; share of unknown shown |
 | 12 Analyze (Growth analyst, Advertising strategist) | MM, F | A39 Results, A36, A41 | Reads results after 48 h; starts experiments | C-MKT-METRICS, C-EXPERIMENTS | Imported, measured and estimated values kept apart | Account not connected → CSV import, or only measured data |
 | 13 Improve (Growth analyst, Community manager) | MM | A39 Learnings | Confirms what the data supports | Save learnings (C-MKT-CAMPAIGN) | Used as input to step 1 next time | Too little data → "No conclusion" is stored |
 
-Paid advertising stays a recommendation with a budget proposal: VYORA has no ad-buying call, and spend is recorded from invoices (UR-13).
+Paid advertising stays a recommendation with a budget proposal: DASTOVIA has no ad-buying call, and spend is recorded from invoices (UR-13).
 
 **Automation.** A super admin can let approved content kinds publish to one account without per-post approval, for ≤ 90 days (A37, UR-07). Marketing QA still runs, and the kill switch stops everything.
 
@@ -830,8 +830,8 @@ Briefs 3-5 need rules that BUSINESS_RULES.md doesn't contain yet. The flows and 
 | UR-10 | A public page is indexable only if it is published, its text in that locale is human-reviewed, it isn't thin (listings: at least 3 series), and the series isn't 18+. No one can override toward `index` | 3 | `seo.min_items_per_listing` |
 | UR-11 | Two-step sign-in: the AUTH-002 delay applies after 5 wrong codes in 15 min; 10 single-use recovery codes | 5 / 10 | `auth.mfa.*` |
 | UR-12 | G5 binds to the mastered delivery file, because that is what viewers get | n/a | n/a |
-| UR-13 | VYORA never buys advertising. Spend is recorded by finance from invoices or imports; a budget proposal needs founder approval outside the system | n/a | n/a |
-| UR-14 | Tracked links redirect only to VYORA paths, checked at creation and at click time | n/a | n/a |
+| UR-13 | DASTOVIA never buys advertising. Spend is recorded by finance from invoices or imports; a budget proposal needs founder approval outside the system | n/a | n/a |
+| UR-14 | Tracked links redirect only to DASTOVIA paths, checked at creation and at click time | n/a | n/a |
 | UR-15 | A scheduled post that couldn't go out within 60 min of its slot waits for a person | 60 min | `marketing.late_post_max_min` |
 
 ---

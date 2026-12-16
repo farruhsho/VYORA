@@ -12,7 +12,7 @@ export const API_PREFIX = '/api/v1';
 export const HEADERS = {
   /** UUIDv4 chosen by the client, reused on every retry of the same user action (BR-354). */
   idempotencyKey: 'Idempotency-Key',
-  /** Double-submit value of the `vyora_csrf` cookie. Required on unsafe methods when a cookie authenticates the call. */
+  /** Double-submit value of the `app_csrf` cookie. Required on unsafe methods when a cookie authenticates the call. */
   csrfToken: 'X-CSRF-Token',
   requestId: 'X-Request-Id',
   /** WEB | ANDROID | IOS. */
@@ -20,17 +20,17 @@ export const HEADERS = {
   appVersion: 'X-App-Version',
   /** Random per-install id. The server stores only its SHA-256 (BR-540). */
   installId: 'X-Install-Id',
-  /** Guest session token on mobile. The web sends the `vyora_gt` cookie instead. */
+  /** Guest session token on mobile. The web sends the `app_gt` cookie instead. */
   guestToken: 'X-Guest-Token',
   retryAfter: 'Retry-After',
 } as const;
 
 /** Cookies set by the API for the web app: SameSite=Lax, Secure outside local development, httpOnly except `csrfToken`. */
 export const COOKIES = {
-  accessToken: 'vyora_at',
-  refreshToken: 'vyora_rt',
-  guestToken: 'vyora_gt',
-  csrfToken: 'vyora_csrf',
+  accessToken: 'app_at',
+  refreshToken: 'app_rt',
+  guestToken: 'app_gt',
+  csrfToken: 'app_csrf',
 } as const;
 
 // ---- ids, text, time ---------------------------------------------------------------------------

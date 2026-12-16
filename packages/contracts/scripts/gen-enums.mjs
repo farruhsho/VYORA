@@ -71,7 +71,7 @@ function main() {
     return;
   }
   if (check) {
-    console.error('[gen-enums] src/generated/enums.ts is stale: run "npm run gen:enums -w @vyora/contracts"');
+    console.error('[gen-enums] src/generated/enums.ts is stale: run "npm run gen:enums -w @platform/contracts"');
     process.exitCode = 1;
     return;
   }

@@ -1,4 +1,4 @@
-# VYORA - Product Requirements Document (PRD)
+# DASTOVIA - Product Requirements Document (PRD)
 
 | Field | Value |
 |---|---|
@@ -8,7 +8,7 @@
 | Status | Draft for orchestrator review. Pricing, legal and market items need founder input (see section 10) |
 | Covers brief sections | 1, 2 (missing requirements), 6, 9, 10, 12, 13, 15, 16, 19 (critical journeys), 22, 23 |
 | Companion doc | `docs/BUSINESS_RULES.md`: exact, testable rules (BR-xxx) and configuration defaults. Where the two disagree, BUSINESS_RULES.md wins for numbers and algorithms, and this PRD wins for scope and priority |
-| Brand | "VYORA" and "Stories Without Limits" are provisional until trademark, domain and store checks are done (brief section 1) |
+| Brand | "DASTOVIA" and "Stories Without Limits" are provisional until trademark, domain and store checks are done (brief section 1) |
 
 ## 0. Conventions
 
@@ -27,7 +27,7 @@
 
 ## 1. Product summary (brief sections 1, 6)
 
-VYORA is one product with four systems on one NestJS backend. They share one identity system, one content DB, one entitlement engine and one wallet ledger.
+DASTOVIA is one product with four systems on one NestJS backend. They share one identity system, one content DB, one entitlement engine and one wallet ledger.
 
 | System | Users | Core job | Clients |
 |---|---|---|---|
@@ -140,7 +140,7 @@ Format: preconditions, then numbered steps, then **S** (success) and **F#** (fai
 
 ### 3.1 System A - Viewer journeys
 
-**J-01 Guest opens VYORA (CJ-01)**
+**J-01 Guest opens DASTOVIA (CJ-01)**
 - Pre: first launch, no account.
 - Steps:
   1. App or web starts. The client requests `POST /guest-sessions` and receives a guest token (server-side `guest_session`, device-bound, TTL 90 days sliding).
@@ -455,7 +455,7 @@ Format: preconditions, then numbered steps, then **S** (success) and **F#** (fai
 
 | CJ | Brief scenario | Journey | Key rules | Priority |
 |---|---|---|---|---|
-| CJ-01 | Guest opens VYORA | J-01 | BR-750, NFR-PERF-01 | P0 |
+| CJ-01 | Guest opens DASTOVIA | J-01 | BR-750, NFR-PERF-01 | P0 |
 | CJ-02 | Guest watches episode 1 | J-02 | BR-101, BR-201 | P0 |
 | CJ-03 | Guest watches episode 10 | J-02 | BR-101 | P0 |
 | CJ-04 | Guest tries to open episode 11 | J-03 | BR-102, BR-203 | P0 |
@@ -733,7 +733,7 @@ Each row: ID | Priority | Requirement. Acceptance criteria are inline after the 
 
 ### 6.1 Performance budgets (NFR-PERF)
 
-These are VYORA's own targets. "4G profile" means an emulated 10 Mbps down, 70 ms RTT. "Mid-tier Android" is defined by the mobile lead (reference device list in the test plan). All are measured in RUM at p75 unless stated.
+These are DASTOVIA's own targets. "4G profile" means an emulated 10 Mbps down, 70 ms RTT. "Mid-tier Android" is defined by the mobile lead (reference device list in the test plan). All are measured in RUM at p75 unless stated.
 
 | ID | Pri | Metric | Budget |
 |---|---|---|---|
@@ -790,7 +790,7 @@ Details are owned by the security agent. These are the product-level must-haves:
 | NFR-A11Y-02 | P0 | Path-based gestures (swipe feed, scrubbing) have single-pointer and keyboard alternatives (2.5.1, and 2.5.7 Dragging Movements, new in 2.2 [S13]). |
 | NFR-A11Y-03 | P0 | Captions available for every published episode in at least its original language (WCAG 1.2.2 Captions (Prerecorded), Level A, UNVERIFIED (model knowledge) for the criterion number; the requirement stands regardless). |
 | NFR-A11Y-04 | P2 | Audio description track. **Known conformance gap**: WCAG 2.2 AA includes 1.2.5 Audio Description (Prerecorded) (UNVERIFIED (model knowledge)). Until AI-generated AD exists, the conformance statement excludes media content for 1.2.5. Founder visibility required. |
-| NFR-A11Y-05 | P0 | Target size ≥ 24×24 CSS px on web (2.5.8 [S13]). VYORA standard for mobile is 44×44 pt (iOS) / 48×48 dp (Android). |
+| NFR-A11Y-05 | P0 | Target size ≥ 24×24 CSS px on web (2.5.8 [S13]). DASTOVIA standard for mobile is 44×44 pt (iOS) / 48×48 dp (Android). |
 | NFR-A11Y-06 | P0 | Focus visible and not obscured by sticky player overlays (2.4.11, new AA [S13]). |
 | NFR-A11Y-07 | P0 | Accessible authentication: no cognitive-function tests; paste and password managers allowed; OAuth/passkeys offered (3.3.8 [S13]). |
 | NFR-A11Y-08 | P0 | Contrast ≥ 4.5:1 for text over video (scrim behind overlays); all controls labelled; autoplaying media can be paused and muted with visible controls. |
@@ -894,7 +894,7 @@ Each item is now a requirement of this PRD. "Decision" is the default adopted. I
 | MR-27 | Data localization and market licensing | Russia (personal data localization law), Kazakhstan, Uzbekistan localization rules; mainland China online video licensing (all UNVERIFIED (model knowledge)) | No launch in RU/KZ/UZ/CN-mainland storefronts until legal review. Mandarin content targets non-mainland markets first. **Founder decision** on markets | P1 (legal) |
 | MR-28 | Customer support and dispute channel | Apple 1.2 requires published contact for UGC apps [S1]; payment disputes need a path | Help center + contact form + ticket IDs; payment-issue category; SLA 2 business days | P1 |
 | MR-29 | Account security for viewers | Account takeover leads to coin theft | Login alerts on new device; session list; optional MFA P2; refresh-token reuse detection (AUTH-004) | P1 |
-| MR-30 | Purchase recovery and orphaned purchases | Store purchase made while logged into another VYORA account | Purchases bound via `appAccountToken` (Apple) / `obfuscatedAccountId` (Google) [S4] to the VYORA user; support tool to re-link with audit | P1 |
+| MR-30 | Purchase recovery and orphaned purchases | Store purchase made while logged into another DASTOVIA account | Purchases bound via `appAccountToken` (Apple) / `obfuscatedAccountId` (Google) [S4] to the DASTOVIA user; support tool to re-link with audit | P1 |
 | MR-31 | Suspension effects on wallet and subscriptions | Suspended users may still be billed by stores | Suspended: no spend, no earn; store subscription continues (we cannot cancel Apple subs); notice tells the user how to cancel; Terms state this | P1 |
 | MR-32 | Web payment fraud and chargebacks | Card testing, friendly fraud | PSP risk tools; velocity limits (max 5 web purchases/day/user initially); chargeback handling BR-720..725 | P1 |
 | MR-33 | Randomized rewards / loot boxes | Apple 3.1.1 and Google policy require odds disclosure [S1][S5]; AdMob requires odds disclosure for random rewards [S8] | No randomized paid items. Any future random reward must disclose odds and show all outcomes | P0 (rule) |
@@ -908,7 +908,7 @@ Each item is now a requirement of this PRD. "Decision" is the default adopted. I
 | MR-41 | Kill switches and feature flags | Incidents in payments, ads or AI spend | Flags per platform/region (ADM-018), checked server-side | P0 |
 | MR-42 | Store review and sandbox in production | App reviewers test IAP against the production backend in sandbox (UNVERIFIED (model knowledge)) | Production accepts sandbox purchases into the TEST bucket only (BR-801); demo account for review | P0 |
 | MR-43 | Subscription price changes | Apple sends `PRICE_INCREASE` with consent status [S2] | Price-change flow; entitlement unaffected until store state changes | P1 |
-| MR-44 | Family Sharing | Apple `REVOKE` when a family member loses access [S2] | Family Sharing **off** for VYORA subscriptions initially (founder may enable); if on, handle REVOKE | P1 |
+| MR-44 | Family Sharing | Apple `REVOKE` when a family member loses access [S2] | Family Sharing **off** for DASTOVIA subscriptions initially (founder may enable); if on, handle REVOKE | P1 |
 | MR-45 | Pending purchases | Google purchases can be PENDING [S4] | No credit/entitlement until completed; UI shows pending | P0 |
 | MR-46 | Web rewarded-ad verification gap | GPT web rewarded sample shows client events only, mobile-optimized pages only [S9] | Lower caps and risk scoring for web rewards (BR-520) | P1 |
 | MR-47 | Ad placements for minors and premium | Trust and policy risk | Minors: non-personalized ads only, interstitials capped at half the adult frequency. Premium: no ads at all (BR-530..535, BR-1404) | P1 |
@@ -934,7 +934,7 @@ Only money, legal, brand or irreversible items. Engineering defaults are already
 7. **Revenue recognition** of coins (spend order affects timing): accountant to confirm (BUSINESS_RULES.md BR-311).
 8. **Family Sharing** for subscriptions (default off) and **US storefront web-checkout link-outs** (default off).
 9. **AI budget**: platform monthly AI budget. Default is 0, which blocks all paid generation until set (BR-1201).
-10. **Brand**: VYORA remains provisional until trademark and domain checks.
+10. **Brand**: DASTOVIA remains provisional until trademark and domain checks.
 
 ---
 

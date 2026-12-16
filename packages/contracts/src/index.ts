@@ -1,4 +1,5 @@
-/** Public surface of @vyora/contracts. */
+/** Public surface of @platform/contracts. */
+export * from './brand';
 export * from './generated/enums';
 export * from './common';
 export * from './errors';

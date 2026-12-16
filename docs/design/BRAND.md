@@ -1,13 +1,13 @@
-# VYORA brand identity and design system
+# DASTOVIA brand identity and design system
 
 **Status:** v0.1 draft, 2026-12-16. Owner: Lead Product Designer.
-**The name is provisional.** NAMING.md found a live film-and-series streaming site trading as "VYORA" on vyora.tv. The founder decides the final name. Everything in this document except §4 (logo) and §10 (app icon) is name-agnostic: colors, type, tokens and motion survive a rename unchanged.
+**The name is provisional.** NAMING.md found a live film-and-series streaming site trading as "DASTOVIA" on vyora.tv. The founder decides the final name. Everything in this document except §4 (logo) and §10 (app icon) is name-agnostic: colors, type, tokens and motion survive a rename unchanged.
 
 | Asset | Path |
 |---|---|
 | Tokens (source of truth) | `packages/design-tokens/tokens.json`, built to `dist/` (CSS, Tailwind v4, TS, Dart) |
 | Contrast report (generated) | `packages/design-tokens/dist/contrast-report.md` (76/76 pairs pass) |
-| Wordmark, dark background / light background | `docs/design/logo/vyora-wordmark.svg` / `vyora-wordmark-light.svg` |
+| Wordmark, dark background / light background | `docs/design/logo/vyora-wordmark.svg` / `dastovia-wordmark-light.svg` |
 | Symbol | `docs/design/logo/vyora-symbol.svg` |
 | App icon master (1024) | `docs/design/logo/app-icon.svg` |
 | Name research | `docs/design/NAMING.md` |
@@ -65,7 +65,7 @@ Brand line: **Stories Without Limits.** Supporting lines (EN, to be localized, n
 - No text inside images, icons or the logo. All copy is a string resource.
 - Gender-neutral by default. Avoid idioms, puns and culture-bound humor in source strings; add translator notes where tone matters.
 - Uzbek Latin uses U+02BB (ʻ) in oʻ/gʻ, not an ASCII apostrophe. Inter covers it (§6).
-- Write the brand in copy as **VYORA** (matching the founder brief) until the name is final.
+- Write the brand in copy as **DASTOVIA** (matching the founder brief) until the name is final.
 
 ## 4. Logo
 
@@ -89,9 +89,9 @@ Brand line: **Stories Without Limits.** Supporting lines (EN, to be localized, n
 ### 4.4 Versions
 | Version | Use |
 |---|---|
-| Wordmark Ink 50 (`vyora-wordmark.svg`) | Default: dark UI, splash, marketing on dark |
-| Wordmark Ink 950 (`vyora-wordmark-light.svg`) | Light backgrounds, documents, admin light theme |
-| Symbol Lumen 500 (`vyora-symbol.svg`) | Dark backgrounds, avatar, watermark (at 60% opacity, bottom-left, never over subtitles) |
+| Wordmark Ink 50 (`dastovia-wordmark.svg`) | Default: dark UI, splash, marketing on dark |
+| Wordmark Ink 950 (`dastovia-wordmark-light.svg`) | Light backgrounds, documents, admin light theme |
+| Symbol Lumen 500 (`dastovia-symbol.svg`) | Dark backgrounds, avatar, watermark (at 60% opacity, bottom-left, never over subtitles) |
 | Symbol on light | Recolor to Lumen 700 `#AD6505` (4.53:1 on white) or Ink 950. Lumen 500 on white is only 2.14:1, so don't use it |
 | One-color | All white or all Ink 950 for emboss, single-color print and partner co-branding |
 | Lockups (to do) | Horizontal: symbol height = cap height × 1.2, gap = 0.6 × cap height. Stacked: symbol above, centred. Deliver as SVG once the name is final |
@@ -207,7 +207,7 @@ Why this pairing: a high-contrast condensed serif gives the prestige drama tone 
 Rules: the display serif is used only at 24px and above, never for UI controls. Text is never below 12px except `label-sm` badges at 11px. Body lines run 45–75 characters (`size.reading-max` 680px). Use sentence case. No ALL CAPS except badge labels in Latin or Cyrillic, and never by CSS `text-transform` for Turkish (dotted/dotless i) or for scripts without case. No faux bold or italic. Coins, prices and timecodes always use tabular figures. Users can scale text to 200%: web sizes are in `rem` and Flutter honours `textScaler`.
 
 ### 6.3 Script coverage and fallback strategy
-| Script / languages | UI (sans) | Display | Adjustments (automatic via `[lang]` on web, `VyoraTypography.forLanguage` on Flutter) |
+| Script / languages | UI (sans) | Display | Adjustments (automatic via `[lang]` on web, `AppTypography.forLanguage` on Flutter) |
 |---|---|---|---|
 | Latin (en-GB, en-US, uz-Latn, tr, it, de, es, fr), Cyrillic (ru, kk, ky, uz-Cyrl) | Inter | Noto Serif Display wdth 80 | None |
 | Arabic (ar), RTL | Noto Sans Arabic → Inter | Noto Naskh Arabic | Line-height ×1.12, tracking 0 (spacing breaks joining), no condensed width, mirrored layout |
@@ -233,7 +233,7 @@ Rules:
 - Sizes: 16, 20, 24 (default), 28 (player rail), 32.
 - Active or selected state: fill closed shapes (`fill="currentColor"`) for heart, bookmark, house and star. Otherwise switch to text.primary and an underline indicator.
 - Every icon-only control has an accessible name and a hit area of at least 44px. Mirror directional icons in RTL (chevrons, arrows, send, list); don't mirror media icons (play, rewind).
-- Custom icons (coin, coin-unlock, episode-locked, VYORA symbol) are drawn on the same 24px grid, 2px padding, stroke 1.75, round joins. The coin is a circle with an inset spark, never a "$".
+- Custom icons (coin, coin-unlock, episode-locked, DASTOVIA symbol) are drawn on the same 24px grid, 2px padding, stroke 1.75, round joins. The coin is a circle with an inset spark, never a "$".
 
 | Action | Lucide name (verified to exist in lucide-static 1.93.0) |
 |---|---|
@@ -312,7 +312,7 @@ Triggered by OS `prefers-reduced-motion` on web, `MediaQuery.disableAnimations` 
 
 ## 10. App icon
 
-| Platform | Requirement (source) | VYORA implementation |
+| Platform | Requirement (source) | DASTOVIA implementation |
 |---|---|---|
 | iOS / iPadOS / macOS | Square 1024 × 1024 px layout, unmasked layers; the system applies rounded-corner masking. Appearances: default, dark, clear light, clear dark, tinted light, tinted dark ([Apple HIG, app icons](https://developer.apple.com/design/human-interface-guidelines/app-icons); text read via its [JSON](https://developer.apple.com/tutorials/data/design/human-interface-guidelines/app-icons.json)) | `app-icon.svg` is full-bleed and square with no baked corners. Layers for Icon Composer: background (Ink 950 plus glow) and foreground (symbol). Dark appearance: same art. Tinted: white symbol on transparent, system tints it |
 | Android adaptive | Foreground and background layers of 108 × 108 dp. Inner 66 × 66 dp is the safe zone; the logo is at least 48 dp and at most 66 dp; the outer 18 dp per side is reserved for masks and effects. Optional `monochrome` layer for themed icons on Android 13+ ([Android Developers](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive)) | Background = Ink 950 plus glow; foreground = symbol scaled into the safe circle (in the master, every vertex is within 309px of centre against a 313px limit); monochrome = symbol silhouette |

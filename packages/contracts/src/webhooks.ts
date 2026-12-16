@@ -8,7 +8,7 @@
  *   3. process it in a job, which asks the provider's API for the true state and never trusts the payload alone.
  * A callback therefore cannot grant anything by itself. Monitoring and replay are in routes/security.routes.ts.
  *
- * The provider formats below list only the fields VYORA reads, and stay open to new ones. Sources: docs/research/
+ * The provider formats below list only the fields DASTOVIA reads, and stay open to new ones. Sources: docs/research/
  * monetization.md 1.3, 2.4, 3.3 and 5 (ads, Google, Apple, Stripe), infrastructure.md 1.2 (Cloudflare Stream),
  * video-providers.md and audio-lipsync-llm.md (AI).
  */

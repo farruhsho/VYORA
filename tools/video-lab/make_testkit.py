@@ -1,4 +1,4 @@
-"""Generate the VYORA video-lab standard test kit (all synthetic, no third-party rights).
+"""Generate the DASTOVIA video-lab standard test kit (all synthetic, no third-party rights).
 
 Usage: python -I make_testkit.py <out_dir>
 Produces: photos/photo_1..5.jpg (1080x1920), clips/clip_1..3.mp4 (mixed aspect ratios),
@@ -126,18 +126,18 @@ ff("-f", "lavfi", "-i", "life=s=180x320:mold=10:r=25:ratio=0.1:death_color=#1a10
 
 SCRIPT = [
     (0.0, 4.5, "Some stories are too big for one screen."),
-    (4.5, 9.5, "VYORA brings you cinematic short dramas, made for your phone."),
+    (4.5, 9.5, "DASTOVIA brings you cinematic short dramas, made for your phone."),
     (9.5, 15.0, "Swipe into love, mystery and revenge, one minute at a time."),
     (15.0, 21.0, "Watch the first ten episodes free. No sign-up needed."),
     (21.0, 27.5, "Unlock the rest with coins, rewards or Premium."),
     (27.5, 33.0, "In your language, wherever you are."),
-    (33.0, 38.0, "VYORA. Stories without limits. Download now."),
+    (33.0, 38.0, "DASTOVIA. Stories without limits. Download now."),
 ]
 (OUT / "script.txt").write_text(
-    "VYORA app promo. Vertical 9:16, 35-40 s, energetic and cinematic.\n\nVOICE-OVER:\n"
+    "DASTOVIA app promo. Vertical 9:16, 35-40 s, energetic and cinematic.\n\nVOICE-OVER:\n"
     + "\n".join(t for _, _, t in SCRIPT)
     + "\n\nVISUAL NOTES: open on the city night shot, cut on the beat, use all 5 photos and 3 clips, "
-    "end card with the VYORA wordmark and 'Download now'.\n",
+    "end card with the DASTOVIA wordmark and 'Download now'.\n",
     encoding="utf-8",
 )
 
@@ -172,12 +172,12 @@ ps = (
 subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
 
 (OUT / "README.md").write_text(
-    "# VYORA video-lab standard test kit\n\nAll assets were generated synthetically on 2026-12-16 by `make_testkit.py` "
+    "# DASTOVIA video-lab standard test kit\n\nAll assets were generated synthetically on 2026-12-16 by `make_testkit.py` "
     "(PIL drawings, FFmpeg lavfi sources, Windows SAPI speech). There are no third-party rights.\n\n"
     "- photos/photo_1..5.jpg: 1080×1920 stills (sunset, city at night, product, portrait silhouette, ocean)\n"
     "- clips/clip_1: 1080×1920, 30 fps, 6 s, ambient audio · clip_2: **1920×1080 landscape**, 30 fps, 8 s, tone · "
     "clip_3: 720×1280, **25 fps**, 7 s, **silent**\n"
-    "- script.txt: a 7-line VO script for a VYORA app promo (35–40 s)\n"
+    "- script.txt: a 7-line VO script for a DASTOVIA app promo (35–40 s)\n"
     "- audio/music.wav: a 40 s synthetic 120 BPM music bed · audio/voiceover_sapi.wav: Windows SAPI reference VO\n"
     "- subtitles.srt: timed to the script\n\n"
     "Task for every tool: a 30–45 s vertical 1080×1920 promo with music, voice-over, subtitles, transitions and dynamic cutting, delivered as a final MP4.\n",

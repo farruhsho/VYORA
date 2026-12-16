@@ -1,4 +1,4 @@
-# VYORA video-tools lab helpers
+# DASTOVIA video-tools lab helpers
 
 The lab itself lives **outside** the repo, at `C:/project/vyora-lab/` (clones, venvs, model weights and renders are too large for git). These helpers recreate it:
 

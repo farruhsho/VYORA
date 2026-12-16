@@ -1,4 +1,4 @@
-# VYORA — Master plan
+# DASTOVIA — Master plan
 
 Scope source: `docs/FOUNDER_BRIEF.md`. Priorities follow brief section 22 (P0 → P3). Detailed parallel work packages are in `docs/IMPLEMENTATION_PLAN.md` (written by the architect).
 
@@ -6,7 +6,7 @@ Scope source: `docs/FOUNDER_BRIEF.md`. Priorities follow brief section 22 (P0 �
 
 The orchestrator (main Claude session) runs **one workflow per phase** and reviews the results between phases:
 
-1. **Discovery** (`vyora-discovery`): parallel research agents write `docs/research/*.md`; a synthesis writes `docs/RESEARCH_REPORT.md`. The PRD and business-rules author, the brand/tokens designer and the UX screen-spec designer run alongside. The architect starts after the PRD and API research are in, then two adversarial reviewers check its output and the architect fixes it.
+1. **Discovery** (`dastovia-discovery`): parallel research agents write `docs/research/*.md`; a synthesis writes `docs/RESEARCH_REPORT.md`. The PRD and business-rules author, the brand/tokens designer and the UX screen-spec designer run alongside. The architect starts after the PRD and API research are in, then two adversarial reviewers check its output and the architect fixes it.
 2. **Foundation** (orchestrator, inline): workspace, skeletons, dev DB, dependency install, migration and seed. Only the orchestrator edits shared wiring files.
 3. **Implementation**: one agent per work package with exclusive file ownership, built against `packages/contracts` (the API contract) and `schema.prisma` (frozen during the phase; change requests go to the orchestrator).
 4. **Integration**: the orchestrator wires the modules, builds, typechecks and tests, then fixes.

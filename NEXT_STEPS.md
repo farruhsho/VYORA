@@ -1,13 +1,13 @@
-# VYORA — Next steps (exact, in order)
+# DASTOVIA — Next steps (exact, in order)
 
 _Last updated: 2026-12-16 (session 1)._
 
-1. **Wait for or verify the `vyora-discovery` workflow outputs** (list in `PROJECT_STATUS.md`). If any are missing, regenerate only those.
+1. **Wait for or verify the `dastovia-discovery` workflow outputs** (list in `PROJECT_STATUS.md`). If any are missing, regenerate only those.
 2. **Finish the foundation scaffold** (orchestrator only):
    - Root `package.json` with npm workspaces `apps/backend`, `apps/web`, `packages/*`. Root `.gitignore` and `.editorconfig`.
    - `apps/backend`: NestJS 11 skeleton, with config, Prisma service, health endpoint, error envelope filter, request-id, Swagger, Jest.
-   - `apps/web`: Next.js 16 + Tailwind 4 skeleton that consumes `@vyora/design-tokens` and `@vyora/contracts`.
-   - `scripts/dev-db.mjs`: starts embedded Postgres 17 on port 54329 with data in `.dev/pg`. Create databases `vyora_dev` and `vyora_test`.
+   - `apps/web`: Next.js 16 + Tailwind 4 skeleton that consumes `@platform/design-tokens` and `@platform/contracts`.
+   - `scripts/dev-db.mjs`: starts embedded Postgres 17 on port 54329 with data in `.dev/pg`. Create databases `app_dev` and `app_test`.
    - Install all dependencies up front, so the parallel agents don't run `npm install` concurrently.
 3. **Architecture amendment for briefs 3 and 4**: after the discovery workflow, run one architect pass (plus a review) to add:
    - security: MFA (TOTP), device and session management, SSRF guard, upload validation and scanning hook, bot/abuse signals, payment reconciliation, fraud flags

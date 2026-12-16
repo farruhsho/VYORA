@@ -1,8 +1,8 @@
 {
-  "name": "vyora",
+  "name": "platform",
   "version": "0.1.0",
   "private": true,
-  "description": "VYORA - Stories Without Limits. AI-powered vertical short-drama platform (monorepo).",
+  "description": "DASTOVIA - Stories Without Limits. AI-powered vertical short-drama platform (monorepo).",
   "workspaces": [
     "apps/backend",
     "apps/web",
@@ -14,13 +14,13 @@
   "scripts": {
     "db:start": "node scripts/dev-db.mjs",
     "db:check": "node scripts/check-schema.mjs",
-    "build:packages": "npm run build -w @vyora/design-tokens --if-present && npm run build -w @vyora/contracts --if-present",
-    "dev:backend": "npm run start:dev -w @vyora/backend",
-    "dev:web": "npm run dev -w @vyora/web",
+    "build:packages": "npm run build -w @platform/design-tokens --if-present && npm run build -w @platform/contracts --if-present",
+    "dev:backend": "npm run start:dev -w @platform/backend",
+    "dev:web": "npm run dev -w @platform/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "build": "npm run build:packages && npm run build -w @vyora/backend && npm run build -w @vyora/web"
+    "build": "npm run build:packages && npm run build -w @platform/backend && npm run build -w @platform/web"
   },
   "devDependencies": {
     "embedded-postgres": "17.12.0-beta.19",

@@ -1,8 +1,8 @@
 {
-  "name": "@vyora/contracts",
+  "name": "@platform/contracts",
   "version": "0.1.0",
   "private": true,
-  "description": "VYORA shared API contract: zod schemas, inferred TypeScript types, permission catalog and the REST route table.",
+  "description": "DASTOVIA shared API contract: zod schemas, inferred TypeScript types, permission catalog and the REST route table.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "sideEffects": false,

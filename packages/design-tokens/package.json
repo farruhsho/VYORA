@@ -1,8 +1,8 @@
 {
-  "name": "@vyora/design-tokens",
+  "name": "@platform/design-tokens",
   "version": "0.1.0",
   "private": true,
-  "description": "VYORA design tokens: one tokens.json source generating CSS custom properties, a Tailwind v4 theme, TypeScript and Flutter (Dart) outputs.",
+  "description": "DASTOVIA design tokens: one tokens.json source generating CSS custom properties, a Tailwind v4 theme, TypeScript and Flutter (Dart) outputs.",
   "type": "module",
   "files": [
     "dist",
@@ -16,7 +16,7 @@
     "./tokens.css": "./dist/tokens.css",
     "./theme.css": "./dist/theme.css",
     "./tokens.json": "./tokens.json",
-    "./dart": "./dist/vyora_tokens.dart",
+    "./dart": "./dist/app_tokens.dart",
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },

@@ -1,4 +1,4 @@
-# VYORA — Milestones and tasks
+# DASTOVIA — Milestones and tasks
 
 Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (reason)
 
@@ -58,7 +58,7 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 - [ ] Find and test stronger alternatives: AI editing, photo-to-video, local AI video generation (GPU 8 GB), TTS/STT/lip-sync, visual timeline editor, Claude Code control (CLI/MCP)
 - [ ] Standard test: 5 photos + 3 clips + script + audio + subtitles, rendered as a 30–45 s 1080×1920 ad with music, voice-over, subtitles and transitions
 - [ ] Write `docs/video/{VERIFIED_VIDEO_REPOSITORIES,VIDEO_TOOLS_TEST_RESULTS,VIDEO_TOOLS_LICENSE_AUDIT,VIDEO_STUDIO_INTEGRATION_PLAN,VIDEO_STUDIO_IMPLEMENTATION_STATUS}.md`
-- [ ] Build the VYORA Video Agent (CLI + MCP for Claude Code, a backend render worker, a web timeline editor), with free local tools first and paid providers as options
+- [ ] Build the DASTOVIA Video Agent (CLI + MCP for Claude Code, a backend render worker, a web timeline editor), with free local tools first and paid providers as options
 
 ## M10: Security, scale, SEO, growth (brief 3)
 - [ ] Amend the architecture: MFA, device/session management, SSRF guard, upload validation and scanning, bot/abuse detection, reconciliation, fraud signals, AI quotas and spending limits, worker isolation, dead-letter queues

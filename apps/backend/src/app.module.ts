@@ -1,7 +1,5 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { EventEmitterModule } from '@nestjs/event-emitter';
-import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AppConfigModule } from './config/config.module';
@@ -45,8 +43,6 @@ import { genRequestId } from './common/middleware/request-id';
         { name: 'default', ttl: config.get('THROTTLE_TTL_MS'), limit: config.get('THROTTLE_LIMIT') },
       ],
     }),
-    EventEmitterModule.forRoot({ wildcard: false, maxListeners: 50 }),
-    ScheduleModule.forRoot(),
     PrismaModule,
     HealthModule,
     // Feature modules are added here during integration.

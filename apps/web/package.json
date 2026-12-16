@@ -1,5 +1,5 @@
 {
-  "name": "@vyora/web",
+  "name": "@platform/web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -11,8 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vyora/contracts": "0.1.0",
-    "@vyora/design-tokens": "0.1.0",
+    "@platform/contracts": "0.1.0",
+    "@platform/design-tokens": "0.1.0",
     "next": "16.5.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -39,5 +39,5 @@
     "jsdom": "^26.1.0",
     "vitest": "^3.2.0"
   },
-  "description": "VYORA web: viewer (/), Creator Studio (/studio), Super Admin (/admin)"
+  "description": "DASTOVIA web: viewer (/), Creator Studio (/studio), Super Admin (/admin)"
 }

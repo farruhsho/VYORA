@@ -1,17 +1,17 @@
 // Local development PostgreSQL 17 without Docker (decision D-003).
 // Starts a real Postgres server from the embedded-postgres npm binaries,
-// creates the vyora_dev and vyora_test databases, and stays in the foreground.
+// creates the app_dev and app_test databases, and stays in the foreground.
 // Usage: npm run db:start   (Ctrl+C to stop)
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const PORT = Number(process.env.VYORA_DEV_PG_PORT ?? 54329);
-const USER = 'vyora';
-const PASSWORD = 'vyora_dev_only'; // local-only credential; never used outside this machine
+const PORT = Number(process.env.APP_DEV_PG_PORT ?? 54329);
+const USER = 'app';
+const PASSWORD = 'app_dev_only'; // local-only credential; never used outside this machine
 const dataDir = resolve(process.cwd(), '.dev/pg');
-const DATABASES = ['vyora_dev', 'vyora_test'];
+const DATABASES = ['app_dev', 'app_test'];
 
 const server = new EmbeddedPostgres({
   databaseDir: dataDir,
@@ -40,7 +40,7 @@ for (const db of DATABASES) {
 await admin.end();
 
 console.log(`[dev-db] PostgreSQL ready on localhost:${PORT}`);
-console.log(`[dev-db] DATABASE_URL=postgresql://${USER}:${PASSWORD}@localhost:${PORT}/vyora_dev?schema=public`);
+console.log(`[dev-db] DATABASE_URL=postgresql://${USER}:${PASSWORD}@localhost:${PORT}/app_dev?schema=public`);
 
 const stop = async () => {
   console.log('\n[dev-db] stopping...');

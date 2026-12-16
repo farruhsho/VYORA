@@ -1,4 +1,4 @@
-# VYORA navigation and information architecture
+# DASTOVIA navigation and information architecture
 
 **Status:** v0.2 draft, 2026-12-16. Owner: UX architect. Covers brief 1 sections 7.2-7.5, 9, 12, 15 and the screens briefs 3, 4 and 5 add.
 **Inputs:** `docs/design/BRAND.md`, `packages/design-tokens/tokens.json`, `docs/PRODUCT_REQUIREMENTS.md` (PRD, IDs like `FEED-006`), `docs/BUSINESS_RULES.md` (IDs like `BR-201`), decisions D-001..D-014.
@@ -40,7 +40,7 @@ Media chrome (player, locked overlay) is always the dark theme (`tokens.json` th
 ## 2. Viewer information architecture
 
 ```
-VYORA viewer
+DASTOVIA viewer
 ├── Landing (web only, public)                       V01
 ├── For You  ── vertical feed [For You | Following | Trending]   V02
 │     └── series mode (player) /series/:slug/ep/:n   V10 (+ locked state V11)
@@ -110,7 +110,7 @@ Tab behaviour rules:
 ```
 compact / sm  (<840)                         md (840-1199)                          lg+ (>=1200)
 +--------------------------+    +----+--------------------------------+   +------------+-----------------------------------------+
-| [logo]   [search] [bell] |    |logo|                  [coins] [ava] |   | VYORA      |                       [search] [coins][ava]|
+| [logo]   [search] [bell] |    |logo|                  [coins] [ava] |   | DASTOVIA      |                       [search] [coins][ava]|
 |                          |    | FY |                                |   | For You    |                                          |
 |        page content      |    | Dis|      page content              |   | Discover   |   page content (max 1440, centred at xl) |
 |                          |    | Rew|      (feed = centred 9:16      |   | Rewards    |   feed = centred 9:16 column, full      |
@@ -159,7 +159,7 @@ apps/web/src/
     layout.tsx                      fonts (BRAND 6), tokens CSS, theme
     robots.ts                       allow public pages; disallow /studio, /admin, /api, /go and the account paths; lists every sitemap file
     sitemaps/{series,episodes,genres,collections,languages}/sitemap.ts   split with generateSitemaps; indexable URLs only (UR-10)
-    go/[code]/route.ts              tracked short link: records the click (C-LINK), redirects to a VYORA path
+    go/[code]/route.ts              tracked short link: records the click (C-LINK), redirects to a DASTOVIA path
     [locale]/
       layout.tsx                    i18n provider, <html lang dir>, consent (CMP) bootstrap
       (marketing)/page.tsx          V01 landing                              SSR+ISR  index
@@ -524,7 +524,7 @@ Moderators, finance and localization reviewers have no Studio nav except: `local
 | N-D9 | `/settings/security` replaces `/settings/devices` and adds two-step sign-in for viewers | One place for account safety; same enrolment flow for staff and viewers (brief 3.1) |
 | N-D10 | Marketing and SEO sit in one Admin group "Growth"; campaign building stays in Studio, approval and publishing in Admin | Mirrors S23 → A34: producers prepare, a different person approves |
 | N-D11 | Permission rows 40-51 and the derived roles marketing_manager and security_analyst | Briefs 3-5 add duties no existing role has; approval rights stay with super admin by default |
-| N-D12 | Tracked links use `/go/{code}` and may only target VYORA paths | Click recording without an open redirect |
+| N-D12 | Tracked links use `/go/{code}` and may only target DASTOVIA paths | Click recording without an open redirect |
 
 ## 14. Sources
 

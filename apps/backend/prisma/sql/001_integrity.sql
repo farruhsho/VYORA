@@ -1,5 +1,5 @@
 -- =============================================================================
--- VYORA 001_integrity.sql  (PostgreSQL 17)
+-- DASTOVIA 001_integrity.sql  (PostgreSQL 17)
 -- -----------------------------------------------------------------------------
 -- Database-level invariants that Prisma schema language cannot express:
 --   1. helper functions                     6. CHECK constraints (per domain)
@@ -19,29 +19,29 @@
 --   VY003 wallet reconciliation mismatch (BR-358)   VY006 forbidden state transition
 --
 -- Session switches (GUCs, default off):
---   vyora.allow_purge    = 'on'  -> retention jobs may DELETE rows older than the table's retention
---   vyora.allow_truncate = 'on'  -> TRUNCATE allowed, and only in a database whose name ends in _test
+--   app.allow_purge    = 'on'  -> retention jobs may DELETE rows older than the table's retention
+--   app.allow_truncate = 'on'  -> TRUNCATE allowed, and only in a database whose name ends in _test
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
 -- 1. HELPERS
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION vyora_is_country(p text) RETURNS boolean
+CREATE OR REPLACE FUNCTION app_is_country(p text) RETURNS boolean
   LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT p ~ '^[A-Z]{2}$' $$;
 
-CREATE OR REPLACE FUNCTION vyora_is_currency(p text) RETURNS boolean
+CREATE OR REPLACE FUNCTION app_is_currency(p text) RETURNS boolean
   LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT p ~ '^[A-Z]{3}$' $$;
 
-CREATE OR REPLACE FUNCTION vyora_is_lang(p text) RETURNS boolean
+CREATE OR REPLACE FUNCTION app_is_lang(p text) RETURNS boolean
   LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT p ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$' $$;
 
-CREATE OR REPLACE FUNCTION vyora_all_countries(p text[]) RETURNS boolean
+CREATE OR REPLACE FUNCTION app_all_countries(p text[]) RETURNS boolean
   LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT coalesce(bool_and(c ~ '^[A-Z]{2}$'), true) FROM unnest(p) AS c $$;
 
-CREATE OR REPLACE FUNCTION vyora_all_langs(p text[]) RETURNS boolean
+CREATE OR REPLACE FUNCTION app_all_langs(p text[]) RETURNS boolean
   LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT coalesce(bool_and(c ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'), true) FROM unnest(p) AS c $$;
 
-CREATE OR REPLACE FUNCTION vyora_is_hex64(p text) RETURNS boolean
+CREATE OR REPLACE FUNCTION app_is_hex64(p text) RETURNS boolean
   LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT p ~ '^[0-9a-f]{64}$' $$;
 
 -- -----------------------------------------------------------------------------
@@ -49,36 +49,36 @@ CREATE OR REPLACE FUNCTION vyora_is_hex64(p text) RETURNS boolean
 -- -----------------------------------------------------------------------------
 
 -- 2a. Strictly append-only: no UPDATE, no DELETE, ever.
-CREATE OR REPLACE FUNCTION vyora_forbid_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_forbid_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'table % is append-only: % is not allowed', TG_TABLE_NAME, TG_OP
     USING ERRCODE = 'VY001', HINT = 'Write a compensating row (e.g. REVERSAL) instead.';
 END $$;
 
 -- 2b. Append-only with retention purge. TG_ARGV[0] = retention interval, TG_ARGV[1] = timestamp column.
---     DELETE passes only when vyora.allow_purge = 'on' AND the row is older than the retention.
-CREATE OR REPLACE FUNCTION vyora_append_only_with_purge() RETURNS trigger LANGUAGE plpgsql AS $$
+--     DELETE passes only when app.allow_purge = 'on' AND the row is older than the retention.
+CREATE OR REPLACE FUNCTION app_runtimeend_only_with_purge() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_ts timestamptz;
 BEGIN
-  IF TG_OP = 'DELETE' AND coalesce(current_setting('vyora.allow_purge', true), 'off') = 'on' THEN
+  IF TG_OP = 'DELETE' AND coalesce(current_setting('app.allow_purge', true), 'off') = 'on' THEN
     EXECUTE format('SELECT ($1).%I', TG_ARGV[1]) INTO v_ts USING OLD;
     IF v_ts < now() - TG_ARGV[0]::interval THEN
       RETURN OLD;
     END IF;
   END IF;
   RAISE EXCEPTION 'table % is append-only: % is not allowed', TG_TABLE_NAME, TG_OP
-    USING ERRCODE = 'VY001', HINT = 'Retention purge requires vyora.allow_purge=on and rows older than ' || TG_ARGV[0];
+    USING ERRCODE = 'VY001', HINT = 'Retention purge requires app.allow_purge=on and rows older than ' || TG_ARGV[0];
 END $$;
 
 -- 2c. Insert-only: UPDATE forbidden, DELETE allowed (owner cascade, e.g. expired guest sessions).
-CREATE OR REPLACE FUNCTION vyora_forbid_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_forbid_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'table % is insert-only: UPDATE is not allowed', TG_TABLE_NAME USING ERRCODE = 'VY001';
 END $$;
 
 -- 2d. No DELETE (financial / entitlement state rows are closed by status, never removed).
-CREATE OR REPLACE FUNCTION vyora_forbid_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_forbid_delete() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'rows of % are never deleted', TG_TABLE_NAME USING ERRCODE = 'VY001';
 END $$;
@@ -86,97 +86,97 @@ END $$;
 -- strictly append-only ledgers
 DROP TRIGGER IF EXISTS trg_coin_transactions_append_only ON coin_transactions;
 CREATE TRIGGER trg_coin_transactions_append_only BEFORE UPDATE OR DELETE ON coin_transactions
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_mutation();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_mutation();
 
 DROP TRIGGER IF EXISTS trg_coin_operations_append_only ON coin_operations;
 CREATE TRIGGER trg_coin_operations_append_only BEFORE UPDATE OR DELETE ON coin_operations
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_mutation();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_mutation();
 
 DROP TRIGGER IF EXISTS trg_wallet_debt_ledger_append_only ON wallet_debt_ledger;
 CREATE TRIGGER trg_wallet_debt_ledger_append_only BEFORE UPDATE OR DELETE ON wallet_debt_ledger
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_mutation();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_mutation();
 
 DROP TRIGGER IF EXISTS trg_entitlement_events_append_only ON entitlement_events;
 CREATE TRIGGER trg_entitlement_events_append_only BEFORE UPDATE OR DELETE ON entitlement_events
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_mutation();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_mutation();
 
 DROP TRIGGER IF EXISTS trg_generation_cost_lines_append_only ON generation_cost_lines;
 CREATE TRIGGER trg_generation_cost_lines_append_only BEFORE UPDATE OR DELETE ON generation_cost_lines
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_mutation();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_mutation();
 
 DROP TRIGGER IF EXISTS trg_expense_records_append_only ON expense_records;
 CREATE TRIGGER trg_expense_records_append_only BEFORE UPDATE OR DELETE ON expense_records
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_mutation();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_mutation();
 
 -- append-only with retention purge (PRD 9.4: analytics 13 months, audit 7 years; webhooks kept 7 years)
 DROP TRIGGER IF EXISTS trg_analytics_events_append_only ON analytics_events;
 CREATE TRIGGER trg_analytics_events_append_only BEFORE UPDATE OR DELETE ON analytics_events
-  FOR EACH ROW EXECUTE FUNCTION vyora_append_only_with_purge('13 months', 'occurred_at');
+  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('13 months', 'occurred_at');
 
 DROP TRIGGER IF EXISTS trg_advertising_events_append_only ON advertising_events;
 CREATE TRIGGER trg_advertising_events_append_only BEFORE UPDATE OR DELETE ON advertising_events
-  FOR EACH ROW EXECUTE FUNCTION vyora_append_only_with_purge('13 months', 'occurred_at');
+  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('13 months', 'occurred_at');
 
 DROP TRIGGER IF EXISTS trg_audit_logs_append_only ON audit_logs;
 CREATE TRIGGER trg_audit_logs_append_only BEFORE UPDATE OR DELETE ON audit_logs
-  FOR EACH ROW EXECUTE FUNCTION vyora_append_only_with_purge('7 years', 'occurred_at');
+  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('7 years', 'occurred_at');
 
 DROP TRIGGER IF EXISTS trg_webhook_events_append_only ON webhook_events;
 CREATE TRIGGER trg_webhook_events_append_only BEFORE UPDATE OR DELETE ON webhook_events
-  FOR EACH ROW EXECUTE FUNCTION vyora_append_only_with_purge('7 years', 'received_at');
+  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('7 years', 'received_at');
 
 -- insert-only evidence
 DROP TRIGGER IF EXISTS trg_consent_records_insert_only ON consent_records;
 CREATE TRIGGER trg_consent_records_insert_only BEFORE UPDATE ON consent_records
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_update();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_update();
 
 DROP TRIGGER IF EXISTS trg_legal_acceptances_insert_only ON legal_acceptances;
 CREATE TRIGGER trg_legal_acceptances_insert_only BEFORE UPDATE ON legal_acceptances
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_update();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_update();
 
 DROP TRIGGER IF EXISTS trg_story_bible_versions_insert_only ON story_bible_versions;
 CREATE TRIGGER trg_story_bible_versions_insert_only BEFORE UPDATE ON story_bible_versions
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_update();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_update();
 
 -- never-deleted state rows
 DROP TRIGGER IF EXISTS trg_coin_wallets_no_delete ON coin_wallets;
 CREATE TRIGGER trg_coin_wallets_no_delete BEFORE DELETE ON coin_wallets
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_delete();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_delete();
 
 DROP TRIGGER IF EXISTS trg_coin_lots_no_delete ON coin_lots;
 CREATE TRIGGER trg_coin_lots_no_delete BEFORE DELETE ON coin_lots
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_delete();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_delete();
 
 DROP TRIGGER IF EXISTS trg_episode_unlocks_no_delete ON episode_unlocks;
 CREATE TRIGGER trg_episode_unlocks_no_delete BEFORE DELETE ON episode_unlocks
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_delete();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_delete();
 
 DROP TRIGGER IF EXISTS trg_payments_no_delete ON payments;
 CREATE TRIGGER trg_payments_no_delete BEFORE DELETE ON payments
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_delete();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_delete();
 
 DROP TRIGGER IF EXISTS trg_refunds_no_delete ON refunds;
 CREATE TRIGGER trg_refunds_no_delete BEFORE DELETE ON refunds
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_delete();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_delete();
 
 DROP TRIGGER IF EXISTS trg_subscriptions_no_delete ON subscriptions;
 CREATE TRIGGER trg_subscriptions_no_delete BEFORE DELETE ON subscriptions
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_delete();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_delete();
 
 DROP TRIGGER IF EXISTS trg_entitlements_no_delete ON entitlements;
 CREATE TRIGGER trg_entitlements_no_delete BEFORE DELETE ON entitlements
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_delete();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_delete();
 
 DROP TRIGGER IF EXISTS trg_approvals_no_delete ON approvals;
 CREATE TRIGGER trg_approvals_no_delete BEFORE DELETE ON approvals
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_delete();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_delete();
 
 DROP TRIGGER IF EXISTS trg_users_no_delete ON users;
 CREATE TRIGGER trg_users_no_delete BEFORE DELETE ON users
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_delete();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_delete();
 
 -- 2e. Column-level immutability for mutable-state tables
-CREATE OR REPLACE FUNCTION vyora_coin_lots_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_coin_lots_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF (NEW.id, NEW.wallet_id, NEW.user_id, NEW.bucket, NEW.source, NEW.original_amount, NEW.unit_value_micros,
       NEW.unit_currency, NEW.usd_unit_value_micros, NEW.expires_at, NEW.is_test, NEW.payment_id,
@@ -191,9 +191,9 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_coin_lots_guard_update ON coin_lots;
 CREATE TRIGGER trg_coin_lots_guard_update BEFORE UPDATE ON coin_lots
-  FOR EACH ROW EXECUTE FUNCTION vyora_coin_lots_guard_update();
+  FOR EACH ROW EXECUTE FUNCTION app_coin_lots_guard_update();
 
-CREATE OR REPLACE FUNCTION vyora_coin_wallets_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_coin_wallets_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.id IS DISTINCT FROM OLD.id OR NEW.user_id IS DISTINCT FROM OLD.user_id OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'coin_wallets: id/user_id/created_at are immutable' USING ERRCODE = 'VY001';
@@ -205,10 +205,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_coin_wallets_guard_update ON coin_wallets;
 CREATE TRIGGER trg_coin_wallets_guard_update BEFORE UPDATE ON coin_wallets
-  FOR EACH ROW EXECUTE FUNCTION vyora_coin_wallets_guard_update();
+  FOR EACH ROW EXECUTE FUNCTION app_coin_wallets_guard_update();
 
 -- Unlocks are permanent (BR-250); only the revocation columns may be set, once (BR-253).
-CREATE OR REPLACE FUNCTION vyora_episode_unlocks_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_episode_unlocks_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF (NEW.id, NEW.user_id, NEW.episode_id, NEW.series_id, NEW.source, NEW.coins_spent, NEW.price_snapshot,
       NEW.operation_id, NEW.promo_redemption_id, NEW.ad_unlock_progress_id, NEW.granted_by_id, NEW.is_test, NEW.created_at)
@@ -224,10 +224,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_episode_unlocks_guard_update ON episode_unlocks;
 CREATE TRIGGER trg_episode_unlocks_guard_update BEFORE UPDATE ON episode_unlocks
-  FOR EACH ROW EXECUTE FUNCTION vyora_episode_unlocks_guard_update();
+  FOR EACH ROW EXECUTE FUNCTION app_episode_unlocks_guard_update();
 
 -- QC evidence: measured values are immutable (FK columns may still be nulled by ON DELETE SET NULL).
-CREATE OR REPLACE FUNCTION vyora_qc_reports_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_qc_reports_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF (NEW.id, NEW.subject_type, NEW.result, NEW.blocking_failures, NEW.warnings, NEW.checks, NEW.thresholds_version, NEW.created_at)
      IS DISTINCT FROM
@@ -238,10 +238,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_qc_reports_guard_update ON qc_reports;
 CREATE TRIGGER trg_qc_reports_guard_update BEFORE UPDATE ON qc_reports
-  FOR EACH ROW EXECUTE FUNCTION vyora_qc_reports_guard_update();
+  FOR EACH ROW EXECUTE FUNCTION app_qc_reports_guard_update();
 
 -- Gate approvals bind to a hash: only invalidation may be recorded, once (BR-1001..1004).
-CREATE OR REPLACE FUNCTION vyora_gate_approvals_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_gate_approvals_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF (NEW.id, NEW.project_id, NEW.gate, NEW.artifact_type, NEW.artifact_id, NEW.artifact_hash, NEW.language_code,
       NEW.decision, NEW.decided_by_id, NEW.decided_at, NEW.created_at)
@@ -255,10 +255,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_gate_approvals_guard_update ON gate_approvals;
 CREATE TRIGGER trg_gate_approvals_guard_update BEFORE UPDATE ON gate_approvals
-  FOR EACH ROW EXECUTE FUNCTION vyora_gate_approvals_guard_update();
+  FOR EACH ROW EXECUTE FUNCTION app_gate_approvals_guard_update();
 
 -- Approval decisions are final.
-CREATE OR REPLACE FUNCTION vyora_approvals_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_runtimerovals_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF (NEW.action, NEW.payload, NEW.payload_hash, NEW.requested_by_id, NEW.created_at)
      IS DISTINCT FROM (OLD.action, OLD.payload, OLD.payload_hash, OLD.requested_by_id, OLD.created_at) THEN
@@ -271,10 +271,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_approvals_guard_update ON approvals;
 CREATE TRIGGER trg_approvals_guard_update BEFORE UPDATE ON approvals
-  FOR EACH ROW EXECUTE FUNCTION vyora_approvals_guard_update();
+  FOR EACH ROW EXECUTE FUNCTION app_runtimerovals_guard_update();
 
 -- Episodes: sequence_index frozen after first publication (BR-100); REMOVED is terminal (PRD 7).
-CREATE OR REPLACE FUNCTION vyora_episodes_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_episodes_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF OLD.first_published_at IS NOT NULL THEN
     IF NEW.sequence_index IS DISTINCT FROM OLD.sequence_index THEN
@@ -291,10 +291,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_episodes_guard_update ON episodes;
 CREATE TRIGGER trg_episodes_guard_update BEFORE UPDATE ON episodes
-  FOR EACH ROW EXECUTE FUNCTION vyora_episodes_guard_update();
+  FOR EACH ROW EXECUTE FUNCTION app_episodes_guard_update();
 
 -- Test accounts are irreversible (BR-804).
-CREATE OR REPLACE FUNCTION vyora_users_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_users_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF OLD.is_test_account AND NOT NEW.is_test_account THEN
     RAISE EXCEPTION 'users.is_test_account is irreversible' USING ERRCODE = 'VY006';
@@ -306,17 +306,17 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_users_guard_update ON users;
 CREATE TRIGGER trg_users_guard_update BEFORE UPDATE ON users
-  FOR EACH ROW EXECUTE FUNCTION vyora_users_guard_update();
+  FOR EACH ROW EXECUTE FUNCTION app_users_guard_update();
 
 -- -----------------------------------------------------------------------------
 -- 3. TRUNCATE GUARD (statement level)
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION vyora_guard_truncate() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_guard_truncate() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF coalesce(current_setting('vyora.allow_truncate', true), 'off') = 'on' AND current_database() LIKE '%\_test' THEN
+  IF coalesce(current_setting('app.allow_truncate', true), 'off') = 'on' AND current_database() LIKE '%\_test' THEN
     RETURN NULL;
   END IF;
-  RAISE EXCEPTION 'TRUNCATE of % is blocked (only test databases with vyora.allow_truncate=on)', TG_TABLE_NAME
+  RAISE EXCEPTION 'TRUNCATE of % is blocked (only test databases with app.allow_truncate=on)', TG_TABLE_NAME
     USING ERRCODE = 'VY005';
 END $$;
 
@@ -329,7 +329,7 @@ BEGIN
     'consent_records','legal_acceptances','users']
   LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS trg_%s_no_truncate ON %I', t, t);
-    EXECUTE format('CREATE TRIGGER trg_%s_no_truncate BEFORE TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION vyora_guard_truncate()', t, t);
+    EXECUTE format('CREATE TRIGGER trg_%s_no_truncate BEFORE TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION app_guard_truncate()', t, t);
   END LOOP;
 END $$;
 
@@ -338,7 +338,7 @@ END $$;
 -- -----------------------------------------------------------------------------
 -- Every ledger row: wallet locked; user/lot/bucket consistent; seq gapless from 1; balance_before equals the
 -- previous row's balance_after; bucket_balance_after continues the bucket's running balance.
-CREATE OR REPLACE FUNCTION vyora_coin_transactions_before_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_coin_transactions_before_insert() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_wallet_user uuid;
   v_lot record;
@@ -378,10 +378,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_coin_transactions_before_insert ON coin_transactions;
 CREATE TRIGGER trg_coin_transactions_before_insert BEFORE INSERT ON coin_transactions
-  FOR EACH ROW EXECUTE FUNCTION vyora_coin_transactions_before_insert();
+  FOR EACH ROW EXECUTE FUNCTION app_coin_transactions_before_insert();
 
 -- Debt journal continuity: debt_before equals the running debt (sum of deltas) of the wallet (BR-710).
-CREATE OR REPLACE FUNCTION vyora_wallet_debt_before_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_wallet_debt_before_insert() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_wallet_user uuid;
   v_running bigint;
@@ -399,7 +399,7 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_wallet_debt_before_insert ON wallet_debt_ledger;
 CREATE TRIGGER trg_wallet_debt_before_insert BEFORE INSERT ON wallet_debt_ledger
-  FOR EACH ROW EXECUTE FUNCTION vyora_wallet_debt_before_insert();
+  FOR EACH ROW EXECUTE FUNCTION app_wallet_debt_before_insert();
 
 -- -----------------------------------------------------------------------------
 -- 5. DEFERRED WALLET RECONCILIATION AT COMMIT (BR-358)
@@ -410,7 +410,7 @@ CREATE TRIGGER trg_wallet_debt_before_insert BEFORE INSERT ON wallet_debt_ledger
 --   wallet.last_seq        = last ledger seq
 --   wallet.coin_debt       = running debt from wallet_debt_ledger
 -- A mismatch aborts the whole transaction (no partial money movement can commit).
-CREATE OR REPLACE FUNCTION vyora_wallet_reconcile() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_wallet_reconcile() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_wallet uuid;
   w record;
@@ -452,19 +452,19 @@ END $$;
 
 DROP TRIGGER IF EXISTS trg_coin_wallets_reconcile ON coin_wallets;
 CREATE CONSTRAINT TRIGGER trg_coin_wallets_reconcile AFTER INSERT OR UPDATE ON coin_wallets
-  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION vyora_wallet_reconcile();
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app_wallet_reconcile();
 
 DROP TRIGGER IF EXISTS trg_coin_lots_reconcile ON coin_lots;
 CREATE CONSTRAINT TRIGGER trg_coin_lots_reconcile AFTER INSERT OR UPDATE ON coin_lots
-  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION vyora_wallet_reconcile();
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app_wallet_reconcile();
 
 DROP TRIGGER IF EXISTS trg_coin_transactions_reconcile ON coin_transactions;
 CREATE CONSTRAINT TRIGGER trg_coin_transactions_reconcile AFTER INSERT ON coin_transactions
-  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION vyora_wallet_reconcile();
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app_wallet_reconcile();
 
 DROP TRIGGER IF EXISTS trg_wallet_debt_reconcile ON wallet_debt_ledger;
 CREATE CONSTRAINT TRIGGER trg_wallet_debt_reconcile AFTER INSERT ON wallet_debt_ledger
-  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION vyora_wallet_reconcile();
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app_wallet_reconcile();
 
 -- -----------------------------------------------------------------------------
 -- 6. CHECK CONSTRAINTS
@@ -472,7 +472,7 @@ CREATE CONSTRAINT TRIGGER trg_wallet_debt_reconcile AFTER INSERT ON wallet_debt_
 
 -- 6.1 identity ----------------------------------------------------------------
 ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_country;
-ALTER TABLE users ADD CONSTRAINT ck_users_country CHECK (country_code IS NULL OR vyora_is_country(country_code));
+ALTER TABLE users ADD CONSTRAINT ck_users_country CHECK (country_code IS NULL OR app_is_country(country_code));
 ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_counters;
 ALTER TABLE users ADD CONSTRAINT ck_users_counters CHECK (failed_login_count >= 0);
 ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_pii_scrubbed;
@@ -485,14 +485,14 @@ ALTER TABLE users ADD CONSTRAINT ck_users_referral_code CHECK (referral_code IS 
 ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_mfa;
 ALTER TABLE users ADD CONSTRAINT ck_users_mfa CHECK (NOT mfa_enabled OR mfa_secret_ciphertext IS NOT NULL);
 ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_play_account;
-ALTER TABLE users ADD CONSTRAINT ck_users_play_account CHECK (play_obfuscated_account_id IS NULL OR vyora_is_hex64(play_obfuscated_account_id));
+ALTER TABLE users ADD CONSTRAINT ck_users_play_account CHECK (play_obfuscated_account_id IS NULL OR app_is_hex64(play_obfuscated_account_id));
 
 ALTER TABLE profiles DROP CONSTRAINT IF EXISTS ck_profiles_quiet_hours;
 ALTER TABLE profiles ADD CONSTRAINT ck_profiles_quiet_hours CHECK (
   quiet_hours_start ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND quiet_hours_end ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
 ALTER TABLE profiles DROP CONSTRAINT IF EXISTS ck_profiles_langs;
 ALTER TABLE profiles ADD CONSTRAINT ck_profiles_langs CHECK (
-  vyora_all_langs(content_languages) AND (subtitle_language_code IS NULL OR vyora_is_lang(subtitle_language_code)));
+  app_all_langs(content_languages) AND (subtitle_language_code IS NULL OR app_is_lang(subtitle_language_code)));
 ALTER TABLE profiles DROP CONSTRAINT IF EXISTS ck_profiles_display_name;
 ALTER TABLE profiles ADD CONSTRAINT ck_profiles_display_name CHECK (char_length(btrim(display_name)) BETWEEN 1 AND 50);
 
@@ -515,7 +515,7 @@ ALTER TABLE guest_sessions DROP CONSTRAINT IF EXISTS ck_guest_sessions_offers;
 ALTER TABLE guest_sessions ADD CONSTRAINT ck_guest_sessions_offers CHECK (merge_offer_count BETWEEN 0 AND 2);
 ALTER TABLE guest_sessions DROP CONSTRAINT IF EXISTS ck_guest_sessions_country;
 ALTER TABLE guest_sessions ADD CONSTRAINT ck_guest_sessions_country CHECK (
-  (country_code IS NULL OR vyora_is_country(country_code)) AND vyora_all_langs(content_languages));
+  (country_code IS NULL OR app_is_country(country_code)) AND app_all_langs(content_languages));
 
 ALTER TABLE email_tokens DROP CONSTRAINT IF EXISTS ck_email_tokens_expiry;
 ALTER TABLE email_tokens ADD CONSTRAINT ck_email_tokens_expiry CHECK (expires_at > created_at);
@@ -532,7 +532,7 @@ ALTER TABLE tester_allowlist ADD CONSTRAINT ck_tester_allowlist_target CHECK (nu
 
 -- 6.2 catalog -----------------------------------------------------------------
 ALTER TABLE languages DROP CONSTRAINT IF EXISTS ck_languages_code;
-ALTER TABLE languages ADD CONSTRAINT ck_languages_code CHECK (vyora_is_lang(code) AND max_reading_cps BETWEEN 5 AND 40);
+ALTER TABLE languages ADD CONSTRAINT ck_languages_code CHECK (app_is_lang(code) AND max_reading_cps BETWEEN 5 AND 40);
 
 ALTER TABLE series DROP CONSTRAINT IF EXISTS ck_series_access;
 ALTER TABLE series ADD CONSTRAINT ck_series_access CHECK (
@@ -542,7 +542,7 @@ ALTER TABLE series ADD CONSTRAINT ck_series_access CHECK (
   AND (access_tier <> 'PREMIUM_ONLY' OR premium_eligible));
 ALTER TABLE series DROP CONSTRAINT IF EXISTS ck_series_geo;
 ALTER TABLE series ADD CONSTRAINT ck_series_geo CHECK (
-  vyora_all_countries(geo_country_codes) AND (geo_mode = 'WORLDWIDE' OR cardinality(geo_country_codes) > 0));
+  app_all_countries(geo_country_codes) AND (geo_mode = 'WORLDWIDE' OR cardinality(geo_country_codes) > 0));
 ALTER TABLE series DROP CONSTRAINT IF EXISTS ck_series_counters;
 ALTER TABLE series ADD CONSTRAINT ck_series_counters CHECK (
   published_episode_count >= 0 AND like_count >= 0 AND favorite_count >= 0 AND follow_count >= 0);
@@ -552,11 +552,11 @@ ALTER TABLE series DROP CONSTRAINT IF EXISTS ck_series_published;
 ALTER TABLE series ADD CONSTRAINT ck_series_published CHECK (status <> 'PUBLISHED' OR published_at IS NOT NULL);
 
 ALTER TABLE series_country_ratings DROP CONSTRAINT IF EXISTS ck_series_country_ratings_country;
-ALTER TABLE series_country_ratings ADD CONSTRAINT ck_series_country_ratings_country CHECK (vyora_is_country(country_code));
+ALTER TABLE series_country_ratings ADD CONSTRAINT ck_series_country_ratings_country CHECK (app_is_country(country_code));
 
 ALTER TABLE collections DROP CONSTRAINT IF EXISTS ck_collections_window;
 ALTER TABLE collections ADD CONSTRAINT ck_collections_window CHECK (
-  (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at) AND vyora_all_countries(country_codes));
+  (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at) AND app_all_countries(country_codes));
 
 ALTER TABLE episodes DROP CONSTRAINT IF EXISTS ck_episodes_price;
 ALTER TABLE episodes ADD CONSTRAINT ck_episodes_price CHECK (coin_price IS NULL OR coin_price BETWEEN 1 AND 5000);
@@ -582,14 +582,14 @@ ALTER TABLE episodes ADD CONSTRAINT ck_episodes_durations CHECK (
   AND (credits_start_ms IS NULL OR (credits_start_ms >= 0 AND (duration_ms IS NULL OR credits_start_ms <= duration_ms))));
 ALTER TABLE episodes DROP CONSTRAINT IF EXISTS ck_episodes_geo;
 ALTER TABLE episodes ADD CONSTRAINT ck_episodes_geo CHECK (
-  vyora_all_countries(geo_country_codes) AND (geo_mode IS NULL OR geo_mode = 'WORLDWIDE' OR cardinality(geo_country_codes) > 0));
+  app_all_countries(geo_country_codes) AND (geo_mode IS NULL OR geo_mode = 'WORLDWIDE' OR cardinality(geo_country_codes) > 0));
 
 -- 6.3 media -------------------------------------------------------------------
 ALTER TABLE media_assets DROP CONSTRAINT IF EXISTS ck_media_assets_facts;
 ALTER TABLE media_assets ADD CONSTRAINT ck_media_assets_facts CHECK (
   (size_bytes IS NULL OR size_bytes >= 0) AND (duration_ms IS NULL OR duration_ms >= 0)
   AND (width IS NULL OR width > 0) AND (height IS NULL OR height > 0)
-  AND (content_sha256 IS NULL OR vyora_is_hex64(content_sha256)));
+  AND (content_sha256 IS NULL OR app_is_hex64(content_sha256)));
 ALTER TABLE media_assets DROP CONSTRAINT IF EXISTS ck_media_assets_ready;
 ALTER TABLE media_assets ADD CONSTRAINT ck_media_assets_ready CHECK (
   status <> 'READY' OR (content_sha256 IS NOT NULL AND size_bytes IS NOT NULL));
@@ -619,7 +619,7 @@ ALTER TABLE subtitle_tracks ADD CONSTRAINT ck_subtitle_tracks_published CHECK (
 ALTER TABLE render_jobs DROP CONSTRAINT IF EXISTS ck_render_jobs_bounds;
 ALTER TABLE render_jobs ADD CONSTRAINT ck_render_jobs_bounds CHECK (
   progress_pct BETWEEN 0 AND 100 AND attempts >= 0 AND max_attempts BETWEEN 1 AND 5 AND attempts <= max_attempts
-  AND vyora_is_hex64(input_hash));
+  AND app_is_hex64(input_hash));
 
 ALTER TABLE qc_reports DROP CONSTRAINT IF EXISTS ck_qc_reports_counts;
 ALTER TABLE qc_reports ADD CONSTRAINT ck_qc_reports_counts CHECK (
@@ -673,12 +673,12 @@ ALTER TABLE coin_lots ADD CONSTRAINT ck_coin_lots_bucket_rules CHECK (
   (bucket = 'BONUS') = (expires_at IS NOT NULL)                                  -- BR-320/321
   AND is_test = (bucket = 'TEST')                                                -- BR-801
   AND (bucket = 'PURCHASED' OR (unit_value_micros = 0 AND usd_unit_value_micros = 0)) -- BR-304
-  AND (unit_currency IS NULL OR vyora_is_currency(unit_currency))
+  AND (unit_currency IS NULL OR app_is_currency(unit_currency))
   AND (source <> 'PURCHASE' OR bucket = 'TEST' OR (payment_id IS NOT NULL AND unit_currency IS NOT NULL)));
 
 ALTER TABLE coin_operations DROP CONSTRAINT IF EXISTS ck_coin_operations_keys;
 ALTER TABLE coin_operations ADD CONSTRAINT ck_coin_operations_keys CHECK (
-  char_length(idempotency_key) BETWEEN 1 AND 200 AND vyora_is_hex64(request_hash));
+  char_length(idempotency_key) BETWEEN 1 AND 200 AND app_is_hex64(request_hash));
 ALTER TABLE coin_operations DROP CONSTRAINT IF EXISTS ck_coin_operations_staff;
 ALTER TABLE coin_operations ADD CONSTRAINT ck_coin_operations_staff CHECK (
   operation_type NOT IN ('ADMIN_GRANT', 'COMPENSATION', 'LEDGER_REVERSAL')
@@ -737,7 +737,7 @@ ALTER TABLE access_grants DROP CONSTRAINT IF EXISTS ck_access_grants_expiry;
 ALTER TABLE access_grants ADD CONSTRAINT ck_access_grants_expiry CHECK (expires_at IS NULL OR expires_at > created_at);
 
 ALTER TABLE promotions DROP CONSTRAINT IF EXISTS ck_promotions_window;
-ALTER TABLE promotions ADD CONSTRAINT ck_promotions_window CHECK (ends_at > starts_at AND vyora_all_countries(country_codes));
+ALTER TABLE promotions ADD CONSTRAINT ck_promotions_window CHECK (ends_at > starts_at AND app_all_countries(country_codes));
 ALTER TABLE promotions DROP CONSTRAINT IF EXISTS ck_promotions_type;
 ALTER TABLE promotions ADD CONSTRAINT ck_promotions_type CHECK (
   (type <> 'CODE_COINS' OR (coins_per_redemption > 0 AND bonus_expiry_days BETWEEN 7 AND 365))
@@ -764,7 +764,7 @@ ALTER TABLE daily_check_ins ADD CONSTRAINT ck_daily_check_ins_values CHECK (stre
 
 ALTER TABLE tasks DROP CONSTRAINT IF EXISTS ck_tasks_values;
 ALTER TABLE tasks ADD CONSTRAINT ck_tasks_values CHECK (
-  target > 0 AND reward_coins > 0 AND (active_to IS NULL OR active_to > active_from) AND vyora_all_countries(country_codes));
+  target > 0 AND reward_coins > 0 AND (active_to IS NULL OR active_to > active_from) AND app_all_countries(country_codes));
 
 ALTER TABLE task_completions DROP CONSTRAINT IF EXISTS ck_task_completions_values;
 ALTER TABLE task_completions ADD CONSTRAINT ck_task_completions_values CHECK (
@@ -779,7 +779,7 @@ ALTER TABLE rewards ADD CONSTRAINT ck_rewards_values CHECK (
 
 -- 6.6 ads ---------------------------------------------------------------------
 ALTER TABLE ad_policy_rules DROP CONSTRAINT IF EXISTS ck_ad_policy_rules_values;
-ALTER TABLE ad_policy_rules ADD CONSTRAINT ck_ad_policy_rules_values CHECK (vyora_is_country(country_code) AND value >= 0);
+ALTER TABLE ad_policy_rules ADD CONSTRAINT ck_ad_policy_rules_values CHECK (app_is_country(country_code) AND value >= 0);
 
 ALTER TABLE ad_placements DROP CONSTRAINT IF EXISTS ck_ad_placements_reward;
 ALTER TABLE ad_placements ADD CONSTRAINT ck_ad_placements_reward CHECK (reward_amount IS NULL OR reward_amount > 0);
@@ -792,7 +792,7 @@ ALTER TABLE ad_sessions DROP CONSTRAINT IF EXISTS ck_ad_sessions_values;
 ALTER TABLE ad_sessions ADD CONSTRAINT ck_ad_sessions_values CHECK (
   reward_amount >= 0 AND risk_score BETWEEN 0 AND 100 AND expires_at > created_at
   AND (status <> 'CREDITED' OR (credited_at IS NOT NULL AND verification_state IS NOT NULL))
-  AND (country_code IS NULL OR vyora_is_country(country_code)));
+  AND (country_code IS NULL OR app_is_country(country_code)));
 
 ALTER TABLE ad_unlock_progress DROP CONSTRAINT IF EXISTS ck_ad_unlock_progress_counts;
 ALTER TABLE ad_unlock_progress ADD CONSTRAINT ck_ad_unlock_progress_counts CHECK (
@@ -802,7 +802,7 @@ ALTER TABLE ad_unlock_progress ADD CONSTRAINT ck_ad_unlock_progress_counts CHECK
 
 ALTER TABLE ad_revenue_daily DROP CONSTRAINT IF EXISTS ck_ad_revenue_daily_values;
 ALTER TABLE ad_revenue_daily ADD CONSTRAINT ck_ad_revenue_daily_values CHECK (
-  vyora_is_currency(currency) AND vyora_is_country(country_code) AND impressions >= 0 AND clicks >= 0);
+  app_is_currency(currency) AND app_is_country(country_code) AND impressions >= 0 AND clicks >= 0);
 
 -- 6.7 monetization ------------------------------------------------------------
 ALTER TABLE subscription_plans DROP CONSTRAINT IF EXISTS ck_subscription_plans_values;
@@ -817,26 +817,26 @@ ALTER TABLE products ADD CONSTRAINT ck_products_type CHECK (
 ALTER TABLE products DROP CONSTRAINT IF EXISTS ck_products_misc;
 ALTER TABLE products ADD CONSTRAINT ck_products_misc CHECK (
   (display_bonus_coins IS NULL OR (display_bonus_coins >= 0 AND display_bonus_coins < coins))
-  AND vyora_all_countries(country_codes));
+  AND app_all_countries(country_codes));
 
 ALTER TABLE price_points DROP CONSTRAINT IF EXISTS ck_price_points_values;
 ALTER TABLE price_points ADD CONSTRAINT ck_price_points_values CHECK (
-  amount_minor > 0 AND vyora_is_currency(currency) AND vyora_is_country(country_code)
+  amount_minor > 0 AND app_is_currency(currency) AND app_is_country(country_code)
   AND (effective_to IS NULL OR effective_to > effective_from));
 
 ALTER TABLE payments DROP CONSTRAINT IF EXISTS ck_payments_amounts;
 ALTER TABLE payments ADD CONSTRAINT ck_payments_amounts CHECK (
   gross_minor >= 0 AND tax_minor >= 0 AND fee_minor >= 0 AND net_minor <= gross_minor
-  AND quantity >= 1 AND coins_credited >= 0 AND vyora_is_currency(currency)
+  AND quantity >= 1 AND coins_credited >= 0 AND app_is_currency(currency)
   AND (fx_rate_usd IS NULL OR fx_rate_usd > 0)
-  AND (storefront_country IS NULL OR vyora_is_country(storefront_country)));
+  AND (storefront_country IS NULL OR app_is_country(storefront_country)));
 ALTER TABLE payments DROP CONSTRAINT IF EXISTS ck_payments_sandbox;
 ALTER TABLE payments ADD CONSTRAINT ck_payments_sandbox CHECK (environment <> 'SANDBOX' OR is_test);
 ALTER TABLE payments DROP CONSTRAINT IF EXISTS ck_payments_completed;
 ALTER TABLE payments ADD CONSTRAINT ck_payments_completed CHECK (status IN ('PENDING', 'FAILED', 'CANCELLED') OR verified_at IS NOT NULL);
 
 ALTER TABLE refunds DROP CONSTRAINT IF EXISTS ck_refunds_amounts;
-ALTER TABLE refunds ADD CONSTRAINT ck_refunds_amounts CHECK (amount_minor > 0 AND fee_minor >= 0 AND vyora_is_currency(currency));
+ALTER TABLE refunds ADD CONSTRAINT ck_refunds_amounts CHECK (amount_minor > 0 AND fee_minor >= 0 AND app_is_currency(currency));
 
 ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS ck_subscriptions_values;
 ALTER TABLE subscriptions ADD CONSTRAINT ck_subscriptions_values CHECK (
@@ -863,7 +863,7 @@ ALTER TABLE webhook_events DROP CONSTRAINT IF EXISTS ck_webhook_events_id;
 ALTER TABLE webhook_events ADD CONSTRAINT ck_webhook_events_id CHECK (char_length(provider_event_id) >= 1);
 
 ALTER TABLE fx_rates DROP CONSTRAINT IF EXISTS ck_fx_rates_values;
-ALTER TABLE fx_rates ADD CONSTRAINT ck_fx_rates_values CHECK (vyora_is_currency(currency) AND usd_per_unit > 0);
+ALTER TABLE fx_rates ADD CONSTRAINT ck_fx_rates_values CHECK (app_is_currency(currency) AND usd_per_unit > 0);
 
 -- 6.8 trust & safety ------------------------------------------------------------
 ALTER TABLE reports DROP CONSTRAINT IF EXISTS ck_reports_reporter;
@@ -883,7 +883,7 @@ ALTER TABLE moderation_cases ADD CONSTRAINT ck_moderation_cases_decision CHECK (
 
 ALTER TABLE copyright_records DROP CONSTRAINT IF EXISTS ck_copyright_records_subject;
 ALTER TABLE copyright_records ADD CONSTRAINT ck_copyright_records_subject CHECK (
-  num_nonnulls(media_asset_id, episode_id, series_id) >= 1 AND vyora_all_countries(territories)
+  num_nonnulls(media_asset_id, episode_id, series_id) >= 1 AND app_all_countries(territories)
   AND (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at));
 
 ALTER TABLE copyright_notices DROP CONSTRAINT IF EXISTS ck_copyright_notices_kind;
@@ -898,14 +898,14 @@ ALTER TABLE voice_consents ADD CONSTRAINT ck_voice_consents_scope CHECK (
   (scope_all_projects OR cardinality(scope_project_ids) > 0)
   AND (term_end IS NULL OR term_end > term_start)
   AND (status <> 'REVOKED' OR revoked_at IS NOT NULL)
-  AND vyora_all_langs(scope_languages));
+  AND app_all_langs(scope_languages));
 
 ALTER TABLE likeness_releases DROP CONSTRAINT IF EXISTS ck_likeness_releases_scope;
 ALTER TABLE likeness_releases ADD CONSTRAINT ck_likeness_releases_scope CHECK (
   (scope_all_projects OR cardinality(scope_project_ids) > 0)
   AND (term_end IS NULL OR term_end > term_start)
   AND (status <> 'REVOKED' OR revoked_at IS NOT NULL)
-  AND vyora_all_countries(territories));
+  AND app_all_countries(territories));
 
 ALTER TABLE voice_profiles DROP CONSTRAINT IF EXISTS ck_voice_profiles_consent;
 ALTER TABLE voice_profiles ADD CONSTRAINT ck_voice_profiles_consent CHECK (
@@ -926,7 +926,7 @@ ALTER TABLE approvals ADD CONSTRAINT ck_approvals_four_eyes CHECK (
   AND (status NOT IN ('APPROVED', 'REJECTED', 'EXECUTED', 'FAILED') OR (decided_by_id IS NOT NULL AND decided_at IS NOT NULL))
   AND (status <> 'EXECUTED' OR executed_at IS NOT NULL)
   AND expires_at > created_at AND expires_at <= created_at + interval '72 hours'
-  AND vyora_is_hex64(payload_hash));
+  AND app_is_hex64(payload_hash));
 
 ALTER TABLE platform_settings DROP CONSTRAINT IF EXISTS ck_platform_settings_key;
 ALTER TABLE platform_settings ADD CONSTRAINT ck_platform_settings_key CHECK (key ~ '^[a-z0-9_]+(\.[a-z0-9_]+)*$' AND version >= 1);
@@ -938,11 +938,11 @@ ALTER TABLE reconciliation_runs ADD CONSTRAINT ck_reconciliation_runs_counts CHE
 
 ALTER TABLE expense_records DROP CONSTRAINT IF EXISTS ck_expense_records_values;
 ALTER TABLE expense_records ADD CONSTRAINT ck_expense_records_values CHECK (
-  amount_minor <> 0 AND vyora_is_currency(currency) AND (amount_minor > 0 OR reverses_id IS NOT NULL)
+  amount_minor <> 0 AND app_is_currency(currency) AND (amount_minor > 0 OR reverses_id IS NOT NULL)
   AND (period_end IS NULL OR period_start IS NULL OR period_end >= period_start));
 
 ALTER TABLE analytics_daily_metrics DROP CONSTRAINT IF EXISTS ck_analytics_daily_metrics_key;
-ALTER TABLE analytics_daily_metrics ADD CONSTRAINT ck_analytics_daily_metrics_key CHECK (vyora_is_hex64(dimensions_key));
+ALTER TABLE analytics_daily_metrics ADD CONSTRAINT ck_analytics_daily_metrics_key CHECK (app_is_hex64(dimensions_key));
 
 -- 6.10 AI gateway ---------------------------------------------------------------
 ALTER TABLE ai_providers DROP CONSTRAINT IF EXISTS ck_ai_providers_key;
@@ -951,7 +951,7 @@ ALTER TABLE ai_providers ADD CONSTRAINT ck_ai_providers_key CHECK (key ~ '^[a-z0
 ALTER TABLE provider_credentials DROP CONSTRAINT IF EXISTS ck_provider_credentials_crypto;
 ALTER TABLE provider_credentials ADD CONSTRAINT ck_provider_credentials_crypto CHECK (
   octet_length(iv) = 12 AND octet_length(auth_tag) = 16 AND octet_length(ciphertext) > 0
-  AND key_version >= 1 AND vyora_is_hex64(fingerprint)
+  AND key_version >= 1 AND app_is_hex64(fingerprint)
   AND (status <> 'REVOKED' OR revoked_at IS NOT NULL));
 
 ALTER TABLE ai_models DROP CONSTRAINT IF EXISTS ck_ai_models_values;
@@ -985,7 +985,7 @@ ALTER TABLE ai_configuration_fallbacks ADD CONSTRAINT ck_ai_configuration_fallba
 
 ALTER TABLE prompt_template_versions DROP CONSTRAINT IF EXISTS ck_prompt_template_versions_values;
 ALTER TABLE prompt_template_versions ADD CONSTRAINT ck_prompt_template_versions_values CHECK (
-  version >= 1 AND vyora_is_hex64(content_hash) AND (status <> 'ACTIVE' OR activated_at IS NOT NULL));
+  version >= 1 AND app_is_hex64(content_hash) AND (status <> 'ACTIVE' OR activated_at IS NOT NULL));
 
 ALTER TABLE ai_budgets DROP CONSTRAINT IF EXISTS ck_ai_budgets_values;
 ALTER TABLE ai_budgets ADD CONSTRAINT ck_ai_budgets_values CHECK (
@@ -1009,7 +1009,7 @@ ALTER TABLE generation_jobs ADD CONSTRAINT ck_generation_jobs_bounds CHECK (
   AND (estimate_micros_usd IS NULL OR estimate_micros_usd >= 0)
   AND reserved_micros_usd >= 0 AND actual_cost_micros_usd >= 0
   AND (cost_cap_micros_usd IS NULL OR estimate_micros_usd IS NULL OR cost_cap_micros_usd <= 2 * estimate_micros_usd) -- BR-1224
-  AND vyora_is_hex64(input_hash));
+  AND app_is_hex64(input_hash));
 ALTER TABLE generation_jobs DROP CONSTRAINT IF EXISTS ck_generation_jobs_terminal;
 ALTER TABLE generation_jobs ADD CONSTRAINT ck_generation_jobs_terminal CHECK (
   status NOT IN ('SUCCEEDED', 'FAILED_NEEDS_REVIEW', 'CANCELLED', 'REJECTED_SAFETY') OR finished_at IS NOT NULL);
@@ -1038,7 +1038,7 @@ ALTER TABLE character_relationships DROP CONSTRAINT IF EXISTS ck_character_relat
 ALTER TABLE character_relationships ADD CONSTRAINT ck_character_relationships_self CHECK (from_id <> to_id);
 
 ALTER TABLE script_versions DROP CONSTRAINT IF EXISTS ck_script_versions_hash;
-ALTER TABLE script_versions ADD CONSTRAINT ck_script_versions_hash CHECK (version >= 1 AND vyora_is_hex64(content_hash));
+ALTER TABLE script_versions ADD CONSTRAINT ck_script_versions_hash CHECK (version >= 1 AND app_is_hex64(content_hash));
 
 ALTER TABLE dialogue_lines DROP CONSTRAINT IF EXISTS ck_dialogue_lines_timing;
 ALTER TABLE dialogue_lines ADD CONSTRAINT ck_dialogue_lines_timing CHECK (
@@ -1056,7 +1056,7 @@ ALTER TABLE production_stage_runs ADD CONSTRAINT ck_production_stage_runs_state 
 
 ALTER TABLE gate_approvals DROP CONSTRAINT IF EXISTS ck_gate_approvals_hash;
 ALTER TABLE gate_approvals ADD CONSTRAINT ck_gate_approvals_hash CHECK (
-  vyora_is_hex64(artifact_hash)
+  app_is_hex64(artifact_hash)
   AND (gate <> 'G7_LANGUAGE_VERSION' OR language_code IS NOT NULL)
   AND (decision = 'APPROVED' OR comment IS NOT NULL));
 
@@ -1153,7 +1153,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_translations_current ON translations (dialo
 -- -----------------------------------------------------------------------------
 -- seq is re-drawn under a global advisory lock so that chain order = seq order (gaps are allowed).
 -- hash = sha256( coalesce(prev_hash,'') || canonical_json(row) ) as lowercase hex.
-CREATE OR REPLACE FUNCTION vyora_audit_canonical(r audit_logs) RETURNS text LANGUAGE sql STABLE AS $$
+CREATE OR REPLACE FUNCTION app_audit_canonical(r audit_logs) RETURNS text LANGUAGE sql STABLE AS $$
   SELECT jsonb_build_object(
     'id', r.id, 'seq', r.seq,
     'occurred_at', to_char(r.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
@@ -1164,7 +1164,7 @@ CREATE OR REPLACE FUNCTION vyora_audit_canonical(r audit_logs) RETURNS text LANG
     'result', r.result, 'flagged', r.flagged)::text
 $$;
 
-CREATE OR REPLACE FUNCTION vyora_audit_logs_chain() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_audit_logs_chain() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_prev text;
 BEGIN
@@ -1173,21 +1173,21 @@ BEGIN
   NEW.occurred_at := coalesce(NEW.occurred_at, clock_timestamp());
   SELECT hash INTO v_prev FROM audit_logs ORDER BY seq DESC LIMIT 1;
   NEW.prev_hash := v_prev;
-  NEW.hash := encode(sha256(convert_to(coalesce(v_prev, '') || vyora_audit_canonical(NEW), 'UTF8')), 'hex');
+  NEW.hash := encode(sha256(convert_to(coalesce(v_prev, '') || app_audit_canonical(NEW), 'UTF8')), 'hex');
   RETURN NEW;
 END $$;
 DROP TRIGGER IF EXISTS trg_audit_logs_chain ON audit_logs;
 CREATE TRIGGER trg_audit_logs_chain BEFORE INSERT ON audit_logs
-  FOR EACH ROW EXECUTE FUNCTION vyora_audit_logs_chain();
+  FOR EACH ROW EXECUTE FUNCTION app_audit_logs_chain();
 
 -- Verifier used by the nightly `audit.verify-chain` job: returns every broken link (empty = intact).
-CREATE OR REPLACE FUNCTION vyora_audit_chain_breaks(p_from_seq bigint DEFAULT 0)
+CREATE OR REPLACE FUNCTION app_audit_chain_breaks(p_from_seq bigint DEFAULT 0)
 RETURNS TABLE (seq bigint, problem text) LANGUAGE sql STABLE AS $$
   WITH ordered AS (
     SELECT a.seq, a.prev_hash, a.hash,
            lag(a.hash) OVER (ORDER BY a.seq) AS expected_prev,
            row_number() OVER (ORDER BY a.seq) AS rn,
-           encode(sha256(convert_to(coalesce(a.prev_hash, '') || vyora_audit_canonical(a), 'UTF8')), 'hex') AS recomputed
+           encode(sha256(convert_to(coalesce(a.prev_hash, '') || app_audit_canonical(a), 'UTF8')), 'hex') AS recomputed
       FROM audit_logs a
      WHERE a.seq >= p_from_seq
   )
@@ -1199,13 +1199,13 @@ $$;
 -- -----------------------------------------------------------------------------
 -- 9. OPTIONAL LEAST-PRIVILEGE ROLES (production hardening; run by the DBA, not by prisma migrate)
 -- -----------------------------------------------------------------------------
--- CREATE ROLE vyora_app LOGIN;                      -- runtime role used by the API and workers
--- GRANT USAGE ON SCHEMA public TO vyora_app;
--- GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO vyora_app;
+-- CREATE ROLE app_runtime LOGIN;                      -- runtime role used by the API and workers
+-- GRANT USAGE ON SCHEMA public TO app_runtime;
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_runtime;
 -- REVOKE UPDATE, DELETE, TRUNCATE ON coin_transactions, coin_operations, wallet_debt_ledger, entitlement_events,
---   generation_cost_lines, expense_records, audit_logs, webhook_events, analytics_events, advertising_events FROM vyora_app;
--- GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO vyora_app;
--- CREATE ROLE vyora_retention LOGIN;                -- only role allowed to purge by retention (sets vyora.allow_purge)
--- GRANT SELECT, DELETE ON analytics_events, advertising_events, audit_logs, webhook_events TO vyora_retention;
+--   generation_cost_lines, expense_records, audit_logs, webhook_events, analytics_events, advertising_events FROM app_runtime;
+-- GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app_runtime;
+-- CREATE ROLE app_retention LOGIN;                -- only role allowed to purge by retention (sets app.allow_purge)
+-- GRANT SELECT, DELETE ON analytics_events, advertising_events, audit_logs, webhook_events TO app_retention;
 
-COMMENT ON SCHEMA public IS 'vyora: prisma schema + prisma/sql/001_integrity.sql';
+COMMENT ON SCHEMA public IS 'prisma schema + prisma/sql/001_integrity.sql';

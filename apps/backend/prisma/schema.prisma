@@ -1,5 +1,5 @@
 // =============================================================================
-// VYORA - PostgreSQL 17 schema (Prisma 6.19, prisma-client-js)
+// DASTOVIA - PostgreSQL 17 schema (Prisma 6.19, prisma-client-js)
 // -----------------------------------------------------------------------------
 // Conventions (docs/DATABASE.md):
 //   * Models PascalCase -> tables snake_case plural via @@map; columns snake_case via @map.

@@ -1,5 +1,5 @@
 -- =============================================================================
--- VYORA 002_growth_identity.sql  (PostgreSQL 17)
+-- DASTOVIA 002_growth_identity.sql  (PostgreSQL 17)
 -- -----------------------------------------------------------------------------
 -- Database-level invariants for founder briefs 3 (security, scale, SEO, growth), 4 (character identity)
 -- and 5 (quality, branding, marketing):
@@ -9,7 +9,7 @@
 --   4. state and approval triggers
 --
 -- Applied after 001_integrity.sql, with the same conventions: idempotent statements, the same helper
--- functions, GUCs (vyora.allow_purge, vyora.allow_truncate) and SQLSTATEs. Used here:
+-- functions, GUCs (app.allow_purge, app.allow_truncate) and SQLSTATEs. Used here:
 --   VY001 append-only / immutable row mutation      VY005 TRUNCATE blocked
 --   VY006 forbidden state transition                23505 retired public slug reused by another page
 -- CHECK note: NULL makes a CHECK pass, so conditions on nullable columns test IS NOT NULL explicitly.
@@ -24,7 +24,7 @@
 --     TG_ARGV[1] comma list of frozen states ('*' = frozen as soon as the column is not null)
 --     TG_ARGV[2] comma list of columns that may still change
 --     TG_ARGV[3] optional comma list of states a frozen row may move to
-CREATE OR REPLACE FUNCTION vyora_freeze_row() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_freeze_row() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_old   jsonb := to_jsonb(OLD);
   v_new   jsonb := to_jsonb(NEW);
@@ -48,14 +48,14 @@ END $$;
 -- 1b. Freeze the children of a frozen parent (INSERT, UPDATE and DELETE).
 --     TG_ARGV: [0] parent table, [1] FK column, [2] parent state column, [3] frozen states or '*', [4] open columns.
 --     The parent row is locked FOR SHARE, so a child cannot slip in while the parent is being frozen.
---     A cascade from the deleted parent passes; so does a purge with vyora.allow_purge = 'on'.
-CREATE OR REPLACE FUNCTION vyora_freeze_child() RETURNS trigger LANGUAGE plpgsql AS $$
+--     A cascade from the deleted parent passes; so does a purge with app.allow_purge = 'on'.
+CREATE OR REPLACE FUNCTION app_freeze_child() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_open   text[] := string_to_array(TG_ARGV[4], ',');
   v_parent uuid;
   v_state  text;
 BEGIN
-  IF TG_OP = 'DELETE' AND coalesce(current_setting('vyora.allow_purge', true), 'off') = 'on' THEN
+  IF TG_OP = 'DELETE' AND coalesce(current_setting('app.allow_purge', true), 'off') = 'on' THEN
     RETURN OLD;
   END IF;
   IF TG_OP = 'UPDATE' AND (to_jsonb(NEW) - v_open) IS NOT DISTINCT FROM (to_jsonb(OLD) - v_open) THEN
@@ -76,12 +76,12 @@ BEGIN
 END $$;
 
 -- 1c. No DELETE once a row reached a state. TG_ARGV[0] state column, [1] states or '*'. Purge switch as in 001.
-CREATE OR REPLACE FUNCTION vyora_guard_delete_in_state() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_guard_delete_in_state() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_state text := to_jsonb(OLD) ->> TG_ARGV[0];
 BEGIN
   IF v_state IS NOT NULL AND (TG_ARGV[1] = '*' OR v_state = ANY (string_to_array(TG_ARGV[1], ',')))
-     AND coalesce(current_setting('vyora.allow_purge', true), 'off') <> 'on' THEN
+     AND coalesce(current_setting('app.allow_purge', true), 'off') <> 'on' THEN
     RAISE EXCEPTION '%: row % cannot be deleted (% = %)', TG_TABLE_NAME, OLD.id, TG_ARGV[0], v_state USING ERRCODE = 'VY001';
   END IF;
   RETURN OLD;
@@ -92,31 +92,31 @@ END $$;
 -- -----------------------------------------------------------------------------
 DROP TRIGGER IF EXISTS trg_security_events_append_only ON security_events;
 CREATE TRIGGER trg_security_events_append_only BEFORE UPDATE OR DELETE ON security_events
-  FOR EACH ROW EXECUTE FUNCTION vyora_append_only_with_purge('90 days', 'occurred_at');                      -- NFR-RET
+  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('90 days', 'occurred_at');                      -- NFR-RET
 
 DROP TRIGGER IF EXISTS trg_metric_samples_append_only ON metric_samples;
 CREATE TRIGGER trg_metric_samples_append_only BEFORE UPDATE OR DELETE ON metric_samples
-  FOR EACH ROW EXECUTE FUNCTION vyora_append_only_with_purge('90 days', 'sampled_at');
+  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('90 days', 'sampled_at');
 
 DROP TRIGGER IF EXISTS trg_attribution_touches_append_only ON attribution_touches;
 CREATE TRIGGER trg_attribution_touches_append_only BEFORE UPDATE OR DELETE ON attribution_touches
-  FOR EACH ROW EXECUTE FUNCTION vyora_append_only_with_purge('13 months', 'occurred_at');
+  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('13 months', 'occurred_at');
 
 DROP TRIGGER IF EXISTS trg_attribution_conversions_append_only ON attribution_conversions;
 CREATE TRIGGER trg_attribution_conversions_append_only BEFORE UPDATE OR DELETE ON attribution_conversions
-  FOR EACH ROW EXECUTE FUNCTION vyora_append_only_with_purge('7 years', 'occurred_at');
+  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('7 years', 'occurred_at');
 
 DROP TRIGGER IF EXISTS trg_upload_scans_insert_only ON upload_scans;
 CREATE TRIGGER trg_upload_scans_insert_only BEFORE UPDATE ON upload_scans
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_update();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_update();
 
 DROP TRIGGER IF EXISTS trg_slug_redirects_insert_only ON slug_redirects;
 CREATE TRIGGER trg_slug_redirects_insert_only BEFORE UPDATE ON slug_redirects
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_update();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_update();
 
 DROP TRIGGER IF EXISTS trg_quality_review_scores_insert_only ON quality_review_scores;
 CREATE TRIGGER trg_quality_review_scores_insert_only BEFORE UPDATE ON quality_review_scores
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_update();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_update();
 
 DO $$
 DECLARE t text;
@@ -125,7 +125,7 @@ BEGIN
     'character_identity_versions','character_identity_checks','gate_approvals']
   LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS trg_%s_no_truncate ON %I', t, t);
-    EXECUTE format('CREATE TRIGGER trg_%s_no_truncate BEFORE TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION vyora_guard_truncate()', t, t);
+    EXECUTE format('CREATE TRIGGER trg_%s_no_truncate BEFORE TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION app_guard_truncate()', t, t);
   END LOOP;
 END $$;
 
@@ -137,43 +137,43 @@ END $$;
 -- 3a. Character identity (brief 4): profile and reference set are frozen from APPROVED on.
 DROP TRIGGER IF EXISTS trg_character_identity_versions_freeze ON character_identity_versions;
 CREATE TRIGGER trg_character_identity_versions_freeze BEFORE UPDATE ON character_identity_versions
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('state', 'APPROVED,LOCKED,SUPERSEDED,REJECTED',
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('state', 'APPROVED,LOCKED,SUPERSEDED,REJECTED',
     'state,locked_by_id,locked_at,superseded_by_version_id,superseded_by_id,superseded_at,supersede_reason,updated_at');
 
 DROP TRIGGER IF EXISTS trg_character_identity_versions_no_delete ON character_identity_versions;
 CREATE TRIGGER trg_character_identity_versions_no_delete BEFORE DELETE ON character_identity_versions
-  FOR EACH ROW EXECUTE FUNCTION vyora_guard_delete_in_state('state', 'APPROVED,LOCKED,SUPERSEDED');
+  FOR EACH ROW EXECUTE FUNCTION app_guard_delete_in_state('state', 'APPROVED,LOCKED,SUPERSEDED');
 
 DROP TRIGGER IF EXISTS trg_character_references_freeze ON character_references;
 CREATE TRIGGER trg_character_references_freeze BEFORE INSERT OR UPDATE OR DELETE ON character_references
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_child('character_identity_versions', 'identity_version_id', 'state',
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_child('character_identity_versions', 'identity_version_id', 'state',
     'APPROVED,LOCKED,SUPERSEDED,REJECTED', 'generation_result_id,updated_at');
 
 DROP TRIGGER IF EXISTS trg_character_outfits_freeze ON character_outfits;
 CREATE TRIGGER trg_character_outfits_freeze BEFORE UPDATE ON character_outfits
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('status', 'APPROVED,SUPERSEDED', 'status,is_default,deleted_at,updated_at', 'SUPERSEDED');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('status', 'APPROVED,SUPERSEDED', 'status,is_default,deleted_at,updated_at', 'SUPERSEDED');
 
 -- Approved voice identity: only supersession may be recorded, once.
 DROP TRIGGER IF EXISTS trg_character_voice_assignments_freeze ON character_voice_assignments;
 CREATE TRIGGER trg_character_voice_assignments_freeze BEFORE UPDATE ON character_voice_assignments
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('approved_at', '*', 'superseded_at,supersede_reason,updated_at');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('approved_at', '*', 'superseded_at,supersede_reason,updated_at');
 DROP TRIGGER IF EXISTS trg_character_voice_assignments_superseded ON character_voice_assignments;
 CREATE TRIGGER trg_character_voice_assignments_superseded BEFORE UPDATE ON character_voice_assignments
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('superseded_at', '*', 'updated_at');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('superseded_at', '*', 'updated_at');
 DROP TRIGGER IF EXISTS trg_character_voice_assignments_no_delete ON character_voice_assignments;
 CREATE TRIGGER trg_character_voice_assignments_no_delete BEFORE DELETE ON character_voice_assignments
-  FOR EACH ROW EXECUTE FUNCTION vyora_guard_delete_in_state('approved_at', '*');
+  FOR EACH ROW EXECUTE FUNCTION app_guard_delete_in_state('approved_at', '*');
 
 DROP TRIGGER IF EXISTS trg_character_identity_checks_freeze ON character_identity_checks;
 CREATE TRIGGER trg_character_identity_checks_freeze BEFORE UPDATE ON character_identity_checks
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('', '', 'scene_id,shot_id,generation_result_id');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('', '', 'scene_id,shot_id,generation_result_id');
 
 -- 3b. Quality reviews: scores and verdict are final; the triggered regeneration is recorded once (brief 5).
 DROP TRIGGER IF EXISTS trg_quality_reviews_freeze ON quality_reviews;
 CREATE TRIGGER trg_quality_reviews_freeze BEFORE UPDATE ON quality_reviews
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('', '', 'generation_result_id,qc_report_id,regeneration_job_id');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('', '', 'generation_result_id,qc_report_id,regeneration_job_id');
 
-CREATE OR REPLACE FUNCTION vyora_quality_reviews_regeneration_once() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_quality_reviews_regeneration_once() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF OLD.regeneration_job_id IS NOT NULL AND NEW.regeneration_job_id IS NOT NULL
      AND NEW.regeneration_job_id <> OLD.regeneration_job_id THEN
@@ -183,52 +183,52 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_quality_reviews_regeneration_once ON quality_reviews;
 CREATE TRIGGER trg_quality_reviews_regeneration_once BEFORE UPDATE ON quality_reviews
-  FOR EACH ROW EXECUTE FUNCTION vyora_quality_reviews_regeneration_once();
+  FOR EACH ROW EXECUTE FUNCTION app_quality_reviews_regeneration_once();
 
 -- 3c. Benchmark suites: identical prompts and references for every model (brief 5).
 DROP TRIGGER IF EXISTS trg_benchmark_suites_freeze ON benchmark_suites;
 CREATE TRIGGER trg_benchmark_suites_freeze BEFORE UPDATE ON benchmark_suites
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('published_at', '*', 'updated_at');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('published_at', '*', 'updated_at');
 DROP TRIGGER IF EXISTS trg_benchmark_prompts_freeze ON benchmark_prompts;
 CREATE TRIGGER trg_benchmark_prompts_freeze BEFORE INSERT OR UPDATE OR DELETE ON benchmark_prompts
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_child('benchmark_suites', 'suite_id', 'published_at', '*', 'updated_at');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_child('benchmark_suites', 'suite_id', 'published_at', '*', 'updated_at');
 
 -- 3d. Experiments: design and arms are frozen when the experiment starts; a finished one is not reopened (brief 5).
 DROP TRIGGER IF EXISTS trg_experiments_freeze ON experiments;
 CREATE TRIGGER trg_experiments_freeze BEFORE UPDATE ON experiments
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('status', 'RUNNING', 'status,ended_at,conclusion,campaign_id,name,updated_at', 'COMPLETED,STOPPED');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('status', 'RUNNING', 'status,ended_at,conclusion,campaign_id,name,updated_at', 'COMPLETED,STOPPED');
 DROP TRIGGER IF EXISTS trg_experiments_finished ON experiments;
 CREATE TRIGGER trg_experiments_finished BEFORE UPDATE ON experiments
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('status', 'COMPLETED,STOPPED', 'conclusion,campaign_id,name,updated_at');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('status', 'COMPLETED,STOPPED', 'conclusion,campaign_id,name,updated_at');
 DROP TRIGGER IF EXISTS trg_experiment_variants_freeze ON experiment_variants;
 CREATE TRIGGER trg_experiment_variants_freeze BEFORE INSERT OR UPDATE OR DELETE ON experiment_variants
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_child('experiments', 'experiment_id', 'status', 'RUNNING,COMPLETED,STOPPED', 'is_winner,updated_at');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_child('experiments', 'experiment_id', 'status', 'RUNNING,COMPLETED,STOPPED', 'is_winner,updated_at');
 
 -- 3e. Branding (brief 5): approved kit versions and assets are immutable.
 DROP TRIGGER IF EXISTS trg_brand_kit_versions_freeze ON brand_kit_versions;
 CREATE TRIGGER trg_brand_kit_versions_freeze BEFORE UPDATE ON brand_kit_versions
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('status', 'APPROVED,SUPERSEDED', 'status,updated_at', 'SUPERSEDED');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('status', 'APPROVED,SUPERSEDED', 'status,updated_at', 'SUPERSEDED');
 DROP TRIGGER IF EXISTS trg_brand_kit_versions_no_delete ON brand_kit_versions;
 CREATE TRIGGER trg_brand_kit_versions_no_delete BEFORE DELETE ON brand_kit_versions
-  FOR EACH ROW EXECUTE FUNCTION vyora_guard_delete_in_state('status', 'APPROVED,SUPERSEDED');
+  FOR EACH ROW EXECUTE FUNCTION app_guard_delete_in_state('status', 'APPROVED,SUPERSEDED');
 DROP TRIGGER IF EXISTS trg_brand_assets_freeze ON brand_assets;
 CREATE TRIGGER trg_brand_assets_freeze BEFORE UPDATE ON brand_assets
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('status', 'APPROVED,SUPERSEDED',
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('status', 'APPROVED,SUPERSEDED',
     'status,project_id,campaign_id,generation_result_id,updated_at', 'SUPERSEDED');
 DROP TRIGGER IF EXISTS trg_brand_assets_no_delete ON brand_assets;
 CREATE TRIGGER trg_brand_assets_no_delete BEFORE DELETE ON brand_assets
-  FOR EACH ROW EXECUTE FUNCTION vyora_guard_delete_in_state('status', 'APPROVED,SUPERSEDED');
+  FOR EACH ROW EXECUTE FUNCTION app_guard_delete_in_state('status', 'APPROVED,SUPERSEDED');
 
 -- 3f. Automation grants (brief 3 section 4): can only be revoked, once.
 DROP TRIGGER IF EXISTS trg_marketing_automation_grants_freeze ON marketing_automation_grants;
 CREATE TRIGGER trg_marketing_automation_grants_freeze BEFORE UPDATE ON marketing_automation_grants
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('', '', 'revoked_at,revoked_by_id,updated_at');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('', '', 'revoked_at,revoked_by_id,updated_at');
 DROP TRIGGER IF EXISTS trg_marketing_automation_grants_revoked ON marketing_automation_grants;
 CREATE TRIGGER trg_marketing_automation_grants_revoked BEFORE UPDATE ON marketing_automation_grants
-  FOR EACH ROW EXECUTE FUNCTION vyora_freeze_row('revoked_at', '*', 'updated_at');
+  FOR EACH ROW EXECUTE FUNCTION app_freeze_row('revoked_at', '*', 'updated_at');
 DROP TRIGGER IF EXISTS trg_marketing_automation_grants_no_delete ON marketing_automation_grants;
 CREATE TRIGGER trg_marketing_automation_grants_no_delete BEFORE DELETE ON marketing_automation_grants
-  FOR EACH ROW EXECUTE FUNCTION vyora_forbid_delete();
+  FOR EACH ROW EXECUTE FUNCTION app_forbid_delete();
 
 -- -----------------------------------------------------------------------------
 -- 4. STATE AND APPROVAL TRIGGERS
@@ -239,7 +239,7 @@ CREATE TRIGGER trg_marketing_automation_grants_no_delete BEFORE DELETE ON market
 --       UPDATE old SET state='SUPERSEDED', superseded_by_version_id=<approved new>, supersede_reason=...;
 --       UPDATE new SET state='LOCKED', ...;
 --     The partial unique index ux_character_identity_versions_locked refuses the other order.
-CREATE OR REPLACE FUNCTION vyora_character_identity_state() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_character_identity_state() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_missing text;
 BEGIN
@@ -294,10 +294,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_character_identity_versions_state ON character_identity_versions;
 CREATE TRIGGER trg_character_identity_versions_state BEFORE INSERT OR UPDATE ON character_identity_versions
-  FOR EACH ROW EXECUTE FUNCTION vyora_character_identity_state();
+  FOR EACH ROW EXECUTE FUNCTION app_character_identity_state();
 
 -- 4b. No provider call after a cancellation request (brief 3 section 2): a cancelled job must not spend.
-CREATE OR REPLACE FUNCTION vyora_generation_attempts_cancel_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_generation_attempts_cancel_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_cancelled boolean;
 BEGIN
@@ -310,10 +310,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_generation_attempts_cancel_guard ON generation_attempts;
 CREATE TRIGGER trg_generation_attempts_cancel_guard BEFORE INSERT ON generation_attempts
-  FOR EACH ROW EXECUTE FUNCTION vyora_generation_attempts_cancel_guard();
+  FOR EACH ROW EXECUTE FUNCTION app_generation_attempts_cancel_guard();
 
 -- 4c. Public slugs (brief 3 section 3): a slug that was public leaves a redirect and cannot move to another page.
-CREATE OR REPLACE FUNCTION vyora_seo_pages_slug_history() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_seo_pages_slug_history() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_owner uuid;
 BEGIN
@@ -345,11 +345,11 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_seo_pages_slug_history ON seo_pages;
 CREATE TRIGGER trg_seo_pages_slug_history BEFORE INSERT OR UPDATE ON seo_pages
-  FOR EACH ROW EXECUTE FUNCTION vyora_seo_pages_slug_history();
+  FOR EACH ROW EXECUTE FUNCTION app_seo_pages_slug_history();
 
 -- 4d. Publishing needs a valid M4 approval of exactly this content, or a live automation grant of the founder that
 --     covers the campaign/account (brief 3 section 4), and only approved library assets (brief 5).
-CREATE OR REPLACE FUNCTION vyora_marketing_post_variants_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_marketing_post_variants_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_content text[] := ARRAY['platform','social_account_id','format','language_code','title','caption','hashtags','asset_ids','cover_asset_id','link_id'];
   v_changed boolean := false;
@@ -420,10 +420,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_marketing_post_variants_guard ON marketing_post_variants;
 CREATE TRIGGER trg_marketing_post_variants_guard BEFORE INSERT OR UPDATE ON marketing_post_variants
-  FOR EACH ROW EXECUTE FUNCTION vyora_marketing_post_variants_guard();
+  FOR EACH ROW EXECUTE FUNCTION app_marketing_post_variants_guard();
 
 -- 4e. Brand asset approval (brief 5): a READY file with known dimensions, and a vector master for static logos.
-CREATE OR REPLACE FUNCTION vyora_brand_assets_approval() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_brand_assets_approval() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   m media_assets%ROWTYPE;
 BEGIN
@@ -444,10 +444,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_brand_assets_approval ON brand_assets;
 CREATE TRIGGER trg_brand_assets_approval BEFORE INSERT OR UPDATE ON brand_assets
-  FOR EACH ROW EXECUTE FUNCTION vyora_brand_assets_approval();
+  FOR EACH ROW EXECUTE FUNCTION app_brand_assets_approval();
 
 -- 4f. Model evaluation (brief 5): runs use a published suite; a recommendation cites a finished, real run of that model and task.
-CREATE OR REPLACE FUNCTION vyora_benchmark_runs_suite() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_benchmark_runs_suite() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM benchmark_suites s WHERE s.id = NEW.suite_id AND s.published_at IS NOT NULL) THEN
     RAISE EXCEPTION 'benchmark_runs: suite % is not published', NEW.suite_id USING ERRCODE = 'VY006';
@@ -456,9 +456,9 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_benchmark_runs_suite ON benchmark_runs;
 CREATE TRIGGER trg_benchmark_runs_suite BEFORE INSERT OR UPDATE OF suite_id ON benchmark_runs
-  FOR EACH ROW EXECUTE FUNCTION vyora_benchmark_runs_suite();
+  FOR EACH ROW EXECUTE FUNCTION app_benchmark_runs_suite();
 
-CREATE OR REPLACE FUNCTION vyora_model_recommendations_evidence() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_model_recommendations_evidence() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM benchmark_runs r JOIN benchmark_suites s ON s.id = r.suite_id
                   WHERE r.id = NEW.benchmark_run_id AND r.model_id = NEW.model_id AND s.task_type = NEW.task_type
@@ -470,7 +470,7 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_model_recommendations_evidence ON model_recommendations;
 CREATE TRIGGER trg_model_recommendations_evidence BEFORE INSERT OR UPDATE OF benchmark_run_id, model_id, task_type ON model_recommendations
-  FOR EACH ROW EXECUTE FUNCTION vyora_model_recommendations_evidence();
+  FOR EACH ROW EXECUTE FUNCTION app_model_recommendations_evidence();
 
 -- -----------------------------------------------------------------------------
 -- 5. CHECK CONSTRAINTS
@@ -482,8 +482,8 @@ ALTER TABLE users ADD CONSTRAINT ck_users_mfa_enrolment CHECK (mfa_key_version >
 
 ALTER TABLE security_events DROP CONSTRAINT IF EXISTS ck_security_events_values;
 ALTER TABLE security_events ADD CONSTRAINT ck_security_events_values CHECK (
-  (account_key_hash IS NULL OR vyora_is_hex64(account_key_hash)) AND (ip_hash IS NULL OR vyora_is_hex64(ip_hash))
-  AND (country_code IS NULL OR vyora_is_country(country_code)));
+  (account_key_hash IS NULL OR app_is_hex64(account_key_hash)) AND (ip_hash IS NULL OR app_is_hex64(ip_hash))
+  AND (country_code IS NULL OR app_is_country(country_code)));
 
 -- Fail closed: infected files are never READY; uploads need a clean or explicitly skipped scan.
 ALTER TABLE media_assets DROP CONSTRAINT IF EXISTS ck_media_assets_scan;
@@ -492,7 +492,7 @@ ALTER TABLE media_assets ADD CONSTRAINT ck_media_assets_scan CHECK (
 
 ALTER TABLE upload_scans DROP CONSTRAINT IF EXISTS ck_upload_scans_verdict;
 ALTER TABLE upload_scans ADD CONSTRAINT ck_upload_scans_verdict CHECK (
-  verdict <> 'NOT_SCANNED' AND vyora_is_hex64(content_sha256)
+  verdict <> 'NOT_SCANNED' AND app_is_hex64(content_sha256)
   AND (verdict <> 'INFECTED' OR threat_name IS NOT NULL)
   AND (verdict NOT IN ('SKIPPED', 'ERROR') OR detail IS NOT NULL));
 
@@ -502,7 +502,7 @@ ALTER TABLE reconciliation_runs ADD CONSTRAINT ck_reconciliation_runs_period CHE
 ALTER TABLE reconciliation_items DROP CONSTRAINT IF EXISTS ck_reconciliation_items_state;
 ALTER TABLE reconciliation_items ADD CONSTRAINT ck_reconciliation_items_state CHECK (
   num_nonnulls(entity_id, provider_reference) >= 1
-  AND (currency IS NULL OR vyora_is_currency(currency))
+  AND (currency IS NULL OR app_is_currency(currency))
   AND (status = 'OPEN') = (resolved_at IS NULL)
   AND (status = 'OPEN' OR resolution IS NOT NULL)
   AND (status <> 'ACCEPTED' OR resolved_by_id IS NOT NULL));
@@ -515,7 +515,7 @@ ALTER TABLE dead_letter_jobs ADD CONSTRAINT ck_dead_letter_jobs_state CHECK (
   AND (status <> 'REPLAYED' OR replayed_job_id IS NOT NULL));
 
 ALTER TABLE metric_samples DROP CONSTRAINT IF EXISTS ck_metric_samples_key;
-ALTER TABLE metric_samples ADD CONSTRAINT ck_metric_samples_key CHECK (vyora_is_hex64(dimensions_key) AND metric ~ '^[a-z0-9_]+(\.[a-z0-9_]+)*$');
+ALTER TABLE metric_samples ADD CONSTRAINT ck_metric_samples_key CHECK (app_is_hex64(dimensions_key) AND metric ~ '^[a-z0-9_]+(\.[a-z0-9_]+)*$');
 
 -- 5.2 AI isolation ------------------------------------------------------------
 ALTER TABLE ai_budgets DROP CONSTRAINT IF EXISTS ck_ai_budgets_quota;
@@ -544,7 +544,7 @@ ALTER TABLE seo_pages ADD CONSTRAINT ck_seo_pages_index_gate CHECK (
 ALTER TABLE seo_pages DROP CONSTRAINT IF EXISTS ck_seo_pages_values;
 ALTER TABLE seo_pages ADD CONSTRAINT ck_seo_pages_values CHECK (
   (quality_score IS NULL OR quality_score BETWEEN 0 AND 100)
-  AND (content_hash IS NULL OR vyora_is_hex64(content_hash)) AND (approved_content_hash IS NULL OR vyora_is_hex64(approved_content_hash))
+  AND (content_hash IS NULL OR app_is_hex64(content_hash)) AND (approved_content_hash IS NULL OR app_is_hex64(approved_content_hash))
   AND btrim(meta_title) <> '');
 
 ALTER TABLE editorial_pages DROP CONSTRAINT IF EXISTS ck_editorial_pages_published;
@@ -552,8 +552,8 @@ ALTER TABLE editorial_pages ADD CONSTRAINT ck_editorial_pages_published CHECK (s
 
 ALTER TABLE search_performance_daily DROP CONSTRAINT IF EXISTS ck_search_performance_daily_values;
 ALTER TABLE search_performance_daily ADD CONSTRAINT ck_search_performance_daily_values CHECK (
-  clicks >= 0 AND impressions >= 0 AND (average_rank IS NULL OR average_rank >= 0) AND vyora_is_hex64(dimensions_key)
-  AND (country_code IS NULL OR vyora_is_country(country_code)) AND (query_language IS NULL OR vyora_is_lang(query_language)));
+  clicks >= 0 AND impressions >= 0 AND (average_rank IS NULL OR average_rank >= 0) AND app_is_hex64(dimensions_key)
+  AND (country_code IS NULL OR app_is_country(country_code)) AND (query_language IS NULL OR app_is_lang(query_language)));
 
 -- 5.4 marketing ---------------------------------------------------------------
 ALTER TABLE social_accounts DROP CONSTRAINT IF EXISTS ck_social_accounts_token;
@@ -565,13 +565,13 @@ ALTER TABLE social_accounts ADD CONSTRAINT ck_social_accounts_token CHECK (
     AND authorized_by_id IS NOT NULL AND authorized_at IS NOT NULL))
   AND (status NOT IN ('REVOKED', 'AWAITING_CONNECTION') OR token_ciphertext IS NULL));
 ALTER TABLE social_accounts DROP CONSTRAINT IF EXISTS ck_social_accounts_langs;
-ALTER TABLE social_accounts ADD CONSTRAINT ck_social_accounts_langs CHECK (vyora_all_langs(language_codes));
+ALTER TABLE social_accounts ADD CONSTRAINT ck_social_accounts_langs CHECK (app_all_langs(language_codes));
 
 ALTER TABLE marketing_campaigns DROP CONSTRAINT IF EXISTS ck_marketing_campaigns_values;
 ALTER TABLE marketing_campaigns ADD CONSTRAINT ck_marketing_campaigns_values CHECK (
-  key ~ '^[a-z0-9]+([-_][a-z0-9]+)*$' AND vyora_all_countries(country_codes) AND vyora_all_langs(language_codes)
+  key ~ '^[a-z0-9]+([-_][a-z0-9]+)*$' AND app_all_countries(country_codes) AND app_all_langs(language_codes)
   AND (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at)
-  AND (content_hash IS NULL OR vyora_is_hex64(content_hash)));
+  AND (content_hash IS NULL OR app_is_hex64(content_hash)));
 ALTER TABLE marketing_campaigns DROP CONSTRAINT IF EXISTS ck_marketing_campaigns_approval;
 ALTER TABLE marketing_campaigns ADD CONSTRAINT ck_marketing_campaigns_approval CHECK (
   (status NOT IN ('ACTIVE', 'PAUSED', 'COMPLETED') OR (approved_by_id IS NOT NULL AND approved_at IS NOT NULL))
@@ -586,7 +586,7 @@ ALTER TABLE marketing_automation_grants ADD CONSTRAINT ck_marketing_automation_g
 
 ALTER TABLE marketing_post_variants DROP CONSTRAINT IF EXISTS ck_marketing_post_variants_state;
 ALTER TABLE marketing_post_variants ADD CONSTRAINT ck_marketing_post_variants_state CHECK (
-  (content_hash IS NULL OR vyora_is_hex64(content_hash))
+  (content_hash IS NULL OR app_is_hex64(content_hash))
   AND (status NOT IN ('APPROVED', 'SCHEDULED', 'PUBLISHING', 'PUBLISHED') OR content_hash IS NOT NULL)
   AND (status <> 'SCHEDULED' OR scheduled_at IS NOT NULL)
   AND (status NOT IN ('SCHEDULED', 'PUBLISHING') OR is_manual_publish OR social_account_id IS NOT NULL)
@@ -598,7 +598,7 @@ ALTER TABLE marketing_links ADD CONSTRAINT ck_marketing_links_target CHECK (
 
 ALTER TABLE attribution_touches DROP CONSTRAINT IF EXISTS ck_attribution_touches_values;
 ALTER TABLE attribution_touches ADD CONSTRAINT ck_attribution_touches_values CHECK (
-  (visitor_key IS NULL OR vyora_is_hex64(visitor_key)) AND (country_code IS NULL OR vyora_is_country(country_code)));
+  (visitor_key IS NULL OR app_is_hex64(visitor_key)) AND (country_code IS NULL OR app_is_country(country_code)));
 ALTER TABLE attribution_conversions DROP CONSTRAINT IF EXISTS ck_attribution_conversions_subject;
 ALTER TABLE attribution_conversions ADD CONSTRAINT ck_attribution_conversions_subject CHECK (
   (user_id IS NOT NULL OR (type = 'FIRST_EPISODE_VIEW' AND guest_session_id IS NOT NULL))
@@ -620,7 +620,7 @@ ALTER TABLE experiment_results DROP CONSTRAINT IF EXISTS ck_experiment_results_c
 ALTER TABLE experiment_results ADD CONSTRAINT ck_experiment_results_counts CHECK (exposures >= 0 AND outcomes BETWEEN 0 AND exposures);
 
 ALTER TABLE expense_records DROP CONSTRAINT IF EXISTS ck_expense_records_country;
-ALTER TABLE expense_records ADD CONSTRAINT ck_expense_records_country CHECK (country_code IS NULL OR vyora_is_country(country_code));
+ALTER TABLE expense_records ADD CONSTRAINT ck_expense_records_country CHECK (country_code IS NULL OR app_is_country(country_code));
 
 -- Marketing gates: own artifact types; only they may have no project.
 ALTER TABLE gate_approvals DROP CONSTRAINT IF EXISTS ck_gate_approvals_marketing;
@@ -641,7 +641,7 @@ ALTER TABLE character_identity_versions ADD CONSTRAINT ck_character_identity_ver
 ALTER TABLE character_identity_versions DROP CONSTRAINT IF EXISTS ck_character_identity_versions_state;
 ALTER TABLE character_identity_versions ADD CONSTRAINT ck_character_identity_versions_state CHECK (
   version >= 1 AND (height_cm IS NULL OR height_cm BETWEEN 30 AND 300) AND jsonb_typeof(profile) = 'object'
-  AND (content_hash IS NULL OR vyora_is_hex64(content_hash))
+  AND (content_hash IS NULL OR app_is_hex64(content_hash))
   AND (based_on_version_id IS NULL OR based_on_version_id <> id)
   AND (state NOT IN ('APPROVED', 'LOCKED', 'SUPERSEDED') OR (approved_by_id IS NOT NULL AND approved_at IS NOT NULL
     AND content_hash IS NOT NULL AND visual_description IS NOT NULL))
@@ -701,7 +701,7 @@ ALTER TABLE model_recommendations ADD CONSTRAINT ck_model_recommendations_values
 -- 5.7 branding --------------------------------------------------------------------
 ALTER TABLE brand_kit_versions DROP CONSTRAINT IF EXISTS ck_brand_kit_versions_approval;
 ALTER TABLE brand_kit_versions ADD CONSTRAINT ck_brand_kit_versions_approval CHECK (
-  version >= 1 AND vyora_is_hex64(content_hash) AND jsonb_typeof(content) = 'object'
+  version >= 1 AND app_is_hex64(content_hash) AND jsonb_typeof(content) = 'object'
   AND (trademark_check = 'NOT_CHECKED' OR (trademark_checked_at IS NOT NULL AND trademark_evidence IS NOT NULL))
   AND (status NOT IN ('APPROVED', 'SUPERSEDED') OR (approved_by_id IS NOT NULL AND approved_at IS NOT NULL
     AND trademark_check IN ('NO_CONFLICT_FOUND', 'CLEARED_BY_COUNSEL'))));
@@ -748,7 +748,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_brand_kit_versions_approved ON brand_kit_ve
 -- -----------------------------------------------------------------------------
 -- 7. OPTIONAL LEAST-PRIVILEGE ROLES (see 001 section 9; run by the DBA)
 -- -----------------------------------------------------------------------------
--- REVOKE UPDATE, DELETE, TRUNCATE ON security_events, metric_samples, attribution_touches, attribution_conversions FROM vyora_app;
--- GRANT SELECT, DELETE ON security_events, metric_samples, attribution_touches, attribution_conversions TO vyora_retention;
+-- REVOKE UPDATE, DELETE, TRUNCATE ON security_events, metric_samples, attribution_touches, attribution_conversions FROM app_runtime;
+-- GRANT SELECT, DELETE ON security_events, metric_samples, attribution_touches, attribution_conversions TO app_retention;
 
-COMMENT ON SCHEMA public IS 'vyora: prisma schema + prisma/sql/001_integrity.sql + prisma/sql/002_growth_identity.sql';
+COMMENT ON SCHEMA public IS 'prisma schema + prisma/sql/001_integrity.sql + prisma/sql/002_growth_identity.sql';

@@ -246,7 +246,7 @@ Global guards run in this order for every route. A handler with neither `@Route`
 |---|---|---|---|
 | 1 | `ActorGuard` | Resolves bearer token, cookies or guest token. A bad credential on a `public` route gives an anonymous actor | `TOKEN_EXPIRED`, `UNAUTHORIZED` |
 | 2 | `RateLimitGuard` | Global per-IP limit, then `RATE_LIMITS[route.rateLimit]` | `RATE_LIMITED` |
-| 3 | `CsrfGuard` | Unsafe method with cookie credentials: `Origin` in `CORS_ORIGINS`, and `X-CSRF-Token` equal to the `vyora_csrf` cookie and valid for this session. Skipped for bearer credentials and webhooks | `CSRF_INVALID` |
+| 3 | `CsrfGuard` | Unsafe method with cookie credentials: `Origin` in `CORS_ORIGINS`, and `X-CSRF-Token` equal to the `app_csrf` cookie and valid for this session. Skipped for bearer credentials and webhooks | `CSRF_INVALID` |
 | 4 | `AccessPolicyGuard` | `route.auth`, account status (`allowRestricted`), staff session age, MFA, permission, `reauth`, `legalGate` | `UNAUTHORIZED`, `ACCOUNT_SUSPENDED`, `STAFF_SESSION_EXPIRED`, `MFA_ENROLLMENT_REQUIRED`, `FORBIDDEN`, `REAUTH_REQUIRED`, `LEGAL_ACCEPTANCE_REQUIRED` |
 
 `legalGate` calls the port `LegalStatePort.hasPending(userId): Promise<boolean>`, provided by `users`. Sensitive permissions (`permissions.is_sensitive`) also need an MFA confirmation from the last 15 minutes.
@@ -462,7 +462,7 @@ The lower module declares the registry; higher modules call `register` in `onMod
 
 ## 5. Module service interfaces
 
-Only these classes are exported from their modules. Argument and result types not shown are DTOs of the owning module or types from `@vyora/contracts`.
+Only these classes are exported from their modules. Argument and result types not shown are DTOs of the owning module or types from `@platform/contracts`.
 
 ```ts
 // L1 approvals ------------------------------------------------------------------------------------
@@ -708,7 +708,7 @@ sequenceDiagram
 One implementation of BR-201, in `access`. Nothing else decides access, and clients only render its output.
 
 ```ts
-import type { AccessDecision, AccessOffer } from '@vyora/contracts';   // ALLOW | LOCKED | LOCKED_PREMIUM | DENY
+import type { AccessDecision, AccessOffer } from '@platform/contracts';   // ALLOW | LOCKED | LOCKED_PREMIUM | DENY
 export interface ResolvedAccess { decision: AccessDecision; facts: EpisodeAccessFacts; maxHeight: 360 | 540 | 720 | 1080 }
 
 export class AccessService {
@@ -1523,7 +1523,7 @@ Names of metrics are listed in [research/infrastructure.md §9](research/infrast
 | | Local | Test and CI | Staging | Production |
 |---|---|---|---|---|
 | `NODE_ENV` | development | test | staging | production |
-| Database | Embedded PG 17, port 54329 | `vyora_<package>_test` per package | Own instance | Managed PG 17 with PITR |
+| Database | Embedded PG 17, port 54329 | `dastovia_<package>_test` per package | Own instance | Managed PG 17 with PITR |
 | Storage | Disk | Temporary directory | R2 test bucket | R2 |
 | Payments, stores | Off or sandbox | Fakes in the test process | Sandbox | Live, with founder approval |
 | AI | Local engines, mock if enabled | `dev-mock` | Budget 0 | Budget set by the founder |

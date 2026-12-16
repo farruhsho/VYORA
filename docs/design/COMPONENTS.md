@@ -1,6 +1,6 @@
-# VYORA component library specification (web + Flutter)
+# DASTOVIA component library specification (web + Flutter)
 
-**Status:** v0.1 draft, 2026-12-16. Owner: UX architect. Source of visual values: `packages/design-tokens/tokens.json` (built to `dist/tokens.css` `--vy-*`, `dist/theme.css` Tailwind v4, `dist/vyora_tokens.dart` `VyoraTokens`). Rules and rationale: `docs/design/BRAND.md` (section numbers cited as BRAND n).
+**Status:** v0.1 draft, 2026-12-16. Owner: UX architect. Source of visual values: `packages/design-tokens/tokens.json` (built to `dist/tokens.css` `--vy-*`, `dist/theme.css` Tailwind v4, `dist/app_tokens.dart` `AppTokens`). Rules and rationale: `docs/design/BRAND.md` (section numbers cited as BRAND n).
 **Used by:** `SCREENS.md` (component names below are referenced verbatim), `NAVIGATION.md`.
 
 ---
@@ -10,13 +10,13 @@
 | Topic | Rule |
 |---|---|
 | Names | One spec, two implementations. Web: React component `Name` (proposed location `apps/web/src/components/ui/Name.tsx`). Flutter: widget `VyName` (proposed `apps/mobile/lib/ui/vy_name.dart`). Props keep the same names (camelCase both sides); enums use the same members |
-| Token reference | Write semantic paths (`surface.2`, `accent.default`, `component.button.primary.bg`). Web reads `var(--vy-surface-2)` / Tailwind `bg-surface-2`; Flutter reads `VyoraTokens.of(context).surface2`. Never use primitives (`color.lumen.500`) in components (tokens.json `color.$description`) |
+| Token reference | Write semantic paths (`surface.2`, `accent.default`, `component.button.primary.bg`). Web reads `var(--vy-surface-2)` / Tailwind `bg-surface-2`; Flutter reads `AppTokens.of(context).surface2`. Never use primitives (`color.lumen.500`) in components (tokens.json `color.$description`) |
 | Standard states | `default`, `hover` (web pointer only), `focus-visible`, `pressed`, `disabled`, `loading`, `selected`, `error`. Every component lists which apply |
 | Focus | 2px `border.focus` ring at 2px offset (`component.button.focus-ring.*`) on every interactive element, web and Flutter (Flutter: custom `FocusableActionDetector` decoration, keyboard/switch access on Android/iPad) |
 | Hit area | ≥ `size.touch-target` 44px; `size.touch-target-floor` 24px only in dense admin tables (BRAND 12, WCAG 2.2 SC 2.5.8) |
 | Text | All visible strings arrive as already-localized props (ICU MessageFormat, NFR-I18N-02). No component concatenates strings. Long locales: labels wrap, never truncate prices or actions (BRAND 3) |
 | RTL | Use logical properties (`padding-inline-start`, `inset-inline-end`) on web and `EdgeInsetsDirectional` / `AlignmentDirectional` in Flutter. Mirror directional icons; never mirror media icons or progress bars (BRAND 7, NFR-I18N-03) |
-| Motion | Durations/easings only from `motion.duration.*` / `motion.easing.*`; reduced motion swaps to `motion.duration-reduced.*` (BRAND 9.4). Flutter: `VyoraMotion.adaptive(context, ...)` |
+| Motion | Durations/easings only from `motion.duration.*` / `motion.easing.*`; reduced motion swaps to `motion.duration-reduced.*` (BRAND 9.4). Flutter: `AppMotion.adaptive(context, ...)` |
 | Numbers | Coins, prices, timers and timecodes use tabular figures (`numeric-*` types, `font-variant-numeric: tabular-nums`; Flutter `FontFeature.tabularFigures()`) |
 | Test hooks | Web `data-testid="vy-{component}-{purpose}"`; Flutter `Key('vy-{component}-{purpose}')`. Same IDs used by Playwright and Flutter integration tests |
 | Analytics | Components never emit analytics themselves; screens pass `onX` handlers that emit events (SCREENS.md section 2) |

@@ -3,6 +3,7 @@
  * The comment after a group or an entry names the rule that produces it. Amounts of time are always seconds.
  */
 import { z } from 'zod';
+import { BRAND } from './brand';
 import { CoinsSchema, IdSchema, IsoDateTimeSchema, ValidationIssueSchema } from './common';
 import { BudgetScopeSchema, LegalDocTypeSchema, ProductionGateSchema } from './generated/enums';
 
@@ -75,7 +76,7 @@ export const ERRORS = {
   IDEMPOTENCY_KEY_REQUIRED: err(400, 'An Idempotency-Key header is required'), // BR-354
   IDEMPOTENCY_CONFLICT: err(409, 'This idempotency key was used with a different request'), // BR-354
   CSRF_INVALID: err(403, 'The CSRF token is missing or invalid'), // AUTH-004
-  REGION_NOT_SERVED: err(403, 'VYORA is not available in your region'), // J-01 F3
+  REGION_NOT_SERVED: err(403, `${BRAND.name} is not available in your region`), // J-01 F3
 
   // ---- accounts and sessions ----
   INVALID_CREDENTIALS: err(401, 'Email or password is incorrect'), // AUTH-002
@@ -95,7 +96,7 @@ export const ERRORS = {
   OAUTH_TOKEN_INVALID: err(401, 'The sign-in provider did not confirm this account'),
   /** A password account with this email exists: sign in with the password, then link the provider. */
   OAUTH_LINK_REQUIRED: err(409, 'Sign in with your password to link this provider'),
-  OAUTH_ALREADY_LINKED: err(409, 'This provider account is linked to another VYORA account'),
+  OAUTH_ALREADY_LINKED: err(409, `This provider account is linked to another ${BRAND.name} account`),
   LAST_SIGN_IN_METHOD: err(409, 'The last sign-in method cannot be removed'),
   /** Emailed link: unknown, used or expired. The three cases are not distinguished. */
   LINK_INVALID: err(410, 'This link has expired'), // AUTH-001, AUTH-005
@@ -170,7 +171,7 @@ export const ERRORS = {
   PURCHASE_LIMIT_REACHED: err(429, 'The daily purchase limit is reached', retry), // BR-409
   PURCHASES_BLOCKED: err(403, 'Web purchases are blocked on this account'), // BR-713, BR-720
   WITHDRAWAL_ACK_REQUIRED: err(422, 'Confirm immediate delivery to continue'), // BR-410
-  SUBSCRIPTION_BOUND_TO_OTHER_ACCOUNT: err(409, 'This subscription belongs to another VYORA account'), // BR-404, BR-624
+  SUBSCRIPTION_BOUND_TO_OTHER_ACCOUNT: err(409, `This subscription belongs to another ${BRAND.name} account`), // BR-404, BR-624
   REFUND_NOT_ELIGIBLE: err(409, 'This purchase cannot be refunded automatically'), // BR-723
 
   // ---- production, AI, media ----
@@ -196,7 +197,7 @@ export const ERRORS = {
   SYSTEM_ROLE_READ_ONLY: err(409, 'System roles cannot be edited'), // A04
   REPORT_LIMIT: err(429, 'You sent many reports today', retry), // BR-1315, SOC-004
   SOCIAL_ACCOUNT_NOT_CONNECTED: err(409, 'This social account is not connected'), // A37
-  LINK_TARGET_NOT_ALLOWED: err(422, 'Links can only point to VYORA pages'), // UR-14
+  LINK_TARGET_NOT_ALLOWED: err(422, `Links can only point to ${BRAND.name} pages`), // UR-14
   EXPERIMENT_LOCKED: err(409, 'A running experiment cannot be changed'), // UR-09
   WEBHOOK_SIGNATURE_INVALID: err(400, 'The signature could not be verified'), // NFR-SEC-05
 } as const satisfies Record<string, ErrorSpec>;

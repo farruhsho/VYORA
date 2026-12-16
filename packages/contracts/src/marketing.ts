@@ -4,7 +4,7 @@
  *
  * Screens: S28 campaign builder, A36-A39 and A41 marketing. The logos, posters and clips themselves are brand assets
  * (branding.ts); every `assetId` here is the id of a brand asset. Figures of a platform are always labelled as imported
- * and never added to what VYORA measured itself.
+ * and never added to what DASTOVIA measured itself.
  */
 import { z } from 'zod';
 import {
@@ -150,7 +150,7 @@ export const CampaignStrategySchema = z.strictObject({
     .max(20)
     .optional(),
   community: prose,
-  /** A proposal only. VYORA never buys advertising (UR-13). */
+  /** A proposal only. DASTOVIA never buys advertising (UR-13). */
   advertising: z
     .strictObject({
       rationale: text(1, 4000),
@@ -720,7 +720,7 @@ export const SocialAccountSchema = z.object({
 export type SocialAccount = z.infer<typeof SocialAccountSchema>;
 export const SocialAccountPageSchema = pageOf(SocialAccountSchema);
 
-/** Records an account that a person already opened on the platform. VYORA signs up nowhere. */
+/** Records an account that a person already opened on the platform. DASTOVIA signs up nowhere. */
 export const CreateSocialAccountRequestSchema = z.strictObject({
   platform: SocialPlatformSchema,
   handle: text(1, 100),
@@ -780,7 +780,7 @@ export const MarketingLinkSchema = z.object({
   code: MarketingLinkCodeSchema,
   campaign: named.nullable(),
   channel: AttributionChannelSchema,
-  /** Always a VYORA page (UR-14). */
+  /** Always a DASTOVIA page (UR-14). */
   destinationPath: InternalPathSchema,
   utmSource: z.string(),
   utmMedium: z.string(),
@@ -855,7 +855,7 @@ const PLATFORM_METRICS_SHAPE = {
   saves: count.nullable(),
   linkClicks: count.nullable(),
 } as const;
-/** Counted by VYORA after a click on a tracked link. */
+/** Counted by DASTOVIA after a click on a tracked link. */
 const ATTRIBUTED_METRICS_SHAPE = {
   visits: count,
   registrations: count,
@@ -886,7 +886,7 @@ export const MarketingMetricSchema = z.object({
     'COST_PER_ACQUISITION',
     'ATTRIBUTED_REVENUE',
   ]),
-  /** IMPORTED from a platform, MEASURED by VYORA, RECORDED by finance, or COMPUTED from the others. */
+  /** IMPORTED from a platform, MEASURED by DASTOVIA, RECORDED by finance, or COMPUTED from the others. */
   provenance: z.enum(['IMPORTED', 'MEASURED', 'RECORDED', 'COMPUTED']),
   unit: z.enum(['COUNT', 'RATIO', 'SECONDS', 'MICROS_USD']),
   value: z.number().nullable(),
@@ -1038,7 +1038,7 @@ export type MarketingImportResult = z.infer<typeof MarketingImportResultSchema>;
 
 // ---- spend -------------------------------------------------------------------------------------
 
-/** Recorded by finance from invoices and imports; VYORA never buys advertising (UR-13). Records are append-only. */
+/** Recorded by finance from invoices and imports; DASTOVIA never buys advertising (UR-13). Records are append-only. */
 export const MarketingSpendSchema = z.object({
   id: IdSchema,
   category: ExpenseCategorySchema,
@@ -1113,7 +1113,7 @@ export const ExperimentMetricSchema = z.enum([
 export type ExperimentMetric = z.infer<typeof ExperimentMetricSchema>;
 
 /**
- * CONTROLLED: viewers are assigned at random on VYORA pages. OBSERVED: platform posts are compared, so other factors may
+ * CONTROLLED: viewers are assigned at random on DASTOVIA pages. OBSERVED: platform posts are compared, so other factors may
  * explain a difference. It follows from the arms: brand assets are controlled, posts are observed.
  */
 export const ExperimentDesignSchema = z.enum(['CONTROLLED', 'OBSERVED']);

@@ -1,4 +1,4 @@
-# VYORA screen specifications
+# DASTOVIA screen specifications
 
 **Status:** v0.2 draft, 2026-12-16. Owner: UX architect. Brief 1 sections 7.2 (viewer), 7.3 (Creator Studio), 7.4 (Super Admin), 9, 12, 15; briefs 3 (security, scale, SEO, growth), 4 (character identity), 5 (quality, branding, marketing).
 **Read with:** `NAVIGATION.md` (routes, guards G-*), `COMPONENTS.md` (component names used verbatim), `USER_FLOWS.md`, `BRAND.md`, `tokens.json`, PRD (IDs like `FEED-006`) and `BUSINESS_RULES.md` (IDs like `BR-204`).
@@ -184,7 +184,7 @@ Rules written `UR-xx` are proposals listed in `USER_FLOWS.md` section 6 (the pro
 | C-SEO-PAGE | `GET /seo/pages/{type}/{key}?locale=` | Title, description, canonical, robots, hreflang set, Open Graph, JSON-LD inputs, breadcrumbs | SER-006, UR-10 |
 | C-SEO-RESOLVE | `GET /seo/resolve?path=` | Canonical / 308 target / 404 / 410 for a public path | N-D5, UR-10 |
 | C-LANG-LANDING | `GET /catalog/languages`, `GET /catalog/languages/{lang}` | Languages with published audio or subtitles, rails per language | LANG-004, BR-1101 |
-| C-LINK | `GET /go/{code}` | Record the click, set the attribution cookie (where consent allows), redirect to a VYORA path | UR-08, UR-14 |
+| C-LINK | `GET /go/{code}` | Record the click, set the attribution cookie (where consent allows), redirect to a DASTOVIA path | UR-08, UR-14 |
 | C-CHAR-EXTRACT | `POST /studio/projects/{p}/characters/extract {script_version_ids}` | Find characters, age band, story role in approved scripts | brief 4 steps 1-4 |
 | C-CHAR-CAND | `GET/POST /studio/characters/{c}/candidates {count, style}`, `POST /studio/character-candidates/{id}/decide {shortlist\|select\|reject, note}` | Appearance concepts and selection | brief 4 steps 5-6 |
 | C-IDENTITY | `GET/POST /studio/characters/{c}/identity-versions`, `PATCH .../{v}` (draft only), `POST .../{v}/{submit,approve,lock,restore}`, `GET .../compare?a=&b=` | Identity versions: draft → candidate → approved → locked → superseded; a draft or candidate can be rejected | BR-1003, UR-03 |
@@ -254,7 +254,7 @@ Shared viewer chrome: NAVIGATION 4 (web) and 3 (app). Media surfaces are always 
 ```
 compact (360x800)                                       lg (1440x900)
 +----------------------------------+   +-----------+---------------------------------------------------------+
-| Following [For You] Trending  (Q)|   | VYORA     |  Following [For You] Trending      [Search...] (140c) (Av)|
+| Following [For You] Trending  (Q)|   | DASTOVIA     |  Following [For You] Trending      [Search...] (140c) (Av)|
 |                                  |   | >For You  |                  +--------------------+               (^)|
 |                                  |   |  Discover |                  |                    |  (heart) 12.4K   |
 |           9:16 VIDEO             |   |  Rewards  |                  |     9:16 VIDEO     |  (save)  Save    |
@@ -692,7 +692,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 
 ### V33 Public collection page (layer of V07)
 - **Route:** `/{locale}/discover/collection/{slug}`. **Guard:** G-GUEST. ISR.
-- **Layout:** 16:9 art, `h1`, editor's introduction, then each series with a 1-2 sentence reason to watch written by the editor (not the stock synopsis), byline "VYORA editors" and updated date, related collections.
+- **Layout:** 16:9 art, `h1`, editor's introduction, then each series with a 1-2 sentence reason to watch written by the editor (not the stock synopsis), byline "DASTOVIA editors" and updated date, related collections.
 - **Data:** C-CATEGORY (collection), C-SEO-PAGE; content edited in A07 (items) and A42 Editorial (text, per locale).
 - **States:** scheduled or ended collection → 404 before the start, 308 to the successor or 410 after the end (editor's choice).
 - **Events:** SPC + `category_view {type: collection}`.
@@ -700,9 +700,9 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 ### V34 Language landing page
 - **Route:** web `/{locale}/discover/language/{lang}`; app `/discover/language/:lang`. **Guard:** G-GUEST. ISR, indexable through the gate.
 - **Purpose:** "dramas in Uzbek", "короткие сериалы на русском": one page per content language, written in the visitor's locale (brief 3.3 "Languages"; target of V05 language tiles).
-- **Layout:** compact: breadcrumb → `h1` ("Short dramas in Oʻzbekcha") → counts from the catalog ("24 series with Uzbek audio · 61 with Uzbek subtitles") → human-written intro → Rails: "Uzbek audio", "Uzbek subtitles", "New in Uzbek", "Popular in Uzbek", genres available in this language → "How languages work" (choose audio and subtitles separately; labels "AI voice", "AI-assisted translation", BR-1107) → "Use VYORA in Oʻzbekcha" (only if the UI language exists). md+: posters 176, two-column header.
+- **Layout:** compact: breadcrumb → `h1` ("Short dramas in Oʻzbekcha") → counts from the catalog ("24 series with Uzbek audio · 61 with Uzbek subtitles") → human-written intro → Rails: "Uzbek audio", "Uzbek subtitles", "New in Uzbek", "Popular in Uzbek", genres available in this language → "How languages work" (choose audio and subtitles separately; labels "AI voice", "AI-assisted translation", BR-1107) → "Use DASTOVIA in Oʻzbekcha" (only if the UI language exists). md+: posters 176, two-column header.
 - **Components:** Breadcrumb links, Rail, SeriesPoster, Badge `ai`, Chip, Button.
-- **Controls → action:** poster → V30/V08 · genre chip → V32 with `audio=` · "Watch in {language}" → sets content-language order (C-PREFS) and opens `/feed` · "Use VYORA in …" → same path in that locale + `vy_locale`.
+- **Controls → action:** poster → V30/V08 · genre chip → V32 with `audio=` · "Watch in {language}" → sets content-language order (C-PREFS) and opens `/feed` · "Use DASTOVIA in …" → same path in that locale + `vy_locale`.
 - **Data:** C-LANG-LANDING, C-SEO-PAGE. Counts include PUBLISHED tracks only (BR-1101).
 - **States:** E: no published series in this language → page is `noindex`: "No series in Қазақша yet" + "Browse all languages"; language unknown → 404. Deg: counts unavailable → hidden, never guessed.
 - **A11y:** each foreign-language name has `lang`; Arabic page mirrored.
@@ -1037,7 +1037,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 ```
 +----------------------+---------------------------------------------------------------------------------------------+
 | PRODUCTION (banner)  |  Dashboard   Period [Last 7 days v]  Platform [All v]  Reporting TZ UTC  [ ] Show test data |
-| VYORA ADMIN  (Ctrl K)+---------------------------------------------------------------------------------------------+
+| DASTOVIA ADMIN  (Ctrl K)+---------------------------------------------------------------------------------------------+
 | Overview             | [DAU 48,210 +6%] [MAU 612k +3%] [New accounts 3,904] [Guest->account 4.1%] [D7 ret. 22%]   |
 |  > Dashboard         | [Net revenue $12,480 +12%] [ARPDAU $0.037] [Unlock conv. 18.2%] [AI spend $1,820/$4,000]   |
 |    Approvals (3)     | [Est. gross margin 41%]                                   (all values illustrative)        |
@@ -1295,7 +1295,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Layout (ALP):** columns (name, type FREE_WINDOW / CODE_COINS / CODE_UNLOCK / CODE_PREMIUM, window, regions, redemptions/max, coins issued/budget cap, status) → editor (constraints: dates, regions, new users only, max redemptions, budget cap) → code generation (single or batch).
 - **Controls → action:** C-PROMOS create/edit/deactivate. **Audited:** all.
 
-**Growth screens A36-A42, A44: shared rules.** Metric provenance is always visible: **Measured** (VYORA events, ledger), **Imported** (platform or search API, with "as of" time), **Estimated** (formula on hover). An unconnected account or source shows "Awaiting connection" in place of numbers, never zeros. No screen buys ads, followers or engagement, or creates social accounts (brief 3.4). Tables follow ALP.
+**Growth screens A36-A42, A44: shared rules.** Metric provenance is always visible: **Measured** (DASTOVIA events, ledger), **Imported** (platform or search API, with "as of" time), **Estimated** (formula on hover). An unconnected account or source shows "Awaiting connection" in place of numbers, never zeros. No screen buys ads, followers or engagement, or creates social accounts (brief 3.4). Tables follow ALP.
 
 ### A36 Marketing dashboard
 - **Route:** `/admin/marketing`. **Perm:** 47.
@@ -1305,7 +1305,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 +----------------------+----------------------------------------------------------------------------------------------+
 | Growth               | Marketing   Period [Last 28 days v] Campaign [All v] Platform [All v] Country [All v]        |
 | > Marketing          +----------------------------------------------------------------------------------------------+
-|   Campaigns          | IMPORTED  as of 09:00     | MEASURED by VYORA           | COST                               |
+|   Campaigns          | IMPORTED  as of 09:00     | MEASURED by DASTOVIA           | COST                               |
 |   Calendar           | [Impressions 1.20M]       | [Site visits 18,400]        | [Spend $640]                       |
 |   Library            | [Reach 610k] [Views 830k] | [Registrations 1,120]       | [Cost per registration $0.57]      |
 |   Experiments        | [Engagement 4.1%]         | [First episode 902]         | [Attributed revenue $1,310]        |
@@ -1314,7 +1314,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 |   SEO                | Funnel: impressions > clicks > visits > registrations > first episode > first payment        |
 |                      +----------------------------------------------------------------------------------------------+
 |                      | Campaign table: views, CTR, registrations, D7, revenue, spend, CAC, status                   |
-|                      | TikTok @vyora.global   Awaiting connection  [Connect]                                        |
+|                      | TikTok @app.global   Awaiting connection  [Connect]                                        |
 +----------------------+----------------------------------------------------------------------------------------------+
    All values illustrative.
 ```
@@ -1344,7 +1344,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Route:** `/admin/marketing/campaigns`, `/admin/marketing/campaigns/{id}?tab=`. **Perm:** 43; decide: 44.
 - **Purpose:** review once, approve, publish, learn (brief 5: "The owner should only need to approve the campaign").
 - **Layout:** list (ALP: campaign, production, stage, approvals, next post, registrations, spend). Detail: header (status Draft / In approval / Active / Paused / Completed / Cancelled, with "Changes requested" from the last decision, production, dates, goal and target) + Tabs: **Overview** (concept, audience, strategy, deliverables 12 of 17) · **Deliverables** (grid with preview, QA, approval) · **Posts** (per platform package) · **Approvals** (items to decide, DiffView against the last approved version) · **Links** (UTM links, clicks) · **Results** (metrics per post and funnel) · **Spend** · **Learnings** (what data supports, what it doesn't, proposals for the next campaign) · **Audit**.
-- **Controls → action:** Approve campaign / Approve selected / Request changes (comment → S28) → C-MKT-CAMPAIGN decisions (binds content hashes, UR-06; the author can't approve unless `studio.allow_self_approval`, then flagged) · Publish now → C-POSTS publish (API) · Download package (MP4 per platform, cover, caption, hashtags, alt text, link, AI-content label reminder) → then "Mark as published" + post URL → C-POSTS mark-published · Pause / Resume → C-MKT-CAMPAIGN · Create link → C-MKT-LINKS (target must be a VYORA page, UR-14) · Record spend → C-MKT-SPEND · Turn a learning into a template → C-MKT-CAMPAIGN.
+- **Controls → action:** Approve campaign / Approve selected / Request changes (comment → S28) → C-MKT-CAMPAIGN decisions (binds content hashes, UR-06; the author can't approve unless `studio.allow_self_approval`, then flagged) · Publish now → C-POSTS publish (API) · Download package (MP4 per platform, cover, caption, hashtags, alt text, link, AI-content label reminder) → then "Mark as published" + post URL → C-POSTS mark-published · Pause / Resume → C-MKT-CAMPAIGN · Create link → C-MKT-LINKS (target must be a DASTOVIA page, UR-14) · Record spend → C-MKT-SPEND · Turn a learning into a template → C-MKT-CAMPAIGN.
 - **States:** publish failed → platform message, Retry (same post key, no double posting; unknown result → "Check the account before retrying") · account not connected → Publish becomes Download package · paused → scheduled posts held · results: "Not enough data yet" until 48 h after publishing.
 - **Audited:** decisions, publish, pause, spend.
 
@@ -1359,7 +1359,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 ### A41 Experiments
 - **Route:** `/admin/marketing/experiments`, `/{id}`. **Perm:** 43; view 47.
 - **Purpose:** compare thumbnails, posters, trailer openings, captions and publishing times honestly (brief 5; BI-008).
-- **Layout:** list (name, type, surface, status Draft / Running / Ended / Concluded, result) → setup form (hypothesis, one primary metric, guardrail metric, 2-4 variants from A40, audience, split, sample size per variant with calculator, end date) → result page (per variant: exposures, outcomes, rate with interval; verdict A better / B better / No clear difference / Stopped early). Two types, labelled everywhere: **Controlled test** (random assignment on VYORA pages and feed: thumbnail, poster, trailer opening) and **Observed comparison** (platform posts at different times or with different captions: not randomised, "Other factors may explain this").
+- **Layout:** list (name, type, surface, status Draft / Running / Ended / Concluded, result) → setup form (hypothesis, one primary metric, guardrail metric, 2-4 variants from A40, audience, split, sample size per variant with calculator, end date) → result page (per variant: exposures, outcomes, rate with interval; verdict A better / B better / No clear difference / Stopped early). Two types, labelled everywhere: **Controlled test** (random assignment on DASTOVIA pages and feed: thumbnail, poster, trailer opening) and **Observed comparison** (platform posts at different times or with different captions: not randomised, "Other factors may explain this").
 - **Controls → action:** Create / Start / Stop / Conclude → C-EXPERIMENTS · Apply winner → updates the series artwork (A05, approval as usual) · Export.
 - **States:** before the planned sample or end date: numbers visible, verdict locked "Runs until 22 Dec or 4,000 views each" (UR-09) · assignment imbalance → Banner, result not usable · one running test per slot · minors and opted-out users excluded where required.
 - **Audited:** start, stop, conclude, apply.
@@ -1385,7 +1385,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Purpose:** the corporate identity (and read access to production kits from S27) with versions, exports and checks (brief 5 "Corporate brand identity").
 - **Layout:** list: Corporate kit (active version) + production kits. Kit page Tabs: **Directions** (≥ 5 creative directions in CompareView: concept, main, secondary, symbol, wordmark, monogram, horizontal, vertical) · **Assets** (matrix kind × light / dark / mono / transparent; app icon, favicon, animated logo, intro, outro) · **Brand book** (sections of the brief: concept, mission, positioning, personality, construction, safe area, minimum sizes, misuse, colors with codes, typography, hierarchy, graphics, icons, photography, motion, UI, social) · **Checks** (similarity and trademark searches: registry, date, query, findings, who) · **Versions** (DiffView) · **Exports**.
 - **Controls → action:** New direction / upload vector → C-PROMO · Approve version, Activate → C-BRANDKIT · Export set (SVG, PDF, PNG, transparent PNG, source) · Add check record.
-- **States:** a raster or an image with rendered text as the logo → rejected "The final logo must be an editable vector with real type" · activation without a dated similarity check → blocked; UI never says "unique" or "available", only "No conflict found in {registry} on {date}" · VYORA is provisional (D-013): kit name is a field, renaming creates a new version · activating changes generated assets only; app and token changes show "Needs a release".
+- **States:** a raster or an image with rendered text as the logo → rejected "The final logo must be an editable vector with real type" · activation without a dated similarity check → blocked; UI never says "unique" or "available", only "No conflict found in {registry} on {date}" · DASTOVIA is provisional (D-013): kit name is a field, renaming creates a new version · activating changes generated assets only; app and token changes show "Needs a release".
 - **Audited:** approve, activate, checks, exports.
 
 ### A45 Security center

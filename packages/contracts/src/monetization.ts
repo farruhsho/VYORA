@@ -66,7 +66,7 @@ export type ProductOffer = z.infer<typeof ProductOfferSchema>;
 
 /**
  * Ids the app attaches to a store purchase, so that it is credited to the right account even when the app dies in between
- * (BR-404). They identify the caller only to VYORA and hold no personal data.
+ * (BR-404). They identify the caller only to DASTOVIA and hold no personal data.
  */
 export const ProductAccountBindingSchema = z.discriminatedUnion('store', [
   z.object({ store: z.literal('APPLE'), appAccountToken: IdSchema }),
@@ -229,7 +229,7 @@ export const CheckoutSubscriptionRequestSchema = z.strictObject({
 export type CheckoutSubscriptionRequest = z.infer<typeof CheckoutSubscriptionRequestSchema>;
 
 /**
- * Page of the payment provider; VYORA never sees card data. Coming back proves nothing: poll `monetization.getPayment`
+ * Page of the payment provider; DASTOVIA never sees card data. Coming back proves nothing: poll `monetization.getPayment`
  * until COMPLETED.
  */
 export const CheckoutSessionSchema = z.object({
@@ -261,7 +261,7 @@ export type PurchaseGoogleRequest = z.infer<typeof PurchaseGoogleRequestSchema>;
 /**
  * COMPLETED               verified and credited, now or by an earlier call for the same transaction (BR-403)
  * PENDING                 the store has not got the money yet; a notification finishes it later (BR-407, BR-602)
- * CREDITED_OTHER_ACCOUNT  the purchase belongs to another VYORA account and went there (BR-404)
+ * CREDITED_OTHER_ACCOUNT  the purchase belongs to another DASTOVIA account and went there (BR-404)
  * The app finishes an Apple transaction on every answer but PENDING. Google purchases are acknowledged or consumed by the
  * server (BR-406).
  */

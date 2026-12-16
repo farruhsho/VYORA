@@ -54,7 +54,7 @@ export const envSchema = z.object({
 
   // Email
   EMAIL_DRIVER: z.enum(['dev-outbox', 'smtp']).default('dev-outbox'),
-  EMAIL_FROM: z.string().default('VYORA <no-reply@vyora.local>'),
+  EMAIL_FROM: z.string().default('DASTOVIA <no-reply@app.local>'),
   SMTP_URL: z.string().optional(),
 
   // Payments

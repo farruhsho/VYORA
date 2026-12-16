@@ -11,14 +11,14 @@ import pg from 'pg';
 const args = process.argv.slice(2);
 const keep = args.includes('--keep');
 const dbArg = args.indexOf('--db');
-const db = dbArg >= 0 ? args[dbArg + 1] : 'vyora_schema_check_test';
+const db = dbArg >= 0 ? args[dbArg + 1] : 'app_schema_check_test';
 if (!/^[a-z0-9_]+_test$/.test(db)) {
   console.error('Refusing to run: the scratch database name must end in _test');
   process.exit(2);
 }
 
-const PORT = Number(process.env.VYORA_DEV_PG_PORT ?? 54329);
-const BASE = `postgres://vyora:vyora_dev_only@localhost:${PORT}`;
+const PORT = Number(process.env.APP_DEV_PG_PORT ?? 54329);
+const BASE = `postgres://app:app_dev_only@localhost:${PORT}`;
 const schema = resolve('apps/backend/prisma/schema.prisma');
 const sqlDir = resolve('apps/backend/prisma/sql');
 const prismaCli = createRequire(import.meta.url).resolve('prisma/build/index.js');

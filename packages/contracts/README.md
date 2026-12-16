@@ -1,10 +1,10 @@
-# @vyora/contracts
+# @platform/contracts
 
-The API contract of VYORA as data: zod schemas, inferred types, error codes, permissions, settings, analytics events and the REST route table. The backend binds its controllers to the table, the web app calls it through the typed client, and tests iterate over it. If a route is not here, it does not exist.
+The API contract of DASTOVIA as data: zod schemas, inferred types, error codes, permissions, settings, analytics events and the REST route table. The backend binds its controllers to the table, the web app calls it through the typed client, and tests iterate over it. If a route is not here, it does not exist.
 
 ```
-npm run build -w @vyora/contracts   # regenerates enums from schema.prisma, compiles to dist/
-npm test -w @vyora/contracts        # build + type assertions + client test + convention checks over every route
+npm run build -w @platform/contracts   # regenerates enums from schema.prisma, compiles to dist/
+npm test -w @platform/contracts        # build + type assertions + client test + convention checks over every route
 ```
 
 | File                                                          | Content                                                                           |
@@ -88,6 +88,6 @@ try {
 new EventSource(buildUrl(routes.ai.streamJob, { params: { jobId } }));
 ```
 
-Controllers take their types from the route: `RouteBody<typeof routes.auth.login>`, `RouteQuery`, `RouteParams`, `RouteResponse`. In browser bundles import single domains (`@vyora/contracts/dist/routes/auth.routes`) instead of the whole registry.
+Controllers take their types from the route: `RouteBody<typeof routes.auth.login>`, `RouteQuery`, `RouteParams`, `RouteResponse`. In browser bundles import single domains (`@platform/contracts/dist/routes/auth.routes`) instead of the whole registry.
 
 Error answers are `{ error: { code, message, details?, requestId } }`. Interfaces localize by `code` and show `requestId` as the support reference. Codes, event names and permission keys are permanent: add new ones, never rename.

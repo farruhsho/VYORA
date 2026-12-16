@@ -3,7 +3,7 @@ import type { ZodType } from 'zod';
 import { AppError } from '../errors/app-error';
 
 /**
- * Validates and parses input with a zod schema from @vyora/contracts.
+ * Validates and parses input with a zod schema from @platform/contracts.
  * Usage: @Body(new ZodValidationPipe(LoginRequestSchema)) body: LoginRequest
  */
 export class ZodValidationPipe<T> implements PipeTransform<unknown, T> {

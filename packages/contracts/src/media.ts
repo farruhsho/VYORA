@@ -44,7 +44,7 @@ import {
 // ---- rights of an uploaded or generated file (BR-1015 a) ---------------------------------------
 
 /**
- * Proof that VYORA may use a file. LICENSED needs a licensor and a licence reference. UNKNOWN is refused: a file whose
+ * Proof that DASTOVIA may use a file. LICENSED needs a licensor and a licence reference. UNKNOWN is refused: a file whose
  * origin nobody knows cannot be uploaded.
  */
 export const MediaRightsInputSchema = z
