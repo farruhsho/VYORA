@@ -12,6 +12,7 @@
   },
   "scripts": {
     "db:start": "node scripts/dev-db.mjs",
+    "db:check": "node scripts/check-schema.mjs",
     "build:packages": "npm run build -w @vyora/design-tokens --if-present && npm run build -w @vyora/contracts --if-present",
     "dev:backend": "npm run start:dev -w @vyora/backend",
     "dev:web": "npm run dev -w @vyora/web",

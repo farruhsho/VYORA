@@ -596,7 +596,7 @@ compact                                        lg
 ### V28 Reporting and support
 - **Route:** `/support` (help center), `/support/new`, `/support/tickets/{id}`, `/report/{type}/{id}` (and report Sheet in V02/V08/V10). **Guard:** G-PUBLIC (help, new ticket with email for guests), G-ACCOUNT (ticket history), G-GUEST (report, rate-limited).
 - **Purpose:** self-help, contact, and content reporting (PROF-005, SOC-004, BR-1310/1311).
-- **Layout:** Help: SearchBar + categories (Playback · Coins & payments · Premium · Account · Safety) + top articles + "Contact us" + "My tickets" + "My reports". New ticket: category Select → subcategory → description → attachments (screenshot) → for Payments: platform + store transaction ID field (PROF-005) + auto-filled reference from V12 → email (guests). Ticket: thread, status, reply box. **Report Sheet:** categories in plain language mapped to BR-1310 priorities: "Sexual content involving a minor" (P0), "Violence, terrorism or self-harm" (P0/P2), "Copyright or stolen content" (P1; rights holders get a link to `/copyright-notice`), "Real person, privacy or deepfake" (P1), "Hate or harassment" (P2), "Sexual content" (P2), "Spam or misleading" (P3), "Other" (P3) → optional details → Submit.
+- **Layout:** Help: SearchBar + categories (Playback · Coins & payments · Premium · Account · Safety) + top articles + "Contact us" + "My tickets" + "My reports". New ticket: category Select → subcategory → description → attachments (screenshot) → for Payments: platform + store transaction ID field (PROF-005) + auto-filled reference from V12 → email (guests). Ticket: thread, status, reply box. **Report Sheet:** categories in plain language mapped to BR-1310 priorities: "Child sexual abuse or exploitation" (P0), "Terrorism or someone in immediate danger" (P0), "Copyright or stolen content" (P1; rights holders get a link to `/copyright-notice`), "A real person's likeness or privacy" (P1), "Intimate images shared without consent" (P1), "Other illegal content" (P1), "Violence, hate or harassment" (P2), "Sexual content above the age rating" (P2), "Misleading deepfake" (P2), "Spam or low quality" (P3), "Something else" (P3) → optional details → Submit. (SLAs P0 ≤ 1 h, P1 ≤ 24 h, P2 ≤ 72 h, P3 ≤ 7 days are internal; never shown as promises.)
 - **Controls → action:** search → C-HELP · Submit ticket → C-TICKET create → "We got it. Ticket T-4821." · reply → C-TICKET message · Report → C-REPORT → acknowledgement "Thanks. We'll review this. Report R-1234." (BR-1311); decisions for P0-P2 appear in "My reports".
 - **States:** rate limit (10 reports/day) → "You've sent a lot of reports today. Try again tomorrow." · E: "No tickets yet." · Off: drafts kept locally.
 - **A11y:** Help entry is in the same place everywhere (NAVIGATION P6, SC 3.2.6).
@@ -816,3 +816,330 @@ compact                                        lg
 - **Layout:** DataTable (time, project, episode/scene/shot, task type, provider, model + version, attempt, JobStatus, duration, estimated vs actual cost, user) → DetailDrawer: inputs (prompt, references, seed if any, template version), outputs (asset previews), cost lines per attempt, error class, idempotency key, lineage links.
 - **Controls → action:** filters → C-AI-JOB list · export (CSV/JSON) → C-EXPORT-JOB · "Rate output 1-5" → model quality rating (feeds BR-1240 `quality`) · "Reuse prompt" → S12 with this prompt.
 - **States:** E: "No generations yet."
+
+---
+
+## 5. Super Admin screens (web, desktop-first, `/admin`)
+
+**Shared Admin chrome** (NAVIGATION 10): EnvironmentBanner, grouped sidebar (items filtered by permission), breadcrumbs, command palette, optional light theme (`data-theme="light"`; player stays dark). compact/sm: read-only dashboards, approvals inbox and moderation decisions; config editors show "Use a larger screen to edit settings".
+**Admin list pattern (ALP)**, used unless a screen says otherwise: FilterBar + DataTable (`compact` density allowed) + DetailDrawer (`?drawer=`) + bulk bar (preview of affected count before execute, ADM-002) + async CSV export (C-EXPORT-JOB; test data excluded by default, watermark when included: BR-805) + AuditTrail tab in every drawer.
+**Shared Admin states:** L table/stat skeletons · E filtered-empty "No results. Clear filters" / first-use · Err Banner + Retry + reference ID · Deny 403 EmptyState `permission` naming the permission · Integration not configured → "Awaiting configuration" state with the missing setting named (D-007) · Four-eyes pending → chip "Waiting for approval by another admin (expires in 71 h)" (BR-853) · Self-target → control disabled "You can't do this on your own account" (BR-854).
+**Shared Admin controls:** overrides open the `reason` Modal (reason_code + text ≥ 10 chars, BR-852); destructive actions use `type-to-confirm`; G-REAUTH for keys, roles, kill switches, exports of personal/financial data.
+**Events:** admin screens emit only `screen_view`; every mutation listed under "Audited" writes an audit record (S) per BR-850/851 and, where BR-858 applies, notifies all super admins.
+
+### A01 Executive dashboard
+- **Route:** `/admin`. **Perm:** 38.
+- **Purpose:** platform health and money at a glance; every number drills down (ADM-001, BI-006).
+
+```
++----------------------+---------------------------------------------------------------------------------------------+
+| PRODUCTION (banner)  |  Dashboard   Period [Last 7 days v]  Platform [All v]  Reporting TZ UTC  [ ] Show test data |
+| VYORA ADMIN  (Ctrl K)+---------------------------------------------------------------------------------------------+
+| Overview             | [DAU 48,210 +6%] [MAU 612k +3%] [New accounts 3,904] [Guest->account 4.1%] [D7 ret. 22%]   |
+|  > Dashboard         | [Net revenue $12,480 +12%] [ARPDAU $0.037] [Unlock conv. 18.2%] [AI spend $1,820/$4,000]   |
+|    Approvals (3)     | [Est. gross margin 41%]                                   (all values illustrative)        |
+| Content              +------------------------------------------------+--------------------------------------------+
+| People               | Revenue by source, daily (stacked bar)         | ALERTS                                     |
+| Trust & safety       | coins consumed . subscriptions . ads . refunds | P0 Audit chain verified 06:00  OK          |
+| AI                   +------------------------------------------------+ P1 Provider circuit OPEN since 09:12       |
+| Monetization         | DAU and watch time (line)                      | P1 2 Google purchases un-acked > 24 h      |
+| Finance              +------------------------------------------------+ P2 Project budget at 82 %                  |
+| Infrastructure       | Unlock funnel: locked view > offer tap > unlock| P2 5 moderation cases near SLA             |
+| Engagement           |   by source: coins . ad . premium              +--------------------------------------------+
+| Insights             +------------------------------------------------+ TOP SERIES (7 d) views completion revenue  |
+| System               | AI spend vs budget (area + budget line)        | 1 Contract Bride  1.2M   61%   $3,210      |
++----------------------+------------------------------------------------+--------------------------------------------+
+```
+- **Layout:** lg: filter row → StatCard grid (DAU, MAU, new accounts, guest→account conversion, D1/D7 retention, watch time, net revenue, ARPDAU, unlock conversion, AI spend vs budget, estimated gross margin: PRD 1.1 definitions) → Charts (revenue by source, DAU + watch time, unlock funnel, AI spend vs budget) → Alerts panel (audit chain, wallet reconciliation mismatches BR-358, open circuits BR-1230, budgets ≥ 80 %, webhook failures, un-acknowledged Google purchases > 24 h BR-406, moderation SLA breaches BR-1310, schedule failures BR-1009) → Top series table. md: one column.
+- **Controls → action:** period/platform/TZ → C-KPI · test-data toggle (super admin only) → C-KPI `include_test` + TestDataBar · StatCard/Chart point → drill-down to A30/A24/A14 with the same filters · alert → its source screen.
+- **Data:** C-KPI. **States:** partial day hatched "Today so far"; analytics pipeline lag → Banner "Data delayed by 25 min"; first run with no data → StatCards show "No data yet" (never zeros that look real).
+
+### A02 Users
+- **Route:** `/admin/users`, `/admin/users/{id}`. **Perm:** 25 (view); actions 26, 28, 29.
+- **Purpose:** find a person and act safely (ADM-004, J-46).
+- **Layout (ALP):** search (email, user ID, display name, store transaction ID) + filters (state, role, premium state, country, created, test account) → columns (user ID, email (masked per role: moderators see no payment data), roles, state, premium, balance, country, created, last active). Detail page Tabs: Overview (profile, state, age band, consents, devices/sessions) · Wallet (buckets, debt, ledger) · Unlocks · Premium (entitlements + normalized provider event timeline) · Payments (finance only) · Reports & moderation · Support tickets · Audit.
+- **Controls → action:** Suspend (7/30 days/indefinite, reason) / Restore → C-USERS · Revoke sessions · Send password reset · Grant coins (BONUS only, expiry 30 or 7-365 days; > 5,000 → four-eyes: BR-853, BR-855) → C-USERS coin-grants · Ledger REVERSAL (four-eyes) · Grant unlock (reason) / Revoke unlock (FRAUD or LEGAL + case ID + four-eyes, BR-856) · Comp Premium days (> 90 → four-eyes, BR-612) · Mark test account (super admin, irreversible, type-to-confirm, BR-804) · merged guest sessions list (read-only).
+- **Audited:** all of the above + PII exports.
+
+### A03 Guests
+- **Route:** `/admin/guests`. **Perm:** 25.
+- **Purpose:** guest volume, conversion and lookup without PII (ADM-005).
+- **Layout:** StatCards (active guest sessions, new today, 30-day guest→account conversion, merge rate, median episodes before sign-up) → funnel Chart (first play → Ep 10 → locked view → sign-up) → lookup by guest session ID (progress count, created, last active, platform, merged into → A02 link).
+- **Controls → action:** lookup → C-GUESTS · delete guest session (support request, reason) → C-GUESTS DELETE. **Audited:** deletion.
+
+### A04 Roles and permissions
+- **Route:** `/admin/roles`. **Perm:** 27 (super admin, MFA).
+- **Purpose:** least-privilege staff access (ADM-006, ROLE-001..006).
+- **Layout:** matrix (permissions grouped as PRD 2.2 rows × roles; cells Y/O/R/L/−); system roles read-only; derived roles (content_manager, localization_reviewer, support_agent, ai_ops) editable bundles; staff list (user, roles, MFA status, last login, session count).
+- **Controls → action:** edit derived role → C-ROLES PUT (DiffView preview) · assign/remove roles on a user → C-ROLES user PUT (G-REAUTH; granting super_admin → four-eyes, BR-853) · removing the last active super admin is disabled with reason (ROLE-002).
+- **Audited:** every change; super admins notified (BR-858).
+
+### A05 Series
+- **Route:** `/admin/series`, `/admin/series/{id}`. **Perm:** 21; monetization 22.
+- **Purpose:** catalog metadata, access and availability per series (ADM-002, ADM-003, J-42).
+- **Layout (ALP):** columns (poster, title, status Draft/Scheduled/Published/Unpublished/Removed, episodes, languages, access tier, free count, default price, rating, owner, updated); bulk: publish, unpublish, assign category, change price (preview count). Detail Tabs: **Metadata** (title/synopsis per language with "machine-translated / reviewed" state, genres, rating, AI disclosure flag BR-1336, posters per language (textless + title layer), 16:9 hero, trailer, slugs per locale) · **Episodes** (→ A06) · **Monetization** (free_episode_count, per-episode override table, coin price default, coin/ad unlock flags, ads per unlock, premium eligible, access tier, early-access windows; live preview "Episodes 1-10 Free · 11-62 Locked, 50 coins"; save shows grandfathering impact "34 viewers with progress on episodes 9-10 keep access" (BR-106) and validation warnings (BR-112)) · **Availability** (countries, per-episode geo overrides, licence end auto-unpublish BR-1325) · **Languages** (track states per episode) · **Rights** · **Analytics** (views, completion, drop-off curve, revenue per episode) · **Audit**.
+- **Controls → action:** C-ADM-SERIES (CRUD, `access` PATCH, bulk) · "Preview as viewer" → admin preview token (BR-206).
+- **Audited:** access config (before/after, BR-107), price changes, publish/unpublish, bulk ops.
+
+### A06 Episodes (+ upload)
+- **Route:** `/admin/episodes`, `/admin/episodes/upload`, `/admin/episodes/{id}`. **Perm:** 21; unpublish 20.
+- **Purpose:** manual uploads and episode operations (J-40, J-48, CJ-13).
+- **Layout:** ALP list (series, number, title, status, duration, effective access, price, languages, QC, publish_at). **Upload wizard** (Stepper `wizard`): (1) choose/create series → (2) drop MP4/MOV files (multi) → per-file resumable progress + validation (9:16, duration, codec; rejects with reason) → (3) optional CSV manifest (episode number, title, language, subtitle files) with mapping preview and row errors → (4) processing (HLS ladder, thumbnails, preview: JobStatus per file; transcode retried 2× then flagged) → (5) access (override/price) + rights record → save DRAFT or READY_FOR_REVIEW. **Detail:** preview player (admin token), metadata, tracks per language with states, access override, rights, QC report, publishing (→ A34), Unpublish (emergency, effective ≤ 60 s), Remove (legal; shows refund impact "Refunds 1,240 coins to 37 users" from the BR-260 preview; type-to-confirm), Audit.
+- **Controls → action:** C-ADM-EPISODES (uploads resumable, manifest, PATCH, unpublish, remove).
+- **States:** invalid file → row error with reason; transcode failed twice → "Needs attention" + Retry; storage not configured → "Awaiting configuration" (D-007).
+- **Audited:** upload, metadata, access, unpublish, remove.
+
+### A07 Categories
+- **Route:** `/admin/categories`. **Perm:** 21.
+- **Purpose:** genres, editorial collections and Home rails (SER-003/004).
+- **Layout:** Tabs [Genres · Collections · Home rails] → ordered list (Move up/down + drag), name per language, slug per locale, art, description, regions, series assignment (search + ordered list). Home rails: which rails appear on V03, order, audience (all/registered/premium), region.
+- **Controls → action:** C-ADM-CATEGORIES CRUD and ordering. **Audited:** create/edit/delete, rail order.
+
+### A08 Languages
+- **Route:** `/admin/languages`. **Perm:** 36.
+- **Purpose:** UI and content languages, RTL, completeness, auto-publish policies (NFR-I18N-01, BR-1103).
+- **Layout:** table (code, endonym, UI enabled, content enabled, script, RTL, font fallback status, UI string completeness %, localization pipeline enabled) → Auto-publish policies tab (series × language × track type; expiry 90 days; not allowed for 18+ series; requires four-eyes).
+- **Controls → action:** C-ADM-LANGUAGES (enable flags); policy create/renew/revoke → C-APPROVALS four-eyes. **Audited:** all.
+
+### A09 AI providers
+- **Route:** `/admin/ai/providers`. **Perm:** 32.
+- **Purpose:** add, test and control provider integrations (brief 11.6, ADM-007, J-43).
+- **Layout (ALP):** columns (provider, type video/image/audio/LLM/lip-sync/self-hosted, status, circuit closed/open/half-open, keys, allowed regions, 24 h error rate, p50 latency, last test, terms checked date, commercial use) → drawer (config, health charts, keys → A11, models → A10).
+- **Controls → action:** Add provider (type, base URL from an allow-list as SSRF guard, region) → C-PROVIDERS · Test connectivity (zero- or minimal-cost call, AIE-013) → result inline · Enable/Disable (kill switch, type-to-confirm) · update terms-checked date with terms URL (BR-1337).
+- **States:** "Awaiting configuration" (no key) · circuit open → Banner with reopen time.
+- **Audited:** all; super admins notified on disable/enable.
+
+### A10 AI models
+- **Route:** `/admin/ai/models`, `/admin/ai/models/{id}`. **Perm:** 32.
+- **Purpose:** model registry, defaults, fallbacks and routing priority per task type without code changes (brief 11.5-11.7, BR-1240..1242).
+
+```
++-------------+-------------------------------------------------------------------------------+-------------------+
+| AI          | AI models                                               [+ Add model] [Compare (2)]| ROUTING . Video  |
+|  Providers  | [Script] [Image] [Character] [Video] [Voice] [Translation] [Lip sync] [Upscale]    | Priority          |
+| >Models     +------------------------------------------------------------------------------+ (o) Quality       |
+|  API keys   | Model (provider.id.version)   Status    Caps              Price Q   p50  Err Circ| ( ) Economy       |
+|  Settings   | ProvA . video-pro . 2.1       Active    9:16 10s 1080p ref v3   4.3 95s  2%  ok | ( ) Speed         |
+|  Prompts    | ProvB . gen-x . 1.0           Active    9:16 8s 720p ref   v1   3.9 60s  1%  ok | Default [ProvA v] |
+|  Jobs       | ProvC . motion . 0.9          Disabled  9:16 5s 720p       v2   --  --   --  -- | Fallbacks         |
+|             | Self-hosted . comfy-wf . 1    Active    9:16 5s 720p ref   $0   3.1 240s 9% half| 1 ProvB (up)(dn)  |
+|             |  row menu: Enable/Disable . Set default . Add as fallback . Edit pricing . Test  | 2 comfy (up)(dn)  |
+|             |                                                                              | [x] Use fallbacks |
+|             |  Excluded for publishable 9:16 jobs: ProvD (no commercial use)               | Cap 1.5x estimate |
+|             |                                                                              | [ Save routing ]  |
++-------------+------------------------------------------------------------------------------+-------------------+
+   Provider and model names are placeholders. Q = mean human rating (n on hover); Price = price_version.
+```
+- **Layout:** task-type Tabs → models DataTable (status, capability chips: aspect, max duration, resolution, audio, references, lip_sync; price version; quality rating; p50 latency; 24 h error rate; circuit; commercial use; default/fallback position) | routing panel for the task type (priority preset radio, pinned default Select, fallback order list with Move up/down, fallback Switch, fixed policy notes: fallback ≤ 1.5× estimate BR-1223, job cap 2× BR-1224) → model detail page: every registry field (provider, model ID, version, capabilities, inputs, output format, aspect ratios, duration, resolution, audio, reference support, pricing, rate limits, availability, geographic restrictions, terms URL + checked date), pricing editor (new `price_version`), performance charts, Compare (2-4 models: cost per output-second, latency, failure rate, quality).
+- **Controls → action:** Add model / edit → C-MODELS · Enable/Disable · Set default / fallback / reorder / priority → C-ROUTING PUT · Edit pricing → C-MODELS (versioned) · Mark deprecated (running jobs finish, BR-1242) · Test → C-PROVIDERS test with this model (cheap task) · Compare → C-REPORTS production analytics.
+- **States:** model failing hard filters for publishable work (no commercial use, terms checked > 180 days ago) → row shows the reason; enabling blocked until fixed (BR-1337). Invalid key → cannot enable (J-43 F1). E: "No models for this task type. Add a provider first."
+- **Audited:** every change (BR-850); routing changes notify super admins.
+
+### A11 API keys
+- **Route:** `/admin/ai/keys`. **Perm:** 32 (super admin), G-REAUTH.
+- **Purpose:** write-only credential lifecycle (AIE-010, brief 17).
+- **Layout:** table (provider, label, MaskedKey last 4, created by/at, last used, rotation due, status).
+- **Controls → action:** Add key (Input `masked-secret`, sent once, never displayed again) → C-KEYS POST · Rotate (new key, overlap window, then old revoked) → C-KEYS · Revoke (type-to-confirm) → C-KEYS DELETE · Test → C-PROVIDERS test.
+- **Audited:** create/rotate/revoke; all super admins notified (BR-858). Payment, ad and email credentials use the same pattern in A32 Integrations.
+
+### A12 Generation settings
+- **Route:** `/admin/ai/settings`. **Perm:** 32, 33.
+- **Purpose:** budgets, limits and safety for all AI work (BR-1200..1232, AIE-007, AIE-012).
+- **Layout:** sections: **Budgets** (platform monthly USD: default 0 with danger Banner "Paid generation is blocked" (BR-1201); per-provider monthly caps; project and episode defaults; job approval threshold USD 5 (BR-1204); alerts at 50/80/100 %) · **Non-production budget** (BR-808) · **Retry and fallback** (policy shown read-only; wall-time limits per class, BR-1229) · **Concurrency** per model (BR-1209) · **Quality defaults** per task (resolution, duration) · **Safety** (protected-franchise list, real-person list, safety classifier on/off where available) · **Limits** (max jobs per user action 50, BR-1232).
+- **Controls → action:** C-BUDGETS, C-ROUTING (defaults), C-SETTINGS (safety lists). Raising the platform budget from 0 needs G-REAUTH.
+- **Audited:** all; budget changes alert super admins (BR-1210).
+
+### A13 Prompt templates
+- **Route:** `/admin/ai/prompts`. **Perm:** 35 (creators read-only).
+- **Purpose:** versioned prompt templates used by every AI task (ADM-007, BR-1002).
+- **Layout (ALP):** columns (name, task type, active version, status Draft/Active/Archived, used by, edited) → editor: PromptEditor + variable schema + "Test render" with a sample project context (renders text only, no paid call) + DiffView between versions.
+- **Controls → action:** save draft / activate version / rollback → C-PROMPTS. New jobs record the version used.
+- **Audited:** activate/rollback.
+
+### A14 Production jobs
+- **Route:** `/admin/ai/jobs`. **Perm:** 34.
+- **Purpose:** operate the AI queue safely (AIE-006, BR-1225..1231).
+- **Layout:** Tabs [Running · Queued · Waiting approval · Failed needs review · Unknown needs reconcile · Dead-letter · Completed] → DataTable (job ID, task, project, model, priority, attempts, JobStatus, reserved/actual cost, age) → charts (queue depth, throughput, failure rate per provider).
+- **Controls → action:** Pause/Resume queue (global or per provider) · Cancel · Re-prioritize · Approve budget (BR-1204) · Reconcile (human decision after provider check: "Attach provider output" or "Mark failed", BR-1226) · Manual retry (new reservation, BR-1228) → C-JOBS. DLQ items are never auto-replayed (BR-1231): only explicit per-item actions.
+- **Audited:** pause/resume, cancel, reconcile, approvals.
+
+### A15 Video assets
+- **Route:** `/admin/assets`. **Perm:** 21.
+- **Purpose:** every stored media file with lineage (AIE-009; brief 14 "store intermediate production assets").
+- **Layout (ALP):** filters (type: source upload, generated clip, render, HLS package, thumbnail, audio stem, subtitle; series/episode; orphaned; scan status) → columns (asset ID, type, linked entity, producing job, size, checksum, storage class, created, rights record, malware scan, used by) → drawer with preview and lineage graph.
+- **Controls → action:** Preview · Download (signed, audited) · Replace (new version) · Repackage HLS · Delete (orphaned only, type-to-confirm) → C-ASSETS.
+
+### A16 Moderation
+- **Route:** `/admin/moderation`, `/admin/moderation/{case}`. **Perm:** 23.
+- **Purpose:** triage reports within SLA and act with reasons (ADM-008, BR-1310..1315, J-44).
+- **Layout:** queue sorted by priority P0-P3 with SLA timer ("Due in 3 h"; overdue = danger icon + text) + filters (category, status, assignee) + Board view (KanbanColumn: New · In review · Awaiting info · Decided · Appealed). Case page: review player (moderator read access), aggregated reports (count, categories, notes), uploader/producer, prior actions and strikes, evidence, decision panel.
+- **Controls → action:** Assign to me · Decide (NONE, AGE_RESTRICT, GEO_RESTRICT, UNPUBLISH, REMOVE, WARN, SUSPEND 7/30, TERMINATE) with statement-of-reasons form (action, ground, facts, automated or not, redress) → C-MOD actions (emergency unpublish ≤ 60 s) · Appeal decision (must be a different moderator: disabled for the original decider) · P0 child-safety protocol panel (BR-1314: remove, preserve evidence, report; media hidden by default, reveal requires an explicit click).
+- **Audited:** every decision and appeal.
+
+### A17 Copyright management
+- **Route:** `/admin/copyright`. **Perm:** 24.
+- **Purpose:** notices, counter-notices, strikes and rights records (ADM-009, BR-1320..1326, J-45).
+- **Layout:** Tabs: **Notices** (intake list; completeness checklist of the 512(c)(3) elements; Request completion / Accept → access disabled ≤ 24 h, episode UNPUBLISHED during dispute BR-1324, uploader notified with a redacted copy) · **Counter-notices** (forward to claimant; restore window "Restore between 6 Jan and 10 Jan" (10-14 business days); "Court action reported" keeps it down) · **Strikes** (per producer; 3 in 12 months ends creator privileges, BR-1322) · **Rights records** (per asset ORIGINAL_AI / LICENSED / OWNED_UPLOAD, territory, term) · **Licence expiry** calendar (alerts 30 days ahead; auto-unpublish at end, BR-1325).
+- **Controls → action:** C-COPYRIGHT. **Audited:** all.
+
+### A18 Coin economy
+- **Route:** `/admin/economy`. **Perm:** 22 (finance R).
+- **Purpose:** prices, packs, expiry, caps and wallet health (ADM-010, BR-109, BR-320, BR-358, BR-405..415).
+- **Layout:** sections: episode price default + range · coin packs per platform/region (store product ID mapping, coins, status) with parity check (BR-413: "Web pack 550 has no active App Store product") · first-purchase offer · bonus expiry days per source · earn cap · EU money-equivalent display source (BR-412) · **Wallet health** (purchased liability outstanding, bonus outstanding, total coin debt, last reconciliation run, mismatches → frozen wallets list, BR-358) · config versions (DiffView, who/when).
+- **Controls → action:** edit → "Preview impact" → save new config version → C-ECONOMY. **Audited:** every version.
+
+### A19 Rewards
+- **Route:** `/admin/rewards`. **Perm:** 22.
+- **Purpose:** daily bonus, tasks, referral and reward risk review (ADM-011, BR-450..479, BR-541).
+- **Layout:** daily schedule editor (7 amounts) · Tasks DataTable + editor (recurrence, condition builder over server events, reward, active window, platforms, regions, min app version; prohibited task types rejected with the BR-465 explanation) · Referral config (P2) · Risk review queue (HELD rewards: signals, approve/reject within 7 days) · Stats (claims/day, bonus coins issued, earn-cap hits).
+- **Controls → action:** C-REWARDS-CFG. **Audited:** config changes, risk decisions.
+
+### A20 Advertising
+- **Route:** `/admin/ads`. **Perm:** 36.
+- **Purpose:** ad units, placements, rewards, caps, regions and kill switches (ADM-012, ADS-001..008, BR-500..546).
+- **Layout:** sections: providers and ad units per platform (Android / iOS / Web; test units flagged) · placements (rewarded coins, rewarded unlock, interstitial at episode boundary, banners on series/rewards/wallet only, BR-535) · reward amount + per-country overrides · caps (BR-510/511) · enabled countries · flags (web rewarded off by default; rewarded for premium off) · interstitial rules (BR-531) · CMP status per region · kill switches per platform/region/placement (type-to-confirm) · metrics (requests, fill rate, impressions, completions, SSV verified, credited, rejection reasons; ad revenue imported from provider reports when configured).
+- **Controls → action:** C-ADS-CFG. **Audited:** all; kill switches notify super admins.
+
+### A21 Subscriptions
+- **Route:** `/admin/subscriptions`. **Perm:** 22 (view 28).
+- **Purpose:** plans, benefits and subscriber states (ADM-013, BR-600..625).
+- **Layout:** Tabs: **Plans** (weekly/monthly/annual/custom; product IDs per store; benefit flags; trial; status; parity check BR-413) · **Subscribers** (ALP by state active/grace/on_hold/paused/expired/refunded/revoked/pending, platform, auto-renew) · **Events** (normalized provider events + raw notification link; unmapped/unverifiable notifications alert) · **Metrics** (active, new, churned, grace recoveries, estimated MRR).
+- **Controls → action:** C-PLANS-ADM (plan edits create new versions; store price strings come from the stores). **Audited:** plan changes.
+
+### A22 Payments
+- **Route:** `/admin/payments`. **Perm:** 28, 31.
+- **Purpose:** every payment with verification and ledger links (ADM-014, BR-401..415).
+- **Layout (ALP):** columns (payment ID, user, platform/store, product, gross, tax, fee, net, currency, FX, status, verification state, store transaction ID, `is_test` Badge, created) → drawer (verification summary, ledger operation link, refunds). Alert strip: unverified, unknown product (BR-402), Google un-acknowledged > 24 h (BR-406), webhook failures.
+- **Controls → action:** C-PAYMENTS (read), "Re-run verification" (idempotent), export. Test data hidden by default.
+
+### A23 Refunds
+- **Route:** `/admin/refunds`. **Perm:** 30.
+- **Purpose:** web refunds, store refund log, chargebacks, refund abuse (BR-700..725).
+- **Layout:** Tabs: **Requests** (web; auto-eligible per BR-723 shows "Eligible: unused, 3 days old") · **Store refunds** (Apple/Google notifications, clawbacks, debt created) · **Disputes** (open/won/lost, evidence, fee) · **Abuse flags** (BR-713).
+- **Controls → action:** Refund → server preview first ("Refund $4.99. Claw back 550 coins: 120 from this purchase, 430 become coin debt.") → confirm → C-REFUNDS (> USD 100 → four-eyes) · revoke unlocks traced to refunded lots (FRAUD + case + four-eyes, BR-856).
+- **Audited:** all.
+
+### A24 Revenue
+- **Route:** `/admin/finance/revenue`. **Perm:** 31.
+- **Purpose:** revenue by source, platform, country, series, episode, language (BI-004, BR-315).
+- **Layout:** period (daily/weekly/monthly/custom, reporting TZ) → StatCards (gross, net, coin revenue recognized on consumption vs coin cash sales, subscriptions, ads, refunds, fees) → Charts → breakdown tables → export.
+- **Controls → action:** C-FIN revenue, C-EXPORT-JOB. Test excluded (BR-805).
+
+### A25 Production expenses
+- **Route:** `/admin/finance/expenses`. **Perm:** 31.
+- **Purpose:** AI, storage, delivery and infrastructure costs (brief 15.4).
+- **Layout:** StatCards (AI, storage, CDN, infra, total) → breakdown by provider/model/task/project/episode/language (cost lines, BR-1207) → manual cost entries (invoices with attachment) → cost per finished minute trend.
+- **Controls → action:** C-FIN expenses, `POST /admin/finance/manual-costs`, export. **Audited:** manual entries.
+
+### A26 Profitability
+- **Route:** `/admin/finance/profitability`. **Perm:** 31.
+- **Purpose:** estimated gross margin and operating profit; per-series P&L (PRD 1.1, BI-004).
+- **Layout:** StatCards (estimated gross margin, estimated operating profit) → per-series table (attributed revenue BR-315, production cost, delivery cost, margin, episodes to payback) → per-language table (revenue vs localization cost) → **Assumptions** panel (allocation rules, FX source, breakage policy "pending accountant", BR-311). Every figure labelled "Estimate".
+- **Controls → action:** C-FIN profitability, export.
+
+### A27 Storage
+- **Route:** `/admin/infra/storage`. **Perm:** 36 (finance R).
+- **Purpose:** usage, cost, lifecycle and backups.
+- **Layout:** usage by class (originals, intermediates, renditions, audio, subtitles) and growth Chart → cost estimate → lifecycle rules (intermediate retention days) → orphaned assets cleanup (dry-run list → execute, type-to-confirm) → backups (last backup, PITR status, last restore drill: NFR-AVAIL-02).
+- **Controls → action:** C-INFRA storage, cleanup. **States:** "Awaiting configuration" for unconfigured production storage (D-007). **Audited:** cleanup, lifecycle changes.
+
+### A28 CDN
+- **Route:** `/admin/infra/cdn`. **Perm:** 36.
+- **Purpose:** delivery performance, cost and cache control.
+- **Layout:** metrics (egress, requests, cache hit ratio, p95 TTFB by region, error rate, player rebuffer ratio from `rebuffer` events) → cost estimate → playback token TTL (read-only 10 min, PLAY-001) → ABR ladder and network-mode caps (NFR-PERF-08) → purge cache by series/episode/path.
+- **Controls → action:** C-INFRA cdn, purge. **Audited:** purge, ladder changes.
+
+### A29 Notifications
+- **Route:** `/admin/notifications`. **Perm:** 36.
+- **Purpose:** campaigns and transactional templates under consent and quiet-hour rules (ADM-016, BR-1500..1506).
+- **Layout:** Tabs: **Campaigns** (list Draft/Scheduled/Sent) + composer (category, audience builder: followers of series, inactive N days, language, country, platform; opt-out filtering automatic; locale variants per UI language with missing-locale handling; deep-link path picker; schedule in user local time respecting quiet hours and daily caps; device preview; estimated reach) · **Templates** (transactional email per locale, versioned) · **Metrics** (sent, delivered, opened, unsubscribed).
+- **Controls → action:** C-CAMPAIGNS (send/schedule; > 10,000 recipients → super admin, BR-1506). **Audited:** send/schedule.
+
+### A30 Reports
+- **Route:** `/admin/reports`. **Perm:** 38.
+- **Purpose:** the BI library with drill-down and exports (BI-002..007).
+- **Layout:** left list: Viewer (DAU/MAU, retention cohorts, watch time, completion, returning users, language and geo) · Content (most watched, drop-off curve per episode in 10 % buckets, unlock conversion, average watch duration, revenue per series/episode, per language) · Financial (links A24-A26) · Production (cost per scene/episode/language, failed generations, average generation time, provider performance, model quality, cost per finished minute) · Exports (scheduled daily/weekly/monthly reports, async CSV jobs with download links). Main: filters (date, platform, country, language, series) → Chart + "View as table".
+- **Controls → action:** C-REPORTS, C-EXPORT-JOB, schedule report. **Audited:** exports of personal/financial data.
+
+### A31 Audit logs
+- **Route:** `/admin/audit`. **Perm:** 37 (domain-scoped for moderators and finance).
+- **Purpose:** immutable record of sensitive actions (ADM-017, BR-850..858).
+- **Layout (ALP, read-only):** columns (time, actor + roles, action, entity, entity ID, reason, approval ID, result, request ID, IP hash) → drawer (before/after DiffView, `hash`, `prev_hash`) → chain status chip ("Verified 06:00 today"; break → P0 danger Banner).
+- **Controls → action:** filter/search → C-AUDIT · "Verify chain now" → C-AUDIT verify · export (itself audited). No edit or delete controls exist.
+
+### A32 Platform settings
+- **Route:** `/admin/settings`. **Perm:** 36.
+- **Purpose:** global configuration, flags, kill switches, legal versions, integrations, test accounts (ADM-018, ADM-019).
+- **Layout:** Tabs `vertical`: **General** (registrations open, min_age per country BR-1400, guest max rating, served regions) · **Feature flags** (name, description, owner, state, rollout %, environment) · **Kill switches** (payments per provider, ads, AI providers, registrations, regions) · **Legal documents** (versions MAJOR.MINOR; publishing a MAJOR triggers re-acceptance, BR-1411) · **Integrations** (PSP, Apple and Google server notifications, ads, email, storage, CDN: Connected / Awaiting configuration / Error; credentials via MaskedKey) · **Recommendations** (BR-903 weights; must sum to 1.0; versioned, BR-913) · **Test accounts and tester allow-list** (BR-804) · **Studio policies** (`studio.allow_self_approval` default false) · **Security** (read-only: staff MFA enforcement, session limits, device limit 5, stream limit 2).
+- **Controls → action:** C-SETTINGS (each save versioned; disabling payment or audit protections needs four-eyes, BR-853; kill switches type-to-confirm + G-REAUTH). **Audited:** all; super admins notified (BR-858).
+
+### A33 Approvals inbox (supporting screen)
+- **Route:** `/admin/approvals`. **Perm:** the permission of the requested action.
+- **Purpose:** second-person approvals (BR-853) and AI budget approvals (BR-1204).
+- **Layout:** ApprovalCard list (type, initiator, DiffView of payload, reason, expiry 72 h) + filters (type, age).
+- **Controls → action:** Approve / Reject (reason) → C-APPROVALS. The initiator's own requests show disabled controls "You started this request" (BR-854). **Audited:** decisions.
+
+### A34 Publishing queue (supporting screen, gate G8)
+- **Route:** `/admin/publishing`. **Perm:** 19 (super admin or content_manager).
+- **Purpose:** final review and publication (J-41, BR-1001, BR-1008, BR-1009).
+- **Layout:** queue (episodes and language tracks submitted) → review page: preview player, QC report (G5), rights checklist (G6 verify), cost summary, language versions with states, gate summary G1-G7.
+- **Controls → action:** "Approve and publish now" / "Schedule" (date-time in admin TZ with UTC shown) / "Request changes" (comment → Studio) / "Verify rights checklist" (G6) → C-PUBLISH. Disabled with reasons when BR-1001 is incomplete or when the approver produced the episode (ROLE-005, unless `allow_self_approval`, then flagged). SCHEDULE_FAILED items listed with cause.
+- **Audited:** approve, schedule, publish, request changes.
+
+### A35 Promotions (supporting screen)
+- **Route:** `/admin/promotions`. **Perm:** 22, 29.
+- **Purpose:** promo codes and free windows (ADM-020, BR-220..226).
+- **Layout (ALP):** columns (name, type FREE_WINDOW / CODE_COINS / CODE_UNLOCK / CODE_PREMIUM, window, regions, redemptions/max, coins issued/budget cap, status) → editor (constraints: dates, regions, new users only, max redemptions, budget cap) → code generation (single or batch).
+- **Controls → action:** C-PROMOS create/edit/deactivate. **Audited:** all.
+
+---
+
+## 6. Traceability (brief lists → screen IDs)
+
+| Brief 7.2 viewer | ID | Brief 7.3 studio | ID | Brief 7.4 admin | ID |
+|---|---|---|---|---|---|
+| Landing page | V01 | Production overview | S01 | Executive dashboard | A01 |
+| Vertical video feed | V02 | New series wizard | S02 | Users | A02 |
+| Home | V03 | AI screenwriter | S03 | Guests | A03 |
+| Trending | V04 | Story editor | S04 | Roles and permissions | A04 |
+| Explore | V05 | Story Bible | S05 | Series | A05 |
+| Search | V06 | Character library | S06 | Episodes | A06 |
+| Genre categories | V07 | Character reference manager | S07 | Categories | A07 |
+| Series details | V08 | Location library | S08 | Languages | A08 |
+| Episode list | V09 | Scene editor | S09 | AI providers | A09 |
+| Full-screen player | V10 | Storyboard | S10 | AI models | A10 |
+| Locked episode | V11 | Shot list | S11 | API keys | A11 |
+| Coin wallet | V12 | Prompt editor | S12 | Generation settings | A12 |
+| Rewards | V13 | Video generation | S13 | Prompt templates | A13 |
+| Tasks | V14 | Voice casting | S14 | Production jobs | A14 |
+| Advertising reward screen | V15 | Audio studio | S15 | Video assets | A15 |
+| Subscription | V16 | Dubbing | S16 | Moderation | A16 |
+| Coin purchases | V17 | Lip synchronization | S17 | Copyright management | A17 |
+| Profile | V18 | Subtitle editor | S18 | Coin economy | A18 |
+| Watch history | V19 | Editing timeline | S19 | Rewards | A19 |
+| Favorites | V20 | Rendering queue | S20 | Advertising | A20 |
+| Continue watching | V21 | Quality review | S21 | Subscriptions | A21 |
+| Notifications | V22 | Production costs | S22 | Payments | A22 |
+| Language settings | V23 | Publishing | S23 | Refunds | A23 |
+| Account settings | V24 | Generation history | S24 | Revenue | A24 |
+| Login | V25 | | | Production expenses | A25 |
+| Registration | V26 | | | Profitability | A26 |
+| Password recovery | V27 | | | Storage | A27 |
+| Reporting and support | V28 | | | CDN | A28 |
+| | | | | Notifications | A29 |
+| | | | | Reports | A30 |
+| | | | | Audit logs | A31 |
+| | | | | Platform settings | A32 |
+
+Supporting screens added: A33 Approvals inbox (BR-853), A34 Publishing queue (G8), A35 Promotions (ADM-020); `/legal/accept`, `/account-suspended`, `/unavailable`, `/update-required`, merge prompt (NAVIGATION 5-6).
+
+Critical journeys (PRD 3.5) → screens: CJ-01..04 V01/V02/V10/V11 · CJ-05 V11 · CJ-06/07 V15 · CJ-08 V16 · CJ-09/10 V25 + V21 · CJ-11/12 V10 language sheet · CJ-13 A06 · CJ-14 S03/S04 · CJ-15 S07 · CJ-16 S09/S13 · CJ-17 S09/A14 · CJ-18 S16 · CJ-19 S15/S16.
+
+## 7. Sources
+- WCAG 2.2 (SC 1.4.10, 2.1.4, 2.2.1, 2.2.2, 2.4.11, 2.5.1, 2.5.7, 2.5.8, 3.2.6, 3.3.7, 3.3.8, 4.1.3): https://www.w3.org/TR/WCAG22/
+- Google Publisher Tag, rewarded ads (mobile-optimized pages only; slot may be null; events): https://developers.google.com/publisher-tag/samples/display-rewarded-ad
+- AdMob server-side verification (`user_id`, `custom_data`): https://developers.google.com/admob/android/ssv (PRD source S7)
+- Apple App Review Guidelines (native billing, Sign in with Apple; cited through PRD source S1): https://developer.apple.com/app-store/review/guidelines/
+- Google Play subscriptions (manage-subscription deep link, grace/hold messaging): https://developer.android.com/google/play/billing/subscriptions
+- Chrome autoplay policy ("Muted autoplay is always allowed"): https://developer.chrome.com/blog/autoplay
+- Internal: `docs/PRODUCT_REQUIREMENTS.md`, `docs/BUSINESS_RULES.md`, `docs/DECISIONS.md`, `docs/design/BRAND.md`, `packages/design-tokens/tokens.json`
