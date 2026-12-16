@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1.412 -101.977 478.813 103.954" role="img" aria-label="VYORA">
+  <!-- Live-text source of playfair-vyora.svg: Playfair Display SemiBold, cap height 100, track 0. Install the font from brand/fonts/ to edit it in a vector editor. -->
+  <style>@font-face { font-family: "Playfair Display"; src: url("../../../../fonts/playfairdisplay/PlayfairDisplaySemibold.ttf"); font-weight: 1 1000 }</style>
+  <text y="0" font-family="Playfair Display" font-size="141.243" fill="#0A0C10" style=""><tspan x="0">V</tspan><tspan x="92.514">Y</tspan><tspan x="178.955">O</tspan><tspan x="288.418">R</tspan><tspan x="384.04">A</tspan></text>
+</svg>

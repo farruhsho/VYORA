@@ -1,8 +1,8 @@
 # VYORA navigation and information architecture
 
-**Status:** v0.1 draft, 2026-12-16. Owner: UX architect. Covers brief sections 7.2-7.5, 9, 12, 15.
-**Inputs:** `docs/design/BRAND.md`, `packages/design-tokens/tokens.json`, `docs/PRODUCT_REQUIREMENTS.md` (PRD, IDs like `FEED-006`), `docs/BUSINESS_RULES.md` (IDs like `BR-201`), decisions D-001..D-012.
-**Companions:** `SCREENS.md` (every screen, screen IDs V01-V28, S01-S24, A01-A35), `COMPONENTS.md`, `USER_FLOWS.md`.
+**Status:** v0.2 draft, 2026-12-16. Owner: UX architect. Covers brief 1 sections 7.2-7.5, 9, 12, 15 and the screens briefs 3, 4 and 5 add.
+**Inputs:** `docs/design/BRAND.md`, `packages/design-tokens/tokens.json`, `docs/PRODUCT_REQUIREMENTS.md` (PRD, IDs like `FEED-006`), `docs/BUSINESS_RULES.md` (IDs like `BR-201`), decisions D-001..D-014.
+**Companions:** `SCREENS.md` (every screen, screen IDs V01-V34, S01-S28, A01-A46), `COMPONENTS.md`, `USER_FLOWS.md`.
 **Authority:** endpoint paths written here and in SCREENS.md are *proposed*. `packages/contracts/src/routes.ts` is authoritative once it exists; reconcile names there, not here.
 
 Token names in this doc are semantic paths from `tokens.json` (for example `size.tabbar-height`, `breakpoint.md`, `surface.1`). External claims carry a source URL (section 13).
@@ -49,7 +49,8 @@ VYORA viewer
 │     ├── Trending                                   V04
 │     ├── Explore (genre grid + filters)             V05
 │     │     ├── Genre page                           V07
-│     │     └── Collection page (editorial)          V07
+│     │     ├── Collection page (editorial)          V07
+│     │     └── Language page                        V34
 │     └── Search                                     V06
 ├── Rewards (registered; guests see a preview)
 │     ├── Rewards hub (check-in, watch ad, tasks preview) V13
@@ -65,7 +66,7 @@ VYORA viewer
 │     ├── Wallet ── Coin store / History             V12, V17
 │     ├── Premium                                    V16
 │     ├── Notifications inbox                        V22
-│     ├── Settings ── Language / Account / Playback / Notifications / Privacy / Devices / Delete   V23, V24
+│     ├── Settings ── Language / Account / Security / Playback / Notifications / Privacy / Delete   V23, V24, V29
 │     ├── Help & support, report history             V28
 │     └── Legal
 ├── Series details (full screen, from anywhere)      V08
@@ -153,9 +154,12 @@ compact / sm  (<840)                         md (840-1199)                      
 
 ```
 apps/web/src/
-  proxy.ts                          locale redirect; coarse auth-cookie presence check for /studio, /admin, (account) paths
+  proxy.ts                          locale redirect (skips /studio, /admin, /go, /api, sitemaps, robots); coarse auth-cookie presence check for /studio, /admin, (account) paths
   app/
     layout.tsx                      fonts (BRAND 6), tokens CSS, theme
+    robots.ts                       allow public pages; disallow /studio, /admin, /api, /go and the account paths; lists every sitemap file
+    sitemaps/{series,episodes,genres,collections,languages}/sitemap.ts   split with generateSitemaps; indexable URLs only (UR-10)
+    go/[code]/route.ts              tracked short link: records the click (C-LINK), redirects to a VYORA path
     [locale]/
       layout.tsx                    i18n provider, <html lang dir>, consent (CMP) bootstrap
       (marketing)/page.tsx          V01 landing                              SSR+ISR  index
@@ -163,10 +167,11 @@ apps/web/src/
       (viewer)/feed/page.tsx        V02
       (viewer)/discover/page.tsx    V03            .../trending/page.tsx V04   .../explore/page.tsx V05
       (viewer)/discover/genre/[slug]/page.tsx       V07   .../collection/[slug]/page.tsx V07
+      (viewer)/discover/language/[lang]/page.tsx    V34
       (viewer)/search/page.tsx      V06
-      (viewer)/series/[slug]/page.tsx               V08
+      (viewer)/series/[slug]/page.tsx               V08 + public layer V30
       (viewer)/series/[slug]/episodes/page.tsx      V09
-      (viewer)/series/[slug]/ep/[n]/page.tsx        V10 (+ V11 state)
+      (viewer)/series/[slug]/ep/[n]/page.tsx        V10 (+ V11 state); a document request renders V31 (player in flow + text)
       (viewer)/rewards/page.tsx     V13   rewards/tasks/page.tsx V14   rewards/ad/page.tsx V15
       (viewer)/my-list/[[...tab]]/page.tsx          V19-V21 (tabs: continue|favorites|following|history|unlocked)
       (viewer)/profile/page.tsx     V18
@@ -179,7 +184,7 @@ apps/web/src/
       (account)/premium/page.tsx    V16   (guests may view plans; purchase requires account, handled in-page)
       (account)/notifications/page.tsx              V22
       (account)/settings/page.tsx   settings index  settings/language V23 (guest-allowed, see 5.3)  settings/account V24
-      (account)/settings/{playback,notifications,privacy,devices,delete-account}/page.tsx   V24 sub-pages
+      (account)/settings/{playback,notifications,privacy,delete-account}/page.tsx   V24 sub-pages   settings/security V29   settings/devices → security#devices
       (auth)/login/page.tsx         V25   register/page.tsx V26   forgot-password V27   reset-password V27b   verify-email
       (help)/support/page.tsx       V28   support/new   support/tickets/[id]   report/[type]/[id] (deep-linkable report form)
       (help)/legal/[doc]/page.tsx   terms|privacy|guidelines|licenses        SSR  index
@@ -206,11 +211,12 @@ Guard codes are defined in section 8. Render: SSR = server-rendered per request,
 | `/discover` | V03 Home | G-GUEST | SSR + CSR rails | yes (guest variant) |
 | `/discover/trending` | V04 Trending | G-GUEST | ISR | yes |
 | `/discover/explore` | V05 Explore | G-GUEST | ISR | yes |
-| `/discover/genre/{slug}`, `/discover/collection/{slug}` | V07 | G-GUEST | ISR | yes |
+| `/discover/genre/{slug}`, `/discover/collection/{slug}` | V07 with public layer V32, V33 | G-GUEST | ISR | yes, through the index gate; filter and sort variants `noindex` |
+| `/discover/language/{lang}` | V34 Language landing | G-GUEST | ISR | yes, through the index gate |
 | `/search?q=&genre=&lang=&status=` | V06 Search | G-GUEST | CSR | no |
-| `/series/{slug}` | V08 Series | G-GUEST | ISR (public), CSR overlay for per-user lock state | yes |
-| `/series/{slug}/episodes` | V09 Episode list | G-GUEST | ISR + CSR states | yes |
-| `/series/{slug}/ep/{n}` | V10 Player / V11 Locked | G-GUEST | SSR metadata + CSR player | free episodes yes; others `noindex,follow` (SEO owner to confirm) |
+| `/series/{slug}` | V08 Series with public layer V30 | G-GUEST | ISR (public), CSR overlay for per-user lock state | yes, through the index gate; 18+ `noindex` |
+| `/series/{slug}/episodes` | V09 Episode list | G-GUEST | ISR + CSR states | no: canonical is `/series/{slug}`, which lists the same episodes |
+| `/series/{slug}/ep/{n}` | V10 Player / V11 Locked; direct visit V31 | G-GUEST | ISR text and metadata + CSR player | free episodes through the index gate; all others `noindex,follow`, not in sitemaps (N-D7) |
 | `/rewards`, `/rewards/tasks` | V13, V14 | G-GUEST (preview) / claims need G-ACCOUNT | CSR | no |
 | `/rewards/ad?purpose=coins\|unlock&episode={id}` | V15 | G-ACCOUNT | CSR | no |
 | `/my-list/{continue\|favorites\|following\|history\|unlocked}` | V19-V21 | G-GUEST (`following`, `unlocked`: G-ACCOUNT) | CSR | no |
@@ -219,7 +225,8 @@ Guard codes are defined in section 8. Render: SSR = server-rendered per request,
 | `/premium` | V16 | G-GUEST (view) / G-ACCOUNT (buy) | SSR + CSR | no |
 | `/notifications` | V22 | G-ACCOUNT | CSR | no |
 | `/settings/language` | V23 | G-GUEST | CSR | no |
-| `/settings`, `/settings/{account,notifications,privacy,devices,delete-account}` | V24 | G-ACCOUNT (`privacy` also guest: "Clear data on this device", GUEST-005) | CSR | no |
+| `/settings/security` (`/settings/devices` redirects to `#devices`) | V29 | G-ACCOUNT; changes G-REAUTH | CSR | no |
+| `/settings`, `/settings/{account,notifications,privacy,delete-account}` | V24 | G-ACCOUNT (`privacy` also guest: "Clear data on this device", GUEST-005) | CSR | no |
 | `/settings/playback` | V24 | G-GUEST | CSR | no |
 | `/login`, `/register`, `/forgot-password`, `/reset-password?token=`, `/verify-email?token=` | V25-V27 | G-ANON (signed-in users are sent to `next` or `/feed`) except verify/reset (any) | SSR | no |
 | `/support`, `/support/new`, `/support/tickets/{id}` | V28 | G-PUBLIC / tickets G-ACCOUNT | SSR | `/support` yes |
@@ -227,6 +234,9 @@ Guard codes are defined in section 8. Render: SSR = server-rendered per request,
 | `/legal/{doc}`, `/copyright-notice`, `/delete-account` | legal | G-PUBLIC | SSR | yes |
 | `/legal/accept` | re-acceptance | G-ACCOUNT | SSR | no |
 | `/r/{code}` | referral landing (P2) | G-PUBLIC | SSR | no |
+| `/go/{code}` (no locale prefix) | campaign short link, no screen: 302 to the target in the visitor's locale | G-PUBLIC | route handler | no (robots disallow) |
+
+**Index gate (UR-10, SCREENS V30-V34 contract).** "Yes" above means the route *may* be indexed. A page is indexable only when its content is published, its text in that locale is human-reviewed and it is not thin; otherwise it is served `noindex,follow` and left out of sitemaps and hreflang sets. Sitemap files use Next.js `sitemap.ts` with `generateSitemaps` and per-URL language alternates ([docs](https://nextjs.org/docs/app/api-reference/functions/generate-sitemaps); Google's limit of 50,000 URLs per sitemap is noted there).
 
 ---
 
@@ -247,6 +257,7 @@ GoRouter(
                         /discover/explore           V05
                         /discover/genre/:slug       V07
                         /discover/collection/:slug  V07
+                        /discover/language/:lang    V34
                         /search                     V06   (?q=)
       Branch(Rewards):  /rewards                    V13
                         /rewards/tasks              V14
@@ -255,7 +266,7 @@ GoRouter(
                         /wallet  /wallet/history  /wallet/coins     V12, V17
                         /premium                    V16
                         /notifications              V22
-                        /settings  /settings/:section               V23, V24
+                        /settings  /settings/:section               V23, V24, V29 (security)
                         /support  /support/new  /support/tickets/:id   V28
     ]),
     // root navigator: full screen, no tab bar
@@ -290,7 +301,7 @@ GoRouter(
 | Store subscription management | Google: `https://play.google.com/store/account/subscriptions?sku={productId}&package={package}` ([Play Billing](https://developer.android.com/google/play/billing/subscriptions)). Apple: StoreKit `AppStore.showManageSubscriptions(in:)` sheet ([StoreKit AppStore](https://developer.apple.com/documentation/storekit/appstore)); fallback URL `https://apps.apple.com/account/subscriptions` (reported working by a developer; no Apple guidance found: [forum](https://developer.apple.com/forums/thread/747106)) | Used by V16 Manage, grace/on-hold banners (J-13), deletion flow (BR-1431) |
 | OAuth return | Platform SDK callbacks (Sign in with Apple, Google) | No custom-scheme deep link needed when native SDKs are used (implementation detail for the mobile lead) |
 
-**AASA / assetlinks path scope:** app handles `/{locale}/feed`, `/discover*`, `/search*`, `/series/*`, `/rewards*`, `/my-list*`, `/wallet*`, `/premium`, `/notifications`, `/settings*`, `/support*`, `/report/*`, `/verify-email`, `/reset-password`, `/r/*`. Excluded (always web): `/studio*`, `/admin*`, `/api*`, `/legal/*`, `/copyright-notice`, `/delete-account`, `/` landing.
+**AASA / assetlinks path scope:** app handles `/{locale}/feed`, `/discover*`, `/search*`, `/series/*`, `/rewards*`, `/my-list*`, `/wallet*`, `/premium`, `/notifications`, `/settings*`, `/support*`, `/report/*`, `/verify-email`, `/reset-password`, `/r/*`. Excluded (always web): `/go/*` (the click must reach the server before the redirect), `/studio*`, `/admin*`, `/api*`, `/legal/*`, `/copyright-notice`, `/delete-account`, `/` landing.
 
 ### 7.2 Mapping and fallbacks
 
@@ -322,9 +333,9 @@ Locale in an incoming link sets content metadata language for that view only; it
 | G-ADULT | G-ACCOUNT and age ≥ 18 | web coin/premium checkout hidden; explanation "Purchases on the web need an adult account" (BR-409, BR-1403). Store purchases are governed by store parental controls |
 | G-LEGAL | no pending MAJOR legal re-acceptance | `/legal/accept?next=` before any purchase, reward claim or unlock (BR-1411) |
 | G-ACTIVE | account not `suspended` / `pending_deletion` | `suspended` → `/account-suspended` (notice, appeal, export only; AUTH-008). `pending_deletion` → "Restore your account?" interstitial (BR-1430) |
-| G-STAFF | G-ACCOUNT, has any staff role (creator, moderator, finance, super_admin or derived), MFA enrolled and verified this session, staff session fresh (≤ 12 h, ≤ 30 min idle, ROLE-003) | non-staff: **404** (do not reveal the surface). No MFA: `/admin/mfa` or `/studio/mfa` enrolment. Stale: re-auth modal in place (no data loss; unsaved editor state kept in memory) |
+| G-STAFF | G-ACCOUNT, has any staff role (creator, moderator, finance, super_admin or derived), MFA enrolled and verified this session, staff session fresh (≤ 12 h, ≤ 30 min idle, ROLE-003) | non-staff: **404** (do not reveal the surface). No MFA: `/admin/mfa` or `/studio/mfa` enrolment (same enrolment flow as V29, not skippable). Stale: re-auth modal in place (no data loss; unsaved editor state kept in memory) |
 | G-PERM(#n) | G-STAFF and permission row #n of PRD 2.2 is Y/O/R/L for one of the user's roles | page renders the **permission-denied** state (403) with the missing permission name and "Ask a super admin"; nav item hidden |
-| G-REAUTH | password/OAuth re-entered ≤ 5 min ago | inline re-auth dialog. Used for: delete account, data-export download (BR-1432), API key create/rotate, role changes, kill switches, payout-impacting finance actions |
+| G-REAUTH | password/OAuth re-entered ≤ 5 min ago | inline re-auth dialog. Used for: delete account, data-export download (BR-1432), two-step sign-in changes (V29), API key create/rotate, role changes, kill switches, payout-impacting finance actions, connecting a social account and its automation switch (A37), revoking staff sessions and releasing quarantined files (A45) |
 
 ### 8.2 Web enforcement layers
 
@@ -344,6 +355,27 @@ Order: `/update-required` (min app version) → `/unavailable` (region) → G-AC
 
 Warn 2 minutes before idle expiry with a dialog "You'll be signed out in 2:00 for inactivity" and **Stay signed in** (WCAG 2.2 SC 2.2.1 Timing Adjustable: the user can extend; [WCAG 2.2](https://www.w3.org/TR/WCAG22/)). The 12 h absolute limit is a security exception and is stated on sign-in.
 
+### 8.6 Permission rows for briefs 3-5 (extends PRD 2.2; rows 1-39 unchanged)
+
+Legend as PRD 2.2. Guest, Viewer and Premium are "-" on every row. Two derived roles (PRD 2.1 style bundles, not new code paths): **marketing_manager** and **security_analyst**; `content_manager` and `ai_ops` gain the rows noted. `packages/contracts/src/permissions.ts` is the authority for key names.
+
+| # | Permission | Suggested key | Creator | Moderator | Finance | Marketing manager | Super admin |
+|---|---|---|---|---|---|---|---|
+| 40 | Corporate brand kit: create and edit drafts | `brand.corporate.edit` | - | - | - | Y | Y |
+| 41 | Corporate brand kit: approve and activate a version | `brand.corporate.approve` | - | - | - | - | Y |
+| 42 | Production branding and promo assets: create, edit, approve | `brand.production.manage` | O | - | - | Y | Y |
+| 43 | Campaigns, posts, calendar, links, experiments: create and edit | `marketing.campaign.edit` | O | - | - | Y | Y |
+| 44 | Approve campaigns and posts for publication | `marketing.campaign.approve` | - | - | - | - (grantable) | Y |
+| 45 | Connect social accounts; automation switch | `marketing.account.manage` | - | - | - | - | Y (G-REAUTH) |
+| 46 | Record marketing spend | `marketing.spend.record` | - | - | Y | - | Y |
+| 47 | View marketing, SEO, media library and brand kits | `marketing.read` | O | - | R | R | R |
+| 48 | SEO: metadata, review gate, redirects, editorial pages | `seo.manage` | - | - | - | Y (also content_manager) | Y |
+| 49 | Model benchmarks: run, rate, publish a recommendation | `ai.benchmark.manage` | L (rate only) | - | - | - | Y (ai_ops R) |
+| 50 | Security center: sessions, flags, scans, sign-in, webhooks | `security.center` | - | R (risk flags) | R (risk flags of payments) | - | Y (security_analyst Y, except staff sessions and scan release) |
+| 51 | System health, queues and capacity | `system.health.read` | - | - | - | - | Y (ai_ops R, security_analyst R) |
+
+Rows 16 and 15 cover the quality director: deciding a review is 16, starting premium generation is 15 plus budget. Locking or superseding a character identity is 16. Approving spend (33), publishing episodes (19) and publishing campaigns (44) stay three separate permissions.
+
 ---
 
 ## 9. Creator Studio IA and routes (`/studio`, desktop-first)
@@ -356,13 +388,15 @@ Warn 2 minutes before idle expiry with a dialog "You'll be signed out in 2:00 fo
 | Overview     | "Contract Bride"|           | job tray (running n) | ? help | avatar             |
 | Projects     | Overview        +--------------------------------------------------------------+
 | New series   | Writer          |  Episode pipeline stepper (episode routes only):             |
-| Queue        | Story Bible     |  Script G1 > Breakdown > Storyboard G3 > Shots > Generate G4 |
-| History      | Characters      |  > Voice > Audio > Dub G7 > Lip sync > Subtitles > Timeline  |
-| Costs        | Locations       |  > Render > QC G5 > Rights G6 > Publish G8                   |
-| Voices*      | Voices          +--------------------------------------------------------------+
-| Templates(R) | Episodes  >     |  work area                                                   |
-|              | Costs           |                                                              |
-| (rail 264)   | History         |                                                              |
+| Quality      | Story Bible     |  Script G1 > Breakdown > Storyboard G3 > Shots > Generate    |
+| Queue        | Characters      |  > Quality G4 > Voice > Audio > Dub G7 > Lip sync > Subtitles|
+| History      | Locations       |  > Timeline > Render and master > QC G5 > Rights G6          |
+| Costs        | Voices          |  > Publish G8                                                |
+| Voices*      | Episodes  >     +--------------------------------------------------------------+
+| Templates(R) | Branding        |  work area                                                   |
+|              | Campaign        |                                                              |
+| (rail 264)   | Costs           |                                                              |
+|              | History         |                                                              |
 |              | Settings        |                                                              |
 +--------------+-----------------+--------------------------------------------------------------+
  * Voices: shared licensed voice library + consent records (BR-1335)
@@ -372,7 +406,7 @@ Stepper item states: PENDING (outline), RUNNING (spinner), SUCCEEDED (check), FA
 
 ### 9.2 Route table
 
-Base `/studio`; `{p}` = project ID, `{e}` = episode ID. Guards: all G-STAFF + G-PERM. Creator rows use **O** (own/assigned projects), super admin **Y** (PRD 2.2 rows 13-19, 33-35).
+Rows 40-51 are in section 8.6. Base `/studio`; `{p}` = project ID, `{e}` = episode ID. Guards: all G-STAFF + G-PERM. Creator rows use **O** (own/assigned projects), super admin **Y** (PRD 2.2 rows 13-19, 33-35; 8.6 rows 42, 43).
 
 | Path | Screen | Permission (PRD 2.2 row) |
 |---|---|---|
@@ -384,6 +418,7 @@ Base `/studio`; `{p}` = project ID, `{e}` = episode ID. Guards: all G-STAFF + G-
 | `/studio/p/{p}/bible` | S05 Story Bible | 14 |
 | `/studio/p/{p}/characters` | S06 Character library | 14 |
 | `/studio/p/{p}/characters/{c}` | S07 Character reference manager | 14; approve G2 = 16 |
+| `/studio/p/{p}/characters/{c}/identity` | S25 Identity lock and version compare | 14; generate 15; approve and lock 16 |
 | `/studio/p/{p}/locations` | S08 Location library | 14 |
 | `/studio/p/{p}/episodes/{e}` | episode pipeline overview (stepper + summary) | 14 |
 | `/studio/p/{p}/episodes/{e}/scenes` and `/scenes/{s}` | S09 Scene editor | 14; generate = 15; approve G4 = 16 |
@@ -391,6 +426,7 @@ Base `/studio`; `{p}` = project ID, `{e}` = episode ID. Guards: all G-STAFF + G-
 | `/studio/p/{p}/episodes/{e}/shots` | S11 Shot list | 14 |
 | `/studio/p/{p}/episodes/{e}/shots/{sh}/prompt` | S12 Prompt editor (also a drawer in S09) | 14; templates read = 35 |
 | `/studio/p/{p}/episodes/{e}/generate` | S13 Video generation | 15 |
+| `/studio/p/{p}/episodes/{e}/quality` and `/studio/quality` (all projects) | S26 Quality director review board | view 14; decide 16; premium 15 |
 | `/studio/p/{p}/voices` | S14 Voice casting | 14 |
 | `/studio/p/{p}/episodes/{e}/audio` | S15 Audio studio | 14, 15 |
 | `/studio/p/{p}/episodes/{e}/dubbing` | S16 Dubbing | 14, 15; approve G7 = 17 |
@@ -402,8 +438,10 @@ Base `/studio`; `{p}` = project ID, `{e}` = episode ID. Guards: all G-STAFF + G-
 | `/studio/costs` and `/studio/p/{p}/costs` | S22 Production costs | 33 (R own) |
 | `/studio/p/{p}/episodes/{e}/publish` | S23 Publishing (G6 checklist, submit) | 18 |
 | `/studio/history` and `/studio/p/{p}/history` | S24 Generation history | 14 (O) |
+| `/studio/p/{p}/branding` | S27 Film branding kit | 42 (O) |
+| `/studio/p/{p}/campaign` and `/campaign/{id}` | S28 Campaign builder | 43 (O); approval in A39 = 44 |
 
-Moderators, finance and localization reviewers have no Studio nav except: `localization_reviewer` gets `/studio/review` (a filtered list of language versions IN_REVIEW, opening S16 in review mode, row 17).
+Moderators, finance and localization reviewers have no Studio nav except: `localization_reviewer` gets `/studio/review` (a filtered list of language versions IN_REVIEW, opening S16 in review mode, row 17). `marketing_manager` gets Branding and Campaign of every project and read access to its approved scenes, nothing else in Studio.
 
 ---
 
@@ -417,13 +455,14 @@ Moderators, finance and localization reviewers have no Studio nav except: `local
 | Content | Series `/admin/series` (A05) · Episodes `/admin/episodes` (A06) · Upload `/admin/episodes/upload` (A06b) · Publishing queue `/admin/publishing` (A34) · Categories `/admin/categories` (A07) · Languages `/admin/languages` (A08) · Video assets `/admin/assets` (A15) | 21, 22 · 21 · 21 · 19, 20 · 21 · 36 · 21 |
 | People | Users `/admin/users` (A02, detail `/admin/users/{id}`) · Guests `/admin/guests` (A03) · Roles & permissions `/admin/roles` (A04) | 25 · 25 · 27 |
 | Trust & safety | Moderation `/admin/moderation` (A16) · Copyright `/admin/copyright` (A17) | 23 · 24 |
-| AI | Providers `/admin/ai/providers` (A09) · Models `/admin/ai/models` (A10) · API keys `/admin/ai/keys` (A11) · Generation settings `/admin/ai/settings` (A12) · Prompt templates `/admin/ai/prompts` (A13) · Production jobs `/admin/ai/jobs` (A14) | 32 · 32 · 32 · 32, 33 · 35 · 34 |
+| AI | Providers `/admin/ai/providers` (A09) · Models `/admin/ai/models` (A10) · API keys `/admin/ai/keys` (A11) · Generation settings `/admin/ai/settings` (A12) · Prompt templates `/admin/ai/prompts` (A13) · Production jobs `/admin/ai/jobs` (A14) · Benchmarks `/admin/ai/benchmarks` (A43) | 32 · 32 · 32 · 32, 33 · 35 · 34 · 49 |
 | Monetization | Coin economy `/admin/economy` (A18) · Promotions `/admin/promotions` (A35) · Rewards `/admin/rewards` (A19) · Advertising `/admin/ads` (A20) · Subscriptions `/admin/subscriptions` (A21) | 22 · 22, 29 · 22 · 36 · 22 |
 | Finance | Payments `/admin/payments` (A22) · Refunds `/admin/refunds` (A23) · Revenue `/admin/finance/revenue` (A24) · Production expenses `/admin/finance/expenses` (A25) · Profitability `/admin/finance/profitability` (A26) | 28, 31 · 30 · 31 · 31 · 31 |
 | Infrastructure | Storage `/admin/infra/storage` (A27) · CDN `/admin/infra/cdn` (A28) | 36 (R for finance) |
+| Growth | Marketing `/admin/marketing` (A36) · Campaigns `/admin/marketing/campaigns` (A39, detail `/{id}`) · Calendar `/admin/marketing/calendar` (A38) · Media library `/admin/marketing/library` (A40) · Experiments `/admin/marketing/experiments` (A41) · Social accounts `/admin/marketing/accounts` (A37) · SEO `/admin/seo` (A42) · Brand kits `/admin/brand` (A44) | 47 · 43, 44 · 43 · 47 · 43 · 45, 47 · 48 · 40, 41, 47 |
 | Engagement | Notifications `/admin/notifications` (A29) | 36 |
 | Insights | Reports `/admin/reports` (A30) | 38 |
-| System | Audit logs `/admin/audit` (A31) · Platform settings `/admin/settings` (A32) | 37 · 36 |
+| System | Audit logs `/admin/audit` (A31) · Platform settings `/admin/settings` (A32) · Security center `/admin/security` (A45) · System health `/admin/system/health` (A46) | 37 · 36 · 50 · 51 |
 
 ### 10.2 Admin chrome rules
 
@@ -445,6 +484,11 @@ Moderators, finance and localization reviewers have no Studio nav except: `local
 | Admin episode/series | Viewer page "Preview as viewer" | Uses admin preview tokens (BR-206) inside an embedded preview player; never a viewer token |
 | Studio S23 Publish | Admin A34 Publishing queue | Submission creates a G8 request; Studio shows status read-only |
 | Admin A16 case | Viewer content | Opens the review player (row 3: moderator R) |
+| Studio S28 Submit | Admin A39 Approvals | Creates one decision item per campaign and per post; Studio shows the result read-only |
+| Admin A43 recommendation | Admin A10 routing | "Apply to routing" opens A10 with the change pre-filled; nothing changes until saved there |
+| Admin A42 page row | Viewer page | Opens the public URL in a new tab as a guest would see it |
+| Admin A45 risk flag | A02 user, A16 case, A19 rewards | Links carry the flag ID; the decision is recorded once, on the flag |
+| Campaign link `/go/{code}` | Viewer route | Click recorded, then 302; the target keeps `utm_*` for analytics |
 | Viewer report | Admin A16 | Report ID shown to the reporter in V28 history |
 | Notifications (push/inbox) | Any viewer route | Section 7 payload `path` |
 
@@ -475,6 +519,12 @@ Moderators, finance and localization reviewers have no Studio nav except: `local
 | N-D4 | Locked episode is a state of the player/feed, not a route | Server-authoritative access (BR-200); shareable episode URLs work for everyone |
 | N-D5 | Series slug = localized title + shortId; resolve by shortId with 308 to canonical | Rename-safe links, per-locale canonical URLs |
 | N-D6 | Non-staff visiting `/admin` or `/studio` get 404; staff without permission get 403 state | Don't reveal admin surface; tell staff exactly what is missing |
+| N-D7 | One URL per series, episode and genre: V30-V33 are server-rendered layers of V08, V10 and V07. Free episodes are indexable, locked and premium ones are `noindex,follow` | No duplicate pages; crawlers and direct visitors get the same HTML; a locked page can't satisfy a searcher |
+| N-D8 | Language landing pages live at `/discover/language/{lang}` | Fits the existing Discover tree and the app-link scope (`/discover*`) |
+| N-D9 | `/settings/security` replaces `/settings/devices` and adds two-step sign-in for viewers | One place for account safety; same enrolment flow for staff and viewers (brief 3.1) |
+| N-D10 | Marketing and SEO sit in one Admin group "Growth"; campaign building stays in Studio, approval and publishing in Admin | Mirrors S23 → A34: producers prepare, a different person approves |
+| N-D11 | Permission rows 40-51 and the derived roles marketing_manager and security_analyst | Briefs 3-5 add duties no existing role has; approval rights stay with super admin by default |
+| N-D12 | Tracked links use `/go/{code}` and may only target VYORA paths | Click recording without an open redirect |
 
 ## 14. Sources
 
@@ -483,6 +533,8 @@ Moderators, finance and localization reviewers have no Studio nav except: `local
 - go_router package (18.2.1, features): https://pub.dev/packages/go_router · `StatefulShellRoute`: https://pub.dev/documentation/go_router/latest/go_router/StatefulShellRoute-class.html
 - Flutter deep linking overview: https://docs.flutter.dev/ui/navigation/deep-linking · Android App Links: https://docs.flutter.dev/cookbook/navigation/set-up-app-links · iOS Universal Links: https://docs.flutter.dev/cookbook/navigation/set-up-universal-links
 - Next.js 16 `proxy.js` (middleware renamed; Node.js runtime; verify auth in Server Functions): https://nextjs.org/docs/app/api-reference/file-conventions/proxy
+- Next.js `generateSitemaps` and `sitemap.ts` language alternates (checked in `node_modules/next/dist/docs`): https://nextjs.org/docs/app/api-reference/functions/generate-sitemaps
+- Google structured data, hreflang and spam policy sources: SCREENS section 7
 - Next.js intercepting routes: https://nextjs.org/docs/app/api-reference/file-conventions/intercepting-routes
 - Google Play subscription management deep link: https://developer.android.com/google/play/billing/subscriptions
 - StoreKit `AppStore` (manage subscriptions sheet): https://developer.apple.com/documentation/storekit/appstore · fallback URL report: https://developer.apple.com/forums/thread/747106

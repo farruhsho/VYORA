@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="VYORA">
+  <!-- Alternative master for dark mode and tinted icons. Built by source/build.mjs: change the construction there, not here. -->
+  <path id="ground" fill="#0A0C10" d="M0 0L1024 0L1024 1024L0 1024Z"/>
+  <path id="light" fill="#FFBF7A" d="M512 823.6L327.123 180.006A380 380 0 0 1 696.877 180.006ZM577.15 737.726A101.84 101.84 0 0 0 564.325 728.63L823.989 295.061A380 380 0 0 1 870.324 385.493ZM595.909 758.288A101.84 101.84 0 0 0 590.642 751.295L891.903 503.423A380 380 0 0 1 889.393 556.433Z"/>
+  <path id="lens" fill="#2F3542" d="M332.326 177.161L512 816L691.674 177.161A380 380 0 0 1 827.269 299.856L567.463 725.199A106.4 106.4 0 0 1 579.351 733.63L868.388 380.138A380 380 0 0 1 891.987 508.875L594.75 749.117A106.4 106.4 0 0 1 599.137 754.941L889.979 551.142A380 380 0 1 1 332.326 177.161Z"/>
+</svg>

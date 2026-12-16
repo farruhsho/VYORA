@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1 2 14 12.444" role="img" aria-label="VYORA">
+  <!-- Symbol for 16 to 24 px: wider seam, heavier cut. for dark backgrounds; background transparent -->
+  <path fill="#F4F5F8" d="M1 2H8V14.444Z"/>
+  <path id="cut" fill="#F59E1F" d="M12.45 2H15L9.5 11.778V7.244Z"/>
+</svg>

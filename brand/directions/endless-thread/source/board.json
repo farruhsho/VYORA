@@ -1,0 +1,27 @@
+{
+  "title": "Endless Thread",
+  "note": "One unbroken line draws the V, turns over the top and runs on down to the next episode. Every stroke follows one slope: the diagonal of a 9:16 frame.",
+  "dark": "#0F0A0D",
+  "light": "#F7EFE4",
+  "symbol": { "dark": "../svg/symbol-transparent-dark.svg", "light": "../svg/symbol-transparent-light.svg" },
+  "main": { "dark": "../svg/main-transparent-dark.svg", "light": "../svg/main-transparent-light.svg", "mono": "../svg/main-mono-black.svg" },
+  "appIcon": "../svg/app-icon.svg",
+  "lockups": [
+    { "label": "Symbol", "src": "../svg/symbol-transparent-dark.svg", "on": "#3D0A1A" },
+    { "label": "Vertical", "src": "../svg/vertical-transparent-dark.svg", "on": "dark" },
+    { "label": "Monogram: the V in a 9:16 frame", "src": "../svg/monogram-transparent-light.svg", "on": "light" },
+    { "label": "Wordmark", "src": "../svg/wordmark-transparent-light.svg", "on": "light" },
+    { "label": "Secondary: the line becomes the timeline", "src": "../svg/secondary-transparent-dark.svg", "on": "#3D0A1A" },
+    { "label": "Horizontal", "src": "../svg/horizontal-transparent-dark.svg", "on": "dark" },
+    { "label": "Horizontal, one colour", "src": "../svg/horizontal-mono-black.svg", "on": "#FF5A3C" },
+    { "label": "Favicon, drawn for 16 px", "src": "../svg/favicon.svg", "on": "light" }
+  ],
+  "palette": [
+    { "name": "Night", "hex": "#0F0A0D" },
+    { "name": "Velvet", "hex": "#3D0A1A" },
+    { "name": "Thread", "hex": "#FF5A3C" },
+    { "name": "Thread Deep", "hex": "#DB421F" },
+    { "name": "Smoke", "hex": "#B7A6A2" },
+    { "name": "Silk", "hex": "#F7EFE4" }
+  ]
+}

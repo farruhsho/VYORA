@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 840">
+  <!-- Live-text source. Install Playfair Display SemiBold and Inter from brand/fonts to edit in a vector editor. Built by sheets.mjs -->
+  <style>
+    @font-face { font-family: "Inter"; src: url("../../../fonts/inter/Inter.ttf"); font-weight: 100 900 }
+    @font-face { font-family: "Playfair Display"; src: url("../../../fonts/playfairdisplay/PlayfairDisplaySemibold.ttf"); font-weight: 600 }
+    text { font-family: Inter; fill: #5C6476 }
+    .h { font-size: 26px; font-weight: 600; fill: #0A0C10 } .l { font-size: 18px } .g { fill: none; stroke: #3A8DF0; stroke-width: 1.25 } .d { stroke-dasharray: 5 5 }
+  </style>
+  <path fill="#F4F5F8" d="M0 0H1200V840H0Z"/>
+  <text class="l" x="100" y="70">Start: live text, Playfair Display SemiBold, cap height 160</text>
+  <text x="0" y="270" style="font-family:'Playfair Display';font-weight:600;font-size:225.99px;fill:#0A0C10"><tspan x="100.00">V</tspan><tspan x="248.02">Y</tspan><tspan x="386.33">O</tspan><tspan x="561.47">R</tspan><tspan x="714.46">A</tspan></text>
+  <text class="l" x="100" y="390">Result: the drawn logotype, with the line as live text (Inter 500, tracked)</text>
+  <g id="logotype-outlines" transform="translate(100 590)">
+    <g transform="translate(0 -160) scale(10)"><path fill="#0A0C10" d="M0 0H9V16Z"/><path fill="#AD6505" d="M15.75 0H18L10.125 14V10Z"/></g>
+    <g transform="scale(1.6)" fill="#0A0C10"><path d="M132.5 -100L163.5 -100L192.5 -48.444L192.5 0L166.5 0L166.5 -39.556Z"/><path d="M216.5 -100L226.5 -100L198.5 -50.222L198.5 -68Z"/><path d="M300.105 -101.6Q315.317 -101.6 326.908 -95.586Q338.65 -89.492 345.135 -78.077Q351.569 -66.753 351.569 -50.787Q351.569 -35.23 345.008 -23.456Q338.411 -11.618 326.654 -4.993Q314.954 1.6 299.964 1.6Q284.752 1.6 273.161 -4.414Q261.415 -10.51 254.929 -21.995Q248.5 -33.383 248.5 -49.213Q248.5 -64.779 255.14 -76.559Q261.804 -88.381 273.477 -95.002Q285.11 -101.6 300.105 -101.6ZM299.54 -92.638Q292.536 -92.638 287.35 -87.652Q281.8 -82.317 278.666 -72.731Q275.439 -62.862 275.439 -49.738Q275.439 -36.416 279.048 -26.668Q282.564 -17.166 288.413 -12.145Q293.982 -7.362 300.529 -7.362Q307.533 -7.362 312.719 -12.348Q318.267 -17.681 321.401 -27.33Q324.63 -37.266 324.63 -50.262Q324.63 -63.711 321.024 -73.392Q317.504 -82.84 311.713 -87.867Q306.217 -92.638 299.54 -92.638Z"/><path d="M387.569 -100L387.569 0L413.569 0L413.569 -44.305L418.835 -44.305Q419.825 -44.305 420.788 -44.321L445.719 0L476.719 0L448.33 -50.47Q451.147 -52.021 453.321 -53.877Q458.461 -58.264 460.599 -63.61Q462.671 -68.789 462.671 -73.816Q462.671 -86.213 451.968 -93.447Q443.876 -98.918 429.446 -100ZM417.422 -53.566L413.569 -53.566L413.569 -85.294Q413.75 -89.076 414.585 -90.146Q414.821 -90.448 415.703 -90.712Q417.129 -91.139 419.541 -91.139Q428.634 -91.139 432.022 -86.66Q435.732 -81.756 435.732 -72.353Q435.732 -66.757 434.27 -62.264Q433.014 -58.406 429.288 -56.048Q425.365 -53.566 417.422 -53.566Z"/><path d="M503.719 0L493.719 0L543.969 -89.333L543.969 -71.556Z"/><path d="M606.219 0L575.219 0L549.969 -44.889L549.969 -100Z"/></g>
+  </g>
+  <text x="0" y="675.95" style="font-family:Inter;font-weight:500;font-size:52.18px;fill:#0A0C10"><tspan x="309.33">S</tspan><tspan x="353.16">t</tspan><tspan x="382.81">o</tspan><tspan x="424.49">r</tspan><tspan x="454.79">i</tspan><tspan x="478.02">e</tspan><tspan x="518.93">s</tspan><tspan x="581.20">W</tspan><tspan x="640.96">i</tspan><tspan x="664.19">t</tspan><tspan x="693.84">h</tspan><tspan x="735.50">o</tspan><tspan x="777.18">u</tspan><tspan x="818.45">t</tspan><tspan x="872.17">L</tspan><tspan x="911.86">i</tspan><tspan x="935.09">m</tspan><tspan x="991.45">i</tspan><tspan x="1014.68">t</tspan><tspan x="1044.33">s</tspan></text>
+  <text class="l" x="100" y="770">The name is drawn, not typed: never set it in a font. The line may be translated and reset in Inter.</text>
+</svg>

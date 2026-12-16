@@ -1,0 +1,20 @@
+{ "title": "The Vertical Cut",
+  "note": "Two 9:16 frames stand side by side. The first is halved on its diagonal; of the second, only the cut remains. Together they are the V.",
+  "dark": "#0A0C10", "light": "#F4F5F8",
+  "symbol": { "dark": "../svg/symbol-dark.svg", "light": "../svg/symbol-light.svg" },
+  "main": { "dark": "../svg/main-dark.svg", "light": "../svg/main-light.svg", "mono": "../svg/main-mono-white.svg" },
+  "appIcon": "../svg/app-icon.svg",
+  "lockups": [
+    { "label": "Symbol", "src": "../svg/symbol-dark.svg", "on": "dark" },
+    { "label": "Secondary, with the line", "src": "../svg/secondary-dark.svg", "on": "dark" },
+    { "label": "Vertical", "src": "../svg/vertical-light.svg", "on": "light" },
+    { "label": "Monogram, V and A on one cut", "src": "../svg/monogram-dark.svg", "on": "dark" },
+    { "label": "Wordmark", "src": "../svg/wordmark-light.svg", "on": "light" },
+    { "label": "Horizontal", "src": "../svg/horizontal-dark.svg", "on": "dark" },
+    { "label": "One colour on Lumen", "src": "../svg/main-mono-black.svg", "on": "#F59E1F" },
+    { "label": "Monogram, light", "src": "../svg/monogram-light.svg", "on": "light" }
+  ],
+  "palette": [
+    { "name": "Ink 950", "hex": "#0A0C10" }, { "name": "Ink 800", "hex": "#1F242D" }, { "name": "Ink 400", "hex": "#878FA1" }, { "name": "Ink 50", "hex": "#F4F5F8" },
+    { "name": "Lumen 500", "hex": "#F59E1F" }, { "name": "Lumen 700", "hex": "#AD6505" }
+  ] }

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="VYORA">
+  <!-- Android adaptive icon, foreground layer (background: flat #0A0C10). Every corner is inside the Android safe circle. Built by source/build.mjs -->
+  <path fill="#F4F5F8" d="M252.535 354.339L512 354.339L512 815.61Z"/>
+  <path id="cut" fill="#F59E1F" d="M706.599 354.339L771.465 354.339L544.433 757.951L544.433 642.633Z"/>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 0 238.58 240" width="238.58" height="240" role="img" aria-label="VYORA symbol">
+  <g id="story" fill="#F7F1E3">
+    <path id="stroke" d="M40 36L2 36L50 0L122 0L89.456 24.408C95.996 109.135 117.829 185.741 158 204L110 240C66 220 44 130 40 36Z"/>
+  </g>
+  <g id="voices" fill="#F0B23E">
+    <path id="dot-round" d="M188 163C188 176.255 177.255 187 164 187C150.745 187 140 176.255 140 163C140 149.745 150.745 139 164 139C177.255 139 188 149.745 188 163Z"/>
+    <path id="dot-rhombic" d="M189 69L214.5 103L189 137L163.5 103Z"/>
+    <path id="dot-brush" d="M235 0.5C243 26.5 243 48.5 231 59.5C220 69.5 204 69.5 196 58.5C187 45.5 197 28.5 235 0.5Z"/>
+  </g>
+</svg>

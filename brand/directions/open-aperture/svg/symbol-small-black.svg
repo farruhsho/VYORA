@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="200" height="200" role="img" aria-label="VYORA symbol">
+  <!-- For one colour, light backgrounds. For 17 to 32 px: one ray, wider openings. Built by source/build.mjs: change the construction there, not here. -->
+  <path id="lens" fill="#000000" d="M-55.673 -83.069L0 80L55.673 -83.069A100 100 0 0 1 91.093 -41.257L21.623 51.217A36 36 0 0 1 27.044 56.238L99.71 -7.607A100 100 0 1 1 -55.673 -83.069Z"/>
+</svg>

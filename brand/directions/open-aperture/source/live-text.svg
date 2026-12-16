@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -140 800 230" width="1600" height="460">
+  <!-- Live-text source. Font: brand/fonts/inter/Inter.ttf (SIL OFL 1.1), weight 560 for the name, 500 for the line. Install it to edit in a vector editor. -->
+  <style>@font-face { font-family: "Inter"; src: url("../../../fonts/inter/Inter.ttf"); font-weight: 1 1000 } text { font-family: "Inter" }</style>
+  <path id="light" fill="#FFBF7A" d="M59.483 0L31.358 -100A59.483 59.483 0 0 1 87.608 -100ZM70.026 -12.894A16.655 16.655 0 0 0 68.165 -14.213L108.833 -80.794A59.483 59.483 0 0 1 115.27 -68.227ZM73.123 -9.558A16.655 16.655 0 0 0 72.436 -10.469L118.964 -48.075A59.483 59.483 0 0 1 118.649 -41.459Z"/>
+  <path id="lens" fill="#0A0C10" d="M31.358 -100L59.483 0L87.608 -100A59.483 59.483 0 0 1 108.833 -80.794L68.165 -14.213A16.655 16.655 0 0 1 70.026 -12.894L115.27 -68.227A59.483 59.483 0 0 1 118.964 -48.075L72.436 -10.469A16.655 16.655 0 0 1 73.123 -9.558L118.649 -41.459A59.483 59.483 0 1 1 31.358 -100Z"/>
+  <text y="0" font-size="137.5" fill="#0A0C10" style="font-variation-settings:'wght' 560"><tspan x="159.575">V</tspan><tspan x="275.263">Y</tspan><tspan x="395.009">O</tspan><tspan x="529.007">R</tspan><tspan x="638.412">A</tspan></text>
+  <text x="162.966" y="62" font-size="30.25" letter-spacing="6.6" fill="#0A0C10" style="font-variation-settings:'wght' 500">STORIES WITHOUT LIMITS</text>
+</svg>

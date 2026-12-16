@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="VYORA">
+  <!-- App icon for stores, iOS and web: full bleed and square, the systems cut the corners. Alternative on Lumen 500. Built by source/build.mjs -->
+  <path id="tile" fill="#F59E1F" d="M0 0H1024V1024H0Z"/>
+  <path fill="#0A0C10" d="M188 288L512 288L512 864Z"/>
+  <path id="cut" fill="#0A0C10" d="M755 288L836 288L552.5 792L552.5 648Z"/>
+</svg>

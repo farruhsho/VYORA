@@ -1,0 +1,8 @@
+# isolated Python environment (recreate it: see tools/README.md, "Set up")
+tools/.venv/
+__pycache__/
+*.pyc
+
+# scratch output: anything under a tmp/ folder, and raw motion frames
+tmp/
+frames/

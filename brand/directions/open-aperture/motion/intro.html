@@ -1,0 +1,170 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>VYORA intro</title>
+<!-- Intro. Full screen, the opening runs from the bottom centre to the two top corners of the phone: the same 9:16 angle as in the logo. The camera pulls back and the opening turns out to be the mark.
+     Built by source/motion.mjs. renderFrame(t) alone decides what is visible at t: no CSS animation, timers or randomness. -->
+<style>
+  html, body { height: 100%; margin: 0; background: #0A0C10 }
+  #bg { position: fixed; inset: 0; background: #0A0C10 }
+  svg { position: fixed; inset: 0; width: 100%; height: 100% }
+</style>
+<div id="bg" data-bg></div>
+<svg viewBox="0 0 1080 1920">
+  <defs>
+    <radialGradient id="inside" gradientUnits="userSpaceOnUse"><stop offset="0"/><stop offset=".14"/><stop offset=".5"/><stop offset="1"/></radialGradient>
+    <radialGradient id="air" gradientUnits="userSpaceOnUse"><stop offset="0"/><stop offset=".3"/><stop offset=".5"/><stop offset=".72"/><stop offset=".94"/></radialGradient>
+    <radialGradient id="spark"><stop offset="0" stop-color="#FFE9D2"/><stop offset=".03" stop-color="#FFDDB4"/><stop offset=".08" stop-color="#FFBF7A" stop-opacity=".7"/><stop offset=".18" stop-color="#FFB260" stop-opacity=".3"/><stop offset=".4" stop-color="#FFA241" stop-opacity=".09"/><stop offset=".7" stop-color="#FFA241" stop-opacity=".02"/><stop offset="1" stop-color="#FFA241" stop-opacity="0"/></radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+    <filter id="noise" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 .9  0 0 0 0 .8  .5 .5 0 0 -.38"/></filter>
+    <clipPath id="band"><rect x="-200" y="-101.4" width="1000" height="102.8"/></clipPath>
+  </defs>
+  <path id="beam" fill="url(#air)" filter="url(#soft)"/>
+  <path id="light" fill="url(#inside)"/>
+  <g id="dust" fill="#FFEFE5"></g>
+  <path id="lens"/>
+  <circle id="point" fill="url(#spark)"/>
+  <rect id="grain" data-bg width="1080" height="1920" filter="url(#noise)" opacity="0"/>
+  <g id="name" clip-path="url(#band)">
+    <path id="p00" d="M0 -100L18.445 -100L51.964 0L35.531 0Z"/>
+    <path id="p01" d="M72.992 -100L91.437 -100L56.917 -2.845L48.672 -27.443Z"/>
+    <path id="p10" d="M115.437 -100L134.555 -100L168.617 -39.305L168.617 0L151.758 0L151.758 -38.086Z"/>
+    <path id="p11" d="M185.82 -100L204.937 -100L172.248 -44.276L163.398 -60.046Z"/>
+    <path id="p20" d="M271.544 -99.363A51.2 51.2 0 0 1 304.04 -2.417L298.752 -18.191A34.6 34.6 0 0 0 276.832 -83.588Z"/>
+    <path id="p21" d="M266.234 -97.583A51.2 51.2 0 0 0 298.73 -0.637L293.442 -16.412A34.6 34.6 0 0 1 271.522 -81.809Z"/>
+    <path id="p30" d="M376.337 -100L376.337 0L393.259 0L393.259 -37.125L413.126 -37.125Q424.453 -37.125 432.328 -40.968Q440.15 -44.811 444.13 -51.818Q448.111 -58.826 448.111 -68.273Q448.111 -77.689 444.169 -84.842Q440.228 -91.994 432.443 -95.997Q424.658 -100 413.126 -100ZM393.259 -51.313L393.259 -85.758L410.798 -85.758Q417.841 -85.758 422.281 -83.667Q426.72 -81.576 428.833 -77.654Q430.947 -73.732 430.947 -68.273Q430.947 -62.83 428.85 -59.048Q426.753 -55.266 422.331 -53.289Q417.908 -51.313 410.931 -51.313Z"/>
+    <path id="p31" d="M415.907 -31.525L434.591 -31.525L451.83 0L432.83 0Z"/>
+    <path id="p40" d="M570.274 0L551.829 0L518.31 -100L534.743 -100Z"/>
+    <path id="p41" d="M478.837 0L513.357 -97.155L521.602 -72.557L510.418 -39.188L532.787 -39.188L537.415 -25.383L505.79 -25.383L497.282 0Z"/>
+  </g>
+  <path id="line" d="M-227.806 -16.898Q-226.676 -16.133 -226.519 -14.75L-223.605 -14.75Q-223.646 -16.354 -224.546 -17.601Q-225.445 -18.848 -227.002 -19.561Q-228.559 -20.273 -230.59 -20.273Q-232.596 -20.273 -234.2 -19.555Q-235.805 -18.836 -236.741 -17.546Q-237.678 -16.256 -237.676 -14.531Q-237.678 -12.445 -236.278 -11.175Q-234.879 -9.904 -232.473 -9.25L-230.105 -8.602Q-229.039 -8.318 -228.182 -7.95Q-227.324 -7.582 -226.821 -7.013Q-226.318 -6.443 -226.316 -5.555Q-226.318 -4.582 -226.894 -3.854Q-227.471 -3.125 -228.471 -2.719Q-229.471 -2.312 -230.754 -2.312Q-231.914 -2.312 -232.888 -2.662Q-233.861 -3.012 -234.478 -3.727Q-235.096 -4.441 -235.183 -5.531L-238.215 -5.531Q-238.119 -3.717 -237.19 -2.403Q-236.262 -1.09 -234.62 -0.381Q-232.978 0.328 -230.738 0.328Q-228.387 0.328 -226.731 -0.432Q-225.076 -1.191 -224.205 -2.512Q-223.334 -3.832 -223.332 -5.523Q-223.334 -6.877 -223.866 -7.844Q-224.398 -8.811 -225.256 -9.462Q-226.113 -10.113 -227.119 -10.518Q-228.125 -10.922 -229.082 -11.156L-231.035 -11.664Q-231.623 -11.811 -232.258 -12.039Q-232.892 -12.268 -233.443 -12.614Q-233.994 -12.961 -234.333 -13.476Q-234.672 -13.99 -234.668 -14.703Q-234.666 -15.557 -234.174 -16.227Q-233.682 -16.896 -232.782 -17.28Q-231.883 -17.664 -230.652 -17.664Q-228.935 -17.664 -227.806 -16.898ZM-214.715 -20L-214.715 -17.406L-208.48 -17.406L-208.48 0L-205.473 0L-205.473 -17.406L-199.238 -17.406L-199.238 -20ZM-173.631 -4.499Q-172.457 -6.801 -172.457 -10Q-172.457 -13.199 -173.631 -15.501Q-174.805 -17.803 -176.84 -19.038Q-178.875 -20.273 -181.465 -20.273Q-184.059 -20.273 -186.093 -19.038Q-188.127 -17.803 -189.3 -15.501Q-190.473 -13.199 -190.473 -10Q-190.473 -6.805 -189.3 -4.503Q-188.127 -2.201 -186.093 -0.964Q-184.059 0.273 -181.465 0.273Q-178.875 0.273 -176.84 -0.962Q-174.805 -2.197 -173.631 -4.499ZM-176.235 -14.114Q-175.449 -12.437 -175.449 -10Q-175.449 -7.562 -176.235 -5.886Q-177.021 -4.209 -178.382 -3.347Q-179.742 -2.484 -181.465 -2.484Q-183.187 -2.484 -184.548 -3.347Q-185.908 -4.209 -186.694 -5.886Q-187.48 -7.562 -187.48 -10Q-187.48 -12.437 -186.694 -14.114Q-185.908 -15.791 -184.548 -16.653Q-183.187 -17.516 -181.465 -17.516Q-179.742 -17.516 -178.382 -16.653Q-177.021 -15.791 -176.235 -14.114ZM-162.707 -20L-162.707 0L-159.683 0L-159.683 -7.57L-155.582 -7.57Q-155.488 -7.57 -155.395 -7.572L-151.324 0L-147.894 0L-152.318 -8.085Q-152.01 -8.2 -151.727 -8.342Q-150.189 -9.113 -149.421 -10.502Q-148.652 -11.891 -148.652 -13.734Q-148.652 -15.574 -149.416 -16.988Q-150.18 -18.402 -151.717 -19.201Q-153.254 -20 -155.574 -20ZM-159.683 -10.164L-159.683 -17.414L-155.894 -17.414Q-154.406 -17.414 -153.481 -16.968Q-152.557 -16.521 -152.124 -15.694Q-151.691 -14.867 -151.691 -13.734Q-151.691 -12.604 -152.12 -11.807Q-152.549 -11.01 -153.47 -10.587Q-154.391 -10.164 -155.863 -10.164ZM-135.949 -20L-135.949 0L-138.973 0L-138.973 -20ZM-125.559 -20L-125.559 0L-112.902 0L-112.902 -2.594L-122.535 -2.594L-122.535 -8.719L-113.668 -8.719L-113.668 -11.313L-122.535 -11.313L-122.535 -17.406L-113.019 -17.406L-113.019 -20ZM-93.36 -16.898Q-92.23 -16.133 -92.074 -14.75L-89.16 -14.75Q-89.201 -16.354 -90.1 -17.601Q-91 -18.848 -92.557 -19.561Q-94.113 -20.273 -96.144 -20.273Q-98.15 -20.273 -99.755 -19.555Q-101.359 -18.836 -102.296 -17.546Q-103.232 -16.256 -103.23 -14.531Q-103.232 -12.445 -101.833 -11.175Q-100.433 -9.904 -98.027 -9.25L-95.66 -8.602Q-94.594 -8.318 -93.736 -7.95Q-92.879 -7.582 -92.376 -7.013Q-91.873 -6.443 -91.871 -5.555Q-91.873 -4.582 -92.449 -3.854Q-93.025 -3.125 -94.025 -2.719Q-95.025 -2.312 -96.309 -2.312Q-97.469 -2.312 -98.442 -2.662Q-99.416 -3.012 -100.033 -3.727Q-100.65 -4.441 -100.738 -5.531L-103.769 -5.531Q-103.674 -3.717 -102.745 -2.403Q-101.816 -1.09 -100.175 -0.381Q-98.533 0.328 -96.293 0.328Q-93.941 0.328 -92.286 -0.432Q-90.631 -1.191 -89.76 -2.512Q-88.889 -3.832 -88.887 -5.523Q-88.889 -6.877 -89.421 -7.844Q-89.953 -8.811 -90.81 -9.462Q-91.668 -10.113 -92.674 -10.518Q-93.68 -10.922 -94.637 -11.156L-96.59 -11.664Q-97.178 -11.811 -97.812 -12.039Q-98.447 -12.268 -98.998 -12.614Q-99.549 -12.961 -99.888 -13.476Q-100.226 -13.99 -100.223 -14.703Q-100.221 -15.557 -99.728 -16.227Q-99.236 -16.896 -98.337 -17.28Q-97.437 -17.664 -96.207 -17.664Q-94.49 -17.664 -93.36 -16.898ZM-67.637 -20L-62.082 0L-59.043 0L-54.832 -14.984L-54.676 -14.984L-50.465 0L-47.426 0L-41.871 -20L-45.051 -20L-48.941 -4.5L-49.129 -4.5L-53.183 -20L-56.324 -20L-60.379 -4.508L-60.566 -4.508L-64.457 -20ZM-30.09 -20L-30.09 0L-33.113 0L-33.113 -20ZM-20.683 -20L-20.683 -17.406L-14.449 -17.406L-14.449 0L-11.441 0L-11.441 -17.406L-5.207 -17.406L-5.207 -20ZM4.199 -20L4.199 0L7.223 0L7.223 -8.719L17.191 -8.719L17.191 0L20.215 0L20.215 -20L17.191 -20L17.191 -11.313L7.223 -11.313L7.223 -20ZM46.807 -4.499Q47.981 -6.801 47.981 -10Q47.981 -13.199 46.807 -15.501Q45.633 -17.803 43.598 -19.038Q41.563 -20.273 38.973 -20.273Q36.379 -20.273 34.345 -19.038Q32.311 -17.803 31.138 -15.501Q29.965 -13.199 29.965 -10Q29.965 -6.805 31.138 -4.503Q32.311 -2.201 34.345 -0.964Q36.379 0.273 38.973 0.273Q41.563 0.273 43.598 -0.962Q45.633 -2.197 46.807 -4.499ZM44.202 -14.114Q44.988 -12.437 44.988 -10Q44.988 -7.562 44.202 -5.886Q43.416 -4.209 42.056 -3.347Q40.695 -2.484 38.973 -2.484Q37.25 -2.484 35.89 -3.347Q34.529 -4.209 33.743 -5.886Q32.957 -7.562 32.957 -10Q32.957 -12.437 33.743 -14.114Q34.529 -15.791 35.89 -16.653Q37.25 -17.516 38.973 -17.516Q40.695 -17.516 42.056 -16.653Q43.416 -15.791 44.202 -14.114ZM73.621 -20L70.598 -20L70.598 -7.094Q70.598 -5.736 70.004 -4.681Q69.41 -3.625 68.305 -3.023Q67.199 -2.422 65.676 -2.422Q64.154 -2.422 63.052 -3.023Q61.949 -3.625 61.352 -4.681Q60.754 -5.736 60.754 -7.094L60.754 -20L57.731 -20L57.731 -6.844Q57.731 -4.746 58.716 -3.128Q59.701 -1.51 61.488 -0.591Q63.275 0.328 65.676 0.328Q68.072 0.328 69.859 -0.591Q71.647 -1.51 72.634 -3.128Q73.621 -4.746 73.621 -6.844ZM83.027 -20L83.027 -17.406L89.262 -17.406L89.262 0L92.27 0L92.27 -17.406L98.504 -17.406L98.504 -20ZM121.191 -20L121.191 0L133.27 0L133.27 -2.594L124.215 -2.594L124.215 -20ZM145.731 -20L145.731 0L142.707 0L142.707 -20ZM159.785 -20L156.121 -20L156.121 0L158.996 0L158.996 -14.484L159.184 -14.484L165.074 -0.031L167.465 -0.031L173.355 -14.469L173.543 -14.469L173.543 0L176.418 0L176.418 -20L172.754 -20L166.387 -4.453L166.152 -4.453ZM189.832 -20L189.832 0L186.809 0L186.809 -20ZM199.238 -20L199.238 -17.406L205.473 -17.406L205.473 0L208.48 0L208.48 -17.406L214.715 -17.406L214.715 -20ZM233.741 -16.898Q234.871 -16.133 235.027 -14.75L237.941 -14.75Q237.9 -16.354 237.001 -17.601Q236.102 -18.848 234.545 -19.561Q232.988 -20.273 230.957 -20.273Q228.951 -20.273 227.347 -19.555Q225.742 -18.836 224.806 -17.546Q223.869 -16.256 223.871 -14.531Q223.869 -12.445 225.269 -11.175Q226.668 -9.904 229.074 -9.25L231.441 -8.602Q232.508 -8.318 233.365 -7.95Q234.223 -7.582 234.726 -7.013Q235.229 -6.443 235.23 -5.555Q235.229 -4.582 234.652 -3.854Q234.076 -3.125 233.076 -2.719Q232.076 -2.312 230.793 -2.312Q229.633 -2.312 228.659 -2.662Q227.686 -3.012 227.068 -3.727Q226.451 -4.441 226.363 -5.531L223.332 -5.531Q223.428 -3.717 224.357 -2.403Q225.285 -1.09 226.927 -0.381Q228.568 0.328 230.809 0.328Q233.16 0.328 234.816 -0.432Q236.471 -1.191 237.342 -2.512Q238.213 -3.832 238.215 -5.523Q238.213 -6.877 237.681 -7.844Q237.149 -8.811 236.291 -9.462Q235.434 -10.113 234.428 -10.518Q233.422 -10.922 232.465 -11.156L230.512 -11.664Q229.924 -11.811 229.289 -12.039Q228.654 -12.268 228.104 -12.614Q227.553 -12.961 227.214 -13.476Q226.875 -13.99 226.879 -14.703Q226.881 -15.557 227.373 -16.227Q227.865 -16.896 228.765 -17.28Q229.664 -17.664 230.895 -17.664Q232.611 -17.664 233.741 -16.898Z" fill="#FFEFE5"/>
+</svg>
+<script>
+// The VYORA "open aperture" mark. Exact geometry, no path booleans: every point is one we chose.
+// A lens disc (the O of VYORA). From a focus F on its axis, openings are cut out to the rim: the V, then two rays.
+// Angular module m = 1/8 of the opening. The opening is exactly 9 wide for every 16 high.
+const rad = (d) => (d * Math.PI) / 180
+const num = (n) => String(Math.round(n * 1000) / 1000 || 0)
+const OPENING = (2 * Math.atan(4.5 / 16) * 180) / Math.PI // 31.417 degrees
+const M = OPENING / 8 // 3.927 degrees
+const FOCUS = 0.2 // height of F above the lowest point of the disc, in radii
+const START = 0.28 // the rays start this far from F, in radii, so the lens stays one piece of metal
+/** openings in modules from straight up, clockwise: [from, to, start]; start 0 = at the focus */
+const FULL = [[-4, 4, 0], [8, 10, START], [13, 14, START]]
+const SMALL = [[-4.8, 4.8, 0], [9.4, 12.4, 0.36]] // 17 to 32 px: one ray, wider openings
+const p = (q) => q.map(num).join(' ')
+
+function frame(cx, cy, R) {
+  const F = [cx, cy + R * (1 - FOCUS)]
+  const rim = (a) => { // where a ray from F at angle a (degrees) meets the rim
+    const dx = Math.sin(rad(a)), dy = -Math.cos(rad(a)), oy = F[1] - cy
+    const b = dy * oy, t = -b + Math.sqrt(b * b - (oy * oy - R * R))
+    return [F[0] + dx * t, F[1] + dy * t]
+  }
+  const at = (a, d) => [F[0] + Math.sin(rad(a)) * d, F[1] - Math.cos(rad(a)) * d]
+  return { F, rim, at }
+}
+/** The lens: the disc without its openings, one closed path. */
+function lens(cx, cy, R, cuts = FULL) {
+  const { F, rim, at } = frame(cx, cy, R), r = num(R)
+  let d = ''
+  cuts.forEach(([a0, a1, s], i) => {
+    d += (i ? `A${r} ${r} 0 0 1 ` : 'M') + p(rim(a0 * M))
+    d += s ? `L${p(at(a0 * M, s * R))}A${num(s * R)} ${num(s * R)} 0 0 1 ${p(at(a1 * M, s * R))}` : `L${p(F)}`
+    d += `L${p(rim(a1 * M))}`
+  })
+  return `${d}A${r} ${r} 0 1 1 ${p(rim(cuts[0][0] * M))}Z`
+}
+/** The light in the openings. trap (degrees) tucks it under the lens, so no hairline shows between the two colours. */
+function light(cx, cy, R, cuts = FULL, trap = 0) {
+  const { F, rim, at } = frame(cx, cy, R), r = num(R)
+  return cuts.map(([a0, a1, s]) => {
+    const [b0, b1] = [a0 * M - trap, a1 * M + trap], s1 = (s - (trap ? 0.012 : 0)) * R
+    const foot = s ? `M${p(at(b1, s1))}A${num(s1)} ${num(s1)} 0 0 0 ${p(at(b0, s1))}` : `M${p(trap ? [F[0], F[1] + 0.02 * R] : F)}`
+    return `${foot}L${p(rim(b0))}A${r} ${r} 0 0 1 ${p(rim(b1))}Z`
+  }).join('')
+}
+/** height of the V opening, focus to rim corner, for R = 1 */
+const OPENING_HEIGHT = (() => { const { F, rim } = frame(0, 0, 1); return F[1] - rim(4 * M)[1] })()
+
+/** move and scale path data (absolute commands M L Q C A Z) */
+function place(d, x, y, s = 1) {
+  return d.replace(/([MLQCA])([^MLQCAZ]*)/g, (_, c, a) => {
+    const n = a.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number)
+    if (c === 'A') { let o = ''; for (let i = 0; i < n.length; i += 7) o += `A${num(n[i] * s)} ${num(n[i + 1] * s)} ${n.slice(i + 2, i + 5).join(' ')} ${num(n[i + 5] * s + x)} ${num(n[i + 6] * s + y)}`; return o }
+    return c + n.map((v, i) => num(v * s + (i % 2 ? y : x))).join(' ')
+  })
+}
+
+  // ---- shared by the three films
+  window.duration = 4
+  const $ = (id) => document.getElementById(id)
+  const part = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)))
+  const bezier = (x1, y1, x2, y2) => (x) => { // CSS cubic-bezier
+    if (x <= 0 || x >= 1) return Math.min(1, Math.max(0, x))
+    const f = (a, b, s) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3
+    let lo = 0, hi = 1; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; f(x1, x2, m) < x ? (lo = m) : (hi = m) }
+    return f(y1, y2, lo) }
+  const cinematic = bezier(0.16, 1, 0.3, 1), glide = bezier(0.65, 0, 0.2, 1), leave = bezier(0.6, 0, 0.9, 0.4)
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const mix = (a, b, k) => { const [x, y] = [rgb(a), rgb(b)]; return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('') }
+  // a tungsten filament: colour by temperature, dark when cold
+  const HEAT = {"1000":"#FF3000","1100":"#FF4000","1200":"#FF4D00","1300":"#FF5800","1400":"#FF6200","1500":"#FF6B00","1600":"#FF7300","1700":"#FF7A00","1800":"#FF8100","1900":"#FF8700","2000":"#FF8D15","2100":"#FF9323","2200":"#FF982F","2300":"#FF9D38","2400":"#FFA241","2500":"#FFA64A","2600":"#FFAA51","2700":"#FFAE59","2800":"#FFB260","2900":"#FFB667","3000":"#FFB96E","3100":"#FFBC74","3200":"#FFBF7A"}
+  const glow = (T) => { const t = Math.min(3200, Math.max(1000, T)), a = Math.floor(t / 100) * 100, b = Math.min(3200, a + 100); return mix('#0A0C10', mix(HEAT[a], HEAT[b], (t - a) / 100), Math.min(1, ((t - 1000) / 1300) ** 0.7)) }
+  // final layout: the vertical lockup, name 684 px wide
+  const S = 1.2, BASE = 1162, WORD = { x: 540 - 285.137 * S, y: BASE }, R1 = 130.862 * S, LENS = { cx: 540, cy: BASE - 150 * S - R1, R: R1 }
+  const STEEL = '#2F3542', INK = '#0A0C10', DAY = '#FFEFE5'
+  const SLOPE = [0.318, 0.948]
+  // the cuts at an opening state: v, r1, r2 from 0 (shut) to 1
+  const cuts = (v, r1, r2) => [[-4 * v, 4 * v, 0], [9 - r1, 9 + r1, START], [13.5 - r2 / 2, 13.5 + r2 / 2, START]].filter((c) => c[1] - c[0] > 0.004)
+  const set = (el, o) => { for (const k in o) el.setAttribute(k, o[k]) }
+
+  /** draws lens, light and air. o: cx cy R, v r1 r2, T temperature, depth 0 flat..1 shaded light, air 0..1, body lens colour, dust 0..1, t */
+  function drawLens({ cx, cy, R, v, r1, r2, T, depth = 0, air = 0, body = STEEL, dust = 0, t = 0, reach = 1 }) {
+    const c = cuts(v, r1, r2), F = [cx, cy + R * (1 - FOCUS)], hot = glow(T), deep = mix(hot, HEAT[2400], 0.55 * depth), far = mix(mix(hot, HEAT[1900], 0.6 * depth), INK, 0.62 * depth), near = mix(hot, DAY, 0.75 * depth)
+    set($('lens'), { d: c.length ? lens(cx, cy, R, c) : `M${cx - R} ${cy}A${R} ${R} 0 1 1 ${cx + R} ${cy}A${R} ${R} 0 1 1 ${cx - R} ${cy}Z`, fill: body })
+    set($('light'), { d: c.length ? light(cx, cy, R, c, 0.3) : 'M0 0' })
+    set($('inside'), { cx: F[0], cy: F[1], r: 1.82 * R * reach })
+    ;[near, hot, mix(deep, INK, 0.16 * depth), far].forEach((col, i) => set($('inside').children[i], { 'stop-color': col }))
+    if (reach < 1) set($('inside').children[3], { 'stop-color': INK })
+    // light in the air above the lens
+    const L = 3.4 * R, wedge = c.map(([a, b, s]) => { const p = (k, d) => [F[0] + Math.sin(rad(k * M)) * d, F[1] - Math.cos(rad(k * M)) * d].join(' '); return `M${p(a, s ? R : 0)}L${p(a, L)}L${p(b, L)}L${p(b, s ? R : 0)}Z` }).join('')
+    set($('beam'), { d: wedge || 'M0 0', opacity: air })
+    set($('air'), { cx: F[0], cy: F[1], r: L })
+    ;[0.85, 0.5, 0.2, 0.06, 0].forEach((o, i) => set($('air').children[i], { 'stop-color': hot, 'stop-opacity': o }))
+    // dust in the beam, like a projector
+    const g = $('dust'); if (!g.children.length) for (let i = 0; i < 46; i++) g.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'circle'))
+    const h = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s) }
+    ;[...g.children].forEach((el, i) => { const d = (0.25 + 1.4 * ((h(i) + t * (0.02 + 0.05 * h(i + 99))) % 1)) * R, a = rad(4 * M * v * (1.8 * h(i + 41) - 0.9 + 0.06 * Math.sin(t * 1.3 + i)))
+      set(el, { cx: F[0] + Math.sin(a) * d, cy: F[1] - Math.cos(a) * d, r: (0.9 + 2.6 * h(i + 7) ** 2) * R / 1142, opacity: dust * (0.25 + 0.75 * h(i + 13)) * (0.6 + 0.4 * Math.sin(t * 2 + i * 2.4)) }) })
+    return F
+  }
+  /** the name: both parts of each letter slide along the cut into place. k(i) = 0 hidden .. 1 in place, for letter i */
+  function drawName(k, colour = DAY) {
+    $('name').setAttribute('transform', `translate(${WORD.x} ${WORD.y}) scale(${S})`)
+    for (let i = 0; i < 5; i++) { const q = (1 - k(i)) * 112; [-1, 1].forEach((s, j) => set($(`p${i}${j}`), { transform: `translate(${s * q * SLOPE[0]} ${s * q * SLOPE[1]})`, fill: colour, visibility: q > 111.9 ? 'hidden' : 'visible' })) }
+  }
+  const fromO = (i) => Math.abs(i - 2) // 0 for the O, 1 for Y and R, 2 for V and A
+  const drawLine = (o) => set($('line'), { transform: `translate(540 ${BASE + 84})`, opacity: o })
+  const drawPoint = (F, r, o) => set($('point'), { cx: F[0], cy: F[1], r: Math.max(1, r * (0.35 + 0.65 * o)), opacity: o ** 0.7 })
+  const drawGrain = (o) => set($('grain'), { opacity: 0.07 * o }) // breaks up banding in the dark glow, like film stock
+  // ---- this film
+
+  const NEAR = { R: 1920 / 1.681 } // at this size the opening is exactly the screen
+  window.renderFrame = (t) => {
+    const pull = glide(part(t, 1.45, 2.7)), push = leave(part(t, 3.55, 4)), out = 1 - part(t, 3.62, 3.97)
+    const R = Math.exp(Math.log(NEAR.R) + (Math.log(LENS.R) - Math.log(NEAR.R)) * pull)
+    const fy = 1920 + (LENS.cy + LENS.R * 0.8 - 1920) * ((NEAR.R - R) / (NEAR.R - LENS.R))
+    const slit = 0.014 * cinematic(part(t, 0.15, 0.6)), v = slit + (1 - slit) * glide(part(t, 0.45, 1.5))
+    const F = drawLens({ cx: 540, cy: fy - 0.8 * R, R, v, r1: glide(part(t, 0.85, 1.75)), r2: glide(part(t, 1.0, 1.9)), T: 1000 + 2200 * glide(part(t, 0.1, 1.25)),
+      depth: 1 - glide(part(t, 1.7, 2.6)), air: 0.55 * part(t, 1.5, 1.9) * (1 - glide(part(t, 1.9, 2.8))), body: mix(INK, STEEL, 0.28 * part(t, 0.5, 1.3) + 0.72 * glide(part(t, 1.4, 2.4))),
+      dust: part(t, 0.5, 1.1) * (1 - part(t, 1.9, 2.4)), reach: 0.1 + 0.9 * cinematic(part(t, 0.15, 0.95)), t })
+    drawPoint(F, 620, part(t, 0.05, 0.3) * (1 - part(t, 0.7, 1.3)))
+    drawName((i) => cinematic(part(t, 2.15 + 0.09 * fromO(i), 2.92 + 0.09 * fromO(i))))
+    drawLine(0.92 * glide(part(t, 2.7, 3.15)))
+    drawGrain(part(t, 0.1, 0.4) * (1 - part(t, 2.2, 2.8)))
+    const z = 1 + 0.16 * push
+    document.querySelector('svg').style.cssText = `transform: scale(${z}); transform-origin: 50% 48%; opacity: ${out}`
+  }
+  // opened in a normal browser the film loops; motion.mjs draws its own frames
+  if (!navigator.webdriver) requestAnimationFrame(function loop(ms) { renderFrame((ms / 1000) % (duration + 0.6)); requestAnimationFrame(loop) })
+</script>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="VYORA">
+  <!-- Full-bleed master, 1024 px. The stores round the corners. Built by source/build.mjs: change the construction there, not here. -->
+  <path id="ground" fill="#FFBF7A" d="M0 0L1024 0L1024 1024L0 1024Z"/>
+  <path id="lens" fill="#0A0C10" d="M332.326 177.161L512 816L691.674 177.161A380 380 0 0 1 827.269 299.856L567.463 725.199A106.4 106.4 0 0 1 579.351 733.63L868.388 380.138A380 380 0 0 1 891.987 508.875L594.75 749.117A106.4 106.4 0 0 1 599.137 754.941L889.979 551.142A380 380 0 1 1 332.326 177.161Z"/>
+</svg>

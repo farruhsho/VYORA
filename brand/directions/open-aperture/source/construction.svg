@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 980" width="1920" height="980" font-family="Inter">
+<style>@font-face { font-family: "Inter"; src: url("../../../fonts/inter/Inter.ttf"); font-weight: 1 1000 }</style>
+<path fill="#FFFFFF" d="M0 0H1920V980H0Z"/>
+<text x="70" y="70" font-size="30" text-anchor="start" fill="#0A0C10">The lens</text>
+<text x="70" y="98" font-size="15" text-anchor="start" fill="#0A0C10">Angular grid: 1 module m = 3.927°, one eighth of the opening. All rays leave the focus F.</text>
+<path d="M272.337 262.088L400 716L527.663 262.088A270 270 0 0 1 624.007 349.266L439.408 651.483A75.6 75.6 0 0 1 447.855 657.474L653.223 406.309A270 270 0 0 1 669.991 497.779L458.796 668.478A75.6 75.6 0 0 1 461.913 672.616L668.564 527.811A270 270 0 1 1 272.337 262.088Z" fill="#0A0C10" opacity="1"/>
+<path d="M400 716L272.337 262.088A270 270 0 0 1 527.663 262.088ZM447.855 657.474A75.6 75.6 0 0 0 439.408 651.483L624.007 349.266A270 270 0 0 1 653.223 406.309ZM461.913 672.616A75.6 75.6 0 0 0 458.796 668.478L669.991 497.779A270 270 0 0 1 668.564 527.811Z" fill="#FFBF7A" opacity="1"/>
+<path d="M400 716L259.212 215.422" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<path d="M400 716L293.827 206.955" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L328.94 200.878" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L364.386 197.221" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L400 196" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<path d="M400 716L435.614 197.221" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L471.06 200.878" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L506.173 206.955" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L540.788 215.422" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<path d="M400 716L574.741 226.239" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L607.873 239.357" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L640.03 254.713" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L671.059 272.235" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<path d="M400 716L700.815 291.842" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L729.159 313.44" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<path d="M400 716L755.956 336.929" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L781.082 362.197" fill="none" stroke="#2370CC" stroke-width="0.35"/>
+<path d="M400 716L804.419 389.128" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<path d="M400 716L825.856 417.593" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<circle cx="400" cy="500" r="270" fill="none" stroke="#2370CC"/>
+<circle cx="400" cy="716" r="75.60000000000001" fill="none" stroke="#2370CC" stroke-dasharray="5 5"/>
+<circle cx="400" cy="716" r="5" fill="#2370CC"/>
+<path d="M100 262.088L547.663 262.088" fill="none" stroke="#2370CC" stroke-width="0.8" stroke-dasharray="4 4"/>
+<path d="M100 716L400 716" fill="none" stroke="#2370CC" stroke-width="0.8" stroke-dasharray="4 4"/>
+<path d="M118 262.088L118 716" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<text x="108" y="489.044" font-size="17" text-anchor="end" fill="#2370CC">16</text>
+<path d="M272.337 212.088L527.663 212.088" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<text x="378" y="204.088" font-size="17" text-anchor="middle" fill="#2370CC">9</text>
+<text x="547.495" y="205.795" font-size="15" text-anchor="start" fill="#2370CC">4m</text>
+<text x="680.271" y="263.701" font-size="15" text-anchor="start" fill="#2370CC">8m</text>
+<text x="739.488" y="305.698" font-size="15" text-anchor="start" fill="#2370CC">10m</text>
+<text x="816.196" y="382.842" font-size="15" text-anchor="start" fill="#2370CC">13m</text>
+<text x="838.046" y="411.855" font-size="15" text-anchor="start" fill="#2370CC">14m</text>
+<text x="70" y="832" font-size="15" text-anchor="start" fill="#0A0C10">Opening: 8m = 31.42°, exactly 9 wide for 16 high</text>
+<text x="70" y="856" font-size="15" text-anchor="start" fill="#0A0C10">First ray: 2m, a quarter of the opening</text>
+<text x="70" y="880" font-size="15" text-anchor="start" fill="#0A0C10">Second ray: 1m, an eighth of the opening</text>
+<text x="70" y="904" font-size="15" text-anchor="start" fill="#0A0C10">F stands 0.2 R above the foot of the disc</text>
+<text x="70" y="928" font-size="15" text-anchor="start" fill="#0A0C10">Rays start 0.28 R from F, so the lens stays in one piece</text>
+<text x="960" y="70" font-size="30" text-anchor="start" fill="#0A0C10">The letters</text>
+<text x="960" y="98" font-size="15" text-anchor="start" fill="#0A0C10">Inter 560 (OFL), outlined, then cut like a gobo: one bridge per letter, 5.6 units. O redrawn as a true ring.</text>
+<path d="M960 270L987.668 270L1037.946 420L1013.297 420ZM1069.488 270L1097.156 270L1045.376 415.733L1033.008 378.836Z" fill="#0A0C10" opacity="1"/>
+<path d="M1133.156 270L1161.833 270L1212.926 361.043L1212.926 420L1187.637 420L1187.637 362.871ZM1238.73 270L1267.406 270L1218.372 353.586L1205.097 329.931Z" fill="#0A0C10" opacity="1"/>
+<path d="M1367.316 270.956A76.8 76.8 0 0 1 1416.06 416.375L1408.128 392.714A51.9 51.9 0 0 0 1375.248 294.618ZM1359.351 273.626A76.8 76.8 0 0 0 1408.095 419.045L1400.163 395.382A51.9 51.9 0 0 1 1367.283 297.287Z" fill="#0A0C10" opacity="1"/>
+<path d="M1524.506 270L1524.506 420L1549.889 420L1549.889 364.313L1579.689 364.313Q1596.68 364.313 1608.492 358.548Q1620.225 352.784 1626.195 342.273Q1632.167 331.761 1632.167 317.591Q1632.167 303.467 1626.254 292.737Q1620.342 282.009 1608.665 276.005Q1596.987 270 1579.689 270ZM1549.889 343.03L1549.889 291.363L1576.197 291.363Q1586.762 291.363 1593.422 294.5Q1600.08 297.636 1603.25 303.519Q1606.421 309.402 1606.421 317.591Q1606.421 325.755 1603.275 331.428Q1600.13 337.101 1593.497 340.067Q1586.862 343.03 1576.397 343.03ZM1583.861 372.713L1611.887 372.713L1637.745 420L1609.245 420Z" fill="#0A0C10" opacity="1"/>
+<path d="M1815.411 420L1787.744 420L1737.465 270L1762.115 270ZM1678.256 420L1730.036 274.268L1742.403 311.165L1725.627 361.218L1759.181 361.218L1766.123 381.926L1718.685 381.926L1705.923 420Z" fill="#0A0C10" opacity="1"/>
+<path d="M930 420L1845.411 420" fill="none" stroke="#2370CC" stroke-width="0.8"/>
+<path d="M930 270L1845.411 270" fill="none" stroke="#2370CC" stroke-width="0.8"/>
+<path d="M972.584 225L1052.024 462" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<path d="M1347.482 225L1426.923 462" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<path d="M1722.381 225L1801.822 462" fill="none" stroke="#2370CC" stroke-width="1.2"/>
+<path d="M1387.706 172.5L1387.706 465" fill="none" stroke="#2370CC" stroke-width="1" stroke-dasharray="6 5"/>
+<text x="1396.706" y="183" font-size="15" text-anchor="start" fill="#2370CC">centre of O = centre of the name</text>
+<text x="1053" y="495" font-size="15" text-anchor="start" fill="#2370CC">V, O and A are cut on one slope: 18.5° from upright</text>
+<text x="1115.156" y="447" font-size="13" text-anchor="middle" fill="#2370CC">24</text>
+<text x="1289.156" y="447" font-size="13" text-anchor="middle" fill="#2370CC">29</text>
+<text x="1494.506" y="447" font-size="13" text-anchor="middle" fill="#2370CC">40</text>
+<text x="1658" y="447" font-size="13" text-anchor="middle" fill="#2370CC">27</text>
+<text x="1833.411" y="351" font-size="14" text-anchor="start" fill="#2370CC">100</text>
+<text x="960" y="530" font-size="15" text-anchor="start" fill="#0A0C10">Cap height 100. Ring: radius 51.2, stroke 16.6. Gaps in units below the letters.</text>
+<text x="960" y="612" font-size="30" text-anchor="start" fill="#0A0C10">Main lockup</text>
+<path d="M1070.673 780L1041.985 678A60.673 60.673 0 0 1 1099.36 678ZM1081.426 766.848A16.988 16.988 0 0 0 1079.528 765.502L1121.01 697.59A60.673 60.673 0 0 1 1127.575 710.408ZM1084.585 770.251A16.988 16.988 0 0 0 1083.885 769.321L1131.343 730.963A60.673 60.673 0 0 1 1131.022 737.712Z" fill="#FFBF7A" opacity="1"/>
+<path d="M1041.985 678L1070.673 780L1099.36 678A60.673 60.673 0 0 1 1121.01 697.59L1079.528 765.502A16.988 16.988 0 0 1 1081.426 766.848L1127.575 710.408A60.673 60.673 0 0 1 1131.343 730.963L1083.885 769.321A16.988 16.988 0 0 1 1084.585 770.251L1131.022 737.712A60.673 60.673 0 1 1 1041.985 678Z" fill="#0A0C10" opacity="1"/>
+<path d="M1176.225 678L1195.039 678L1229.228 780L1212.467 780ZM1250.677 678L1269.491 678L1234.28 777.098L1225.87 752.008Z" fill="#0A0C10" opacity="1"/>
+<path d="M1293.971 678L1313.471 678L1348.214 739.909L1348.214 780L1331.018 780L1331.018 741.152ZM1365.761 678L1385.261 678L1351.918 734.838L1342.891 718.753Z" fill="#0A0C10" opacity="1"/>
+<path d="M1453.2 678.65A52.224 52.224 0 0 1 1486.346 777.535L1480.952 761.445A35.292 35.292 0 0 0 1458.594 694.74ZM1447.784 680.465A52.224 52.224 0 0 0 1480.93 779.35L1475.536 763.26A35.292 35.292 0 0 1 1453.177 696.555Z" fill="#0A0C10" opacity="1"/>
+<path d="M1560.089 678L1560.089 780L1577.349 780L1577.349 742.133L1597.614 742.133Q1609.167 742.133 1617.2 738.213Q1625.178 734.293 1629.238 727.146Q1633.298 719.997 1633.298 710.362Q1633.298 700.757 1629.277 693.461Q1625.258 686.166 1617.317 682.083Q1609.376 678 1597.614 678ZM1577.349 727.661L1577.349 692.527L1595.239 692.527Q1602.423 692.527 1606.952 694.66Q1611.479 696.792 1613.635 700.793Q1615.791 704.793 1615.791 710.362Q1615.791 715.913 1613.652 719.771Q1611.513 723.629 1607.003 725.645Q1602.491 727.661 1595.375 727.661ZM1600.45 747.845L1619.508 747.845L1637.092 780L1617.712 780Z" fill="#0A0C10" opacity="1"/>
+<path d="M1757.905 780L1739.091 780L1704.901 678L1721.663 678ZM1664.639 780L1699.849 680.902L1708.259 705.992L1696.851 740.028L1719.668 740.028L1724.388 754.109L1692.131 754.109L1683.453 780Z" fill="#0A0C10" opacity="1"/>
+<path d="M990 780L1777.905 780" fill="none" stroke="#2370CC" stroke-width="0.8" stroke-dasharray="4 4"/>
+<path d="M990 678L1777.905 678" fill="none" stroke="#2370CC" stroke-width="0.8" stroke-dasharray="4 4"/>
+<rect x="960" y="619.789" width="848.905" height="223.345" fill="none" stroke="#2370CC" stroke-dasharray="8 6"/>
+<text x="960" y="878" font-size="15" text-anchor="start" fill="#0A0C10">The focus stands on the baseline and the opening ends at the cap line: the light is as tall as the letters.</text>
+<text x="960" y="902" font-size="15" text-anchor="start" fill="#0A0C10">Dashed frame: clear space, half the cap height on every side.</text>
+</svg>

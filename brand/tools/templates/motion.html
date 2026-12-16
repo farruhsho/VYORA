@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Motion template</title>
+<!-- Copy this file. Rules: renderFrame(t) alone decides what is visible at t; no CSS animation, no timers, no randomness.
+     Put backgrounds in elements marked data-bg: they are hidden in the transparent WebM. Keep SVG paths inline. -->
+<style>
+  html, body { height: 100%; margin: 0 }
+  #bg { position: fixed; inset: 0; background: #0A0C10 }
+  svg { position: fixed; inset: 0; width: 100%; height: 100% }
+</style>
+<div id="bg" data-bg></div>
+<svg viewBox="-540 -960 1080 1920">
+  <g id="mark" fill="#F59E1F">
+    <path id="left" d="M13.2 11L36.8 11Q40 11 41.6 13.77L53.4 34.21Q55 36.98 55 40.18L55 85.74Q55 88.94 53.4 86.17L11.6 13.77Q10 11 13.2 11Z"/>
+    <path id="right" d="M108.4 13.77L66.6 86.17Q65 88.94 65 85.74L65 40.18Q65 36.98 66.6 34.21L78.4 13.77Q80 11 83.2 11L106.8 11Q110 11 108.4 13.77Z"/>
+  </g>
+</svg>
+<script>
+  window.duration = 2
+  const $ = (id) => document.getElementById(id)
+  // part(t, from, to): 0 before "from", 1 after "to", linear in between; ease with one of the curves below
+  const part = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)))
+  const outCubic = (x) => 1 - (1 - x) ** 3
+  const inOut = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2)
+
+  window.renderFrame = (t) => {
+    const enter = outCubic(part(t, 0.1, 0.9)), settle = inOut(part(t, 0.9, 1.5))
+    $('mark').setAttribute('transform', `scale(${5 - settle * 0.4}) translate(-60 -46)`)
+    $('left').setAttribute('transform', `translate(0 ${-70 * (1 - enter)})`)
+    $('right').setAttribute('transform', `translate(0 ${70 * (1 - enter)})`)
+    $('mark').setAttribute('opacity', part(t, 0.1, 0.5))
+  }
+  // opened in a normal browser the film simply loops; motion.mjs draws its own frames
+  if (!navigator.webdriver) requestAnimationFrame(function loop(ms) { renderFrame((ms / 1000) % (duration + 0.6)); requestAnimationFrame(loop) })
+</script>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="VYORA">
+  <title>VYORA</title>
+  <!-- Optical size for 16 to 48 px: wide cut, no hairline. -->
+  <rect width="32" height="32" rx="6" fill="#100E0C"/>
+  <g fill="#F3ECDF">
+    <path id="V" d="M31.097 2.834C25.732 6.645 20.384 18.765 17.44 30.72L14.56 30.72C11.616 18.765 6.268 6.645 0.903 2.834C1.998 1.072 3.925 0 6 0L13.504 0C14.656 7.68 15.808 16.128 16.192 23.232C17.152 15.36 19.072 7.68 24.064 0L26 0C28.075 0 30.002 1.072 31.097 2.834Z"/>
+  </g>
+</svg>

@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>VYORA animated logo</title>
+<!-- Animated logo, 2.5 s: the line falls in, draws the V, turns and runs out below; the frame then cuts it to shape while YORA rises on the same 9:16 slope.
+     renderFrame(t) alone decides what is visible at t. Geometry comes from ../source/build-motion.mjs; timing is edited here. -->
+<style>
+  html, body { height: 100%; margin: 0 }
+  #bg { position: fixed; inset: 0; background: #0F0A0D }
+  svg { position: fixed; inset: 0; width: 100%; height: 100% }
+  .line { fill: none }
+</style>
+<div id="bg" data-bg></div>
+<svg viewBox="-540 -960 1080 1920">
+  <defs><clipPath id="cut"><rect id="cutr" x="-900" width="2400"/></clipPath><clipPath id="base"><rect x="-200" y="-140" width="1200" height="141.4"/></clipPath></defs>
+  <g id="logo"><g id="thread" clip-path="url(#cut)"></g><g id="word" clip-path="url(#base)"></g></g>
+</svg>
+<script>
+window.VY = {"C":{"night":"#0F0A0D","velvet":"#3D0A1A","silk":"#F7EFE4","thread":"#FF5A3C","deep":"#DB421F","smoke":"#B7A6A2","umber":"#6B5A57","black":"#000000","white":"#FFFFFF"},"stem":16.4,"box":[-68.514,-101.2,544.768,40.102],"letters":["M126.924 -44L95.424 -100L114.24 -100L136.332 -60.725L158.424 -100L177.24 -100L136.332 -27.274L120.99 0L102.174 0Z","M241.24 -101.2C212.521 -101.2 189.24 -78.277 189.24 -50C189.24 -21.723 212.521 1.2 241.24 1.2C269.959 1.2 293.24 -21.723 293.24 -50C293.24 -78.277 269.959 -101.2 241.24 -101.2ZM241.24 -85.8C260.901 -85.8 276.84 -69.772 276.84 -50C276.84 -30.228 260.901 -14.2 241.24 -14.2C221.579 -14.2 205.64 -30.228 205.64 -50C205.64 -69.772 221.579 -85.8 241.24 -85.8Z","M316.24 0L316.24 -100L361.24 -100C378.602 -100 392.678 -85.925 392.678 -68.562C392.678 -60.225 389.365 -52.228 383.47 -46.333C380.993 -43.856 378.145 -41.835 375.058 -40.324L397.74 0L378.924 0L358.041 -37.125L333.14 -37.125L333.14 0ZM333.14 -51.725L361.24 -51.725C369.766 -51.725 376.678 -59.263 376.678 -68.562C376.678 -77.862 369.766 -85.4 361.24 -85.4L333.14 -85.4Z","M458.648 -90.503L407.74 0L426.557 0L436.119 -17L516.389 -17L525.951 0L544.768 0L493.86 -90.503C490.282 -96.864 483.552 -100.8 476.254 -100.8C468.956 -100.8 462.226 -96.864 458.648 -90.503ZM508.514 -31L443.994 -31L472.942 -82.463C473.615 -83.66 474.881 -84.4 476.254 -84.4C477.627 -84.4 478.893 -83.66 479.566 -82.463Z"],"logo":{"v":"M-391.575 -691.057L-10.459 -13.517A12 12 0 0 0 10.459 -13.517L50.924 -85.454A12.449 12.449 0 0 1 68.62 -89.749","run":"M67.878 -90.201A12.449 12.449 0 0 1 72.625 -73.247L-474.827 900"},"cap":-100,"tailCut":40.10232844566366}
+</script>
+<script>
+  window.duration = 2.5
+
+  const $ = (id) => document.getElementById(id), make = (tag, a, to) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in a) e.setAttribute(k, a[k]); to.append(e); return e }
+  const set = (e, a) => { for (const k in a) e.setAttribute(k, a[k]) }
+  const clamp = (x) => Math.min(1, Math.max(0, x)), part = (t, a, b) => clamp((t - a) / (b - a)), mix = (a, b, k) => a + (b - a) * k
+  // cubic-bezier, the house curves of BRAND.md 9.2
+  const bez = (x1, y1, x2, y2) => (x) => { let a = 0, b = 1; const f = (p1, p2, s) => 3 * p1 * s * (1 - s) ** 2 + 3 * p2 * s * s * (1 - s) + s ** 3; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; f(x1, x2, m) < x ? (a = m) : (b = m) } return x <= 0 ? 0 : x >= 1 ? 1 : f(y1, y2, (a + b) / 2) }
+  const cinematic = bez(0.16, 1, 0.3, 1), travel = bez(0.55, 0.05, 0.25, 1)
+  // a line drawn between two distances along itself
+  const draw = (e, from, to) => { const n = (e.len ??= e.getTotalLength()), a = Math.max(0, from), b = Math.min(n + 1, to); set(e, { 'stroke-dasharray': b > a ? `0 ${a} ${b - a} ${n + 9}` : `0 ${n + 9}`, visibility: b > a ? 'visible' : 'hidden' }) }
+  if (!navigator.webdriver) requestAnimationFrame(function loop(ms) { renderFrame((ms / 1000) % (duration + 0.6)); requestAnimationFrame(loop) })
+
+  const K = 1.42, B = VY.box, W = { 'stroke-width': VY.stem, class: 'line' }
+  set($('logo'), { transform: `scale(${K}) translate(${-(B[0] + B[2]) / 2} ${-(B[1] + B[3]) / 2})` })
+  const v = make('path', { ...W, d: VY.logo.v, stroke: VY.C.silk }, $('thread')), run = make('path', { ...W, d: VY.logo.run, stroke: VY.C.thread }, $('thread'))
+  const letters = VY.letters.map((d) => make('path', { d, fill: VY.C.silk }, $('word')))
+  const nv = v.getTotalLength(), far = 960 / K + 60, edge = -540 / K + (B[0] + B[2]) / 2 - VY.stem
+  let enter = 0; while (v.getPointAtLength(enter).x < edge) enter += 4 // where the falling line crosses the edge of the frame
+
+  window.renderFrame = (t) => {
+    // the head of the line moves once, without a stop, from above the frame to below it
+    const s = mix(enter, nv + 760, travel(part(t, 0, 1.36)))
+    draw(v, 0, s); draw(run, 0, s - nv + 2)
+    // the frame closes on the line: first the cap line, then the foot
+    const top = mix(-far, VY.cap, cinematic(part(t, 0.62, 1.3))), foot = mix(far, VY.tailCut, cinematic(part(t, 1.3, 2)))
+    set($('cutr'), { y: top, height: foot - top })
+    letters.forEach((e, i) => { const k = 1 - cinematic(part(t, 0.94 + i * 0.085, 1.64 + i * 0.085)); set(e, { transform: `translate(${65 * k} ${116 * k})` }) })
+  }
+</script>

@@ -1,0 +1,81 @@
+{
+  "title": "Monument: stone, then cut",
+  "note": "Every letter starts as a solid block and is opened by one cut of light. The counter of the O is an exact 9:16 lens: the phone screen, inside the name.",
+  "dark": "#100E0C",
+  "light": "#F3ECDF",
+  "symbol": {
+    "dark": "svg/symbol-transparent-on-dark.svg",
+    "light": "svg/symbol-transparent-on-light.svg",
+    "mono": "svg/symbol-mono-black.svg"
+  },
+  "main": {
+    "dark": "svg/main-transparent-on-dark.svg",
+    "light": "svg/main-transparent-on-light.svg",
+    "mono": "svg/main-mono-black.svg"
+  },
+  "appIcon": "svg/app-icon.svg",
+  "favicon": "svg/favicon.svg",
+  "lockups": [
+    {
+      "label": "Wordmark",
+      "src": "svg/wordmark-transparent-on-dark.svg",
+      "on": "dark"
+    },
+    {
+      "label": "Symbol: the cut",
+      "src": "svg/symbol-transparent-on-light.svg",
+      "on": "light"
+    },
+    {
+      "label": "Monogram: first letter, lens, last letter",
+      "src": "svg/monogram-transparent-on-dark.svg",
+      "on": "dark"
+    },
+    {
+      "label": "Secondary: the seal",
+      "src": "svg/secondary-transparent-on-dark.svg",
+      "on": "#5A0F1C"
+    },
+    {
+      "label": "Horizontal",
+      "src": "svg/horizontal-transparent-on-light.svg",
+      "on": "light"
+    },
+    {
+      "label": "Vertical",
+      "src": "svg/vertical-transparent-on-dark.svg",
+      "on": "dark"
+    },
+    {
+      "label": "Horizontal with tagline",
+      "src": "svg/horizontal-tagline-transparent-on-dark.svg",
+      "on": "#5A0F1C"
+    }
+  ],
+  "palette": [
+    {
+      "name": "Nero",
+      "hex": "#100E0C"
+    },
+    {
+      "name": "Travertine",
+      "hex": "#F3ECDF"
+    },
+    {
+      "name": "Velvet",
+      "hex": "#5A0F1C"
+    },
+    {
+      "name": "Lamp",
+      "hex": "#F59E1F"
+    },
+    {
+      "name": "Basalt",
+      "hex": "#26211D"
+    },
+    {
+      "name": "Ash",
+      "hex": "#A79E90"
+    }
+  ]
+}

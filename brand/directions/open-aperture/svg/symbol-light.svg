@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="200" height="200" role="img" aria-label="VYORA symbol">
+  <!-- For light backgrounds. Built by source/build.mjs: change the construction there, not here. -->
+  <path id="light" fill="#FFBF7A" d="M0 82L-48.652 -87.367A100 100 0 0 1 48.652 -87.367ZM17.145 59.401A26.8 26.8 0 0 0 13.77 57.008L82.102 -57.089A100 100 0 0 1 94.296 -33.291ZM22.081 64.813A26.8 26.8 0 0 0 20.695 62.972L99.975 -2.257A100 100 0 0 1 99.314 11.693Z"/>
+  <path id="lens" fill="#0A0C10" d="M-47.283 -88.116L0 80L47.283 -88.116A100 100 0 0 1 82.966 -55.827L14.595 56.105A28 28 0 0 1 17.724 58.324L93.786 -34.7A100 100 0 0 1 99.997 -0.822L21.776 62.399A28 28 0 0 1 22.931 63.932L99.468 10.301A100 100 0 1 1 -47.283 -88.116Z"/>
+</svg>

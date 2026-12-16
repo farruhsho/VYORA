@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 160" role="img" aria-label="VYORA">
+  <!-- Symbol: half a 9:16 frame and the cut. Direction "The Vertical Cut". for light backgrounds; background transparent. Built by source/build.mjs -->
+  <path fill="#0A0C10" d="M0 0L90 0L90 160Z"/>
+  <path id="cut" fill="#AD6505" d="M157.5 0L180 0L101.25 140L101.25 100Z"/>
+</svg>

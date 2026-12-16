@@ -1,0 +1,13 @@
+{ "title": "Open Aperture", "note": "A lens opens and a V of light comes through, in the 9:16 proportion of a phone screen.",
+  "dark": "#0A0C10", "light": "#FFEFE5",
+  "symbol": { "dark": "svg/symbol-dark.svg", "light": "svg/symbol-light.svg" },
+  "main": { "dark": "svg/logo-main-dark.svg", "light": "svg/logo-main-light.svg", "mono": "svg/logo-main-black.svg" },
+  "appIcon": "svg/app-icon.svg", "favicon": "svg/favicon.svg",
+  "lockups": [
+    { "label": "Secondary: title card", "src": "svg/logo-secondary-dark.svg", "on": "dark" },
+    { "label": "Vertical", "src": "svg/vertical-dark.svg", "on": "dark" },
+    { "label": "Horizontal with brand line", "src": "svg/horizontal-light.svg", "on": "light" },
+    { "label": "Monogram", "src": "svg/monogram-light.svg", "on": "#FFBF7A" },
+    { "label": "Wordmark", "src": "svg/wordmark-light.svg", "on": "light" },
+    { "label": "One colour on tungsten", "src": "svg/vertical-black.svg", "on": "#FFBF7A" }],
+  "palette": [ { "name": "Blackout", "hex": "#0A0C10" }, { "name": "Lens steel", "hex": "#2F3542" }, { "name": "Tungsten 3200 K", "hex": "#FFBF7A" }, { "name": "Daylight 5600 K", "hex": "#FFEFE5" }, { "name": "Candle 1900 K", "hex": "#FF8700" }, { "name": "Moonlight 9000 K", "hex": "#D6DFFF" } ] }

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 160" role="img" aria-label="VYORA">
+  <!-- Monogram: V and A, the first and last letters, on one shared cut. Direction "The Vertical Cut". for dark backgrounds; background transparent. Built by source/build.mjs -->
+  <path fill="#F4F5F8" d="M0 0L90 0L90 160Z"/>
+  <path id="cut" fill="#F59E1F" d="M168.75 0L168.75 40L101.25 160L101.25 120Z"/>
+  <path fill="#F4F5F8" d="M180 0L180 160L270 160Z"/>
+</svg>

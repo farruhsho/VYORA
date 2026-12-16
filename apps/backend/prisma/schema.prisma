@@ -10,7 +10,8 @@
 //     hard-deleted (PII is scrubbed, the row stays as a tombstone) and this keeps User lean.
 //   * Event/append-only tables (analytics_events, advertising_events) carry no FKs.
 //   * Rules Prisma cannot express (CHECKs, partial unique indexes, append-only triggers,
-//     audit hash chain, deferred wallet reconciliation) live in prisma/sql/001_integrity.sql.
+//     audit hash chain, deferred wallet reconciliation) live in prisma/sql/001_integrity.sql (brief 1)
+//     and prisma/sql/002_growth_identity.sql (briefs 3, 4 and 5).
 // =============================================================================
 
 generator client {
@@ -1184,6 +1185,10 @@ enum RiskFlagKind {
   WALLET_MISMATCH
   MINOR_REVIEW
   ACCOUNT_TAKEOVER
+  BOT_ACTIVITY
+  CREDENTIAL_STUFFING
+  PAYMENT_FRAUD
+  CONTENT_SCRAPING
 
   @@map("risk_flag_kind")
 }
@@ -1269,6 +1274,8 @@ enum ExpenseCategory {
   MONITORING
   SOFTWARE
   OTHER_INFRA
+  MARKETING_ADS
+  MARKETING_OTHER
 
   @@map("expense_category")
 }
@@ -1319,6 +1326,7 @@ enum AiModality {
   MUSIC
   WORKFLOW
   MODERATION
+  EMBEDDING
 
   @@map("ai_modality")
 }
@@ -1368,6 +1376,14 @@ enum AiTaskType {
   SFX
   MUSIC
   SAFETY_CLASSIFICATION
+  IDENTITY_CHECK
+  QUALITY_REVIEW
+  LOGO_DESIGN
+  TRAILER_EDIT
+  MARKETING_COPY
+  CAMPAIGN_STRATEGY
+  SEO_METADATA
+  GROWTH_ANALYSIS
 
   @@map("ai_task_type")
 }
@@ -1421,13 +1437,16 @@ enum CircuitState {
   @@map("circuit_state")
 }
 
-/// BR-1200 budget scopes.
+/// BR-1200 budget scopes, plus the daily platform cap and the per-user quotas of brief 3 section 2.
 enum BudgetScope {
   PLATFORM_MONTHLY
   NONPROD_MONTHLY
   PROVIDER_MONTHLY
   PROJECT
   EPISODE
+  PLATFORM_DAILY
+  USER_DAILY
+  USER_MONTHLY
 
   @@map("budget_scope")
 }
@@ -1565,12 +1584,15 @@ enum CharacterRole {
 
 enum ReferenceKind {
   FACE_FRONT
+  FACE_THREE_QUARTER
   FACE_PROFILE
   FULL_BODY
   TURNAROUND
   EXPRESSION
+  NEUTRAL_LIGHT
   OUTFIT
   STYLE
+  SCENE
   LOCATION
   PROP
   FIRST_FRAME
@@ -1632,7 +1654,8 @@ enum ShotStatus {
   @@map("shot_status")
 }
 
-/// Brief section 12.3 production workflow stages, in order.
+/// Brief section 12.3 production workflow stages, in order. FILM_BRANDING and MARKETING_CAMPAIGN (brief 5) start when the
+/// film is finished and never block ADMIN_APPROVAL or PUBLICATION.
 enum ProductionStage {
   SERIES_IDEA
   STORY_DEVELOPMENT
@@ -1651,6 +1674,8 @@ enum ProductionStage {
   LIP_SYNC
   VIDEO_ASSEMBLY
   QUALITY_CONTROL
+  FILM_BRANDING
+  MARKETING_CAMPAIGN
   ADMIN_APPROVAL
   PUBLICATION
 
@@ -1670,7 +1695,7 @@ enum StageRunState {
   @@map("stage_run_state")
 }
 
-/// BUSINESS_RULES section 13 gates G1..G8.
+/// BUSINESS_RULES section 13 gates G1..G8, and the marketing approvals M1..M4 of briefs 3 and 5.
 enum ProductionGate {
   G1_SCRIPT
   G2_CHARACTER
@@ -1680,6 +1705,10 @@ enum ProductionGate {
   G6_RIGHTS
   G7_LANGUAGE_VERSION
   G8_PUBLICATION
+  M1_BRAND_KIT
+  M2_BRAND_ASSET
+  M3_CAMPAIGN
+  M4_POST
 
   @@map("production_gate")
 }
@@ -1695,6 +1724,11 @@ enum GateArtifactType {
   AUDIO_TRACK
   SUBTITLE_TRACK
   VIDEO_ASSET
+  CHARACTER_IDENTITY
+  BRAND_KIT_VERSION
+  BRAND_ASSET
+  MARKETING_CAMPAIGN
+  MARKETING_POST
 
   @@map("gate_artifact_type")
 }
@@ -1767,6 +1801,333 @@ enum GlossaryTermKind {
   @@map("glossary_term_kind")
 }
 
+// ---- security & operations (brief 3 sections 1 and 2) -------------------------
+enum SecurityEventType {
+  LOGIN_SUCCEEDED
+  LOGIN_FAILED
+  LOGIN_THROTTLED
+  ACCOUNT_LOCKED
+  NEW_DEVICE_LOGIN
+  MFA_ENROLLED
+  MFA_DISABLED
+  MFA_FAILED
+  RECOVERY_CODE_USED
+  PASSWORD_RESET_REQUESTED
+  PASSWORD_CHANGED
+  REFRESH_TOKEN_REUSED
+  SESSION_REVOKED
+  CSRF_REJECTED
+  PERMISSION_DENIED
+  RATE_LIMITED
+  BOT_SUSPECTED
+  ENUMERATION_SUSPECTED
+  SSRF_BLOCKED
+  UPLOAD_REJECTED
+  WEBHOOK_REJECTED
+  PROMPT_INJECTION_SUSPECTED
+
+  @@map("security_event_type")
+}
+
+enum SecuritySeverity {
+  INFO
+  WARNING
+  HIGH
+  CRITICAL
+
+  @@map("security_severity")
+}
+
+enum ReconciliationIssue {
+  MISSING_LOCALLY
+  MISSING_AT_PROVIDER
+  AMOUNT_MISMATCH
+  CURRENCY_MISMATCH
+  STATUS_MISMATCH
+  REFUND_MISMATCH
+  ENTITLEMENT_MISMATCH
+  BALANCE_MISMATCH
+
+  @@map("reconciliation_issue")
+}
+
+enum ReconciliationItemStatus {
+  OPEN
+  RESOLVED
+  ACCEPTED
+
+  @@map("reconciliation_item_status")
+}
+
+enum DeadLetterStatus {
+  OPEN
+  REPLAYED
+  DISCARDED
+
+  @@map("dead_letter_status")
+}
+
+/// Brief 3 section 6: never mix measured values with estimates or projections.
+enum MetricBasis {
+  MEASURED
+  ESTIMATED
+  PROJECTED
+
+  @@map("metric_basis")
+}
+
+// ---- SEO (brief 3 section 3) --------------------------------------------------
+enum SeoEntityType {
+  SERIES
+  EPISODE
+  GENRE
+  COLLECTION
+  LANGUAGE
+  EDITORIAL_PAGE
+  STATIC_PAGE
+
+  @@map("seo_entity_type")
+}
+
+enum EditorialPageKind {
+  LANDING
+  ARTICLE
+  PRESS
+
+  @@map("editorial_page_kind")
+}
+
+enum EditorialPageStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+
+  @@map("editorial_page_status")
+}
+
+enum SearchEngine {
+  GOOGLE
+  BING
+
+  @@map("search_engine")
+}
+
+// ---- marketing (brief 3 section 4, brief 5) -------------------------------------
+enum SocialPlatform {
+  INSTAGRAM
+  TIKTOK
+  YOUTUBE
+  FACEBOOK
+  X
+  TELEGRAM
+  OTHER
+
+  @@map("social_platform")
+}
+
+enum SocialAccountStatus {
+  AWAITING_CONNECTION
+  CONNECTED
+  EXPIRED
+  REVOKED
+  DISABLED
+
+  @@map("social_account_status")
+}
+
+enum MarketingCampaignStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+
+  @@map("marketing_campaign_status")
+}
+
+enum MarketingPostFormat {
+  SHORT_VIDEO
+  LONG_VIDEO
+  IMAGE
+  CAROUSEL
+  STORY
+  TEXT
+  AD
+
+  @@map("marketing_post_format")
+}
+
+enum MarketingPostStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  CANCELLED
+  REMOVED
+
+  @@map("marketing_post_status")
+}
+
+enum AttributionChannel {
+  DIRECT
+  ORGANIC_SEARCH
+  ORGANIC_SOCIAL
+  PAID_SOCIAL
+  PAID_SEARCH
+  EMAIL
+  PUSH
+  REFERRAL
+  INFLUENCER
+  OTHER
+
+  @@map("attribution_channel")
+}
+
+enum AttributionModel {
+  FIRST_TOUCH
+  LAST_TOUCH
+
+  @@map("attribution_model")
+}
+
+enum ConversionType {
+  REGISTRATION
+  FIRST_EPISODE_VIEW
+  PURCHASE
+  SUBSCRIPTION_START
+
+  @@map("conversion_type")
+}
+
+enum ExperimentFactor {
+  THUMBNAIL
+  POSTER
+  TRAILER_OPENING
+  CAPTION
+  PUBLISH_TIME
+  OTHER
+
+  @@map("experiment_factor")
+}
+
+enum ExperimentStatus {
+  DRAFT
+  RUNNING
+  COMPLETED
+  STOPPED
+
+  @@map("experiment_status")
+}
+
+// ---- character identity (brief 4) -----------------------------------------------
+/// DRAFT -> CANDIDATE -> APPROVED -> LOCKED -> SUPERSEDED; DRAFT and CANDIDATE may become REJECTED (trigger).
+enum IdentityState {
+  DRAFT
+  CANDIDATE
+  APPROVED
+  LOCKED
+  SUPERSEDED
+  REJECTED
+
+  @@map("identity_state")
+}
+
+enum IdentityCheckMethod {
+  FACE_EMBEDDING
+  IMAGE_EMBEDDING
+  VOICE_EMBEDDING
+  VISION_MODEL
+  HUMAN
+
+  @@map("identity_check_method")
+}
+
+// ---- quality director and model evaluation (brief 5) ------------------------------
+/// Quality pipeline stages in order.
+enum QualityStage {
+  DRAFT
+  DIRECTOR_REVIEW
+  PREMIUM
+  TECHNICAL_QA
+  MASTERING
+
+  @@map("quality_stage")
+}
+
+enum QualitySubject {
+  SHOT
+  SCENE
+  EPISODE
+  BENCHMARK_RESULT
+
+  @@map("quality_subject")
+}
+
+enum ReviewerKind {
+  MODEL
+  HUMAN
+
+  @@map("reviewer_kind")
+}
+
+enum QualityVerdict {
+  APPROVED
+  REGENERATE
+  FIX_IN_POST
+  NEEDS_HUMAN
+
+  @@map("quality_verdict")
+}
+
+// ---- branding (brief 5) -------------------------------------------------------------
+enum TrademarkCheckStatus {
+  NOT_CHECKED
+  NO_CONFLICT_FOUND
+  POSSIBLE_CONFLICT
+  CLEARED_BY_COUNSEL
+
+  @@map("trademark_check_status")
+}
+
+enum BrandAssetKind {
+  LOGO_PRIMARY
+  LOGO_SECONDARY
+  LOGO_SYMBOL
+  LOGO_WORDMARK
+  LOGO_MONOGRAM
+  LOGO_ANIMATED
+  APP_ICON
+  FAVICON
+  INTRO_ANIMATION
+  OUTRO_ANIMATION
+  TITLE_CARD
+  OPENING_TITLE
+  CLOSING_CREDITS
+  MAIN_POSTER
+  ALTERNATIVE_POSTER
+  CHARACTER_POSTER
+  SEASON_ARTWORK
+  BACKGROUND_ARTWORK
+  EPISODE_THUMBNAIL
+  STREAMING_THUMBNAIL
+  PROMO_GRAPHIC
+  SOCIAL_COVER
+  AD_CREATIVE
+  PRESS_KIT
+  TRAILER
+  TEASER
+  SHORT_CLIP
+  CHARACTER_INTRO
+  BEHIND_THE_SCENES
+
+  @@map("brand_asset_kind")
+}
+
 // =============================================================================
 // 1. IDENTITY, SESSIONS, RBAC, CONSENT
 // =============================================================================
@@ -1797,9 +2158,13 @@ model User {
   /// BR-804: settable only by super admin, irreversible, excluded from BI.
   isTestAccount           Boolean          @default(false) @map("is_test_account")
   mfaEnabled              Boolean          @default(false) @map("mfa_enabled")
-  /// TOTP secret encrypted with AES-256-GCM (iv|tag|ciphertext).
+  /// TOTP secret encrypted with AES-256-GCM (iv|tag|ciphertext). Set while mfa_enabled = false: enrolment not confirmed yet.
   mfaSecretCiphertext     Bytes?           @map("mfa_secret_ciphertext")
   mfaEnrolledAt           DateTime?        @map("mfa_enrolled_at") @db.Timestamptz(3)
+  /// Master key version that encrypted the TOTP secret.
+  mfaKeyVersion           Int              @default(1) @map("mfa_key_version")
+  /// Last accepted TOTP time step. A code is accepted only for a later step, so it cannot be replayed (brief 3 section 1).
+  mfaLastUsedStep         BigInt?          @map("mfa_last_used_step")
   /// Apple appAccountToken (BR-404). Random UUIDv4, never derived from PII.
   billingUuid             String           @unique @default(uuid(4)) @map("billing_uuid") @db.Uuid
   /// Google obfuscatedAccountId = SHA-256(user id) hex (BR-404).
@@ -1809,6 +2174,8 @@ model User {
   referralCode            String?          @unique @map("referral_code") @db.VarChar(16)
   failedLoginCount        Int              @default(0) @map("failed_login_count")
   lastFailedLoginAt       DateTime?        @map("last_failed_login_at") @db.Timestamptz(3)
+  /// Account-wide lock against distributed guessing. The per account+IP delay of AUTH-002 is computed from security_events.
+  loginLockedUntil        DateTime?        @map("login_locked_until") @db.Timestamptz(3)
   lastLoginAt             DateTime?        @map("last_login_at") @db.Timestamptz(3)
   deletionRequestedAt     DateTime?        @map("deletion_requested_at") @db.Timestamptz(3)
   deletionScheduledFor    DateTime?        @map("deletion_scheduled_for") @db.Timestamptz(3)
@@ -2364,6 +2731,9 @@ model Language {
   voiceAssignments       CharacterVoiceAssignment[]      @relation("VoiceAssignmentLanguage")
   projectsOriginal       ProductionProject[]             @relation("ProjectOriginalLanguage")
   autoPublishPolicies    LocalizationAutoPublishPolicy[] @relation("AutoPublishLanguage")
+  seoPages               SeoPage[]                       @relation("SeoPageLanguage")
+  editorialTranslations  EditorialPageTranslation[]      @relation("EditorialTranslationLanguage")
+  marketingPostVariants  MarketingPostVariant[]          @relation("PostVariantLanguage")
 
   @@map("languages")
 }
@@ -2469,6 +2839,7 @@ model CollectionItem {
 /// A short-drama series. Access configuration per BR-101..112; geo per BR-1340; AI disclosure per BR-1336.
 model Series {
   id                       String              @id @default(uuid(7)) @db.Uuid
+  /// Language-neutral internal handle. The public, localized slug is in seo_pages.
   slug                     String              @unique @db.VarChar(120)
   originalLanguageCode     String              @map("original_language_code") @db.VarChar(16)
   status                   SeriesStatus        @default(DRAFT)
@@ -2534,6 +2905,8 @@ model Series {
   glossaryTerms       GlossaryTerm[]                  @relation("SeriesGlossary")
   autoPublishPolicies LocalizationAutoPublishPolicy[] @relation("SeriesAutoPublishPolicies")
   statsDaily          SeriesStatsDaily[]              @relation("SeriesStatsDaily")
+  marketingCampaigns  MarketingCampaign[]             @relation("CampaignSeries")
+  marketingPosts      MarketingPost[]                 @relation("PostSeries")
 
   @@index([status, publishedAt])
   @@index([status, latestEpisodePublishedAt])
@@ -2541,7 +2914,7 @@ model Series {
   @@map("series")
 }
 
-/// Localized series metadata with search trigram index (SRCH-001) and SEO fields (SER-006).
+/// Localized series metadata with search trigram index (SRCH-001). Public slug and SEO metadata are in SeoPage (SER-006).
 model SeriesTranslation {
   id                  String                 @id @default(uuid(7)) @db.Uuid
   seriesId            String                 @map("series_id") @db.Uuid
@@ -2549,9 +2922,6 @@ model SeriesTranslation {
   title               String                 @db.VarChar(200)
   synopsis            String?
   tagline             String?                @db.VarChar(300)
-  seoTitle            String?                @map("seo_title") @db.VarChar(120)
-  seoDescription      String?                @map("seo_description") @db.VarChar(320)
-  slug                String?                @db.VarChar(160)
   reviewState         TranslationReviewState @default(DRAFT) @map("review_state")
   isMachineTranslated Boolean                @default(false) @map("is_machine_translated")
   reviewedById        String?                @map("reviewed_by_id") @db.Uuid
@@ -2563,7 +2933,6 @@ model SeriesTranslation {
   language Language @relation("SeriesTranslationLanguage", fields: [languageCode], references: [code], onDelete: Restrict)
 
   @@unique([seriesId, languageCode])
-  @@unique([languageCode, slug])
   @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "ix_series_translations_title_trgm")
   @@map("series_translations")
 }
@@ -2671,6 +3040,8 @@ model Episode {
   stageRuns            ProductionStageRun[] @relation("EpisodeStageRuns")
   generationJobs       GenerationJob[]      @relation("EpisodeGenerationJobs")
   dialogueTranslations Translation[]        @relation("EpisodeLineTranslations")
+  marketingPosts       MarketingPost[]      @relation("PostEpisode")
+  qualityReviews       QualityReview[]      @relation("EpisodeQualityReviews")
 
   @@unique([seriesId, kind, seasonNumber, episodeNumber])
   @@index([seriesId, status, sequenceIndex])
@@ -2721,6 +3092,7 @@ model MediaAsset {
   uploadedById      String?           @map("uploaded_by_id") @db.Uuid
   projectId         String?           @map("project_id") @db.Uuid
   rightsType        RightsType        @default(UNKNOWN) @map("rights_type")
+  /// Latest scan verdict (evidence in upload_scans). An uploaded asset is READY only when CLEAN or explicitly SKIPPED (CHECK).
   scanStatus        MalwareScanStatus @default(NOT_SCANNED) @map("scan_status")
   /// ffprobe facts + validation checks (upload validation hook).
   validationReport  Json?             @map("validation_report")
@@ -2729,26 +3101,33 @@ model MediaAsset {
   updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt         DateTime?         @map("deleted_at") @db.Timestamptz(3)
 
-  project             ProductionProject?   @relation("ProjectMediaAssets", fields: [projectId], references: [id], onDelete: SetNull)
-  seriesPosters       Series[]             @relation("SeriesPoster")
-  seriesCovers        Series[]             @relation("SeriesCover")
-  episodePosters      Episode[]            @relation("EpisodePoster")
-  episodeAssets       EpisodeAsset[]       @relation("EpisodeAssetAsset")
-  videoAssetSources   VideoAsset[]         @relation("VideoAssetSource")
-  audioTrackSources   AudioTrack[]         @relation("AudioTrackSource")
-  subtitleTrackFiles  SubtitleTrack[]      @relation("SubtitleTrackFile")
-  characterReferences CharacterReference[] @relation("CharacterReferenceAsset")
-  locationReferences  LocationReference[]  @relation("LocationReferenceAsset")
-  sceneReferences     SceneReference[]     @relation("SceneReferenceAsset")
-  shotReferences      ShotReference[]      @relation("ShotReferenceAsset")
-  storyboardFrames    StoryboardFrame[]    @relation("StoryboardFrameAsset")
-  generationResults   GenerationResult[]   @relation("GenerationResultAsset")
-  voiceProfileSamples VoiceProfile[]       @relation("VoiceProfileSample")
-  voiceConsentDocs    VoiceConsent[]       @relation("VoiceConsentDocument")
-  likenessReleaseDocs LikenessRelease[]    @relation("LikenessReleaseDocument")
-  copyrightRecords    CopyrightRecord[]    @relation("CopyrightRecordAsset")
-  copyrightRecordDocs CopyrightRecord[]    @relation("CopyrightRecordDocument")
-  dataRequestExports  DataRequest[]        @relation("DataRequestExport")
+  project             ProductionProject?         @relation("ProjectMediaAssets", fields: [projectId], references: [id], onDelete: SetNull)
+  seriesPosters       Series[]                   @relation("SeriesPoster")
+  seriesCovers        Series[]                   @relation("SeriesCover")
+  episodePosters      Episode[]                  @relation("EpisodePoster")
+  episodeAssets       EpisodeAsset[]             @relation("EpisodeAssetAsset")
+  videoAssetSources   VideoAsset[]               @relation("VideoAssetSource")
+  audioTrackSources   AudioTrack[]               @relation("AudioTrackSource")
+  subtitleTrackFiles  SubtitleTrack[]            @relation("SubtitleTrackFile")
+  characterReferences CharacterReference[]       @relation("CharacterReferenceAsset")
+  locationReferences  LocationReference[]        @relation("LocationReferenceAsset")
+  sceneReferences     SceneReference[]           @relation("SceneReferenceAsset")
+  shotReferences      ShotReference[]            @relation("ShotReferenceAsset")
+  storyboardFrames    StoryboardFrame[]          @relation("StoryboardFrameAsset")
+  generationResults   GenerationResult[]         @relation("GenerationResultAsset")
+  voiceProfileSamples VoiceProfile[]             @relation("VoiceProfileSample")
+  voiceConsentDocs    VoiceConsent[]             @relation("VoiceConsentDocument")
+  likenessReleaseDocs LikenessRelease[]          @relation("LikenessReleaseDocument")
+  copyrightRecords    CopyrightRecord[]          @relation("CopyrightRecordAsset")
+  copyrightRecordDocs CopyrightRecord[]          @relation("CopyrightRecordDocument")
+  dataRequestExports  DataRequest[]              @relation("DataRequestExport")
+  uploadScans         UploadScan[]               @relation("MediaAssetUploadScans")
+  brandAssets         BrandAsset[]               @relation("BrandAssetMedia")
+  brandBooks          BrandKitVersion[]          @relation("BrandKitBook")
+  identitySheets      CharacterIdentityVersion[] @relation("IdentitySheet")
+  identityChecks      CharacterIdentityCheck[]   @relation("IdentityCheckAsset")
+  seoImages           SeoPage[]                  @relation("SeoPageImage")
+  editorialHeroes     EditorialPage[]            @relation("EditorialHero")
 
   @@unique([bucket, objectKey])
   @@index([contentSha256])
@@ -2923,33 +3302,37 @@ model SubtitleTrack {
 
 /// FFmpeg/packaging job (brief section 14). Executed by pg-boss worker queue `media.render`.
 model RenderJob {
-  id                String          @id @default(uuid(7)) @db.Uuid
-  kind              RenderJobKind
-  status            RenderJobStatus @default(QUEUED)
-  idempotencyKey    String          @unique @map("idempotency_key") @db.VarChar(200)
-  projectId         String?         @map("project_id") @db.Uuid
-  episodeId         String?         @map("episode_id") @db.Uuid
-  videoAssetId      String?         @map("video_asset_id") @db.Uuid
-  localizationJobId String?         @map("localization_job_id") @db.Uuid
-  stageRunId        String?         @map("stage_run_id") @db.Uuid
-  params            Json
-  inputHash         String          @map("input_hash") @db.Char(64)
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  kind                RenderJobKind
+  status              RenderJobStatus @default(QUEUED)
+  /// Same scale as generation_jobs.priority: 0 = most urgent. Viewer-facing packaging runs before studio renders.
+  priority            Int             @default(5)
+  idempotencyKey      String          @unique @map("idempotency_key") @db.VarChar(200)
+  projectId           String?         @map("project_id") @db.Uuid
+  episodeId           String?         @map("episode_id") @db.Uuid
+  videoAssetId        String?         @map("video_asset_id") @db.Uuid
+  localizationJobId   String?         @map("localization_job_id") @db.Uuid
+  stageRunId          String?         @map("stage_run_id") @db.Uuid
+  params              Json
+  inputHash           String          @map("input_hash") @db.Char(64)
   /// [{assetId, role}] produced outputs.
-  outputs           Json?
-  progressPct       Int             @default(0) @map("progress_pct")
-  attempts          Int             @default(0)
-  maxAttempts       Int             @default(2) @map("max_attempts")
-  workerId          String?         @map("worker_id") @db.VarChar(128)
-  logObjectKey      String?         @map("log_object_key") @db.VarChar(1024)
-  errorCode         String?         @map("error_code") @db.VarChar(64)
-  errorMessage      String?         @map("error_message") @db.VarChar(2000)
-  computeSeconds    Int?            @map("compute_seconds")
-  requestedById     String?         @map("requested_by_id") @db.Uuid
-  queuedAt          DateTime        @default(now()) @map("queued_at") @db.Timestamptz(3)
-  startedAt         DateTime?       @map("started_at") @db.Timestamptz(3)
-  finishedAt        DateTime?       @map("finished_at") @db.Timestamptz(3)
-  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  outputs             Json?
+  progressPct         Int             @default(0) @map("progress_pct")
+  attempts            Int             @default(0)
+  maxAttempts         Int             @default(2) @map("max_attempts")
+  workerId            String?         @map("worker_id") @db.VarChar(128)
+  logObjectKey        String?         @map("log_object_key") @db.VarChar(1024)
+  errorCode           String?         @map("error_code") @db.VarChar(64)
+  errorMessage        String?         @map("error_message") @db.VarChar(2000)
+  computeSeconds      Int?            @map("compute_seconds")
+  requestedById       String?         @map("requested_by_id") @db.Uuid
+  queuedAt            DateTime        @default(now()) @map("queued_at") @db.Timestamptz(3)
+  startedAt           DateTime?       @map("started_at") @db.Timestamptz(3)
+  finishedAt          DateTime?       @map("finished_at") @db.Timestamptz(3)
+  cancelRequestedAt   DateTime?       @map("cancel_requested_at") @db.Timestamptz(3)
+  cancelRequestedById String?         @map("cancel_requested_by_id") @db.Uuid
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   project         ProductionProject?  @relation("ProjectRenderJobs", fields: [projectId], references: [id], onDelete: SetNull)
   episode         Episode?            @relation("EpisodeRenderJobs", fields: [episodeId], references: [id], onDelete: SetNull)
@@ -2958,7 +3341,7 @@ model RenderJob {
   stageRun        ProductionStageRun? @relation("StageRunRenderJobs", fields: [stageRunId], references: [id], onDelete: SetNull)
   qcReports       QcReport[]          @relation("RenderJobQcReports")
 
-  @@index([status, queuedAt])
+  @@index([status, priority, queuedAt])
   @@index([episodeId, kind])
   @@map("render_jobs")
 }
@@ -2990,6 +3373,7 @@ model QcReport {
   scene           Scene?           @relation("SceneQcReports", fields: [sceneId], references: [id], onDelete: SetNull)
   localizationJob LocalizationJob? @relation("LocJobQcReports", fields: [localizationJobId], references: [id], onDelete: SetNull)
   renderJob       RenderJob?       @relation("RenderJobQcReports", fields: [renderJobId], references: [id], onDelete: SetNull)
+  qualityReviews  QualityReview[]  @relation("QualityReviewQcReport")
 
   @@index([episodeId, createdAt])
   @@index([videoAssetId])
@@ -4793,6 +5177,9 @@ model RankingConfig {
 model ReconciliationRun {
   id            String             @id @default(uuid(7)) @db.Uuid
   kind          ReconciliationKind
+  /// Reconciled window (settlement or notification period).
+  periodStart   DateTime?          @map("period_start") @db.Timestamptz(3)
+  periodEnd     DateTime?          @map("period_end") @db.Timestamptz(3)
   status        RunStatus          @default(RUNNING)
   startedAt     DateTime           @default(now()) @map("started_at") @db.Timestamptz(3)
   finishedAt    DateTime?          @map("finished_at") @db.Timestamptz(3)
@@ -4802,6 +5189,8 @@ model ReconciliationRun {
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  items ReconciliationItem[] @relation("ReconciliationRunItems")
+
   @@index([kind, startedAt])
   @@map("reconciliation_runs")
 }
@@ -4809,31 +5198,38 @@ model ReconciliationRun {
 /// Append-only cost ledger: AI, storage, CDN, streaming, compute, fees (brief 15.4). Corrections are
 /// negative entries referencing `reverses_id`.
 model ExpenseRecord {
-  id           String          @id @default(uuid(7)) @db.Uuid
+  id           String              @id @default(uuid(7)) @db.Uuid
   category     ExpenseCategory
   source       ExpenseSource
-  vendor       String          @db.VarChar(100)
-  description  String?         @db.VarChar(500)
-  incurredOn   DateTime        @map("incurred_on") @db.Date
-  periodStart  DateTime?       @map("period_start") @db.Date
-  periodEnd    DateTime?       @map("period_end") @db.Date
+  vendor       String              @db.VarChar(100)
+  description  String?             @db.VarChar(500)
+  incurredOn   DateTime            @map("incurred_on") @db.Date
+  periodStart  DateTime?           @map("period_start") @db.Date
+  periodEnd    DateTime?           @map("period_end") @db.Date
   /// Signed; negative only for corrections.
-  amountMinor  BigInt          @map("amount_minor")
-  currency     String          @db.Char(3)
-  usdMicros    BigInt          @map("usd_micros")
-  fxRateUsd    Decimal?        @map("fx_rate_usd") @db.Decimal(20, 10)
-  projectId    String?         @map("project_id") @db.Uuid
-  seriesId     String?         @map("series_id") @db.Uuid
-  episodeId    String?         @map("episode_id") @db.Uuid
-  languageCode String?         @map("language_code") @db.VarChar(16)
-  invoiceRef   String?         @map("invoice_ref") @db.VarChar(200)
-  reversesId   String?         @map("reverses_id") @db.Uuid
-  isTest       Boolean         @default(false) @map("is_test")
-  createdById  String?         @map("created_by_id") @db.Uuid
-  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  amountMinor  BigInt              @map("amount_minor")
+  currency     String              @db.Char(3)
+  usdMicros    BigInt              @map("usd_micros")
+  fxRateUsd    Decimal?            @map("fx_rate_usd") @db.Decimal(20, 10)
+  projectId    String?             @map("project_id") @db.Uuid
+  seriesId     String?             @map("series_id") @db.Uuid
+  episodeId    String?             @map("episode_id") @db.Uuid
+  /// Marketing spend (brief 3 section 4): campaign, channel and market. CAC = this / attributed registrations.
+  campaignId   String?             @map("campaign_id") @db.Uuid
+  channel      AttributionChannel?
+  countryCode  String?             @map("country_code") @db.Char(2)
+  languageCode String?             @map("language_code") @db.VarChar(16)
+  invoiceRef   String?             @map("invoice_ref") @db.VarChar(200)
+  reversesId   String?             @map("reverses_id") @db.Uuid
+  /// ESTIMATED until the invoice arrives; the estimate is then reversed and the invoice booked as MEASURED.
+  basis        MetricBasis         @default(MEASURED)
+  isTest       Boolean             @default(false) @map("is_test")
+  createdById  String?             @map("created_by_id") @db.Uuid
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([incurredOn, category])
   @@index([projectId, incurredOn])
+  @@index([campaignId, incurredOn])
   @@map("expense_records")
 }
 
@@ -4872,17 +5268,19 @@ model AnalyticsEvent {
 
 /// Pre-aggregated daily metrics for dashboards (BI-002..005). Recomputable from raw events/ledgers.
 model AnalyticsDailyMetric {
-  id            String   @id @default(uuid(7)) @db.Uuid
-  date          DateTime @db.Date
-  metric        String   @db.VarChar(64)
+  id            String      @id @default(uuid(7)) @db.Uuid
+  date          DateTime    @db.Date
+  metric        String      @db.VarChar(64)
   /// Stable hash of the dimension set (platform, country, language, series, episode, provider...).
-  dimensionsKey String   @map("dimensions_key") @db.Char(64)
+  dimensionsKey String      @map("dimensions_key") @db.Char(64)
   dimensions    Json
-  value         Decimal  @db.Decimal(24, 6)
-  isTest        Boolean  @default(false) @map("is_test")
-  computedAt    DateTime @default(now()) @map("computed_at") @db.Timestamptz(3)
+  value         Decimal     @db.Decimal(24, 6)
+  /// Brief 3 section 6: measured data is kept apart from estimates and projections.
+  basis         MetricBasis @default(MEASURED)
+  isTest        Boolean     @default(false) @map("is_test")
+  computedAt    DateTime    @default(now()) @map("computed_at") @db.Timestamptz(3)
 
-  @@unique([date, metric, dimensionsKey, isTest])
+  @@unique([date, metric, dimensionsKey, isTest, basis])
   @@index([metric, date])
   @@map("analytics_daily_metrics")
 }
@@ -5011,17 +5409,23 @@ model AiModel {
   createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  provider       AiProvider                @relation("ProviderModels", fields: [providerId], references: [id], onDelete: Restrict)
-  prices         AiModelPrice[]            @relation("ModelPrices")
-  circuit        AiModelCircuit?           @relation("ModelCircuit")
-  defaultFor     AiConfiguration[]         @relation("ConfigDefaultModel")
-  fallbackFor    AiConfigurationFallback[] @relation("FallbackModel")
-  jobsSelected   GenerationJob[]           @relation("JobSelectedModel")
-  attempts       GenerationAttempt[]       @relation("ModelAttempts")
-  costLines      GenerationCostLine[]      @relation("ModelCostLines")
-  scenesSelected Scene[]                   @relation("SceneSelectedModel")
-  shotsSelected  Shot[]                    @relation("ShotSelectedModel")
-  scriptVersions ScriptVersion[]           @relation("ScriptVersionModel")
+  provider           AiProvider                 @relation("ProviderModels", fields: [providerId], references: [id], onDelete: Restrict)
+  prices             AiModelPrice[]             @relation("ModelPrices")
+  circuit            AiModelCircuit?            @relation("ModelCircuit")
+  defaultFor         AiConfiguration[]          @relation("ConfigDefaultModel")
+  fallbackFor        AiConfigurationFallback[]  @relation("FallbackModel")
+  jobsSelected       GenerationJob[]            @relation("JobSelectedModel")
+  attempts           GenerationAttempt[]        @relation("ModelAttempts")
+  costLines          GenerationCostLine[]       @relation("ModelCostLines")
+  scenesSelected     Scene[]                    @relation("SceneSelectedModel")
+  shotsSelected      Shot[]                     @relation("ShotSelectedModel")
+  scriptVersions     ScriptVersion[]            @relation("ScriptVersionModel")
+  identityChecks     CharacterIdentityCheck[]   @relation("IdentityCheckModel")
+  identitiesCreated  CharacterIdentityVersion[] @relation("IdentityCreationModel")
+  qualityReviews     QualityReview[]            @relation("QualityReviewerModel")
+  benchmarkRuns      BenchmarkRun[]             @relation("BenchmarkRunModel")
+  recommendations    ModelRecommendation[]      @relation("RecommendedModel")
+  brandAssetsCreated BrandAsset[]               @relation("BrandAssetModel")
 
   @@unique([providerId, providerModelId, version])
   @@index([modality, isEnabled, lifecycle])
@@ -5052,7 +5456,7 @@ model AiModelPrice {
   @@map("ai_model_prices")
 }
 
-/// Circuit breaker per model (BR-1230).
+/// Circuit breaker per (provider, model) (BR-1230). A provider-wide outage or revoked key is ai_providers.status = ERROR.
 model AiModelCircuit {
   modelId        String        @id @map("model_id") @db.Uuid
   state          CircuitState  @default(CLOSED)
@@ -5156,18 +5560,27 @@ model PromptTemplateVersion {
 }
 
 /// Budget scope with atomic reservation counters (BR-1200..1210). Default platform budget = 0 (BR-1201).
+/// Also holds the global daily cap and the per-user quotas (brief 3 section 2): a user's row is created on first use from
+/// the settings defaults, and a job reserves against every scope that applies to it.
 model AiBudget {
   id                String      @id @default(uuid(7)) @db.Uuid
   scope             BudgetScope
-  /// `platform:2026-12`, `nonprod:2026-12`, `provider:<id>:2026-12`, `project:<id>`, `episode:<id>`.
+  /// `platform:2026-12`, `nonprod:2026-12`, `provider:<id>:2026-12`, `project:<id>`, `episode:<id>`,
+  /// `platform:2026-12-16`, `user:<id>:2026-12-16`, `user:<id>:2026-12`.
   scopeKey          String      @unique @map("scope_key") @db.VarChar(120)
   providerId        String?     @map("provider_id") @db.Uuid
   projectId         String?     @map("project_id") @db.Uuid
   episodeId         String?     @map("episode_id") @db.Uuid
+  /// Quota owner for USER_DAILY / USER_MONTHLY (soft reference).
+  userId            String?     @map("user_id") @db.Uuid
   periodStart       DateTime?   @map("period_start") @db.Date
   limitMicrosUsd    BigInt      @default(0) @map("limit_micros_usd")
   reservedMicrosUsd BigInt      @default(0) @map("reserved_micros_usd")
   spentMicrosUsd    BigInt      @default(0) @map("spent_micros_usd")
+  /// Optional job-count quota, so free self-hosted jobs are limited too. Consumed by a conditional update
+  /// (job_count < max_jobs) in the reservation transaction; the limit may be lowered below the count.
+  maxJobs           Int?        @map("max_jobs")
+  jobCount          Int         @default(0) @map("job_count")
   /// Alert thresholds already sent (50/80/100, BR-1205).
   alertsSent        Int[]       @default([]) @map("alerts_sent")
   version           Int         @default(0)
@@ -5211,12 +5624,15 @@ model GenerationJob {
   idempotencyKey           String              @unique @map("idempotency_key") @db.VarChar(200)
   taskType                 AiTaskType          @map("task_type")
   status                   GenerationJobStatus @default(QUEUED)
+  /// 0 = most urgent, 9 = least. pg-boss sorts the other way: enqueue with 9 - priority.
   priority                 Int                 @default(5)
   projectId                String?             @map("project_id") @db.Uuid
   episodeId                String?             @map("episode_id") @db.Uuid
   sceneId                  String?             @map("scene_id") @db.Uuid
   shotId                   String?             @map("shot_id") @db.Uuid
   characterId              String?             @map("character_id") @db.Uuid
+  /// Marketing campaign that pays for the job (brief 5).
+  campaignId               String?             @map("campaign_id") @db.Uuid
   localizationJobId        String?             @map("localization_job_id") @db.Uuid
   stageRunId               String?             @map("stage_run_id") @db.Uuid
   configurationId          String?             @map("configuration_id") @db.Uuid
@@ -5228,6 +5644,8 @@ model GenerationJob {
   inputHash                String              @map("input_hash") @db.Char(64)
   /// For publishable projects BR-1337 applies.
   forPublication           Boolean             @default(true) @map("for_publication")
+  /// Quality pipeline stage the output belongs to: cheap DRAFT preview or PREMIUM take (brief 5).
+  qualityStage             QualityStage?       @map("quality_stage")
   attemptCount             Int                 @default(0) @map("attempt_count")
   maxAttempts              Int                 @map("max_attempts")
   fallbackCount            Int                 @default(0) @map("fallback_count")
@@ -5251,6 +5669,11 @@ model GenerationJob {
   startedAt                DateTime?           @map("started_at") @db.Timestamptz(3)
   nextAttemptAt            DateTime?           @map("next_attempt_at") @db.Timestamptz(3)
   finishedAt               DateTime?           @map("finished_at") @db.Timestamptz(3)
+  /// Cancellation request (brief 3 section 2). A trigger refuses new attempts once it is set, so a cancelled job cannot spend.
+  cancelRequestedAt        DateTime?           @map("cancel_requested_at") @db.Timestamptz(3)
+  /// NULL when the system cancelled it (overload protection).
+  cancelRequestedById      String?             @map("cancel_requested_by_id") @db.Uuid
+  cancelReason             String?             @map("cancel_reason") @db.VarChar(500)
   /// BR-1231 DLQ marker; never auto-replayed.
   deadLetteredAt           DateTime?           @map("dead_lettered_at") @db.Timestamptz(3)
   createdAt                DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -5271,6 +5694,9 @@ model GenerationJob {
   costLines             GenerationCostLine[]   @relation("JobCostLines")
   reservations          AiBudgetReservation[]  @relation("JobReservations")
   scriptVersions        ScriptVersion[]        @relation("ScriptVersionJob")
+  campaign              MarketingCampaign?     @relation("CampaignGenerationJobs", fields: [campaignId], references: [id], onDelete: SetNull)
+  regenerationReviews   QualityReview[]        @relation("QualityReviewRegeneration")
+  benchmarkResults      BenchmarkResult[]      @relation("BenchmarkResultJob")
 
   @@index([status, priority, queuedAt])
   @@index([projectId, createdAt])
@@ -5376,12 +5802,16 @@ model GenerationResult {
   createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  job              GenerationJob        @relation("JobResults", fields: [jobId], references: [id], onDelete: Restrict)
-  attempt          GenerationAttempt    @relation("AttemptResults", fields: [attemptId], references: [id], onDelete: Restrict)
-  asset            MediaAsset?          @relation("GenerationResultAsset", fields: [assetId], references: [id], onDelete: SetNull)
-  approvedSceneFor Scene[]              @relation("SceneApprovedResult")
-  selectedShotFor  Shot[]               @relation("ShotSelectedResult")
-  characterRefs    CharacterReference[] @relation("CharacterReferenceResult")
+  job              GenerationJob            @relation("JobResults", fields: [jobId], references: [id], onDelete: Restrict)
+  attempt          GenerationAttempt        @relation("AttemptResults", fields: [attemptId], references: [id], onDelete: Restrict)
+  asset            MediaAsset?              @relation("GenerationResultAsset", fields: [assetId], references: [id], onDelete: SetNull)
+  approvedSceneFor Scene[]                  @relation("SceneApprovedResult")
+  selectedShotFor  Shot[]                   @relation("ShotSelectedResult")
+  characterRefs    CharacterReference[]     @relation("CharacterReferenceResult")
+  identityChecks   CharacterIdentityCheck[] @relation("IdentityCheckResult")
+  qualityReviews   QualityReview[]          @relation("QualityReviewResult")
+  benchmarkResults BenchmarkResult[]        @relation("BenchmarkResultOutput")
+  brandAssets      BrandAsset[]             @relation("BrandAssetResult")
 
   @@index([jobId])
   @@map("generation_results")
@@ -5410,26 +5840,30 @@ model ProductionProject {
   createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  series           Series?              @relation("ProjectSeries", fields: [seriesId], references: [id], onDelete: SetNull)
-  originalLanguage Language             @relation("ProjectOriginalLanguage", fields: [originalLanguageCode], references: [code], onDelete: Restrict)
-  owner            User                 @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  members          ProjectMember[]      @relation("ProjectMembers")
-  storyBible       StoryBible?          @relation("ProjectStoryBible")
-  episodeSummaries EpisodeSummary[]     @relation("ProjectEpisodeSummaries")
-  locations        Location[]           @relation("ProjectLocations")
-  characters       Character[]          @relation("ProjectCharacters")
-  voiceProfiles    VoiceProfile[]       @relation("ProjectVoiceProfiles")
-  scripts          Script[]             @relation("ProjectScripts")
-  scenes           Scene[]              @relation("ProjectScenes")
-  stageRuns        ProductionStageRun[] @relation("ProjectStageRuns")
-  gateApprovals    GateApproval[]       @relation("ProjectGateApprovals")
-  generationJobs   GenerationJob[]      @relation("ProjectGenerationJobs")
-  renderJobs       RenderJob[]          @relation("ProjectRenderJobs")
-  mediaAssets      MediaAsset[]         @relation("ProjectMediaAssets")
-  budgets          AiBudget[]           @relation("ProjectBudgets")
-  aiConfigurations AiConfiguration[]    @relation("ProjectAiConfigurations")
-  localizationJobs LocalizationJob[]    @relation("ProjectLocalizationJobs")
-  comments         StudioComment[]      @relation("ProjectComments")
+  series             Series?              @relation("ProjectSeries", fields: [seriesId], references: [id], onDelete: SetNull)
+  originalLanguage   Language             @relation("ProjectOriginalLanguage", fields: [originalLanguageCode], references: [code], onDelete: Restrict)
+  owner              User                 @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members            ProjectMember[]      @relation("ProjectMembers")
+  storyBible         StoryBible?          @relation("ProjectStoryBible")
+  episodeSummaries   EpisodeSummary[]     @relation("ProjectEpisodeSummaries")
+  locations          Location[]           @relation("ProjectLocations")
+  characters         Character[]          @relation("ProjectCharacters")
+  voiceProfiles      VoiceProfile[]       @relation("ProjectVoiceProfiles")
+  scripts            Script[]             @relation("ProjectScripts")
+  scenes             Scene[]              @relation("ProjectScenes")
+  stageRuns          ProductionStageRun[] @relation("ProjectStageRuns")
+  gateApprovals      GateApproval[]       @relation("ProjectGateApprovals")
+  generationJobs     GenerationJob[]      @relation("ProjectGenerationJobs")
+  renderJobs         RenderJob[]          @relation("ProjectRenderJobs")
+  mediaAssets        MediaAsset[]         @relation("ProjectMediaAssets")
+  budgets            AiBudget[]           @relation("ProjectBudgets")
+  aiConfigurations   AiConfiguration[]    @relation("ProjectAiConfigurations")
+  localizationJobs   LocalizationJob[]    @relation("ProjectLocalizationJobs")
+  comments           StudioComment[]      @relation("ProjectComments")
+  brandKit           BrandKit?            @relation("ProjectBrandKit")
+  brandAssets        BrandAsset[]         @relation("ProjectBrandAssets")
+  marketingCampaigns MarketingCampaign[]  @relation("CampaignProject")
+  qualityReviews     QualityReview[]      @relation("ProjectQualityReviews")
 
   @@index([ownerId, status])
   @@map("production_projects")
@@ -5545,20 +5979,19 @@ model LocationReference {
   @@map("location_references")
 }
 
-/// Character with stable identity across scenes/episodes (brief 12.4). Edits bump version/hash and stale
-/// dependent scenes (BR-1003). G2 approval binds to content_hash.
+/// Character with stable identity across scenes/episodes (brief 12.4, brief 4). Looks live in identity versions, clothes in
+/// outfits, voices in voice assignments. content_hash covers this row, the LOCKED identity's hash and the active voices;
+/// edits bump version/hash and stale dependent scenes (BR-1003). G2 approval binds to content_hash.
 model Character {
   id                String         @id @default(uuid(7)) @db.Uuid
   projectId         String         @map("project_id") @db.Uuid
   name              String         @db.VarChar(120)
   slug              String         @db.VarChar(120)
   role              CharacterRole  @default(SUPPORTING)
-  appearance        String?        @db.VarChar(4000)
+  /// Writer's brief used to create identity concepts. Generation uses the LOCKED CharacterIdentityVersion instead.
+  description       String?        @db.VarChar(4000)
   personality       String?        @db.VarChar(4000)
   history           String?        @db.VarChar(8000)
-  ageRange          String?        @map("age_range") @db.VarChar(32)
-  /// [{name, description, referenceAssetIds}]
-  clothingPresets   Json           @default("[]") @map("clothing_presets")
   status            ArtifactStatus @default(DRAFT)
   version           Int            @default(1)
   contentHash       String?        @map("content_hash") @db.Char(64)
@@ -5579,6 +6012,8 @@ model Character {
   scenes            SceneCharacter[]           @relation("CharacterScenes")
   dialogueLines     DialogueLine[]             @relation("CharacterDialogueLines")
   generationJobs    GenerationJob[]            @relation("CharacterGenerationJobs")
+  identityVersions  CharacterIdentityVersion[] @relation("CharacterIdentityVersions")
+  outfits           CharacterOutfit[]          @relation("CharacterOutfits")
 
   @@index([projectId])
   @@map("characters")
@@ -5600,24 +6035,32 @@ model CharacterRelationship {
   @@map("character_relationships")
 }
 
-/// Reference images / face refs / outfits / voice samples for a character (brief 12.4).
+/// Reference images / face refs / outfits / voice samples for a character (brief 12.4, brief 4). Rows with an identity
+/// version are that version's reference set and freeze with it (trigger). Outfit and scene references added later have none.
 model CharacterReference {
   id                 String        @id @default(uuid(7)) @db.Uuid
   characterId        String        @map("character_id") @db.Uuid
   assetId            String        @map("asset_id") @db.Uuid
+  identityVersionId  String?       @map("identity_version_id") @db.Uuid
+  /// Wardrobe item shown by an OUTFIT reference.
+  outfitId           String?       @map("outfit_id") @db.Uuid
   kind               ReferenceKind
   label              String?       @db.VarChar(120)
   sortOrder          Int           @default(0) @map("sort_order")
+  /// Canonical reference of its kind.
   isPrimary          Boolean       @default(false) @map("is_primary")
+  rejectedAt         DateTime?     @map("rejected_at") @db.Timestamptz(3)
   generationResultId String?       @map("generation_result_id") @db.Uuid
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  character        Character         @relation("CharacterReferences", fields: [characterId], references: [id], onDelete: Cascade)
-  asset            MediaAsset        @relation("CharacterReferenceAsset", fields: [assetId], references: [id], onDelete: Restrict)
-  generationResult GenerationResult? @relation("CharacterReferenceResult", fields: [generationResultId], references: [id], onDelete: SetNull)
+  character        Character                 @relation("CharacterReferences", fields: [characterId], references: [id], onDelete: Cascade)
+  asset            MediaAsset                @relation("CharacterReferenceAsset", fields: [assetId], references: [id], onDelete: Restrict)
+  generationResult GenerationResult?         @relation("CharacterReferenceResult", fields: [generationResultId], references: [id], onDelete: SetNull)
+  identityVersion  CharacterIdentityVersion? @relation("IdentityReferences", fields: [characterId, identityVersionId], references: [characterId, id], onDelete: Cascade)
+  outfit           CharacterOutfit?          @relation("OutfitReferences", fields: [characterId, outfitId], references: [characterId, id], onDelete: NoAction)
 
-  @@unique([characterId, assetId])
+  @@unique([characterId, identityVersionId, assetId])
   @@index([characterId, kind])
   @@map("character_references")
 }
@@ -5671,22 +6114,31 @@ model VoiceProfile {
   @@map("voice_profiles")
 }
 
-/// Voice cast per character per language (BR-1109; G2 per language).
+/// Voice identity per character and language (brief 4, BR-1109; G2 per language). An approved row is immutable (trigger):
+/// a new voice is a new version that supersedes it. Drafts may coexist for casting; one approved, unsuperseded row per
+/// character and language is the voice in use (partial unique in SQL).
 model CharacterVoiceAssignment {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  characterId    String    @map("character_id") @db.Uuid
-  languageCode   String    @map("language_code") @db.VarChar(16)
-  voiceProfileId String    @map("voice_profile_id") @db.Uuid
-  approvedById   String?   @map("approved_by_id") @db.Uuid
-  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(3)
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id              String    @id @default(uuid(7)) @db.Uuid
+  characterId     String    @map("character_id") @db.Uuid
+  languageCode    String    @map("language_code") @db.VarChar(16)
+  voiceProfileId  String    @map("voice_profile_id") @db.Uuid
+  version         Int       @default(1)
+  /// {pitch, tone, rhythm, accent, emotionalDelivery, providerSettings}: overrides of the voice profile for this language.
+  delivery        Json      @default("{}")
+  /// [{term, spoken}] pronunciation rules.
+  pronunciation   Json      @default("[]")
+  approvedById    String?   @map("approved_by_id") @db.Uuid
+  approvedAt      DateTime? @map("approved_at") @db.Timestamptz(3)
+  supersededAt    DateTime? @map("superseded_at") @db.Timestamptz(3)
+  supersedeReason String?   @map("supersede_reason") @db.VarChar(500)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   character    Character    @relation("CharacterVoiceAssignments", fields: [characterId], references: [id], onDelete: Cascade)
   language     Language     @relation("VoiceAssignmentLanguage", fields: [languageCode], references: [code], onDelete: Restrict)
   voiceProfile VoiceProfile @relation("VoiceProfileAssignments", fields: [voiceProfileId], references: [id], onDelete: Restrict)
 
-  @@unique([characterId, languageCode])
+  @@unique([characterId, languageCode, version])
   @@map("character_voice_assignments")
 }
 
@@ -5731,13 +6183,14 @@ model ScriptVersion {
   createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  script                Script                 @relation("ScriptVersions", fields: [scriptId], references: [id], onDelete: Cascade)
-  storyBibleVersion     StoryBibleVersion?     @relation("ScriptVersionBible", fields: [storyBibleVersionId], references: [id], onDelete: Restrict)
-  promptTemplateVersion PromptTemplateVersion? @relation("ScriptVersionTemplate", fields: [promptTemplateVersionId], references: [id], onDelete: Restrict)
-  model                 AiModel?               @relation("ScriptVersionModel", fields: [modelId], references: [id], onDelete: Restrict)
-  generationJob         GenerationJob?         @relation("ScriptVersionJob", fields: [generationJobId], references: [id], onDelete: SetNull)
-  scenes                Scene[]                @relation("ScriptVersionScenes")
-  dialogueLines         DialogueLine[]         @relation("ScriptVersionDialogue")
+  script                Script                     @relation("ScriptVersions", fields: [scriptId], references: [id], onDelete: Cascade)
+  storyBibleVersion     StoryBibleVersion?         @relation("ScriptVersionBible", fields: [storyBibleVersionId], references: [id], onDelete: Restrict)
+  promptTemplateVersion PromptTemplateVersion?     @relation("ScriptVersionTemplate", fields: [promptTemplateVersionId], references: [id], onDelete: Restrict)
+  model                 AiModel?                   @relation("ScriptVersionModel", fields: [modelId], references: [id], onDelete: Restrict)
+  generationJob         GenerationJob?             @relation("ScriptVersionJob", fields: [generationJobId], references: [id], onDelete: SetNull)
+  scenes                Scene[]                    @relation("ScriptVersionScenes")
+  dialogueLines         DialogueLine[]             @relation("ScriptVersionDialogue")
+  identityChanges       CharacterIdentityVersion[] @relation("IdentityScriptChange")
 
   @@unique([scriptId, version])
   @@map("script_versions")
@@ -5768,19 +6221,21 @@ model Scene {
   createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  project          ProductionProject @relation("ProjectScenes", fields: [projectId], references: [id], onDelete: Cascade)
-  episode          Episode           @relation("EpisodeScenes", fields: [episodeId], references: [id], onDelete: Restrict)
-  scriptVersion    ScriptVersion     @relation("ScriptVersionScenes", fields: [scriptVersionId], references: [id], onDelete: Restrict)
-  location         Location?         @relation("SceneLocation", fields: [locationId], references: [id], onDelete: SetNull)
-  selectedModel    AiModel?          @relation("SceneSelectedModel", fields: [selectedModelId], references: [id], onDelete: SetNull)
-  approvedResult   GenerationResult? @relation("SceneApprovedResult", fields: [approvedResultId], references: [id], onDelete: SetNull)
-  characters       SceneCharacter[]  @relation("SceneCharacters")
-  references       SceneReference[]  @relation("SceneReferences")
-  dialogueLines    DialogueLine[]    @relation("SceneDialogueLines")
-  shots            Shot[]            @relation("SceneShots")
-  storyboardFrames StoryboardFrame[] @relation("SceneStoryboardFrames")
-  generationJobs   GenerationJob[]   @relation("SceneGenerationJobs")
-  qcReports        QcReport[]        @relation("SceneQcReports")
+  project          ProductionProject        @relation("ProjectScenes", fields: [projectId], references: [id], onDelete: Cascade)
+  episode          Episode                  @relation("EpisodeScenes", fields: [episodeId], references: [id], onDelete: Restrict)
+  scriptVersion    ScriptVersion            @relation("ScriptVersionScenes", fields: [scriptVersionId], references: [id], onDelete: Restrict)
+  location         Location?                @relation("SceneLocation", fields: [locationId], references: [id], onDelete: SetNull)
+  selectedModel    AiModel?                 @relation("SceneSelectedModel", fields: [selectedModelId], references: [id], onDelete: SetNull)
+  approvedResult   GenerationResult?        @relation("SceneApprovedResult", fields: [approvedResultId], references: [id], onDelete: SetNull)
+  characters       SceneCharacter[]         @relation("SceneCharacters")
+  references       SceneReference[]         @relation("SceneReferences")
+  dialogueLines    DialogueLine[]           @relation("SceneDialogueLines")
+  shots            Shot[]                   @relation("SceneShots")
+  storyboardFrames StoryboardFrame[]        @relation("SceneStoryboardFrames")
+  generationJobs   GenerationJob[]          @relation("SceneGenerationJobs")
+  qcReports        QcReport[]               @relation("SceneQcReports")
+  identityChecks   CharacterIdentityCheck[] @relation("SceneIdentityChecks")
+  qualityReviews   QualityReview[]          @relation("SceneQualityReviews")
 
   @@unique([scriptVersionId, sceneNumber])
   @@index([episodeId, status])
@@ -5788,15 +6243,29 @@ model Scene {
   @@map("scenes")
 }
 
-/// Characters present in a scene, with the character version used (stale detection, BR-1003).
+/// Characters present in a scene: the character and identity version used (stale detection, BR-1003) and the continuity
+/// state in this scene (brief 4). The character's next scene starts from this state plus exit_state.
 model SceneCharacter {
-  sceneId          String  @map("scene_id") @db.Uuid
-  characterId      String  @map("character_id") @db.Uuid
-  characterVersion Int     @map("character_version")
-  outfitPreset     String? @map("outfit_preset") @db.VarChar(120)
+  sceneId           String   @map("scene_id") @db.Uuid
+  characterId       String   @map("character_id") @db.Uuid
+  characterVersion  Int      @map("character_version")
+  identityVersionId String?  @map("identity_version_id") @db.Uuid
+  outfitId          String?  @map("outfit_id") @db.Uuid
+  hair              String?  @db.VarChar(500)
+  injuries          String?  @db.VarChar(1000)
+  /// [{name, note}] important objects the character holds or wears.
+  objects           Json     @default("[]")
+  emotionalState    String?  @map("emotional_state") @db.VarChar(200)
+  /// What changed by the end of the scene: {outfitId?, hair?, injuries?, objects?, emotionalState?}.
+  exitState         Json?    @map("exit_state")
+  continuityNotes   String?  @map("continuity_notes") @db.VarChar(2000)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  scene     Scene     @relation("SceneCharacters", fields: [sceneId], references: [id], onDelete: Cascade)
-  character Character @relation("CharacterScenes", fields: [characterId], references: [id], onDelete: Restrict)
+  scene           Scene                     @relation("SceneCharacters", fields: [sceneId], references: [id], onDelete: Cascade)
+  character       Character                 @relation("CharacterScenes", fields: [characterId], references: [id], onDelete: Restrict)
+  identityVersion CharacterIdentityVersion? @relation("SceneIdentity", fields: [characterId, identityVersionId], references: [characterId, id], onDelete: NoAction)
+  outfit          CharacterOutfit?          @relation("SceneOutfit", fields: [characterId, outfitId], references: [characterId, id], onDelete: NoAction)
 
   @@id([sceneId, characterId])
   @@index([characterId])
@@ -5863,12 +6332,14 @@ model Shot {
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  scene            Scene             @relation("SceneShots", fields: [sceneId], references: [id], onDelete: Cascade)
-  selectedModel    AiModel?          @relation("ShotSelectedModel", fields: [selectedModelId], references: [id], onDelete: SetNull)
-  selectedResult   GenerationResult? @relation("ShotSelectedResult", fields: [selectedResultId], references: [id], onDelete: SetNull)
-  references       ShotReference[]   @relation("ShotReferences")
-  generationJobs   GenerationJob[]   @relation("ShotGenerationJobs")
-  storyboardFrames StoryboardFrame[] @relation("ShotStoryboardFrames")
+  scene            Scene                    @relation("SceneShots", fields: [sceneId], references: [id], onDelete: Cascade)
+  selectedModel    AiModel?                 @relation("ShotSelectedModel", fields: [selectedModelId], references: [id], onDelete: SetNull)
+  selectedResult   GenerationResult?        @relation("ShotSelectedResult", fields: [selectedResultId], references: [id], onDelete: SetNull)
+  references       ShotReference[]          @relation("ShotReferences")
+  generationJobs   GenerationJob[]          @relation("ShotGenerationJobs")
+  storyboardFrames StoryboardFrame[]        @relation("ShotStoryboardFrames")
+  identityChecks   CharacterIdentityCheck[] @relation("ShotIdentityChecks")
+  qualityReviews   QualityReview[]          @relation("ShotQualityReviews")
 
   @@unique([sceneId, shotNumber])
   @@map("shots")
@@ -5966,11 +6437,12 @@ model ProductionStageRun {
   @@map("production_stage_runs")
 }
 
-/// Human gate decision bound to an artifact content hash (BR-1001..1004). invalidated_at set when the
+/// Human gate decision bound to an artifact content hash (BR-1001..1004; marketing approvals M1..M4 of briefs 3 and 5). invalidated_at set when the
 /// artifact or an upstream dependency changes.
 model GateApproval {
   id            String           @id @default(uuid(7)) @db.Uuid
-  projectId     String           @map("project_id") @db.Uuid
+  /// NULL only for the marketing gates of corporate work (CHECK).
+  projectId     String?          @map("project_id") @db.Uuid
   episodeId     String?          @map("episode_id") @db.Uuid
   gate          ProductionGate
   artifactType  GateArtifactType @map("artifact_type")
@@ -5986,8 +6458,8 @@ model GateApproval {
   createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  project ProductionProject @relation("ProjectGateApprovals", fields: [projectId], references: [id], onDelete: Cascade)
-  episode Episode?          @relation("EpisodeGateApprovals", fields: [episodeId], references: [id], onDelete: Restrict)
+  project ProductionProject? @relation("ProjectGateApprovals", fields: [projectId], references: [id], onDelete: Cascade)
+  episode Episode?           @relation("EpisodeGateApprovals", fields: [episodeId], references: [id], onDelete: Restrict)
 
   @@index([artifactType, artifactId, gate])
   @@index([episodeId, gate])
@@ -6153,4 +6625,1068 @@ model LocalizationAutoPublishPolicy {
 
   @@index([seriesId, languageCode, trackType])
   @@map("localization_auto_publish_policies")
+}
+
+// =============================================================================
+// 12. SECURITY AND OPERATIONS (brief 3 sections 1, 2 and 6)
+// =============================================================================
+
+/// Append-only security log: login attempts, lockouts, MFA, token reuse, rate limits, bot and abuse signals (brief 3
+/// section 1, AUTH-002, NFR-SEC-08). The login delay counts LOGIN_FAILED rows of the last 15 minutes per account key and IP.
+/// A decision about a user or device is a RiskFlag. No raw email, IP or token is stored. Retention 90 days (NFR-RET).
+model SecurityEvent {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  occurredAt     DateTime          @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  type           SecurityEventType
+  severity       SecuritySeverity  @default(INFO)
+  userId         String?           @map("user_id") @db.Uuid
+  guestSessionId String?           @map("guest_session_id") @db.Uuid
+  deviceId       String?           @map("device_id") @db.Uuid
+  sessionId      String?           @map("session_id") @db.Uuid
+  /// HMAC-SHA256 of the normalized login identifier; also set when no such account exists.
+  accountKeyHash String?           @map("account_key_hash") @db.Char(64)
+  ipHash         String?           @map("ip_hash") @db.Char(64)
+  countryCode    String?           @map("country_code") @db.Char(2)
+  userAgent      String?           @map("user_agent") @db.VarChar(512)
+  route          String?           @db.VarChar(200)
+  requestId      String?           @map("request_id") @db.VarChar(128)
+  /// Signals behind the decision (rule keys, counters, bot score). Never secrets.
+  signals        Json?
+
+  @@index([accountKeyHash, occurredAt])
+  @@index([ipHash, occurredAt])
+  @@index([userId, occurredAt])
+  @@index([type, occurredAt])
+  @@index([occurredAt], type: Brin)
+  @@map("security_events")
+}
+
+/// One finished malware/content scan of a stored object (brief 3 section 1: file upload validation, malware scanning).
+/// Insert-only evidence. Without a configured scanner the verdict is SKIPPED with the reason, never CLEAN.
+model UploadScan {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  assetId          String            @map("asset_id") @db.Uuid
+  /// Hash of the scanned bytes.
+  contentSha256    String            @map("content_sha256") @db.Char(64)
+  engine           String            @db.VarChar(64)
+  engineVersion    String?           @map("engine_version") @db.VarChar(64)
+  signatureVersion String?           @map("signature_version") @db.VarChar(64)
+  verdict          MalwareScanStatus
+  threatName       String?           @map("threat_name") @db.VarChar(200)
+  /// Reason for SKIPPED or ERROR.
+  detail           String?           @db.VarChar(1000)
+  scannedAt        DateTime          @default(now()) @map("scanned_at") @db.Timestamptz(3)
+
+  asset MediaAsset @relation("MediaAssetUploadScans", fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, scannedAt])
+  @@map("upload_scans")
+}
+
+/// One difference found by a reconciliation run, worked until resolved (brief 3 section 1: payment reconciliation,
+/// refund integrity, subscription entitlement validation). One OPEN item per issue and subject (partial unique in SQL).
+model ReconciliationItem {
+  id                String                   @id @default(uuid(7)) @db.Uuid
+  runId             String                   @map("run_id") @db.Uuid
+  issue             ReconciliationIssue
+  status            ReconciliationItemStatus @default(OPEN)
+  /// `payment`, `refund`, `subscription`, `entitlement`, `wallet`.
+  entityType        String                   @map("entity_type") @db.VarChar(32)
+  entityId          String?                  @map("entity_id") @db.Uuid
+  /// Provider transaction, refund or subscription id.
+  providerReference String?                  @map("provider_reference") @db.VarChar(512)
+  expected          Json?
+  actual            Json?
+  /// Signed difference in minor units of `currency` (coins for wallets: currency NULL).
+  differenceMinor   BigInt?                  @map("difference_minor")
+  currency          String?                  @db.Char(3)
+  lastSeenAt        DateTime                 @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  resolvedAt        DateTime?                @map("resolved_at") @db.Timestamptz(3)
+  /// NULL when a later run closed it automatically.
+  resolvedById      String?                  @map("resolved_by_id") @db.Uuid
+  resolution        String?                  @db.VarChar(1000)
+  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  run ReconciliationRun @relation("ReconciliationRunItems", fields: [runId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([runId])
+  @@map("reconciliation_items")
+}
+
+/// Durable record of a background job that exhausted its retries, for every queue (brief 3 section 2, BR-1231).
+/// pg-boss purges its own dead-letter queue; this row stays until a person replays or discards it. Never auto-replayed.
+model DeadLetterJob {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  queue          String           @db.VarChar(96)
+  bossJobId      String           @map("boss_job_id") @db.VarChar(64)
+  /// Ids and parameters only. Never secrets or personal data.
+  payload        Json
+  entityType     String?          @map("entity_type") @db.VarChar(64)
+  entityId       String?          @map("entity_id") @db.Uuid
+  attempts       Int
+  errorCode      String?          @map("error_code") @db.VarChar(64)
+  errorMessage   String?          @map("error_message") @db.VarChar(2000)
+  status         DeadLetterStatus @default(OPEN)
+  resolvedAt     DateTime?        @map("resolved_at") @db.Timestamptz(3)
+  resolvedById   String?          @map("resolved_by_id") @db.Uuid
+  resolutionNote String?          @map("resolution_note") @db.VarChar(1000)
+  replayedJobId  String?          @map("replayed_job_id") @db.VarChar(64)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([queue, bossJobId])
+  @@index([status, createdAt])
+  @@map("dead_letter_jobs")
+}
+
+/// Minute-grained gauge samples that cannot be rebuilt from events (brief 3 sections 2 and 6): `viewers.concurrent`
+/// (live playback leases by actor type, country, platform), `queue.depth`, `gpu.utilization`. Daily peaks and averages
+/// roll up into analytics_daily_metrics. Append-only, retention 90 days.
+model MetricSample {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  sampledAt     DateTime @map("sampled_at") @db.Timestamptz(3)
+  metric        String   @db.VarChar(64)
+  dimensionsKey String   @map("dimensions_key") @db.Char(64)
+  dimensions    Json
+  value         Decimal  @db.Decimal(20, 4)
+  isTest        Boolean  @default(false) @map("is_test")
+
+  @@unique([metric, dimensionsKey, sampledAt, isTest])
+  @@index([metric, sampledAt])
+  @@map("metric_samples")
+}
+
+// =============================================================================
+// 13. SEO (brief 3 section 3)
+// =============================================================================
+
+/// Public page of one entity in one language: slug, localized metadata and the index decision (brief 3 section 3, SER-006).
+/// Rows of one entity are each other's hreflang alternates; the sitemap lists the indexable ones. Default is noindex.
+/// Gate (CHECK): indexable only when a reviewer approved exactly the current content_hash, so unreviewed machine
+/// translation and text edited after the review are never indexed. Private pages have no row and are always noindex.
+model SeoPage {
+  id                  String                 @id @default(uuid(7)) @db.Uuid
+  entityType          SeoEntityType          @map("entity_type")
+  /// Entity id; language code for LANGUAGE; route key (`home`, `trending`) for STATIC_PAGE.
+  entityKey           String                 @map("entity_key") @db.VarChar(64)
+  languageCode        String                 @map("language_code") @db.VarChar(16)
+  /// Public slug, unique per entity type and language. NULL for EPISODE (served under the series slug) and STATIC_PAGE.
+  slug                String?                @db.VarChar(160)
+  metaTitle           String                 @map("meta_title") @db.VarChar(120)
+  metaDescription     String?                @map("meta_description") @db.VarChar(320)
+  keywords            String[]               @default([])
+  /// Unique on-page copy for genre, collection, language and static pages (avoids thin pages).
+  introText           String?                @map("intro_text") @db.VarChar(4000)
+  imageAssetId        String?                @map("image_asset_id") @db.Uuid
+  isMachineTranslated Boolean                @default(false) @map("is_machine_translated")
+  reviewState         TranslationReviewState @default(DRAFT) @map("review_state")
+  /// Automated translation quality 0..100 with its findings; advisory, it never replaces the review.
+  qualityScore        Int?                   @map("quality_score")
+  qualityFindings     Json?                  @map("quality_findings")
+  /// SHA-256 of everything the page shows in this language: metadata plus the entity's translated text.
+  contentHash         String?                @map("content_hash") @db.Char(64)
+  approvedContentHash String?                @map("approved_content_hash") @db.Char(64)
+  reviewedById        String?                @map("reviewed_by_id") @db.Uuid
+  reviewedAt          DateTime?              @map("reviewed_at") @db.Timestamptz(3)
+  isIndexable         Boolean                @default(false) @map("is_indexable")
+  noindexReason       String?                @map("noindex_reason") @db.VarChar(200)
+  /// First time the URL was public (write-once). From then on slug changes leave a redirect.
+  publishedAt         DateTime?              @map("published_at") @db.Timestamptz(3)
+  /// Sitemap lastmod.
+  contentChangedAt    DateTime               @default(now()) @map("content_changed_at") @db.Timestamptz(3)
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  language  Language       @relation("SeoPageLanguage", fields: [languageCode], references: [code], onDelete: Restrict)
+  image     MediaAsset?    @relation("SeoPageImage", fields: [imageAssetId], references: [id], onDelete: SetNull)
+  redirects SlugRedirect[] @relation("SeoPageRedirects")
+
+  @@unique([entityType, entityKey, languageCode])
+  @@unique([entityType, languageCode, slug])
+  @@index([reviewState, contentChangedAt])
+  @@map("seo_pages")
+}
+
+/// Retired public slugs (brief 3 section 3). Written by the seo_pages trigger; the web app answers 308 to the page's
+/// current slug. A retired slug cannot be taken by another page.
+model SlugRedirect {
+  entityType   SeoEntityType @map("entity_type")
+  languageCode String        @map("language_code") @db.VarChar(16)
+  oldSlug      String        @map("old_slug") @db.VarChar(160)
+  seoPageId    String        @map("seo_page_id") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  page SeoPage @relation("SeoPageRedirects", fields: [seoPageId], references: [id], onDelete: Cascade)
+
+  @@id([entityType, languageCode, oldSlug])
+  @@index([seoPageId])
+  @@map("slug_redirects")
+}
+
+/// Editorial, landing and press pages (brief 3 section 3). URL, metadata and index gate are in SeoPage (EDITORIAL_PAGE).
+model EditorialPage {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  kind        EditorialPageKind
+  status      EditorialPageStatus @default(DRAFT)
+  heroAssetId String?             @map("hero_asset_id") @db.Uuid
+  createdById String?             @map("created_by_id") @db.Uuid
+  publishedAt DateTime?           @map("published_at") @db.Timestamptz(3)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  hero         MediaAsset?                @relation("EditorialHero", fields: [heroAssetId], references: [id], onDelete: SetNull)
+  translations EditorialPageTranslation[] @relation("EditorialPageTranslations")
+
+  @@index([kind, status, publishedAt])
+  @@map("editorial_pages")
+}
+
+/// Localized editorial text (brief 3 section 3).
+model EditorialPageTranslation {
+  pageId              String                 @map("page_id") @db.Uuid
+  languageCode        String                 @map("language_code") @db.VarChar(16)
+  title               String                 @db.VarChar(200)
+  /// Structured blocks (EditorialBlocksSchema). Never raw HTML.
+  body                Json
+  isMachineTranslated Boolean                @default(false) @map("is_machine_translated")
+  reviewState         TranslationReviewState @default(DRAFT) @map("review_state")
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  page     EditorialPage @relation("EditorialPageTranslations", fields: [pageId], references: [id], onDelete: Cascade)
+  language Language      @relation("EditorialTranslationLanguage", fields: [languageCode], references: [code], onDelete: Restrict)
+
+  @@id([pageId, languageCode])
+  @@map("editorial_page_translations")
+}
+
+/// Search performance imported from Google Search Console and Bing Webmaster Tools (brief 3 section 3). A re-import
+/// replaces the row. Dimensions the source did not return are NULL. CTR is computed. Google's API has no query-language
+/// dimension and returns alpha-3 countries (https://developers.google.com/webmaster-tools/v1/searchanalytics/query):
+/// the importer converts the country and infers the language.
+model SearchPerformanceDaily {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  source        SearchEngine
+  date          DateTime     @db.Date
+  /// SHA-256 of (page_path, query, country_code, device).
+  dimensionsKey String       @map("dimensions_key") @db.Char(64)
+  pagePath      String       @map("page_path") @db.VarChar(1024)
+  /// Resolved page (soft reference); NULL when the URL is not a known page.
+  seoPageId     String?      @map("seo_page_id") @db.Uuid
+  query         String?      @db.VarChar(500)
+  /// Inferred, not reported by the source.
+  queryLanguage String?      @map("query_language") @db.VarChar(16)
+  countryCode   String?      @map("country_code") @db.Char(2)
+  device        String?      @db.VarChar(16)
+  clicks        Int
+  impressions   Int
+  averageRank   Decimal?     @map("average_rank") @db.Decimal(7, 2)
+  importedAt    DateTime     @default(now()) @map("imported_at") @db.Timestamptz(3)
+
+  @@unique([source, date, dimensionsKey])
+  @@index([seoPageId, date])
+  @@index([date])
+  @@map("search_performance_daily")
+}
+
+// =============================================================================
+// 14. MARKETING AND GROWTH (brief 3 section 4, brief 5)
+// =============================================================================
+
+/// Directory of authorized brand and regional social accounts (brief 3 section 4). Created as AWAITING_CONNECTION; the
+/// system never registers accounts itself. Tokens use the same AES-256-GCM scheme as provider_credentials and are never
+/// returned by the API.
+model SocialAccount {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  platform          SocialPlatform
+  handle            String              @db.Citext
+  displayName       String              @map("display_name") @db.VarChar(120)
+  status            SocialAccountStatus @default(AWAITING_CONNECTION)
+  /// Market label, e.g. `global`, `central-asia`.
+  region            String?             @db.VarChar(64)
+  languageCodes     String[]            @default([]) @map("language_codes")
+  /// Responsible staff member (soft reference) and the other staff allowed to work with the account.
+  ownerId           String              @map("owner_id") @db.Uuid
+  managerIds        String[]            @default([]) @map("manager_ids") @db.Uuid
+  externalAccountId String?             @map("external_account_id") @db.VarChar(128)
+  scopes            String[]            @default([])
+  /// Encrypted JSON {accessToken, refreshToken}.
+  tokenCiphertext   Bytes?              @map("token_ciphertext")
+  tokenIv           Bytes?              @map("token_iv")
+  tokenAuthTag      Bytes?              @map("token_auth_tag")
+  tokenKeyVersion   Int                 @default(1) @map("token_key_version")
+  tokenExpiresAt    DateTime?           @map("token_expires_at") @db.Timestamptz(3)
+  /// Founder authorization to connect the account (required for CONNECTED).
+  authorizedById    String?             @map("authorized_by_id") @db.Uuid
+  authorizedAt      DateTime?           @map("authorized_at") @db.Timestamptz(3)
+  lastError         String?             @map("last_error") @db.VarChar(500)
+  isTest            Boolean             @default(false) @map("is_test")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  posts            MarketingPostVariant[]     @relation("PostVariantAccount")
+  metrics          SocialMetricDaily[]        @relation("AccountMetrics")
+  automationGrants MarketingAutomationGrant[] @relation("AccountAutomationGrants")
+
+  @@unique([platform, handle])
+  @@unique([platform, externalAccountId])
+  @@map("social_accounts")
+}
+
+/// Marketing campaign of a production or of the company (brief 3 section 4; brief 5, 13 steps). Runs only after approval
+/// (gate M3). The pipeline steps are ProductionStageRun rows (stage MARKETING_CAMPAIGN). No ad money may be spent while
+/// spend_limit_micros_usd = 0; actual spend is in expense_records.
+model MarketingCampaign {
+  id                  String                  @id @default(uuid(7)) @db.Uuid
+  /// utm_campaign value.
+  key                 String                  @unique @db.VarChar(64)
+  name                String                  @db.VarChar(200)
+  status              MarketingCampaignStatus @default(DRAFT)
+  objective           String?                 @db.VarChar(200)
+  projectId           String?                 @map("project_id") @db.Uuid
+  seriesId            String?                 @map("series_id") @db.Uuid
+  brandKitVersionId   String?                 @map("brand_kit_version_id") @db.Uuid
+  /// Concept, audience segments, positioning, content pillars, channel plan (CampaignStrategySchema).
+  strategy            Json                    @default("{}")
+  countryCodes        String[]                @default([]) @map("country_codes")
+  languageCodes       String[]                @default([]) @map("language_codes")
+  startsAt            DateTime?               @map("starts_at") @db.Timestamptz(3)
+  endsAt              DateTime?               @map("ends_at") @db.Timestamptz(3)
+  contentHash         String?                 @map("content_hash") @db.Char(64)
+  approvedById        String?                 @map("approved_by_id") @db.Uuid
+  approvedAt          DateTime?               @map("approved_at") @db.Timestamptz(3)
+  spendLimitMicrosUsd BigInt                  @default(0) @map("spend_limit_micros_usd")
+  spendApprovedById   String?                 @map("spend_approved_by_id") @db.Uuid
+  spendApprovedAt     DateTime?               @map("spend_approved_at") @db.Timestamptz(3)
+  createdById         String?                 @map("created_by_id") @db.Uuid
+  isTest              Boolean                 @default(false) @map("is_test")
+  createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project          ProductionProject?         @relation("CampaignProject", fields: [projectId], references: [id], onDelete: SetNull)
+  series           Series?                    @relation("CampaignSeries", fields: [seriesId], references: [id], onDelete: SetNull)
+  brandKitVersion  BrandKitVersion?           @relation("CampaignBrandKitVersion", fields: [brandKitVersionId], references: [id], onDelete: Restrict)
+  posts            MarketingPost[]            @relation("CampaignPosts")
+  links            MarketingLink[]            @relation("CampaignLinks")
+  assets           BrandAsset[]               @relation("CampaignAssets")
+  experiments      Experiment[]               @relation("CampaignExperiments")
+  automationGrants MarketingAutomationGrant[] @relation("CampaignAutomationGrants")
+  generationJobs   GenerationJob[]            @relation("CampaignGenerationJobs")
+
+  @@index([status, startsAt])
+  @@index([projectId])
+  @@index([seriesId])
+  @@map("marketing_campaigns")
+}
+
+/// Founder-authorized automation switch (brief 3 section 4: publishing needs approval unless the founder enables an
+/// authorized workflow). No row = off. Covers one campaign and/or one account, expires within 90 days, and can only be
+/// revoked, not edited (trigger).
+model MarketingAutomationGrant {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  campaignId      String?   @map("campaign_id") @db.Uuid
+  socialAccountId String?   @map("social_account_id") @db.Uuid
+  maxPostsPerDay  Int       @map("max_posts_per_day")
+  grantedById     String    @map("granted_by_id") @db.Uuid
+  reason          String    @db.VarChar(1000)
+  startsAt        DateTime  @default(now()) @map("starts_at") @db.Timestamptz(3)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedById     String?   @map("revoked_by_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  campaign MarketingCampaign?     @relation("CampaignAutomationGrants", fields: [campaignId], references: [id], onDelete: Restrict)
+  account  SocialAccount?         @relation("AccountAutomationGrants", fields: [socialAccountId], references: [id], onDelete: Restrict)
+  posts    MarketingPostVariant[] @relation("PostVariantGrant")
+
+  @@index([campaignId])
+  @@index([socialAccountId])
+  @@map("marketing_automation_grants")
+}
+
+/// Content calendar entry: one idea, published as separate edits per platform and language (brief 3 section 4, brief 5).
+model MarketingPost {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  campaignId  String?   @map("campaign_id") @db.Uuid
+  seriesId    String?   @map("series_id") @db.Uuid
+  episodeId   String?   @map("episode_id") @db.Uuid
+  title       String    @db.VarChar(200)
+  brief       String?   @db.VarChar(4000)
+  pillar      String?   @db.VarChar(64)
+  plannedFor  DateTime? @map("planned_for") @db.Date
+  ownerId     String?   @map("owner_id") @db.Uuid
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  campaign MarketingCampaign?     @relation("CampaignPosts", fields: [campaignId], references: [id], onDelete: SetNull)
+  series   Series?                @relation("PostSeries", fields: [seriesId], references: [id], onDelete: SetNull)
+  episode  Episode?               @relation("PostEpisode", fields: [episodeId], references: [id], onDelete: SetNull)
+  variants MarketingPostVariant[] @relation("PostVariants")
+
+  @@index([plannedFor])
+  @@index([campaignId])
+  @@map("marketing_posts")
+}
+
+/// Platform and language edit of a post (brief 3 section 4, brief 5 content factory). A trigger lets it be approved,
+/// scheduled or published only with a valid M4 approval of its current content_hash or an active automation grant, and
+/// only with approved library assets.
+model MarketingPostVariant {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  postId            String              @map("post_id") @db.Uuid
+  platform          SocialPlatform
+  /// NULL while the package is prepared before an account exists.
+  socialAccountId   String?             @map("social_account_id") @db.Uuid
+  format            MarketingPostFormat
+  languageCode      String              @map("language_code") @db.VarChar(16)
+  title             String?             @db.VarChar(300)
+  caption           String?             @db.VarChar(8000)
+  hashtags          String[]            @default([])
+  /// Ordered BrandAsset ids (carousel order); the trigger requires them APPROVED.
+  assetIds          String[]            @default([]) @map("asset_ids") @db.Uuid
+  coverAssetId      String?             @map("cover_asset_id") @db.Uuid
+  linkId            String?             @map("link_id") @db.Uuid
+  /// SHA-256 of account, format, language, title, caption, hashtags, assets, cover and link.
+  contentHash       String?             @map("content_hash") @db.Char(64)
+  status            MarketingPostStatus @default(DRAFT)
+  automationGrantId String?             @map("automation_grant_id") @db.Uuid
+  scheduledAt       DateTime?           @map("scheduled_at") @db.Timestamptz(3)
+  publishedAt       DateTime?           @map("published_at") @db.Timestamptz(3)
+  /// Posted by hand from the prepared package instead of through the platform API.
+  isManualPublish   Boolean             @default(false) @map("is_manual_publish")
+  externalPostId    String?             @map("external_post_id") @db.VarChar(200)
+  externalUrl       String?             @map("external_url") @db.VarChar(1024)
+  lastError         String?             @map("last_error") @db.VarChar(1000)
+  createdById       String?             @map("created_by_id") @db.Uuid
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  post               MarketingPost             @relation("PostVariants", fields: [postId], references: [id], onDelete: Cascade)
+  account            SocialAccount?            @relation("PostVariantAccount", fields: [socialAccountId], references: [id], onDelete: Restrict)
+  language           Language                  @relation("PostVariantLanguage", fields: [languageCode], references: [code], onDelete: Restrict)
+  link               MarketingLink?            @relation("PostVariantLink", fields: [linkId], references: [id], onDelete: Restrict)
+  automationGrant    MarketingAutomationGrant? @relation("PostVariantGrant", fields: [automationGrantId], references: [id], onDelete: Restrict)
+  metrics            SocialMetricDaily[]       @relation("PostVariantMetrics")
+  experimentVariants ExperimentVariant[]       @relation("ExperimentVariantPost")
+
+  @@unique([platform, externalPostId])
+  @@index([postId])
+  @@index([status, scheduledAt])
+  @@index([socialAccountId, scheduledAt])
+  @@map("marketing_post_variants")
+}
+
+/// Tracked short link with its UTM parameters (brief 3 section 4). Each post variant gets its own link, so clicks and
+/// conversions resolve to the exact edit. The destination is a path on our own origin (no open redirect).
+model MarketingLink {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  code            String             @unique @db.VarChar(32)
+  /// utm_campaign is the campaign's key.
+  campaignId      String?            @map("campaign_id") @db.Uuid
+  channel         AttributionChannel
+  destinationPath String             @map("destination_path") @db.VarChar(1024)
+  utmSource       String             @map("utm_source") @db.VarChar(64)
+  utmMedium       String             @map("utm_medium") @db.VarChar(64)
+  utmContent      String?            @map("utm_content") @db.VarChar(128)
+  utmTerm         String?            @map("utm_term") @db.VarChar(128)
+  disabledAt      DateTime?          @map("disabled_at") @db.Timestamptz(3)
+  createdById     String?            @map("created_by_id") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  campaign     MarketingCampaign?     @relation("CampaignLinks", fields: [campaignId], references: [id], onDelete: Restrict)
+  postVariants MarketingPostVariant[] @relation("PostVariantLink")
+
+  @@index([campaignId])
+  @@map("marketing_links")
+}
+
+/// Append-only visit that can earn credit: a tracked link click (link_id set), a UTM landing or an organic search/social
+/// landing (brief 3 section 4). No FKs. Without analytics consent visitor_key is NULL: the click is counted, not linked.
+/// Retention 13 months.
+model AttributionTouch {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  occurredAt     DateTime           @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  channel        AttributionChannel
+  linkId         String?            @map("link_id") @db.Uuid
+  campaignId     String?            @map("campaign_id") @db.Uuid
+  /// SHA-256 of the first-party visitor id.
+  visitorKey     String?            @map("visitor_key") @db.Char(64)
+  userId         String?            @map("user_id") @db.Uuid
+  guestSessionId String?            @map("guest_session_id") @db.Uuid
+  landingPath    String             @map("landing_path") @db.VarChar(1024)
+  referrerHost   String?            @map("referrer_host") @db.VarChar(255)
+  utmSource      String?            @map("utm_source") @db.VarChar(64)
+  utmMedium      String?            @map("utm_medium") @db.VarChar(64)
+  utmCampaign    String?            @map("utm_campaign") @db.VarChar(64)
+  countryCode    String?            @map("country_code") @db.Char(2)
+  platform       ClientPlatform?
+  isBot          Boolean            @default(false) @map("is_bot")
+  isTest         Boolean            @default(false) @map("is_test")
+
+  @@index([visitorKey, occurredAt])
+  @@index([campaignId, occurredAt])
+  @@index([linkId, occurredAt])
+  @@index([occurredAt], type: Brin)
+  @@map("attribution_touches")
+}
+
+/// Credit of a registration, first view, purchase or subscription to a touch, one row per model (brief 3 section 4).
+/// Written by the server from the authoritative event, exactly once (unique). No FKs, append-only. Revenue and lifetime
+/// value are joined from payments and refunds, never copied here.
+model AttributionConversion {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  occurredAt     DateTime           @map("occurred_at") @db.Timestamptz(3)
+  type           ConversionType
+  model          AttributionModel
+  /// User id; guest session id for a guest's first view; payment id for PURCHASE; subscription id for SUBSCRIPTION_START.
+  subjectId      String             @map("subject_id") @db.Uuid
+  userId         String?            @map("user_id") @db.Uuid
+  guestSessionId String?            @map("guest_session_id") @db.Uuid
+  touchId        String             @map("touch_id") @db.Uuid
+  channel        AttributionChannel
+  campaignId     String?            @map("campaign_id") @db.Uuid
+  linkId         String?            @map("link_id") @db.Uuid
+  landingPath    String             @map("landing_path") @db.VarChar(1024)
+  isTest         Boolean            @default(false) @map("is_test")
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([type, subjectId, model])
+  @@index([campaignId, occurredAt])
+  @@index([channel, occurredAt])
+  @@index([userId])
+  @@map("attribution_conversions")
+}
+
+/// Platform analytics imported by date, per post or (variant NULL) per account (brief 3 section 4, brief 5). Values are the
+/// running totals the platform reported on that date; daily change is computed. NULL = not reported, never zero.
+model SocialMetricDaily {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  socialAccountId  String   @map("social_account_id") @db.Uuid
+  postVariantId    String?  @map("post_variant_id") @db.Uuid
+  date             DateTime @db.Date
+  followers        Int?
+  impressions      BigInt?
+  reach            BigInt?
+  views            BigInt?
+  watchTimeSeconds BigInt?  @map("watch_time_seconds")
+  averageWatchMs   Int?     @map("average_watch_ms")
+  /// 0..1
+  completionRate   Decimal? @map("completion_rate") @db.Decimal(6, 5)
+  likes            Int?
+  comments         Int?
+  shares           Int?
+  saves            Int?
+  linkClicks       Int?     @map("link_clicks")
+  profileVisits    Int?     @map("profile_visits")
+  /// Unmapped fields of the platform response (retention curve, demographics).
+  raw              Json?
+  importedAt       DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
+
+  account     SocialAccount         @relation("AccountMetrics", fields: [socialAccountId], references: [id], onDelete: Restrict)
+  postVariant MarketingPostVariant? @relation("PostVariantMetrics", fields: [postVariantId], references: [id], onDelete: Cascade)
+
+  @@unique([postVariantId, date])
+  @@index([socialAccountId, date])
+  @@map("social_metrics_daily")
+}
+
+/// Controlled experiment on one factor (brief 5: thumbnails, posters, trailer openings, captions, publishing times; BI-008).
+/// Variants freeze when it starts (trigger). Units are assigned by a stable hash of the experiment key and visitor.
+model Experiment {
+  id                 String           @id @default(uuid(7)) @db.Uuid
+  key                String           @unique @db.VarChar(64)
+  name               String           @db.VarChar(200)
+  hypothesis         String           @db.VarChar(1000)
+  factor             ExperimentFactor
+  campaignId         String?          @map("campaign_id") @db.Uuid
+  status             ExperimentStatus @default(DRAFT)
+  /// Outcome that decides, e.g. `click`, `first_episode_complete`, `registration`.
+  primaryMetric      String           @map("primary_metric") @db.VarChar(64)
+  minExposuresPerArm Int              @map("min_exposures_per_arm")
+  startedAt          DateTime?        @map("started_at") @db.Timestamptz(3)
+  endedAt            DateTime?        @map("ended_at") @db.Timestamptz(3)
+  conclusion         String?          @db.VarChar(2000)
+  createdById        String?          @map("created_by_id") @db.Uuid
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  campaign MarketingCampaign?  @relation("CampaignExperiments", fields: [campaignId], references: [id], onDelete: SetNull)
+  variants ExperimentVariant[] @relation("ExperimentVariants")
+
+  @@index([status, startedAt])
+  @@index([campaignId])
+  @@map("experiments")
+}
+
+/// One arm of an experiment (brief 5).
+model ExperimentVariant {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  experimentId  String   @map("experiment_id") @db.Uuid
+  key           String   @db.VarChar(32)
+  isControl     Boolean  @default(false) @map("is_control")
+  weight        Int      @default(1)
+  /// Thumbnail, poster or trailer cut under test.
+  brandAssetId  String?  @map("brand_asset_id") @db.Uuid
+  postVariantId String?  @map("post_variant_id") @db.Uuid
+  /// {caption?, publishAt?}
+  payload       Json     @default("{}")
+  isWinner      Boolean  @default(false) @map("is_winner")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  experiment  Experiment            @relation("ExperimentVariants", fields: [experimentId], references: [id], onDelete: Cascade)
+  brandAsset  BrandAsset?           @relation("ExperimentVariantAsset", fields: [brandAssetId], references: [id], onDelete: Restrict)
+  postVariant MarketingPostVariant? @relation("ExperimentVariantPost", fields: [postVariantId], references: [id], onDelete: Restrict)
+  results     ExperimentResult[]    @relation("ExperimentVariantResults")
+
+  @@unique([experimentId, key])
+  @@map("experiment_variants")
+}
+
+/// Daily exposure and outcome counts per arm and metric (brief 5). Counted from exposure events or platform analytics.
+model ExperimentResult {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  variantId  String   @map("variant_id") @db.Uuid
+  date       DateTime @db.Date
+  metric     String   @db.VarChar(64)
+  exposures  Int
+  /// Exposed units that reached the outcome.
+  outcomes   Int
+  /// Sum for continuous metrics such as watch seconds.
+  valueSum   Decimal? @map("value_sum") @db.Decimal(20, 4)
+  computedAt DateTime @default(now()) @map("computed_at") @db.Timestamptz(3)
+
+  variant ExperimentVariant @relation("ExperimentVariantResults", fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([variantId, date, metric])
+  @@map("experiment_results")
+}
+
+// =============================================================================
+// 15. CHARACTER IDENTITY (brief 4)
+// =============================================================================
+
+/// Version of a character's permanent identity profile (brief 4). Several candidates may exist; DRAFT and CANDIDATE are
+/// editable while the reference set and description are produced. From APPROVED on, the profile and its reference set are
+/// immutable. One LOCKED version per character is the canonical identity used for generation. A trigger enforces the state
+/// machine: a locked identity can only be superseded by another approved version, with a reason. Restoring an old design
+/// creates a new version with based_on_version_id.
+model CharacterIdentityVersion {
+  id                    String        @id @default(uuid(7)) @db.Uuid
+  characterId           String        @map("character_id") @db.Uuid
+  version               Int
+  state                 IdentityState @default(DRAFT)
+  /// Fictional age of the character. Required from CANDIDATE on.
+  ageYears              Int?          @map("age_years")
+  /// Sensual or adult-romance styling; only for characters aged 18 or older (CHECK).
+  allowsSensualStyling  Boolean       @default(false) @map("allows_sensual_styling")
+  heightCm              Int?          @map("height_cm")
+  /// IdentityProfileSchema: face structure, eyes, hair, skin, distinctive details, body, accent, mannerisms, signature.
+  profile               Json
+  /// Canonical visual description inserted into generation prompts.
+  visualDescription     String?       @map("visual_description") @db.VarChar(8000)
+  negativePrompt        String?       @map("negative_prompt") @db.VarChar(4000)
+  /// Composite reference sheet built from the canonical references.
+  sheetAssetId          String?       @map("sheet_asset_id") @db.Uuid
+  creationModelId       String?       @map("creation_model_id") @db.Uuid
+  /// SHA-256 of the profile, descriptions and reference set.
+  contentHash           String?       @map("content_hash") @db.Char(64)
+  basedOnVersionId      String?       @map("based_on_version_id") @db.Uuid
+  changeReason          String?       @map("change_reason") @db.VarChar(1000)
+  /// Screenplay version that explicitly changes the look.
+  sourceScriptVersionId String?       @map("source_script_version_id") @db.Uuid
+  createdById           String?       @map("created_by_id") @db.Uuid
+  approvedById          String?       @map("approved_by_id") @db.Uuid
+  approvedAt            DateTime?     @map("approved_at") @db.Timestamptz(3)
+  lockedById            String?       @map("locked_by_id") @db.Uuid
+  lockedAt              DateTime?     @map("locked_at") @db.Timestamptz(3)
+  supersededByVersionId String?       @map("superseded_by_version_id") @db.Uuid
+  supersededById        String?       @map("superseded_by_id") @db.Uuid
+  supersededAt          DateTime?     @map("superseded_at") @db.Timestamptz(3)
+  supersedeReason       String?       @map("supersede_reason") @db.VarChar(1000)
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  character           Character                  @relation("CharacterIdentityVersions", fields: [characterId], references: [id], onDelete: Cascade)
+  sheet               MediaAsset?                @relation("IdentitySheet", fields: [sheetAssetId], references: [id], onDelete: Restrict)
+  creationModel       AiModel?                   @relation("IdentityCreationModel", fields: [creationModelId], references: [id], onDelete: Restrict)
+  basedOn             CharacterIdentityVersion?  @relation("IdentityBasedOn", fields: [basedOnVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  derived             CharacterIdentityVersion[] @relation("IdentityBasedOn")
+  supersededByVersion CharacterIdentityVersion?  @relation("IdentitySupersededBy", fields: [supersededByVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  supersedes          CharacterIdentityVersion[] @relation("IdentitySupersededBy")
+  sourceScriptVersion ScriptVersion?             @relation("IdentityScriptChange", fields: [sourceScriptVersionId], references: [id], onDelete: NoAction)
+  references          CharacterReference[]       @relation("IdentityReferences")
+  scenes              SceneCharacter[]           @relation("SceneIdentity")
+  checks              CharacterIdentityCheck[]   @relation("IdentityVersionChecks")
+
+  @@unique([characterId, version])
+  @@unique([characterId, id])
+  @@map("character_identity_versions")
+}
+
+/// Wardrobe item: clothes, accessories and styling that may change while the identity stays (brief 4). Images are
+/// CharacterReference rows with outfit_id. Immutable once APPROVED (trigger); a change is a new row.
+model CharacterOutfit {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  characterId  String         @map("character_id") @db.Uuid
+  name         String         @db.VarChar(120)
+  description  String         @db.VarChar(4000)
+  /// [{name, note}]
+  accessories  Json           @default("[]")
+  hairstyle    String?        @db.VarChar(500)
+  status       ArtifactStatus @default(DRAFT)
+  isDefault    Boolean        @default(false) @map("is_default")
+  approvedById String?        @map("approved_by_id") @db.Uuid
+  approvedAt   DateTime?      @map("approved_at") @db.Timestamptz(3)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime?      @map("deleted_at") @db.Timestamptz(3)
+
+  character  Character            @relation("CharacterOutfits", fields: [characterId], references: [id], onDelete: Cascade)
+  references CharacterReference[] @relation("OutfitReferences")
+  scenes     SceneCharacter[]     @relation("SceneOutfit")
+
+  @@unique([characterId, id])
+  @@map("character_outfits")
+}
+
+/// Measured comparison of a generated image, clip or voice with an identity version (brief 4 acceptance test). Immutable
+/// evidence. Scores are normalized so that higher = more alike, and PASS requires score >= threshold (CHECK). No row means
+/// "not measured". The correction is the QualityReview that cites the deviation and the regeneration it triggers.
+model CharacterIdentityCheck {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  identityVersionId  String              @map("identity_version_id") @db.Uuid
+  sceneId            String?             @map("scene_id") @db.Uuid
+  shotId             String?             @map("shot_id") @db.Uuid
+  generationResultId String?             @map("generation_result_id") @db.Uuid
+  /// Checked media; frame_ms is the sampled frame of a clip.
+  assetId            String              @map("asset_id") @db.Uuid
+  frameMs            Int?                @map("frame_ms")
+  method             IdentityCheckMethod
+  /// Tool or model with its version, e.g. `adapter/model@version`. NULL for HUMAN.
+  measuredBy         String?             @map("measured_by") @db.VarChar(160)
+  modelId            String?             @map("model_id") @db.Uuid
+  reviewerId         String?             @map("reviewer_id") @db.Uuid
+  score              Decimal?            @db.Decimal(7, 5)
+  threshold          Decimal?            @db.Decimal(7, 5)
+  verdict            QcResult
+  /// [{attribute, expected, found}] e.g. eye color, hair, face shape, injury, outfit.
+  deviations         Json                @default("[]")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  identityVersion  CharacterIdentityVersion @relation("IdentityVersionChecks", fields: [identityVersionId], references: [id], onDelete: Cascade)
+  scene            Scene?                   @relation("SceneIdentityChecks", fields: [sceneId], references: [id], onDelete: SetNull)
+  shot             Shot?                    @relation("ShotIdentityChecks", fields: [shotId], references: [id], onDelete: SetNull)
+  generationResult GenerationResult?        @relation("IdentityCheckResult", fields: [generationResultId], references: [id], onDelete: SetNull)
+  asset            MediaAsset               @relation("IdentityCheckAsset", fields: [assetId], references: [id], onDelete: Restrict)
+  model            AiModel?                 @relation("IdentityCheckModel", fields: [modelId], references: [id], onDelete: Restrict)
+
+  @@index([identityVersionId, createdAt])
+  @@index([sceneId])
+  @@index([shotId])
+  @@map("character_identity_checks")
+}
+
+// =============================================================================
+// 16. QUALITY DIRECTOR AND MODEL EVALUATION (brief 5)
+// =============================================================================
+
+/// One review by the Cinematic Quality Director, a model or a person, of a shot, scene, episode or benchmark sample (brief
+/// 5; brief 4 quality control). Measurable file checks stay in QcReport. Scores and verdict are immutable; only the
+/// regeneration it triggered is added later, once (trigger). A regeneration always targets a single shot or scene.
+model QualityReview {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  subjectType        QualitySubject @map("subject_type")
+  projectId          String?        @map("project_id") @db.Uuid
+  episodeId          String?        @map("episode_id") @db.Uuid
+  sceneId            String?        @map("scene_id") @db.Uuid
+  shotId             String?        @map("shot_id") @db.Uuid
+  benchmarkResultId  String?        @map("benchmark_result_id") @db.Uuid
+  /// Exact take that was reviewed.
+  generationResultId String?        @map("generation_result_id") @db.Uuid
+  qcReportId         String?        @map("qc_report_id") @db.Uuid
+  /// NULL only for benchmark samples.
+  stage              QualityStage?
+  reviewerKind       ReviewerKind   @map("reviewer_kind")
+  reviewerModelId    String?        @map("reviewer_model_id") @db.Uuid
+  reviewerId         String?        @map("reviewer_id") @db.Uuid
+  /// Version of the criteria, weights and pass marks.
+  rubricVersion      String         @map("rubric_version") @db.VarChar(32)
+  /// Weighted 0..100.
+  overallScore       Decimal        @map("overall_score") @db.Decimal(5, 2)
+  verdict            QualityVerdict
+  summary            String?        @db.VarChar(4000)
+  regenerationJobId  String?        @map("regeneration_job_id") @db.Uuid
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  project          ProductionProject?   @relation("ProjectQualityReviews", fields: [projectId], references: [id], onDelete: Cascade)
+  episode          Episode?             @relation("EpisodeQualityReviews", fields: [episodeId], references: [id], onDelete: Cascade)
+  scene            Scene?               @relation("SceneQualityReviews", fields: [sceneId], references: [id], onDelete: Cascade)
+  shot             Shot?                @relation("ShotQualityReviews", fields: [shotId], references: [id], onDelete: Cascade)
+  benchmarkResult  BenchmarkResult?     @relation("BenchmarkResultReviews", fields: [benchmarkResultId], references: [id], onDelete: Cascade)
+  generationResult GenerationResult?    @relation("QualityReviewResult", fields: [generationResultId], references: [id], onDelete: SetNull)
+  qcReport         QcReport?            @relation("QualityReviewQcReport", fields: [qcReportId], references: [id], onDelete: SetNull)
+  reviewerModel    AiModel?             @relation("QualityReviewerModel", fields: [reviewerModelId], references: [id], onDelete: Restrict)
+  regenerationJob  GenerationJob?       @relation("QualityReviewRegeneration", fields: [regenerationJobId], references: [id], onDelete: SetNull)
+  scores           QualityReviewScore[] @relation("QualityReviewScores")
+
+  @@index([episodeId, stage, createdAt])
+  @@index([sceneId, createdAt])
+  @@index([shotId, createdAt])
+  @@index([benchmarkResultId])
+  @@map("quality_reviews")
+}
+
+/// Score of one criterion in a quality review (brief 5: skin, anatomy, eyes, hands, light, motion, lip sync...). Insert-only.
+model QualityReviewScore {
+  reviewId  String  @map("review_id") @db.Uuid
+  /// Criterion key from the rubric, e.g. `visual.skin`, `audio.lip_sync`, `identity.face`.
+  criterion String  @db.VarChar(64)
+  /// 0..100
+  score     Decimal @db.Decimal(5, 2)
+  passed    Boolean
+  /// Where the defect is visible.
+  atMs      Int?    @map("at_ms")
+  note      String? @db.VarChar(1000)
+
+  review QualityReview @relation("QualityReviewScores", fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@id([reviewId, criterion])
+  @@map("quality_review_scores")
+}
+
+/// Versioned benchmark suite for one production task (brief 5: identical prompts and reference assets for every model).
+/// Once published, the suite and its prompts are immutable (trigger); a change is a new version.
+model BenchmarkSuite {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  key         String     @db.VarChar(64)
+  version     Int        @default(1)
+  name        String     @db.VarChar(200)
+  taskType    AiTaskType @map("task_type")
+  /// [{criterion, weight, guidance}] used by every reviewer.
+  rubric      Json
+  publishedAt DateTime?  @map("published_at") @db.Timestamptz(3)
+  createdById String?    @map("created_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  prompts BenchmarkPrompt[] @relation("SuitePrompts")
+  runs    BenchmarkRun[]    @relation("SuiteRuns")
+
+  @@unique([key, version])
+  @@map("benchmark_suites")
+}
+
+/// Test prompt with its fixed parameters and reference assets (brief 5).
+model BenchmarkPrompt {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  suiteId           String   @map("suite_id") @db.Uuid
+  key               String   @db.VarChar(64)
+  prompt            String
+  negativePrompt    String?  @map("negative_prompt")
+  /// Duration, resolution, aspect, seed, language.
+  params            Json     @default("{}")
+  /// MediaAsset ids (soft references).
+  referenceAssetIds String[] @default([]) @map("reference_asset_ids") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  suite   BenchmarkSuite    @relation("SuitePrompts", fields: [suiteId], references: [id], onDelete: Cascade)
+  results BenchmarkResult[] @relation("PromptResults")
+
+  @@unique([suiteId, key])
+  @@map("benchmark_prompts")
+}
+
+/// One dated run of a published suite against one model (brief 5). Paid runs go through the gateway, so budgets apply.
+/// Totals are copied from the samples when the run finishes.
+model BenchmarkRun {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  suiteId       String    @map("suite_id") @db.Uuid
+  modelId       String    @map("model_id") @db.Uuid
+  status        RunStatus @default(RUNNING)
+  startedAt     DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt    DateTime? @map("finished_at") @db.Timestamptz(3)
+  sampleCount   Int       @default(0) @map("sample_count")
+  failedCount   Int       @default(0) @map("failed_count")
+  costMicrosUsd BigInt    @default(0) @map("cost_micros_usd")
+  p50LatencyMs  Int?      @map("p50_latency_ms")
+  /// Weighted 0..100 over the rubric, from the sample reviews.
+  overallScore  Decimal?  @map("overall_score") @db.Decimal(5, 2)
+  notes         String?   @db.VarChar(2000)
+  isTest        Boolean   @default(false) @map("is_test")
+  createdById   String?   @map("created_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  suite           BenchmarkSuite        @relation("SuiteRuns", fields: [suiteId], references: [id], onDelete: Restrict)
+  model           AiModel               @relation("BenchmarkRunModel", fields: [modelId], references: [id], onDelete: Restrict)
+  results         BenchmarkResult[]     @relation("RunResults")
+  recommendations ModelRecommendation[] @relation("RecommendationRun")
+
+  @@index([modelId, startedAt])
+  @@index([suiteId, startedAt])
+  @@map("benchmark_runs")
+}
+
+/// Output of one prompt in a run, with its cost and latency (brief 5). Per-criterion scores are QualityReview rows, so
+/// several people and models can judge the same sample with the same rubric.
+model BenchmarkResult {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  runId              String        @map("run_id") @db.Uuid
+  promptId           String        @map("prompt_id") @db.Uuid
+  sampleNo           Int           @default(1) @map("sample_no")
+  generationJobId    String?       @map("generation_job_id") @db.Uuid
+  /// NULL when the generation failed (see error_class).
+  generationResultId String?       @map("generation_result_id") @db.Uuid
+  costMicrosUsd      BigInt        @default(0) @map("cost_micros_usd")
+  latencyMs          Int?          @map("latency_ms")
+  errorClass         AiErrorClass? @map("error_class")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  run              BenchmarkRun      @relation("RunResults", fields: [runId], references: [id], onDelete: Cascade)
+  prompt           BenchmarkPrompt   @relation("PromptResults", fields: [promptId], references: [id], onDelete: Restrict)
+  generationJob    GenerationJob?    @relation("BenchmarkResultJob", fields: [generationJobId], references: [id], onDelete: SetNull)
+  generationResult GenerationResult? @relation("BenchmarkResultOutput", fields: [generationResultId], references: [id], onDelete: SetNull)
+  reviews          QualityReview[]   @relation("BenchmarkResultReviews")
+
+  @@unique([runId, promptId, sampleNo])
+  @@map("benchmark_results")
+}
+
+/// Dated recommendation of a model for a task, backed by our own benchmark run, never by a leaderboard (brief 5). Applying it
+/// to AiConfiguration is a human decision. Current = superseded_at IS NULL, one per task, mode and rank (partial unique in SQL).
+model ModelRecommendation {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  taskType       AiTaskType  @map("task_type")
+  routingMode    RoutingMode @default(QUALITY) @map("routing_mode")
+  rank           Int         @default(1)
+  modelId        String      @map("model_id") @db.Uuid
+  /// Finished run of this model that supports the recommendation (trigger).
+  benchmarkRunId String      @map("benchmark_run_id") @db.Uuid
+  /// Runs of the models it was compared with.
+  comparedRunIds String[]    @default([]) @map("compared_run_ids") @db.Uuid
+  recommendedOn  DateTime    @map("recommended_on") @db.Date
+  rationale      String      @db.VarChar(4000)
+  acceptedById   String?     @map("accepted_by_id") @db.Uuid
+  acceptedAt     DateTime?   @map("accepted_at") @db.Timestamptz(3)
+  supersededAt   DateTime?   @map("superseded_at") @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  model        AiModel      @relation("RecommendedModel", fields: [modelId], references: [id], onDelete: Restrict)
+  benchmarkRun BenchmarkRun @relation("RecommendationRun", fields: [benchmarkRunId], references: [id], onDelete: Restrict)
+
+  @@index([taskType, recommendedOn])
+  @@map("model_recommendations")
+}
+
+// =============================================================================
+// 17. BRANDING (brief 5)
+// =============================================================================
+
+/// Brand kit of the company (project NULL; exactly one, partial unique in SQL) or of one production (brief 5).
+model BrandKit {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  projectId String?  @unique @map("project_id") @db.Uuid
+  name      String   @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project  ProductionProject? @relation("ProjectBrandKit", fields: [projectId], references: [id], onDelete: Cascade)
+  versions BrandKitVersion[]  @relation("BrandKitVersions")
+
+  @@map("brand_kits")
+}
+
+/// Version of a brand kit (brief 5 brand book). Creative directions are parallel DRAFT versions with different `direction`.
+/// Immutable once APPROVED (trigger), one APPROVED version per kit. Approval needs a recorded trademark and similarity
+/// check; the status says what was found, never that the mark is legally unique.
+model BrandKitVersion {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  brandKitId         String               @map("brand_kit_id") @db.Uuid
+  version            Int
+  direction          String               @db.VarChar(120)
+  status             ArtifactStatus       @default(DRAFT)
+  /// BrandBookSchema: concept, mission, logo construction, safe area, misuse, colors, typography, motion, photography, UI.
+  content            Json
+  /// Exported brand book.
+  bookAssetId        String?              @map("book_asset_id") @db.Uuid
+  contentHash        String               @map("content_hash") @db.Char(64)
+  trademarkCheck     TrademarkCheckStatus @default(NOT_CHECKED) @map("trademark_check")
+  trademarkCheckedAt DateTime?            @map("trademark_checked_at") @db.Timestamptz(3)
+  /// [{register, query, classes, hits, url}]
+  trademarkEvidence  Json?                @map("trademark_evidence")
+  approvedById       String?              @map("approved_by_id") @db.Uuid
+  approvedAt         DateTime?            @map("approved_at") @db.Timestamptz(3)
+  createdById        String?              @map("created_by_id") @db.Uuid
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  kit       BrandKit            @relation("BrandKitVersions", fields: [brandKitId], references: [id], onDelete: Cascade)
+  book      MediaAsset?         @relation("BrandKitBook", fields: [bookAssetId], references: [id], onDelete: Restrict)
+  assets    BrandAsset[]        @relation("KitVersionAssets")
+  campaigns MarketingCampaign[] @relation("CampaignBrandKitVersion")
+
+  @@unique([brandKitId, version])
+  @@map("brand_kit_versions")
+}
+
+/// Brand, film-branding or promo asset; the APPROVED rows are the marketing media library (brief 5 asset record; brief 3
+/// section 4). Versions of one asset share lineage_id. Format, dimensions and rights type are those of the media asset;
+/// approval requires them, a cleared commercial licence and, for logos, a vector master (trigger). Immutable once APPROVED.
+model BrandAsset {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  lineageId          String         @map("lineage_id") @db.Uuid
+  version            Int            @default(1)
+  kind               BrandAssetKind
+  /// Layout and tone or concept, e.g. `horizontal-dark`, `concept-2`.
+  variant            String?        @db.VarChar(64)
+  title              String         @db.VarChar(200)
+  status             ArtifactStatus @default(DRAFT)
+  projectId          String?        @map("project_id") @db.Uuid
+  campaignId         String?        @map("campaign_id") @db.Uuid
+  brandKitVersionId  String?        @map("brand_kit_version_id") @db.Uuid
+  languageCode       String?        @map("language_code") @db.VarChar(16)
+  mediaAssetId       String         @map("media_asset_id") @db.Uuid
+  /// Master this file was exported or cut from (e.g. PNG from the SVG logo).
+  sourceAssetId      String?        @map("source_asset_id") @db.Uuid
+  /// Model that made it; NULL for manual work, then creation_tool is set.
+  creationModelId    String?        @map("creation_model_id") @db.Uuid
+  creationTool       String?        @map("creation_tool") @db.VarChar(100)
+  prompt             String?
+  generationResultId String?        @map("generation_result_id") @db.Uuid
+  /// Character identity versions shown (soft references), so promo art never uses unrelated faces.
+  identityVersionIds String[]       @default([]) @map("identity_version_ids") @db.Uuid
+  commercialUse      Boolean        @default(false) @map("commercial_use")
+  /// {basis, termsUrl, checkedAt, restrictions, copyrightRecordId}
+  license            Json?
+  approvedById       String?        @map("approved_by_id") @db.Uuid
+  approvedAt         DateTime?      @map("approved_at") @db.Timestamptz(3)
+  createdById        String?        @map("created_by_id") @db.Uuid
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project            ProductionProject?  @relation("ProjectBrandAssets", fields: [projectId], references: [id], onDelete: SetNull)
+  campaign           MarketingCampaign?  @relation("CampaignAssets", fields: [campaignId], references: [id], onDelete: SetNull)
+  brandKitVersion    BrandKitVersion?    @relation("KitVersionAssets", fields: [brandKitVersionId], references: [id], onDelete: Restrict)
+  mediaAsset         MediaAsset          @relation("BrandAssetMedia", fields: [mediaAssetId], references: [id], onDelete: Restrict)
+  source             BrandAsset?         @relation("BrandAssetSource", fields: [sourceAssetId], references: [id], onDelete: Restrict)
+  exports            BrandAsset[]        @relation("BrandAssetSource")
+  creationModel      AiModel?            @relation("BrandAssetModel", fields: [creationModelId], references: [id], onDelete: Restrict)
+  generationResult   GenerationResult?   @relation("BrandAssetResult", fields: [generationResultId], references: [id], onDelete: SetNull)
+  experimentVariants ExperimentVariant[] @relation("ExperimentVariantAsset")
+
+  @@unique([lineageId, version])
+  @@index([status, kind])
+  @@index([projectId, kind])
+  @@index([campaignId])
+  @@map("brand_assets")
 }

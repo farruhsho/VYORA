@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-80 -80 415 320" role="img" aria-label="VYORA">
+  <title>VYORA monogram: first letter, lens, last letter, light version</title>
+  <!-- Background included; the margin is the clear space. -->
+  <rect x="-80" y="-80" width="415" height="320" fill="#F3ECDF"/>
+  <g fill="#100E0C">
+    <path id="monogram" d="M78 0L0 0L0 2.5C37 17.5 68 87 82 160L108 160C143.5 120 160 69 167.5 13C168 63 172 115 177 160L255 160L255 157.5C218 142.5 187 73 173 0L147 0C111.5 40 95 91 87.5 147C87 97 83 45 78 0ZM166.163 4.26C152.3 73.153 123.423 138.028 88.837 155.74C102.7 86.847 131.577 21.972 166.163 4.26Z"/>
+  </g>
+</svg>

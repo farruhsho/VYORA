@@ -1,11 +1,11 @@
 # VYORA screen specifications
 
-**Status:** v0.1 draft, 2026-12-16. Owner: UX architect. Brief sections 7.2 (viewer), 7.3 (Creator Studio), 7.4 (Super Admin), 9, 12, 15.
+**Status:** v0.2 draft, 2026-12-16. Owner: UX architect. Brief 1 sections 7.2 (viewer), 7.3 (Creator Studio), 7.4 (Super Admin), 9, 12, 15; briefs 3 (security, scale, SEO, growth), 4 (character identity), 5 (quality, branding, marketing).
 **Read with:** `NAVIGATION.md` (routes, guards G-*), `COMPONENTS.md` (component names used verbatim), `USER_FLOWS.md`, `BRAND.md`, `tokens.json`, PRD (IDs like `FEED-006`) and `BUSINESS_RULES.md` (IDs like `BR-204`).
 **Rule:** every control below names the backend capability it calls (section 1). A control without a working capability is not shippable (brief 7.4: "All visible controls must eventually have real behavior"; CLAUDE.md definition of done).
 
 ## Contents
-0. How to read · 1. Capability index · 2. Analytics events · 3. Viewer screens V01-V28 · 4. Creator Studio S01-S24 · 5. Super Admin A01-A35 · 6. Traceability · 7. Sources
+0. How to read · 1. Capability index · 2. Analytics events · 3. Viewer screens V01-V34 · 4. Creator Studio S01-S28 · 5. Super Admin A01-A46 · 6. Traceability · 7. Sources
 
 ---
 
@@ -44,7 +44,7 @@ Authoritative names will live in `packages/contracts/src/routes.ts`. Every mutat
 | C-REG | `POST /auth/register` | Email registration (+ age, consents) | AUTH-001, BR-1401, BR-1410 |
 | C-LOGIN | `POST /auth/login` | Email login (+ MFA step for staff) | AUTH-002, AUTH-010 |
 | C-OAUTH | `POST /auth/oauth/{apple\|google}` | Social sign-in/up | AUTH-003 |
-| C-MFA | `POST /auth/mfa/totp/{enroll,verify}` | Staff TOTP | ROLE-003 |
+| C-MFA | `POST /auth/mfa/totp/{enroll,verify}` | Staff TOTP (viewers: C-MFA-SELF, same endpoints) | ROLE-003 |
 | C-REFRESH / C-LOGOUT | `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/logout-all` | Session rotation, sign-out | AUTH-004, AUTH-006 |
 | C-VERIFY | `POST /auth/verify-email`, `POST /auth/verify-email/resend` | Email verification | AUTH-001 |
 | C-RESET-REQ / C-RESET | `POST /auth/password/forgot`, `POST /auth/password/reset` | Recovery | AUTH-005, J-06 |
@@ -174,6 +174,39 @@ Authoritative names will live in `packages/contracts/src/routes.ts`. Every mutat
 | C-APPROVALS | `GET /admin/approvals`, `POST /admin/approvals/{id}/decide` | A33 |
 | C-PUBLISH | `GET /admin/publishing/queue`, `POST /admin/episodes/{id}/{publish,schedule,request-changes}` | A34 |
 
+### 1.7 Briefs 3-5: account security, SEO, character identity, quality, branding, marketing, operations
+Rules written `UR-xx` are proposals listed in `USER_FLOWS.md` section 6 (the product owner moves accepted ones into BUSINESS_RULES). Permission rows 40-51 are defined in NAVIGATION 8.6.
+
+| ID | Endpoint | Purpose | Rules |
+|---|---|---|---|
+| C-SECURITY | `GET /me/security`, `GET /me/security/events?cursor=` | MFA state, recovery codes left, password age, security activity (90 days) | AUTH-007, MR-29 |
+| C-MFA-SELF | `POST /auth/mfa/totp/{enroll,verify}`, `DELETE /me/mfa/totp`, `POST /me/mfa/recovery-codes`, `POST /auth/mfa/challenge {code \| recovery_code}` | Enrol, confirm, turn off, new recovery codes, sign-in step | AUTH-010, ROLE-003, UR-11 |
+| C-SEO-PAGE | `GET /seo/pages/{type}/{key}?locale=` | Title, description, canonical, robots, hreflang set, Open Graph, JSON-LD inputs, breadcrumbs | SER-006, UR-10 |
+| C-SEO-RESOLVE | `GET /seo/resolve?path=` | Canonical / 308 target / 404 / 410 for a public path | N-D5, UR-10 |
+| C-LANG-LANDING | `GET /catalog/languages`, `GET /catalog/languages/{lang}` | Languages with published audio or subtitles, rails per language | LANG-004, BR-1101 |
+| C-LINK | `GET /go/{code}` | Record the click, set the attribution cookie (where consent allows), redirect to a VYORA path | UR-08, UR-14 |
+| C-CHAR-EXTRACT | `POST /studio/projects/{p}/characters/extract {script_version_ids}` | Find characters, age band, story role in approved scripts | brief 4 steps 1-4 |
+| C-CHAR-CAND | `GET/POST /studio/characters/{c}/candidates {count, style}`, `POST /studio/character-candidates/{id}/decide {shortlist\|select\|reject, note}` | Appearance concepts and selection | brief 4 steps 5-6 |
+| C-IDENTITY | `GET/POST /studio/characters/{c}/identity-versions`, `PATCH .../{v}` (draft only), `POST .../{v}/{submit,approve,lock,restore}`, `GET .../compare?a=&b=` | Identity versions: draft → candidate → approved → locked → superseded; a draft or candidate can be rejected | BR-1003, UR-03 |
+| C-CONTINUITY | `GET/PUT /studio/scenes/{s}/characters/{c}/continuity` | Outfit, hair, injuries, objects, emotional state per scene | brief 4, UR-04 |
+| C-CONSISTENCY | `GET /studio/characters/{c}/consistency-checks`, `POST /studio/consistency-checks {subject, character}`, `POST .../{id}/resolve {regenerate\|accept_deviation\|false_positive, note}` | Identity checks with method, score, threshold, verdict | UR-02 |
+| C-QUALITY | `GET /studio/episodes/{e}/quality-board`, `GET /studio/quality-queue`, `POST /studio/quality-reviews {subject, stage}`, `POST /studio/quality-reviews/{id}/decide {pass\|send_back\|waive, criteria[], note}`, `POST /studio/episodes/{e}/premium-batch {shot_ids}` | Five-stage quality pipeline | brief 5, BR-1010, BR-1228, UR-01 |
+| C-MASTER | `POST /studio/episodes/{e}/masters {profile}`, `GET /studio/episodes/{e}/masters` | Delivery masters (render jobs) | BR-1014, UR-12 |
+| C-BRANDKIT | `GET/POST /brand/kits`, `GET/PATCH /brand/kits/{k}`, `POST /brand/kits/{k}/versions`, `POST /brand/kit-versions/{v}/{submit,approve,activate}`, `POST .../exports` | Corporate and production brand kits | brief 5 |
+| C-PROMO | `GET/POST /brand/assets`, `GET /brand/assets/{a}`, `POST /brand/assets/{a}/{versions,decide,exports}` | Brand and promo assets with provenance | brief 5, UR-05 |
+| C-MKT-CAMPAIGN | `GET/POST /marketing/campaigns`, `GET/PATCH /marketing/campaigns/{id}`, `POST .../steps/{n}/run`, `POST .../{submit,pause,resume,cancel}`, `POST .../decisions {scope, ids, approve\|changes, comment}` | Campaign pipeline and approvals | brief 5 steps 1-13, UR-06 |
+| C-POSTS | `GET/POST /marketing/posts`, `PATCH /marketing/posts/{id}`, `POST .../{schedule,unschedule,publish,mark-published}`, `GET .../package` | Posts per account, schedule, API or manual publishing | UR-06, UR-07 |
+| C-CALENDAR | `GET /marketing/calendar?from=&to=&account=&campaign=`, `POST /marketing/calendar/propose` | Calendar and schedule proposal | brief 3.4 |
+| C-SOCIAL | `GET/POST /marketing/accounts`, `POST .../{id}/{connect,refresh,disconnect}`, `PUT .../{id}/automation` | Account directory, OAuth connection, automation switch | brief 3.4, UR-07 |
+| C-MKT-LINKS | `GET/POST /marketing/links`, `GET /marketing/links/{id}/clicks` | Tracked links with UTM | UR-08, UR-14 |
+| C-MKT-METRICS | `GET /marketing/metrics/{overview,posts,attribution}`, `POST /marketing/metrics/imports` | Imported platform metrics, attribution | brief 5, UR-08 |
+| C-MKT-SPEND | `GET/POST /marketing/spend` | Spend records (invoice or import); feeds A25 | UR-13 |
+| C-EXPERIMENTS | `GET/POST /marketing/experiments`, `GET .../{id}`, `POST .../{start,stop,conclude}` | Controlled experiments and observed comparisons | BI-008, UR-09 |
+| C-SEO-ADM | `GET /admin/seo/{overview,performance,pages,sitemaps}`, `PATCH /admin/seo/pages/{id}`, `POST /admin/seo/pages/{id}/review`, `GET/POST/DELETE /admin/seo/redirects`, `GET/POST /admin/seo/editorial`, `POST /admin/seo/sitemaps/rebuild` | SEO performance, indexability, redirects, editorial pages | brief 3.3, UR-10 |
+| C-BENCH | `GET/POST /admin/ai/benchmarks/{suites,runs}`, `GET .../runs/{id}`, `POST .../runs/{id}/ratings`, `GET/POST /admin/ai/benchmarks/recommendations` | Model evaluation, dated recommendation per task | brief 5, BR-1240 |
+| C-SEC | `GET /admin/security/{overview,sessions,risk-flags,scans,sign-in,webhooks}`, `POST /admin/security/sessions/revoke`, `POST .../risk-flags/{id}/decide`, `POST .../scans/{id}/{rescan,release,delete}` | Security center | brief 3.1, BR-541 |
+| C-HEALTH | `GET /admin/system/{health,concurrency,queues,capacity}` | Live health, concurrent viewers, queues, last measured capacity | brief 3.2, NFR-PERF-04, NFR-PERF-13 |
+
 ---
 
 ## 2. Analytics events
@@ -191,7 +224,10 @@ Authoritative names will live in `packages/contracts/src/routes.ts`. Every mutat
 | Rewards/ads | `daily_claimed` (S) `{streak, amount}`, `task_claimed` (S) `{task_id}`, `ad_reward_prompt_view {purpose}`, `ad_requested`, `ad_impression`, `ad_start`, `ad_complete`, `reward_verified` (S), `reward_credited` (S), `ad_no_fill`, `ad_closed_early` (BR-509) |
 | Account | `signup_view {reason}`, `signup_completed` (S) `{method}`, `login_success` (S) `{method}`, `login_failed {code}`, `merge_prompt_shown`, `merge_completed` (S) `{items}`, `merge_declined`, `password_reset_completed` (S), `account_delete_request` (S), `data_export_request` (S), `ui_language_change {from, to}` |
 | Notifications | `notification_open {category, nid}`, `push_permission_result {granted}` |
-| Studio | `studio_job_submitted` (S) `{task_type, est_usd, model}`, `gate_decision` (S) `{gate, decision}`, `stage_resumed` (S), `publish_submitted` (S) |
+| Security | `mfa_enabled` (S), `mfa_disabled` (S), `recovery_codes_created` (S), `session_revoked` (S) `{scope}` |
+| Acquisition | `seo_landing_view {page_type, page_locale, referrer_class}`, `campaign_click` (S) `{link_id, campaign_id}`, `attribution_assigned` (S) `{campaign_id, link_id, model}` (at registration, UR-08), `experiment_exposure` (S) `{experiment_id, variant_id}` |
+| Studio | `studio_job_submitted` (S) `{task_type, est_usd, model}`, `gate_decision` (S) `{gate, decision}`, `stage_resumed` (S), `publish_submitted` (S), `identity_locked` (S), `consistency_resolved` (S), `quality_decision` (S) `{stage, verdict, reviewer}`, `brand_kit_approved` (S) |
+| Marketing | `campaign_step_completed` (S) `{step}`, `campaign_submitted` (S), `campaign_decision` (S) `{scope, decision}`, `post_published` (S) `{platform, channel: api\|manual}` |
 | Admin | No product analytics; every mutating action writes an **audit record** (S) per BR-850/851. Screens list the audited actions |
 
 ---
@@ -289,7 +325,7 @@ compact (360x800)                                       lg (1440x900)
 - **Route:** `/discover/explore`. **Guard:** G-GUEST.
 - **Purpose:** browse by genre, language, status (SER-004).
 - **Layout:** genre tile grid (textless art + localized name on scrim; 2 cols compact, 4 md, 6 lg) → "Browse by language" tiles (endonyms) → editorial collections → filterable results (FilterBar: audio language, subtitle language, status Completed/Ongoing, sort Popular/New/A-Z) as poster grid with cursor pagination.
-- **Controls → action:** genre tile → V07 · language tile → C-CATALOG `audio=` · filters → C-CATALOG · poster → V08.
+- **Controls → action:** genre tile → V07 · language tile → V34 · filters → C-CATALOG · poster → V08.
 - **Events:** `category_view`, `explore_filter_apply`.
 
 ### V06 Search
@@ -503,7 +539,7 @@ compact                                        lg
 ### V18 Profile
 - **Route:** web `/profile`; app Profile tab root. **Guard:** G-GUEST.
 - **Purpose:** identity, money, settings, help hub.
-- **Layout:** registered: header (Avatar `xl`, display name, email, Premium Badge) + "Edit profile" → Banners (verify email, premium grace/on-hold, legal minor update) → Wallet Card (CoinBalance + Get coins) → Premium Card (PremiumStatusCard or upsell) → list rows: Notifications (unread), Settings (Language, Playback, Notifications, Privacy, Account, Devices), Help & support, Legal, "Open Creator Studio on the web" / "Open Admin" (staff only), Sign out. Guest: sign-in Card "Sign up to keep your progress on all devices and unlock more episodes" (Create account / Sign in) → Language, Playback, Privacy ("Clear data on this device"), Help, Legal.
+- **Layout:** registered: header (Avatar `xl`, display name, email, Premium Badge) + "Edit profile" → Banners (verify email, premium grace/on-hold, legal minor update) → Wallet Card (CoinBalance + Get coins) → Premium Card (PremiumStatusCard or upsell) → list rows: Notifications (unread), Settings (Language, Playback, Notifications, Privacy, Account, Security), Help & support, Legal, "Open Creator Studio on the web" / "Open Admin" (staff only), Sign out. Guest: sign-in Card "Sign up to keep your progress on all devices and unlock more episodes" (Create account / Sign in) → Language, Playback, Privacy ("Clear data on this device"), Help, Legal.
 - **Controls → action:** Edit profile → Sheet (display name, preset avatar) → C-ME-UPDATE · Resend verification → C-VERIFY resend · rows → routes · Sign out → C-LOGOUT → `/feed` as new guest session · Studio/Admin → external browser.
 - **Data:** C-ME, C-WALLET, C-ENTITLEMENTS, C-INBOX (count).
 - **States:** standard; Off: cached profile, money actions disabled.
@@ -552,7 +588,7 @@ compact                                        lg
 - **Events:** `ui_language_change`, `settings_change {key}`.
 
 ### V24 Account settings (and settings sub-pages)
-- **Route:** `/settings` index; `/settings/account`, `/settings/playback`, `/settings/notifications`, `/settings/privacy`, `/settings/devices`, `/settings/delete-account`. **Guard:** G-ACCOUNT (playback and privacy also guest).
+- **Route:** `/settings` index; `/settings/account`, `/settings/playback`, `/settings/notifications`, `/settings/privacy`, `/settings/security` (V29), `/settings/delete-account`. **Guard:** G-ACCOUNT (playback and privacy also guest).
 - **Purpose:** account security and preferences (PROF-002, AUTH-006/007, J-19, J-20).
 - **Layout and controls:**
 
@@ -562,7 +598,7 @@ compact                                        lg
 | Playback | Autoplay next episode · Data saver (NFR-PERF-07/08) · Cellular quality cap · Auto-unlock next episode with coins (BR-215; hidden for minors) · Keyboard shortcuts on/off (web, SC 2.1.4) · Reduce motion (in-app) · Personalized recommendations (off = BR-909 mode) → C-PREFS |
 | Notifications | Per-category Switches (New episodes, Rewards reminders, Coin expiry reminders, Promotions; Security/Account shown as always on) + quiet hours (default 22:00-08:00, BR-1502) → C-NOTIF-PREFS |
 | Privacy | Re-open consent choices (CMP) · personalized ads status (read-only explanation for minors, BR-1404) · Download my data → C-EXPORT (1 per 7 days; G-REAUTH to download) · Guest: Clear data on this device → C-GUEST delete + local wipe (GUEST-005) |
-| Devices | Session list (device, platform, last active, "This device") → Sign out device → C-DEVICES delete (AUTH-007, BR-1420) |
+| Security | Opens V29 (two-step sign-in, devices, recent activity); `/settings/devices` redirects there |
 | Delete account | Consequences page: purchased balance shown explicitly ("You'll lose 100 purchased coins", BR-325), active store subscription warning + Manage link (BR-1431), 30-day restore window → C-REAUTH → confirm (Button `danger` "Delete account") → C-DELETE → signed out → confirmation with restore instructions |
 - **States:** standard; Err on save → inline FormField error, previous value restored.
 - **Events:** `settings_change {key}`, `password_change` (S), `data_export_request` (S), `account_delete_request` (S).
@@ -571,7 +607,7 @@ compact                                        lg
 - **Route:** web `/login?next=&reason=` (modal when intercepted); app `/login`, or `/auth` sheet (method choice) from walls. **Guard:** G-ANON.
 - **Purpose:** sign in without friction or cognitive tests (NFR-A11Y-07).
 - **Layout:** logo, `headline-md` "Sign in", context line from `reason` ("Sign in to unlock Episode 12") → "Continue with Apple" (always on iOS when social login exists, AUTH-003) → "Continue with Google" → divider → Email + Password (show/hide) → "Forgot password?" → primary "Sign in" → "New here? Create an account". md+: centred card 440.
-- **Controls → action:** Apple/Google → C-OAUTH · Sign in → C-LOGIN → (staff) TOTP step (Input `code`) → C-MFA verify → merge prompt if eligible (C-MERGE-PREVIEW/C-MERGE) → G-LEGAL → `next`.
+- **Controls → action:** Apple/Google → C-OAUTH · Sign in → C-LOGIN → TOTP step for staff and for viewers with two-step sign-in (Input `code`, "Use a recovery code") → C-MFA-SELF challenge → merge prompt if eligible (C-MERGE-PREVIEW/C-MERGE) → G-LEGAL → `next`.
 - **States/errors:** wrong credentials → generic "Email or password is incorrect." (AUTH-002) · throttled → "Too many attempts. Try again in 2 minutes." · suspended → `/account-suspended` · pending deletion → "Your account is scheduled for deletion on 15 Jan. Restore it?" → C-DELETE restore · device limit (BR-1420) → Sheet "You're signed in on 5 devices. Sign out one to continue." (oldest preselected) → C-DEVICES delete → retry · OAuth cancelled → back silently · Off: "You're offline."
 - **A11y:** `autocomplete` set; no CAPTCHA puzzles (abuse handled by rate limits, SC 3.3.8); errors announced and linked to fields.
 - **Events:** `login_success` (S), `login_failed {code}`, `merge_prompt_shown`, `merge_completed` (S), `merge_declined`.
@@ -601,6 +637,76 @@ compact                                        lg
 - **States:** rate limit (10 reports/day) → "You've sent a lot of reports today. Try again tomorrow." · E: "No tickets yet." · Off: drafts kept locally.
 - **A11y:** Help entry is in the same place everywhere (NAVIGATION P6, SC 3.2.6).
 - **Events:** `help_search {query_len}`, `ticket_submit` (S), `report_submit` (S).
+
+### V29 Security settings (MFA, devices, activity)
+- **Route:** `/settings/security` (both); `/settings/devices` redirects to `#devices`. **Guard:** G-ACCOUNT; changes need G-REAUTH.
+- **Purpose:** protect the account and its coins: two-step sign-in, signed-in devices, recent security activity (brief 3.1, AUTH-007, AUTH-010, MR-29).
+- **Layout:** compact: status line ("Two-step sign-in is off" with `shield-alert` / "on" with `shield-check`) → Card **Sign-in** (password last changed, Change password; linked Apple/Google) → Card **Two-step sign-in** (Switch row; when on: "Authenticator app · added 12 Dec", "8 of 10 recovery codes left", "Create new codes") → Card **Devices** (`#devices`: rows with device, platform, approximate country, last active, "This device"; "3 of 5 devices"; "Sign out" per row, "Sign out all other devices") → Card **Recent activity** (sign-ins, failed sign-ins, password, MFA and device changes; 90 days; cursor). md+: two columns (Sign-in + Two-step | Devices + Activity). **Enrolment** is a full Sheet (Dialog on md+), Stepper `wizard`: (1) scan QR or copy the setup key (text, `mono-md`) → (2) enter the 6-digit code → (3) recovery codes shown once (Copy, Download .txt, checkbox "I saved these codes") → Done.
+- **Components:** Card, Switch, Stepper `wizard`, Input `code`, Modal, Banner, Toast.
+- **Controls → action:** Turn on → C-REAUTH → C-MFA-SELF enroll → verify → codes · Turn off → C-REAUTH + current code → C-MFA-SELF delete (staff: disabled, "Staff accounts need two-step sign-in", ROLE-003) · Create new codes → C-MFA-SELF recovery-codes (old ones stop working) · Sign out device → C-DEVICES delete · Sign out all others → C-LOGOUT all except current · activity row "This wasn't me" → revoke that session + password reset (C-DEVICES, C-RESET-REQ) · Change password → V24 Account.
+- **Data:** C-SECURITY, C-DEVICES. The setup secret is returned once by enroll and is never readable again.
+- **States:** wrong code → "That code didn't work. Check the time on your phone and try again." · too many codes (UR-11) → "Too many attempts. Try again in 2 minutes." · re-auth expired → inline re-auth, step kept · 0-2 recovery codes left → warning Banner · Off: read-only. Every change sends a security email and push (BR-1500 SECURITY).
+- **A11y:** QR has the text key next to it (no image-only path); code field accepts paste and `autocomplete="one-time-code"` (SC 3.3.8); no time limit on enrolment beyond the re-auth window, which can be renewed.
+- **Events:** `mfa_enabled` (S), `mfa_disabled` (S), `recovery_codes_created` (S), `session_revoked` (S) `{scope: one|others}`.
+
+### Public SEO pages V30-V34: shared contract (SPC)
+V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same page, no separate "SEO version". V34 is a new page. V01, V04 and V05 follow the same contract.
+
+| Topic | Rule |
+|---|---|
+| Rendering | The HTML a crawler receives is the HTML every direct visitor receives. All text is in the server response; reading it needs no login, guest session or consent choice. Per-visitor states (locks, continue, geo, rating) load client-side over it |
+| Metadata | From C-SEO-PAGE, per locale: unique title and description, self canonical, `robots`, Open Graph and social preview image (approved title artwork from S27; falls back to the poster), breadcrumbs. One `h1`, then `h2` per section |
+| hreflang | The page lists itself and every other **indexable** locale version plus `x-default` (= `en`). Pages must point to each other or the tags are ignored ([Google, localized versions](https://developers.google.com/search/docs/specialty/international/localized-versions)) |
+| Index gate (UR-10) | `index` only when the entity is PUBLISHED, its locale text is human-reviewed (translation state APPROVED or PUBLISHED), and the page has enough own content (a synopsis or editorial intro plus ≥ 1 playable item). Otherwise `noindex,follow`, out of the sitemap and out of hreflang sets. Google's spam policy names translation among the automated transformations that can make scaled content abusive ([spam policies](https://developers.google.com/search/docs/essentials/spam-policies)) |
+| Structured data | `BreadcrumbList` on all; `VideoObject` only where the visitor can watch that video on the page: required `name`, `thumbnailUrl`, `uploadDate` ([Google, video](https://developers.google.com/search/docs/appearance/structured-data/video)). No TV series or episode markup in v1: Google's [feature gallery](https://developers.google.com/search/docs/appearance/structured-data/search-gallery) has no such feature and brief 3 asks for supported types only |
+| Status codes | Old or foreign slug → 308 to the canonical (N-D5). Unknown or temporarily unpublished → 404 page with Discover links. Permanently REMOVED → 410. 18+ series: `noindex`, because guests are capped at 16+ (BR-1402) and would see a refusal |
+| Performance | LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 at p75 on mobile (NFR-PERF-06); poster is the LCP image, player code loads after it |
+| Language notice | Unreviewed machine translation shows "This description was translated automatically" + "Read in English" |
+| Events | `seo_landing_view {page_type, page_locale, referrer_class: search\|social\|direct\|other}` once per direct entry, plus the base screen's events |
+
+### V30 Public series page (layer of V08)
+- **Route:** `/{locale}/series/{slug}`. **Guard:** G-GUEST (text readable before the guest session exists). ISR ≤ 60 s.
+- **Purpose:** rank for the series title and story, then start episode 1 (brief 3.3).
+- **Layout:** V08 plus, in the server HTML and below its tabs: breadcrumb (Discover › Romance › title) → full synopsis (collapsed by CSS on compact, present in HTML) → "Watch free" (list of the free episodes as links to V31 with number, title, one-line summary) → "Characters" (approved character posters from S27 with name and a spoiler-free line) → "Available in" (audio and subtitle languages, linking to V34) → "More like this" (6 links).
+- **Controls → action:** as V08; free episode link → V31; language → V34; genre breadcrumb → V32.
+- **Data:** C-SERIES, C-SEO-PAGE, C-EPISODES (client side, per visitor). **Structured data:** `BreadcrumbList`; `VideoObject` for the trailer (public asset, `contentUrl`).
+- **States:** no reviewed synopsis in this locale → page works with the English synopsis (`lang="en"` on the block) and is `noindex`; no trailer → no `VideoObject`.
+- **Events:** SPC + V08.
+
+### V31 Public episode page (layer of V10)
+- **Route:** `/{locale}/series/{slug}/ep/{n}`, document request. **Guard:** G-GUEST.
+- **Purpose:** turn a search or shared link into a playing episode, with real text around the video.
+- **Layout:** a direct visit renders the player **in the document flow** (9:16, max 70vh on compact; V10 lg layout on desktop), muted autoplay when the resolver allows, then "Tap for sound". Below: breadcrumb, `h1` "Episode 3: The ring", series link, 2-4 sentence recap without spoilers for later episodes, transcript excerpt (first scene, free episodes only, from the published subtitle track), previous / next episode links, "About the series". Tapping the player or "Next episode" enters immersive V10 (same URL, `router.replace`).
+- **Controls → action:** play, next, languages → V10 rules; locked episode → V11 over the same page; Share → canonical URL.
+- **Data:** C-SERIES, C-SEO-PAGE, C-ACCESS + C-PLAY (client side). **Structured data:** free episodes: `VideoObject`; `contentUrl` is omitted because media URLs are tokenized (open issue: a crawlable preview rendition). Locked and premium episodes: none.
+- **Index:** free episodes follow the index gate; all others `noindex,follow` and never in the sitemap (N-D7).
+- **States:** Lock: text and cover stay readable, V11 offers on top; no hidden text that only crawlers can see.
+- **Events:** SPC + V10.
+
+### V32 Public genre page (layer of V07)
+- **Route:** `/{locale}/discover/genre/{slug}`. **Guard:** G-GUEST. ISR.
+- **Layout:** V07 with, in the server HTML: breadcrumb, `h1` in natural search wording ("Romance short dramas"), a human-written intro per locale (60-150 words, edited in A42), first 24 series as plain links, "Popular in {genre}" ranked list, related genres, languages with published series in this genre (→ V34). Pagination: `?page=n`, self-canonical, real `<a href>` links beside cursor loading.
+- **Controls → action:** as V07. Filter and sort combinations are not linked for crawlers and carry `noindex`.
+- **Data:** C-CATEGORY, C-SEO-PAGE. **States:** fewer than 3 published series in the locale's content languages → `noindex` (thin page) with "Show all languages".
+- **Events:** SPC + `category_view`.
+
+### V33 Public collection page (layer of V07)
+- **Route:** `/{locale}/discover/collection/{slug}`. **Guard:** G-GUEST. ISR.
+- **Layout:** 16:9 art, `h1`, editor's introduction, then each series with a 1-2 sentence reason to watch written by the editor (not the stock synopsis), byline "VYORA editors" and updated date, related collections.
+- **Data:** C-CATEGORY (collection), C-SEO-PAGE; content edited in A07 (items) and A42 Editorial (text, per locale).
+- **States:** scheduled or ended collection → 404 before the start, 308 to the successor or 410 after the end (editor's choice).
+- **Events:** SPC + `category_view {type: collection}`.
+
+### V34 Language landing page
+- **Route:** web `/{locale}/discover/language/{lang}`; app `/discover/language/:lang`. **Guard:** G-GUEST. ISR, indexable through the gate.
+- **Purpose:** "dramas in Uzbek", "короткие сериалы на русском": one page per content language, written in the visitor's locale (brief 3.3 "Languages"; target of V05 language tiles).
+- **Layout:** compact: breadcrumb → `h1` ("Short dramas in Oʻzbekcha") → counts from the catalog ("24 series with Uzbek audio · 61 with Uzbek subtitles") → human-written intro → Rails: "Uzbek audio", "Uzbek subtitles", "New in Uzbek", "Popular in Uzbek", genres available in this language → "How languages work" (choose audio and subtitles separately; labels "AI voice", "AI-assisted translation", BR-1107) → "Use VYORA in Oʻzbekcha" (only if the UI language exists). md+: posters 176, two-column header.
+- **Components:** Breadcrumb links, Rail, SeriesPoster, Badge `ai`, Chip, Button.
+- **Controls → action:** poster → V30/V08 · genre chip → V32 with `audio=` · "Watch in {language}" → sets content-language order (C-PREFS) and opens `/feed` · "Use VYORA in …" → same path in that locale + `vy_locale`.
+- **Data:** C-LANG-LANDING, C-SEO-PAGE. Counts include PUBLISHED tracks only (BR-1101).
+- **States:** E: no published series in this language → page is `noindex`: "No series in Қазақша yet" + "Browse all languages"; language unknown → 404. Deg: counts unavailable → hidden, never guessed.
+- **A11y:** each foreign-language name has `lang`; Arabic page mirrored.
+- **Events:** SPC, `content_language_set {lang, source: landing}`.
 
 ---
 
@@ -656,15 +762,15 @@ compact                                        lg
 - **Route:** `/studio/p/{p}/characters`. **Perm:** 14.
 - **Purpose:** all characters of the series, findable, comparable (brief 4).
 - **Layout:** toolbar (SearchBar `inline-filter`, role filter Main/Supporting, status Draft/In review/Approved/Locked, "New character") → grid of character Cards (canonical portrait or placeholder initials, name, role, GateChip G2, voices "3 of 5 languages", episodes count, continuity alerts) → multi-select → "Compare (3)" → CompareView.
-- **Controls → action:** New → Modal (name, role, description, personality; "Adult (18+)" confirmation required) → C-CHAR POST → S07 · card → S07 · Compare → CompareView of canonical refs.
+- **Controls → action:** New → Modal (name, role, description, personality; "Adult (18+)" confirmation required) → C-CHAR POST → S25 Candidates · "Find characters in scripts" (after G1) → C-CHAR-EXTRACT → review list (New / Matches an existing character / Ignore; age band and role editable) → C-CHAR · card → S07 · Compare → CompareView of canonical refs.
 - **States:** E: "No characters yet. Add one or import from the Story Bible."
 - **Events:** `character_created` (S).
 
 ### S07 Character reference manager
 - **Route:** `/studio/p/{p}/characters/{c}`. **Perm:** 14; approve G2: 16.
-- **Purpose:** identity profile, references, variations, voice, continuity and versions (J-32, STU-007, brief 4).
+- **Purpose:** identity profile, references, variations, voice, continuity and versions (J-32, STU-007, brief 4). Candidate selection, version compare, lock and consistency checks are in S25.
 - **Layout:** header: name, ID (`mono-md`), role, GateChip G2, "Canonical v3 · locked" Badge, actions (Generate references, Approve, Lock canonical, Restore version). Tabs: **Identity** (appearance: face, hair, eyes, build, distinctive marks; personality; history; adult age range; clothing presets with images; accessories) · **References** (ReferenceGallery: front, 3/4, profile, expressions, outfits; source tag Generated/Uploaded + rights record; set canonical; reject) · **Variations** (generated angles/expressions/lighting with similarity vs canonical where a similarity model is configured, else "Not measured"; never "identical": brief 12.4) · **Voice** (per language: library voice + licence, or cloned voice + consent record ID and scope; Audition; pronunciation notes) · **Scenes** (appearances with thumbnails and continuity state per scene) · **Versions** (approved designs, DiffView, restore).
-- **Controls → action:** edit → C-CHAR PATCH · Generate references → ModelPicker (`character.*`/`image.*`) + CostEstimate → C-AI-JOB → candidates → Select into references → C-CHAR-REF PATCH · upload reference (rights source required) → C-CHAR-REF POST · Approve G2 → C-APPROVAL (needs references selected + voice licence/consent ID per BR G2 evidence) · Lock canonical → C-CHAR lock · Restore → C-CHAR restore · Audition → C-AI-JOB `tts` (cheap) · assign voice → C-VOICES.
+- **Controls → action:** edit → C-CHAR PATCH · Generate references → ModelPicker (`character.*`/`image.*`) + CostEstimate → C-AI-JOB → candidates → Select into references → C-CHAR-REF PATCH · upload reference (rights source required) → C-CHAR-REF POST · Approve G2 → C-APPROVAL (needs references selected + voice licence/consent ID per BR G2 evidence) · Lock canonical / Restore → S25 (C-IDENTITY) · Audition → C-AI-JOB `tts` (cheap) · assign voice → C-VOICES.
 - **States:** real person named in prompt → blocked "Prompts can't name real people without a likeness release." (BR-1331) · voice consent missing for a language → Approve disabled "Russian voice needs a licensed voice or a consent record covering Russian." (BR-1109) · edit after approval → confirm "Scenes with Lena (12) will be marked stale." (BR-1003).
 - **Events:** `studio_job_submitted` (S), `gate_decision` (S) `{gate: G2}`.
 
@@ -702,7 +808,7 @@ compact                                        lg
 ```
 - **Layout:** lg: scene list (240, status pills, thumbnails) | preview player (9:16 at 360 wide, version switcher, Compare) + shot strip + job status | inspector (420) Tabs: **Details** (scene ID, location, characters with outfit preset, duration target, dialogue (read-only link to S04), framing, movement, lighting, visual style override, audio requirements, continuity constraints (Bible rules + scene-specific)) · **Prompt** (PromptEditor, template version, variables; full page = S12) · **Generation** (ModelPicker with router recommendation and exclusion reasons, CostEstimate, budget impact, attempt history) · **Review** (safety check result BR-1333, QC flags, Approve G4 / Reject). md (840-1199): inspector becomes a drawer; scene list collapses to a Select.
 - **Components:** Stepper `pipeline`, Timeline `mini`, VerticalVideoPlayer (preview, admin/studio preview token), CompareView, PromptEditor, ModelPicker, CostEstimate, JobStatus, GateChip, BudgetMeter, FormField/Select/Input, Banner.
-- **Controls → action:** field edits → C-SCENES PATCH (autosave) · Generate/Regenerate scene → C-ESTIMATE → (≤ threshold) C-SCENES generate → AI jobs per shot; (> USD 5 or over episode budget) "Request approval" → C-APPROVAL budget request (BR-1204) · Cancel → C-AI-JOB cancel · version switch / Compare → C-SCENES versions select · Approve → C-APPROVAL G4 · Reject → notes, scene back to draft · "Edit prompt" → S12 drawer · "Open in timeline" → S19.
+- **Controls → action:** field edits → C-SCENES PATCH (autosave) · Generate/Regenerate scene → C-ESTIMATE → (≤ threshold) C-SCENES generate → AI jobs per shot; (> USD 5 or over episode budget) "Request approval" → C-APPROVAL budget request (BR-1204) · Cancel → C-AI-JOB cancel · version switch / Compare → C-SCENES versions select · Approve → C-APPROVAL G4 (enabled when every shot has passed the premium stage in S26 or has a recorded waiver) · Reject → notes, scene back to draft · "Edit prompt" → S12 drawer · "Open in timeline" → S19.
 - **States:** STALE Banner "Lena's character changed (v4). Regenerate, or keep the current take (needs re-approval)." · G2 not approved for a character → Generate disabled "Approve Lena (G2) first" · FAILED transient exhausted → FAILED_NEEDS_REVIEW + "Retry (costs ~3.20 USD)" (≤ 5 manual retries/scene/day, BR-1228) · CONTENT_REJECTED → "Shot 4.2 failed: the model rejected the prompt (content policy). Edit the prompt or choose another model." (BRAND copy) · UNKNOWN_NEEDS_RECONCILE → "Waiting for the provider's status. We won't resubmit automatically." · budget exhausted (BR-1205) → Generate disabled + "Request budget".
 - **A11y:** inspector fields are standard forms; player has keyboard controls; status changes announced.
 - **Events:** `studio_job_submitted` (S) `{task_type: video.*, est_usd}`, `gate_decision` (S) `{gate: G4}`.
@@ -732,7 +838,7 @@ compact                                        lg
 ### S13 Video generation
 - **Route:** `/studio/p/{p}/episodes/{e}/generate`. **Perm:** 15.
 - **Purpose:** batch generation with estimates, status and take selection (STU-011).
-- **Layout:** summary bar ("18 shots ready · est. 41.20 USD · budget left 217.60 · needs approval: no") → pending table with per-row ModelPicker + estimate → primary "Generate 18 shots" → running jobs (JobStatus, attempt, provider, elapsed, Cancel) → outputs gallery with CompareView + "Use this take".
+- **Layout:** stage Select (Draft, default / Premium: only shots the director review passed, S26) → summary bar ("18 shots ready · est. 41.20 USD · budget left 217.60 · needs approval: no") → pending table with per-row ModelPicker + estimate → primary "Generate 18 shots" → running jobs (JobStatus, attempt, provider, elapsed, Cancel) → outputs gallery with CompareView + "Use this take".
 - **Controls → action:** Generate → C-ESTIMATE → C-AI-JOB batch (or approval request) · Cancel → C-AI-JOB cancel · Use take → C-SCENES versions select.
 - **States:** model excluded with reason ("Unavailable: provider circuit open", BR-1230) · UNKNOWN_NEEDS_RECONCILE as S09 · E: "Nothing to generate. Prepare shots in the Shot list."
 - **Events:** `studio_job_submitted` (S).
@@ -790,7 +896,7 @@ compact                                        lg
 
 ### S21 Quality review
 - **Route:** `/studio/p/{p}/episodes/{e}/qc`. **Perm:** 14.
-- **Purpose:** automated QC (G5) plus human checks before submission (brief 14, BR-1010).
+- **Purpose:** automated QC (G5) on the mastered file plus human checks before submission (brief 14, BR-1010, UR-12). Per-shot quality decisions are in S26.
 - **Layout:** QC report table (check, result Pass/Fail/Warn with icon, measured vs threshold, timestamps) + player with Timeline `review` markers + human checklist (story continuity, character consistency per scene (similarity where measured), flash check ≤ 3/s, subtitle readability) + GateChip G5.
 - **Controls → action:** "Re-run QC" → C-QC run · issue "Jump" → player seek · "Fix" → owning stage (S09/S15/S18/S19) · checklist ticks → saved with reviewer and time.
 - **States:** G5 failed: "2 blocking issues" (submission disabled) · stale report (inputs changed) → "Re-run QC".
@@ -816,6 +922,103 @@ compact                                        lg
 - **Layout:** DataTable (time, project, episode/scene/shot, task type, provider, model + version, attempt, JobStatus, duration, estimated vs actual cost, user) → DetailDrawer: inputs (prompt, references, seed if any, template version), outputs (asset previews), cost lines per attempt, error class, idempotency key, lineage links.
 - **Controls → action:** filters → C-AI-JOB list · export (CSV/JSON) → C-EXPORT-JOB · "Rate output 1-5" → model quality rating (feeds BR-1240 `quality`) · "Reuse prompt" → S12 with this prompt.
 - **States:** E: "No generations yet."
+
+### S25 Character identity lock and version compare
+- **Route:** `/studio/p/{p}/characters/{c}/identity?tab=&v=&compare=2,3`. **Perm:** 14; approve and lock: 16; generate: 15.
+- **Purpose:** choose, approve and lock the canonical face, body and voice of a character, and prove that later scenes still match it (brief 4; J-32). S07 edits references; S25 decides.
+
+```
++----------+-----------------------------------------------------------------------------------------------------+
+| STUDIO   | Contract Bride > Characters > Lena Vale   char_7f2c   Lead, 27   [G2 approved] [LOCKED v3 (lock)]   |
+| project  | [Candidates] [Canonical sheet] [Compare versions] [Consistency 2] [History]                         |
+| nav      +------------------------------------------------+----------------------------------------------------+
+|          | A: v2 superseded 10 Dec      B: v3 locked      | WHAT CHANGED  v2 -> v3                             |
+|          | +--------+ +--------+     +--------+ +--------+ | Eyes      hazel -> dark brown                     |
+|          | | front  | |  3/4   |     | front  | |  3/4   | | Voice RU  Library A -> Library B                  |
+|          | +--------+ +--------+     +--------+ +--------+ | Reason    "Screen test: eyes read too light"      |
+|          | +--------+ +--------+     +--------+ +--------+ | By Dilnoza, approved by admin, 12 Dec 14:20       |
+|          | |profile | |  body  |     |profile | |  body  | | IMPACT  12 scenes used v2: 9 regenerated, 3 STALE |
+|          | +--------+ +--------+     +--------+ +--------+ | SIMILARITY A/B  0.81 (method m1)                  |
+|          | Linked zoom [x]   Overlay [ ]   Kind [all v]   |   not proof of identity; threshold: calibrated     |
+|          +------------------------------------------------+----------------------------------------------------+
+|          | [Restore v2 as new draft]                       [New version]      [Submit for approval]  [Lock v4] |
++----------+-----------------------------------------------------------------------------------------------------+
+   Names, dates and scores are illustrative.
+```
+- **Layout:** lg: header (name, ID, role, adult age, GateChip G2, lock Badge with version) + Tabs. **Candidates:** 4-8 appearance concepts per round in CompareView (2-4 up), style filter (brief 4 beauty styles), Shortlist / Select / Reject with note; distinctiveness warning against the other characters of the series. **Canonical sheet:** slot grid by kind: front, three-quarter, side profile, full body, expressions (≥ 5), neutral light, outfits, key scenes; each slot shows source job, model and rights; beside it the permanent profile (face, eyes, hair, skin, distinctive marks, proportions, height, mannerisms, voice per language). **Compare versions:** wireframe. **Consistency:** DataTable of checks (scene, shot, take, method, score, threshold, verdict Pass / Warn / Fail / Not measured, continuity state) with the frame next to the canonical reference. **History:** versions with author, approver, reason, "used by" scenes.
+- **Components:** CompareView, ReferenceGallery, DiffView, GateChip, DataTable, CostEstimate, ModelPicker, Modal `reason` and `type-to-confirm`, Badge.
+- **Controls → action:** Generate candidates → C-ESTIMATE → C-CHAR-CAND · Select → creates draft version → C-IDENTITY · Fill missing slots → C-AI-JOB `character.sheet` with the selected concept as reference · Submit / Approve (G2) → C-IDENTITY + C-APPROVAL · **Lock** → C-IDENTITY lock (Modal: "After locking, v3 can't be edited. Changes need a new version and a new approval.") · New version → copies to draft, requires a reason · Restore v2 → new draft from v2 (never rewrites history) · check row: Regenerate shot → C-CONSISTENCY `regenerate` → S26 · Accept deviation (reason, e.g. "script: disguise in Ep 9") · False positive.
+- **Data:** C-IDENTITY, C-CHAR-CAND, C-CONSISTENCY, C-CONTINUITY, C-VOICES.
+- **States:** missing required slot → Submit disabled, slots listed · new version approved → scenes with the old version STALE (BR-1003) with count and cost estimate, nothing regenerates by itself · no similarity method configured → verdict "Not measured", human check required in S26 · method not calibrated (UR-02) → score shown, no verdict · never the words "identical" or "guaranteed" (brief 4, brief 12.4) · age under 18 or ambiguous with romantic or sensual styling → hard block, no override (BR-1332) · prompt names a real person → blocked (BR-1331) · production without a canonical version → scene generation for this character disabled.
+- **A11y:** compare pairs are grouped and named ("Front, version 2"); differences listed as text, not only visually.
+- **Events:** `studio_job_submitted` (S), `gate_decision` (S) `{gate: G2}`, `identity_locked` (S) `{version}`, `consistency_resolved` (S) `{resolution}`.
+
+### S26 Quality director review board
+- **Route:** `/studio/p/{p}/episodes/{e}/quality?stage=`; all projects: `/studio/quality`. **Perm:** view 14; decide 16; premium generation 15.
+- **Purpose:** move every shot through draft, director review, premium, technical QA and mastering, and regenerate only what fails (brief 5 "Cinematic Quality Director").
+
+```
++----------+--------------------------------------------------------------------------------------------------------+
+| STUDIO   | Ep 12 > Quality    Stage cost: drafts 2.10 . premium est. 31.40 USD   Budget [####---]   (?) (Av)      |
+|          +--------------+--------------+--------------+--------------+--------------+-----------------------------+
+|          | DRAFT (3)    | DIRECTOR (4) | PREMIUM (6)  | TECH QA (2)  | MASTERING    | SHOT 4.2  take 3 premium    |
+|          | 4.3 RUN 60%  | 4.1 director | 3.1 queued   | 2.4 FAIL     | Ep 12 master | +-------+  canonical ref    |
+|          | 4.4 ready    | 4.2 needs    | 3.2 RUN      |  hands, 0:03 | waits for    | | 9:16  |  [front][3/4]     |
+|          | 5.1 --       |   human      | 3.3 ready    | 2.5 pass     | 2 shots      | | take  |  Continuity: gala |
+|          |              | 5.2 sent back|              |              |              | +-------+  dress, scar L    |
+|          |              |              |              |              |              | Criteria      AI   Human    |
+|          |              |              |              |              |              | Skin          4    [ ]      |
+|          |              |              |              |              |              | Eyes          3    [ ]      |
+|          |              |              |              |              |              | Anatomy       2 !0:03 [ ]   |
+|          |              |              |              |              |              | [Pass] [Send back: 1 issue] |
++----------+--------------+--------------+--------------+--------------+--------------+-----------------------------+
+   AI = automated reviewer (model and version on hover). Values are illustrative.
+```
+- **Layout:** lg: five KanbanColumns (cards: thumbnail, shot, take, verdict, blocking criterion, cost so far) + review panel 440. Panel: take player with markers at defect timestamps, canonical references and continuity state beside it, CompareView of takes, **scorecard** grouped Visual (skin, facial expressions, anatomy, eyes, hair, clothing, lighting, shadows, reflections, movement, object interaction, camera stability, composition, depth of field, color grading, environment) and Audio (dialogue, emotional performance, voice consistency, pronunciation, lip sync, music balance, sound effects, noise, transitions): each row has the automated score with evidence, the human score 1-5 and a note; criteria that were not measured say so. Below: verdict, history of the shot. md: columns become Tabs; compact: queue with Pass / Send back (review mode).
+- **Stages:** Draft = cheapest eligible model, 1 take · Director review = framing, composition, identity, action · Premium = best eligible model per A43 recommendation · Technical QA = automated artifact, audio and BR-1010 checks per shot and on the assembly · Mastering = episode delivery file (S20 job), then G5 runs on that file (UR-12).
+- **Components:** KanbanColumn, VerticalVideoPlayer, CompareView, CostEstimate, JobStatus, GateChip, BudgetMeter, DataTable (list view toggle), Modal `reason`.
+- **Controls → action:** Generate drafts → C-ESTIMATE → C-SCENES generate `stage=draft` · Run director review → C-QUALITY · Pass → next stage · **Send back** → pick criteria + instruction → new take of that shot only (BR-1007) with the notes merged into the prompt (editable in S12 first) · Generate premium (n) → C-QUALITY premium-batch → estimate, approval above threshold (BR-1204) · Approve scene (G4) when all its shots passed → C-APPROVAL · Waive a criterion (reason, human only) · Create master → C-MASTER.
+- **Data:** C-QUALITY, C-CONSISTENCY, C-SCENES, C-COSTS.
+- **States:** automatic regeneration limit reached (UR-01: 2 per shot and stage) → "Needs human", no further automatic spend · automated reviewer not configured → human scorecard only, Banner "Automated review: awaiting configuration" · no premium model configured → Premium column "Awaiting configuration"; a draft can become final only with a reason, recorded · STALE (script or character changed) → card returns to Draft with the cause · budget exhausted → column paused · AI attractiveness scores are advisory and never block alone (brief 4) · mastering blocked while any shot is open, list shown.
+- **A11y:** "Move to…" and Pass / Send back buttons replace drag; defect markers also listed as text with timecodes.
+- **Events:** `quality_decision` (S) `{stage, verdict, criteria, reviewer: model|human}`, `studio_job_submitted` (S), `gate_decision` (S) `{gate: G4}`.
+
+### S27 Film branding kit
+- **Route:** `/studio/p/{p}/branding?tab=`. **Perm:** 42 (own project); approve kit version: 16 or 42.
+- **Purpose:** one visual identity per production, used by every poster, thumbnail, trailer card and campaign (brief 5 "Complete film branding system").
+- **Layout:** header: kit version ("Kit v2 · draft"), completeness "11 of 16 asset kinds approved", Submit kit. Tabs: **Direction** (logline, genre cues, palette, type pairing, do / don't, key art references; ≥ 3 directions in CompareView before one is chosen) · **Logo** (film and series logo as vector: typeset wordmark + symbol; light, dark, mono; localized title treatment per language) · **Posters** (main, ≥ 3 alternatives, season artwork; 2:3, 16:9, 1:1, 9:16 crops with safe zones) · **Character posters** (one per main character) · **Thumbnails** (per episode, streaming sizes) · **Titles** (opening title, trailer cards, closing credits: previews) · **Press kit** (synopsis, cast of characters, stills, logos, fact sheet) · **Ads and social covers** · **Versions**. Asset drawer shows the required record: project ID, asset ID, version, creation model, prompt, dimensions, format, brand version, licence, approval status.
+- **Components:** CompareView, Card, PromptEditor, ModelPicker, CostEstimate, DataTable, DiffView, Badge, Modal.
+- **Controls → action:** Generate concepts → C-ESTIMATE → C-PROMO (image job) · Shortlist / Select / Reject with note → C-PROMO decide · Edit title text → re-typesets the text layer, no new image · Localize titles → C-AI-JOB translate → reviewed per language · Upload (rights source required) → C-PROMO · Submit kit → C-BRANDKIT submit → approve · Export (SVG, PDF, PNG, transparent PNG, source) → C-PROMO exports · "Use in campaign" → S28.
+- **States:** first concept can't be approved alone: "Generate at least 3 concepts to compare" (brief 5) · poster or thumbnail shows a person without a link to a locked identity version of this project → Approve disabled "This face isn't a character of this series" (UR-05) · text inside the generated image → QA warning "Text is part of the picture. Use the title layer." · spelling or aspect check failed → listed · kit changed after approval → assets flagged "Made with kit v1" · image provider not configured → generation "Awaiting configuration", upload still works.
+- **A11y:** every asset needs alt text before approval (reused on V08, V30).
+- **Events:** `studio_job_submitted` (S) `{task_type: image.*}`, `brand_kit_approved` (S).
+
+### S28 Campaign builder
+- **Route:** `/studio/p/{p}/campaign` (list, start) and `/studio/p/{p}/campaign/{id}?step=`. **Perm:** 43 (own project); approval happens in A39 (44).
+- **Purpose:** from a finished film to a complete campaign waiting for one approval (brief 5, 13 steps and 17 deliverables).
+
+```
++----------+------------------------------------------------------------------------------------------------------+
+| STUDIO   | Contract Bride > Campaign "Launch, season 1"   DRAFT   AI est. 14.20 USD   [Run steps 4-9] [Submit]  |
+|          +----------------------------+-------------------------------------------------+-----------------------+
+|          | 1 Analysis            OK   | STEP 5  Vertical clips        Trailer editor    | DELIVERABLES 12 of 17 |
+|          | 2 Concept             OK   | Source: approved scenes, Ep 1-3 (no later       | [x] Film   [x] Logo   |
+|          | 3 Logo and posters    OK   |         plot turns: spoiler guard on)           | [x] Poster + 3 alt    |
+|          | 4 Trailers        REVIEW   | +-----+ +-----+ +-----+  hook 0-3 s variants    | [x] Character posters |
+|          |>5 Vertical clips     RUN   | | A   | | B   | | C   |  A question             | [~] Trailer           |
+|          | 6 Characters          --   | | 9:16| | 9:16| | 9:16|  B conflict             | [ ] 3 promo videos    |
+|          | 7 Behind the scenes SKIP   | +-----+ +-----+ +-----+  C cliffhanger          | [ ] IG  [ ] YT [ ] TT |
+|          | 8 Captions .. 9 SEO   --   | Cuts: TikTok 21 s . Reels 28 s . Shorts 45 s    | [ ] Captions, tags    |
+|          | 10 Calendar . 11 Packages  | [Regenerate B] [Edit cut] [Approve clips]       | [ ] Calendar, strategy|
+|          | 12 Results . 13 Learnings  | QA: aspect ok . text safe zone ok . music ok    | QA issues 1           |
++----------+----------------------------+-------------------------------------------------+-----------------------+
+```
+- **Layout:** lg: Stepper `pipeline` vertical (13 steps with state and responsible agent role) | step workspace (inputs, outputs with CompareView, notes) | deliverables checklist + Marketing QA results. Steps 1-11 are built here; 12-13 open A39 Results and Learnings. md: checklist becomes a drawer.
+- **Components:** Stepper, CompareView, VerticalVideoPlayer, Timeline `mini` (trim), PromptEditor, CostEstimate, LanguagePicker `admin-multi`, Card, Banner.
+- **Controls → action:** New campaign → C-MKT-CAMPAIGN POST (a draft is also created automatically when the film passes G5; paid steps wait) · Run step / Run remaining steps → C-ESTIMATE → steps/{n}/run, stops at the first step that needs a decision · edit any output → new version · Regenerate one item → that item only · Edit cut → trim and reorder approved scenes → `SOCIAL_EXPORT` render · Skip step 7 (reason) when there is no real production material · Propose calendar → C-CALENDAR · Submit for approval → A39.
+- **Data:** C-MKT-CAMPAIGN, C-PROMO, C-POSTS, C-CALENDAR, C-MKT-LINKS.
+- **States:** sources limited to approved scenes, locked characters and the approved kit (UR-05) · licence of a music track doesn't cover advertising or a territory → item blocked with the track named · same edit used on two platforms → QA warning "Make a platform cut" (brief 5) · provider missing → step "Awaiting configuration", manual upload allowed · copy claims without evidence ("#1 drama") → QA blocks · Submit disabled until QA has no blocking issue.
+- **Events:** `campaign_step_completed` (S) `{step}`, `campaign_submitted` (S).
 
 ---
 
@@ -850,7 +1053,7 @@ compact                                        lg
 | System               | AI spend vs budget (area + budget line)        | 1 Contract Bride  1.2M   61%   $3,210      |
 +----------------------+------------------------------------------------+--------------------------------------------+
 ```
-- **Layout:** lg: filter row → StatCard grid (DAU, MAU, new accounts, guest→account conversion, D1/D7 retention, watch time, net revenue, ARPDAU, unlock conversion, AI spend vs budget, estimated gross margin: PRD 1.1 definitions) → Charts (revenue by source, DAU + watch time, unlock funnel, AI spend vs budget) → Alerts panel (audit chain, wallet reconciliation mismatches BR-358, open circuits BR-1230, budgets ≥ 80 %, webhook failures, un-acknowledged Google purchases > 24 h BR-406, moderation SLA breaches BR-1310, schedule failures BR-1009) → Top series table. md: one column.
+- **Layout:** lg: filter row → StatCard grid (DAU, MAU, new accounts, guest→account conversion, D1/D7 retention, watch time, net revenue, ARPDAU, unlock conversion, AI spend vs budget, estimated gross margin: PRD 1.1 definitions; plus concurrent viewers → A46, marketing spend and acquisition cost → A36 (brief 3.6); estimates carry an "Estimate" chip and never share a card with measured values) → Charts (revenue by source, DAU + watch time, unlock funnel, AI spend vs budget) → Alerts panel (audit chain, wallet reconciliation mismatches BR-358, open circuits BR-1230, budgets ≥ 80 %, webhook failures, un-acknowledged Google purchases > 24 h BR-406, moderation SLA breaches BR-1310, schedule failures BR-1009) → Top series table. md: one column.
 - **Controls → action:** period/platform/TZ → C-KPI · test-data toggle (super admin only) → C-KPI `include_test` + TestDataBar · StatCard/Chart point → drill-down to A30/A24/A14 with the same filters · alert → its source screen.
 - **Data:** C-KPI. **States:** partial day hatched "Today so far"; analytics pipeline lag → Banner "Data delayed by 25 min"; first run with no data → StatCards show "No data yet" (never zeros that look real).
 
@@ -1070,12 +1273,12 @@ compact                                        lg
 ### A32 Platform settings
 - **Route:** `/admin/settings`. **Perm:** 36.
 - **Purpose:** global configuration, flags, kill switches, legal versions, integrations, test accounts (ADM-018, ADM-019).
-- **Layout:** Tabs `vertical`: **General** (registrations open, min_age per country BR-1400, guest max rating, served regions) · **Feature flags** (name, description, owner, state, rollout %, environment) · **Kill switches** (payments per provider, ads, AI providers, registrations, regions) · **Legal documents** (versions MAJOR.MINOR; publishing a MAJOR triggers re-acceptance, BR-1411) · **Integrations** (PSP, Apple and Google server notifications, ads, email, storage, CDN: Connected / Awaiting configuration / Error; credentials via MaskedKey) · **Recommendations** (BR-903 weights; must sum to 1.0; versioned, BR-913) · **Test accounts and tester allow-list** (BR-804) · **Studio policies** (`studio.allow_self_approval` default false) · **Security** (read-only: staff MFA enforcement, session limits, device limit 5, stream limit 2).
+- **Layout:** Tabs `vertical`: **General** (registrations open, min_age per country BR-1400, guest max rating, served regions) · **Feature flags** (name, description, owner, state, rollout %, environment) · **Kill switches** (payments per provider, ads, AI providers, registrations, regions) · **Legal documents** (versions MAJOR.MINOR; publishing a MAJOR triggers re-acceptance, BR-1411) · **Integrations** (PSP, Apple and Google server notifications, ads, email, storage, CDN, upload scanner, Search Console, Bing Webmaster Tools, GA4: Connected / Awaiting configuration / Error; credentials via MaskedKey) · **Recommendations** (BR-903 weights; must sum to 1.0; versioned, BR-913) · **Test accounts and tester allow-list** (BR-804) · **Studio policies** (`studio.allow_self_approval` default false) · **Security** (read-only: staff MFA enforcement, session limits, device limit 5, stream limit 2; operations in A45).
 - **Controls → action:** C-SETTINGS (each save versioned; disabling payment or audit protections needs four-eyes, BR-853; kill switches type-to-confirm + G-REAUTH). **Audited:** all; super admins notified (BR-858).
 
 ### A33 Approvals inbox (supporting screen)
 - **Route:** `/admin/approvals`. **Perm:** the permission of the requested action.
-- **Purpose:** second-person approvals (BR-853) and AI budget approvals (BR-1204).
+- **Purpose:** second-person approvals (BR-853) and AI budget approvals (BR-1204); campaign, brand-kit and automation requests link to A39, A44 and A37.
 - **Layout:** ApprovalCard list (type, initiator, DiffView of payload, reason, expiry 72 h) + filters (type, age).
 - **Controls → action:** Approve / Reject (reason) → C-APPROVALS. The initiator's own requests show disabled controls "You started this request" (BR-854). **Audited:** decisions.
 
@@ -1091,6 +1294,132 @@ compact                                        lg
 - **Purpose:** promo codes and free windows (ADM-020, BR-220..226).
 - **Layout (ALP):** columns (name, type FREE_WINDOW / CODE_COINS / CODE_UNLOCK / CODE_PREMIUM, window, regions, redemptions/max, coins issued/budget cap, status) → editor (constraints: dates, regions, new users only, max redemptions, budget cap) → code generation (single or batch).
 - **Controls → action:** C-PROMOS create/edit/deactivate. **Audited:** all.
+
+**Growth screens A36-A42, A44: shared rules.** Metric provenance is always visible: **Measured** (VYORA events, ledger), **Imported** (platform or search API, with "as of" time), **Estimated** (formula on hover). An unconnected account or source shows "Awaiting connection" in place of numbers, never zeros. No screen buys ads, followers or engagement, or creates social accounts (brief 3.4). Tables follow ALP.
+
+### A36 Marketing dashboard
+- **Route:** `/admin/marketing`. **Perm:** 47.
+- **Purpose:** what marketing produced and what it was worth in registrations, retention and revenue, not only views (brief 3.4, brief 5 "Marketing analytics").
+
+```
++----------------------+----------------------------------------------------------------------------------------------+
+| Growth               | Marketing   Period [Last 28 days v] Campaign [All v] Platform [All v] Country [All v]        |
+| > Marketing          +----------------------------------------------------------------------------------------------+
+|   Campaigns          | IMPORTED  as of 09:00     | MEASURED by VYORA           | COST                               |
+|   Calendar           | [Impressions 1.20M]       | [Site visits 18,400]        | [Spend $640]                       |
+|   Library            | [Reach 610k] [Views 830k] | [Registrations 1,120]       | [Cost per registration $0.57]      |
+|   Experiments        | [Engagement 4.1%]         | [First episode 902]         | [Attributed revenue $1,310]        |
+|   Accounts           | [Watch time 9.2k h]       | [Subscriptions 41]          | [D7 retention, attributed 19%]     |
+|   Brand kits         +---------------------------+-----------------------------+------------------------------------+
+|   SEO                | Funnel: impressions > clicks > visits > registrations > first episode > first payment        |
+|                      +----------------------------------------------------------------------------------------------+
+|                      | Campaign table: views, CTR, registrations, D7, revenue, spend, CAC, status                   |
+|                      | TikTok @vyora.global   Awaiting connection  [Connect]                                        |
++----------------------+----------------------------------------------------------------------------------------------+
+   All values illustrative.
+```
+- **Layout:** lg: filters → StatCard groups by provenance (impressions, reach, views, engagement, watch time, audience retention, follower growth, CTR | website visits, registrations, first episode views, episode completion, subscription and first coin conversions | campaign expenses, cost per acquisition, revenue attribution) → Chart `funnel` → campaign DataTable → "Awaiting my approval" and "Publishing problems" panels → best and worst posts by attributed registrations.
+- **Controls → action:** filters → C-MKT-METRICS · campaign row → A39 · post → post drawer · Record spend → C-MKT-SPEND (finance) · Import metrics CSV (when no API) → C-MKT-METRICS imports · Export → C-EXPORT-JOB.
+- **States:** attribution share shown ("62% of registrations have no campaign source", UR-08) · small numbers (< 30 conversions) → ratio hidden, "Too few to compare" · import failed → "as of" turns warning + Retry · platform definitions of a "view" differ: no cross-platform total without the note "Definitions differ by platform".
+- **Audited:** spend records, imports.
+
+### A37 Social accounts
+- **Route:** `/admin/marketing/accounts`. **Perm:** 47 (view), 45 (connect, automation; G-REAUTH).
+- **Purpose:** directory of authorised brand and regional accounts, who is responsible, and what each API connection may do (brief 3.4 "Multi-account management").
+- **Layout (ALP):** columns (platform, handle, region and language, purpose, owner, people with access, status Planned / Awaiting connection / Connected / Token expires in n days / Expired / Restricted by platform, capabilities Publish · Insights · Comments, posts left today, automation off/on until) → drawer: connection scopes, token health, platform limits with source and date, posting history, automation, Audit.
+- **Controls → action:** Add account record (no sign-up is performed; "Create the account on the platform first, with the founder's approval") → C-SOCIAL POST · Connect → platform OAuth in a new window → C-SOCIAL connect · Refresh / Disconnect · **Automation switch** (super admin: content kinds, languages, max posts per day, end date ≤ 90 days, type-to-confirm) → C-SOCIAL automation (UR-07) · Stop all publishing (kill switch) → C-SETTINGS.
+- **States:** platform constraints shown on the row: Instagram: professional accounts, 100 API posts per moving 24 h ([Meta docs](https://developers.facebook.com/docs/instagram-platform/content-publishing/); its carousel section says 50, so the lower value is used for carousels) · TikTok: posts from an unaudited API client are restricted to private viewing ([TikTok docs](https://developers.tiktok.com/doc/content-posting-api-reference-direct-post), read through search results) → status "Connected, private posts only until TikTok audits the app" · YouTube: default 100 uploads per day per project ([videos.insert](https://developers.google.com/youtube/v3/docs/videos/insert)); whether unverified projects are still limited to private uploads is UNVERIFIED (Google's pages disagree). Every platform also offers **Manual package** without any connection.
+- **Audited:** all; connect, disconnect and automation changes notify super admins.
+
+### A38 Content calendar
+- **Route:** `/admin/marketing/calendar?view=month|week|list`. **Perm:** 43 (edit), 47 (view).
+- **Purpose:** every planned and published post across accounts, campaigns and time zones.
+- **Layout:** lg: filter bar (account, campaign, language, status) → grid (month: chips; week: lanes per account with hours in the account's audience time zone) → post drawer 480 (preview in the platform frame, caption, hashtags, link, language version, schedule, approval, QA). compact: agenda list. Chip states: Idea · Draft · In approval · Approved · Scheduled · Published · Failed · Needs manual publishing (icon + text).
+- **Controls → action:** New post → media from A40 + account + caption → C-POSTS · Propose schedule → C-CALENDAR propose (shows the reason per slot: own data, or "no data yet: spread evenly") · drag or "Move to…" → C-POSTS schedule · Submit / Approve (n) → A39 rules · Open package → A39.
+- **States:** editing media, caption, link or account after approval → back to In approval (UR-06); moving the time keeps approval · over the platform limit → slot refused with the limit · missed slot (API down) → "Not published. Retry or publish manually"; never posted late by more than 60 min without confirmation · E: "Nothing planned. Start from a campaign."
+- **A11y:** grid is a table; list view has every action.
+- **Audited:** schedule, publish, mark published.
+
+### A39 Campaign detail and approvals
+- **Route:** `/admin/marketing/campaigns`, `/admin/marketing/campaigns/{id}?tab=`. **Perm:** 43; decide: 44.
+- **Purpose:** review once, approve, publish, learn (brief 5: "The owner should only need to approve the campaign").
+- **Layout:** list (ALP: campaign, production, stage, approvals, next post, registrations, spend). Detail: header (status Draft / In approval / Active / Paused / Completed / Cancelled, with "Changes requested" from the last decision, production, dates, goal and target) + Tabs: **Overview** (concept, audience, strategy, deliverables 12 of 17) · **Deliverables** (grid with preview, QA, approval) · **Posts** (per platform package) · **Approvals** (items to decide, DiffView against the last approved version) · **Links** (UTM links, clicks) · **Results** (metrics per post and funnel) · **Spend** · **Learnings** (what data supports, what it doesn't, proposals for the next campaign) · **Audit**.
+- **Controls → action:** Approve campaign / Approve selected / Request changes (comment → S28) → C-MKT-CAMPAIGN decisions (binds content hashes, UR-06; the author can't approve unless `studio.allow_self_approval`, then flagged) · Publish now → C-POSTS publish (API) · Download package (MP4 per platform, cover, caption, hashtags, alt text, link, AI-content label reminder) → then "Mark as published" + post URL → C-POSTS mark-published · Pause / Resume → C-MKT-CAMPAIGN · Create link → C-MKT-LINKS (target must be a VYORA page, UR-14) · Record spend → C-MKT-SPEND · Turn a learning into a template → C-MKT-CAMPAIGN.
+- **States:** publish failed → platform message, Retry (same post key, no double posting; unknown result → "Check the account before retrying") · account not connected → Publish becomes Download package · paused → scheduled posts held · results: "Not enough data yet" until 48 h after publishing.
+- **Audited:** decisions, publish, pause, spend.
+
+### A40 Media library
+- **Route:** `/admin/marketing/library`. **Perm:** 47 (view), 42-43 (edit).
+- **Purpose:** the approved, licensed media that posts and pages may use (brief 3.4 "Approved media library"; brief 5 asset record).
+- **Layout:** FilterBar (production, kind, platform format, language, character, approval, licence, brand version) → grid / DataTable toggle → drawer: preview, full record (project ID, asset ID, version, creation model, prompt, dimensions, format, brand version, licence and territory, approval), versions, "Used in" (posts, pages, experiments), lineage to A15.
+- **Controls → action:** Upload (rights source required; scanned before use) → C-PROMO · Approve / Reject → C-PROMO decide · Export formats → C-PROMO exports · Use in post → A38 · Withdraw (stops future use, lists live posts using it).
+- **States:** only approved, unexpired, scanned assets are selectable in posts · licence ends in < 30 days → warning; ended → future posts blocked, published ones listed for action · infected upload → quarantined, link to A45.
+- **Audited:** approve, withdraw, export.
+
+### A41 Experiments
+- **Route:** `/admin/marketing/experiments`, `/{id}`. **Perm:** 43; view 47.
+- **Purpose:** compare thumbnails, posters, trailer openings, captions and publishing times honestly (brief 5; BI-008).
+- **Layout:** list (name, type, surface, status Draft / Running / Ended / Concluded, result) → setup form (hypothesis, one primary metric, guardrail metric, 2-4 variants from A40, audience, split, sample size per variant with calculator, end date) → result page (per variant: exposures, outcomes, rate with interval; verdict A better / B better / No clear difference / Stopped early). Two types, labelled everywhere: **Controlled test** (random assignment on VYORA pages and feed: thumbnail, poster, trailer opening) and **Observed comparison** (platform posts at different times or with different captions: not randomised, "Other factors may explain this").
+- **Controls → action:** Create / Start / Stop / Conclude → C-EXPERIMENTS · Apply winner → updates the series artwork (A05, approval as usual) · Export.
+- **States:** before the planned sample or end date: numbers visible, verdict locked "Runs until 22 Dec or 4,000 views each" (UR-09) · assignment imbalance → Banner, result not usable · one running test per slot · minors and opted-out users excluded where required.
+- **Audited:** start, stop, conclude, apply.
+
+### A42 SEO dashboard
+- **Route:** `/admin/seo?tab=`. **Perm:** 48; view 47.
+- **Purpose:** search performance and control of what is indexable, per language (brief 3.3).
+- **Layout:** Tabs: **Performance** (StatCards: search impressions, clicks, CTR, average position (Imported), organic visits, registrations, viewing hours (Measured); Chart over time; tables by page, query, country, language, landing-page conversion) · **Pages** (ALP: path, type, locale, index state with the failing gate rule, title and description lengths, last crawl result, canonical) · **Translation gate** (localized texts waiting for review: source, translation, reviewer; Approve makes the page indexable) · **Redirects** (old → new, hits; loop and chain check) · **Editorial** (genre intros, collection texts, language pages, per locale) · **Sitemaps and robots** (URLs per sitemap, last build, robots preview) · **Connections** (Google Search Console, Bing Webmaster Tools, GA4).
+- **Controls → action:** Edit metadata → C-SEO-ADM pages (preview of the search snippet and social card) · Approve text → pages/{id}/review · Force `noindex` (reason) · Add redirect · Rebuild sitemaps · Connect → A32 Integrations.
+- **States:** not connected → "Awaiting configuration", measured organic data still works (referrer) · "Indexed pages" is the count of inspected URLs with their inspection date, because the Search Analytics API returns clicks, impressions, CTR and position but no index totals ([API](https://developers.google.com/webmaster-tools/v1/searchanalytics/query)) and URL Inspection works per URL ([API](https://developers.google.com/webmaster-tools/v1/urlInspection.index/inspect)) · recent days not final → hatched "Preliminary" · nobody can force `index` past the gate (UR-10).
+- **Audited:** metadata, gate decisions, redirects, noindex.
+
+### A43 Model benchmarks
+- **Route:** `/admin/ai/benchmarks`, `/suites/{id}`, `/runs/{id}`. **Perm:** 49; runs that cost money also need budget (33).
+- **Purpose:** choose models from our own identical tests, with dates, not from advertising or leaderboards (brief 5 "Continuous AI model research").
+- **Layout:** Tabs: **Recommendations** (per task type: current default, recommended model, reason, evidence run and date, "older than 90 days" warning) · **Runs** (ALP: suite, date, models, prompts, cost, status) · **Suites** (versioned prompts and reference assets; identical for all models) · **Models to check** (named in the brief or newly found: exists / not found / access, source URL, verified date). Run page: matrix models × criteria (quality, realism, motion, character consistency, facial expression, lip sync, camera control, prompt adherence, reference support, max duration, resolution, native audio, API availability, reliability, cost, latency, licence, content restrictions); each cell marked Measured / Human rated / Documented (source) / Not tested; CompareView of outputs per prompt.
+- **Controls → action:** New run → pick suite, models → C-ESTIMATE total → confirm → C-BENCH runs · **Rate blind** (outputs shuffled, model names hidden until submitted) → ratings · Publish recommendation (note required) → recommendations · "Apply to routing" → A10 with the change pre-filled (DiffView) · Export dated report.
+- **States:** model without credentials → listed "Awaiting configuration", not scored · fewer than 3 raters or 10 outputs → "Low confidence" · a failed output counts as a reliability failure and stays visible · budget USD 0 → only self-hosted models selectable (BR-1201) · most expensive is never preselected.
+- **Audited:** runs, recommendations, applied routing.
+
+### A44 Brand kits
+- **Route:** `/admin/brand`, `/admin/brand/{kit}?tab=`. **Perm:** view 47; edit 40; approve and activate 41.
+- **Purpose:** the corporate identity (and read access to production kits from S27) with versions, exports and checks (brief 5 "Corporate brand identity").
+- **Layout:** list: Corporate kit (active version) + production kits. Kit page Tabs: **Directions** (≥ 5 creative directions in CompareView: concept, main, secondary, symbol, wordmark, monogram, horizontal, vertical) · **Assets** (matrix kind × light / dark / mono / transparent; app icon, favicon, animated logo, intro, outro) · **Brand book** (sections of the brief: concept, mission, positioning, personality, construction, safe area, minimum sizes, misuse, colors with codes, typography, hierarchy, graphics, icons, photography, motion, UI, social) · **Checks** (similarity and trademark searches: registry, date, query, findings, who) · **Versions** (DiffView) · **Exports**.
+- **Controls → action:** New direction / upload vector → C-PROMO · Approve version, Activate → C-BRANDKIT · Export set (SVG, PDF, PNG, transparent PNG, source) · Add check record.
+- **States:** a raster or an image with rendered text as the logo → rejected "The final logo must be an editable vector with real type" · activation without a dated similarity check → blocked; UI never says "unique" or "available", only "No conflict found in {registry} on {date}" · VYORA is provisional (D-013): kit name is a field, renaming creates a new version · activating changes generated assets only; app and token changes show "Needs a release".
+- **Audited:** approve, activate, checks, exports.
+
+### A45 Security center
+- **Route:** `/admin/security?tab=sessions|risk|scans|sign-in|webhooks`. **Perm:** 50; staff session revoke and scan release: super admin + G-REAUTH.
+- **Purpose:** see and stop account, reward, upload and integration abuse in one place (brief 3.1).
+
+```
++----------------------+----------------------------------------------------------------------------------------------+
+| System               | Security   [Overview] [Sessions] [Risk flags 12] [Upload scans 1] [Sign-in] [Webhooks]       |
+|   Audit logs         +------------------------------------------------+---------------------------------------------+
+|   Settings           | Staff without MFA  0        Locked sign-ins  3  | FLAG rf_91c2  AD_FRAUD  score 80  OPEN     |
+| > Security           | Open flags         12       Infected files   1  | User u_3f..   Device d_77..  3 accounts    |
+|   System health      | Audit chain  verified 06:00                     | Signals  emulator +50, 4 accounts +30      |
+|                      +------------------------------------------------+ Timeline  18 credits in 2 h                 |
+|                      | Kind        Subject   Score  Age   Status       | [Clear]  [Confirm]  [Revoke sessions]      |
+|                      | AD_FRAUD    u_3f..    80     2 h   Open         | [Hold rewards]  [Open user]  [Open case]   |
+|                      | TAKEOVER    u_8a..    --     5 h   Open         | Reason (required)                          |
++----------------------+------------------------------------------------+---------------------------------------------+
+   Values illustrative.
+```
+- **Layout:** **Overview** (StatCards above + latest critical events) · **Sessions** (staff first, then search by user: device, platform, country, created, last active, MFA verified, flags such as refresh-token reuse or new country) · **Risk flags** (kinds: ad, referral or refund abuse, multi-account, chargeback, wallet mismatch, minor review, account takeover; score, signals, age) · **Upload scans** (file, uploader, type sniffed vs declared, scan engine, result Not scanned / Clean / Infected / Skipped / Error, quarantine) · **Sign-in** (failed attempts by account and network, lockouts, MFA resets) · **Webhooks** (per provider: last verified, signature failures, duplicates ignored).
+- **Controls → action:** Revoke session(s) → C-SEC sessions/revoke · Clear / Confirm flag (reason) → C-SEC risk-flags decide; confirmed reward fraud → reversals per BR-544 · Suspend → A02 rules · Rescan / Delete quarantined file / Release (super admin, reason) → C-SEC scans · Reset a user's MFA after support verification → revokes all sessions, user notified.
+- **States:** scanner not configured → "Upload scanning: awaiting configuration"; files stay Not scanned and external uploads are refused · users only see neutral messages (BR-545) · own account → actions disabled (BR-854) · IP shown hashed or as network, never raw.
+- **Audited:** every action, and views of a user's session list.
+
+### A46 System health and concurrency
+- **Route:** `/admin/system/health`. **Perm:** 51.
+- **Purpose:** is the viewer platform healthy now, how many people are watching, and how far are we from measured capacity (brief 3.2).
+- **Layout:** status row per component (API, database, playback and CDN, media workers, AI workers, scheduler, storage, email, payments: OK / Degraded / Down / Awaiting configuration, last heartbeat) → **Concurrency** (concurrent viewers now and peak, guests / registered, by country and platform; Chart `line` 24 h) → **API** (requests per second, p50 / p95 / p99, error rate vs NFR-PERF-04 lines) → **Database** (connections used / limit, slowest queries, replication or backup age) → **Cache** hit ratio → **Queues** (per queue: depth, oldest job, running, failed, dead-letter; media and AI shown apart from viewer queues) → **GPU** (utilisation, memory; only where a local worker reports) → **Capacity card** (last load test: date, commit, scenario, measured concurrent users, p95, bottleneck; "Not measured yet" until a test exists; 10k / 100k / 1M figures only as labelled model estimates).
+- **Controls → action:** period, auto-refresh 15 s (pausable) → C-HEALTH · queue row → A14 or S20 · Pause AI queues → C-JOBS (viewer playback unaffected) · Kill switches → A32 · open load-test report.
+- **Data:** concurrent viewers = live stream leases (heartbeat 30 s, TTL 60 s, BR-1421), sampled every minute; definition on hover.
+- **States:** metrics source silent > 2 min → component "Unknown", not OK · overload protection active → Banner "AI generation paused automatically. Browsing and playback are normal." · no data → "No samples yet".
+- **A11y:** status has icon + text; refresh announces only status changes.
+- **Audited:** pause and resume.
 
 ---
 
@@ -1131,9 +1460,30 @@ compact                                        lg
 | | | | | Audit logs | A31 |
 | | | | | Platform settings | A32 |
 
+**Briefs 3-5 → screen IDs**
+
+| Requirement | Source | ID |
+|---|---|---|
+| MFA, device and session management | brief 3.1 | V29, V25 (challenge), A45 |
+| Bot, abuse and fraud detection, upload scanning, webhook verification | brief 3.1 | A45, A19, A23 |
+| Concurrent sessions, queue depth, p95/p99, measured capacity, AI isolation | brief 3.2 | A46, A14 |
+| Public series, episode, genre, collection and language pages; hreflang, canonical, structured data | brief 3.3 | V30-V34 (contract SPC) |
+| SEO dashboard, machine-translation gate, redirects, sitemaps | brief 3.3 | A42 |
+| Account directory, calendar, drafts, approved library, captions, schedules, link tracking, attribution, reports | brief 3.4 | A36-A40 |
+| Executive dashboard additions (concurrent viewers, marketing spend, CAC; measured vs estimated) | brief 3.6 | A01, A36, A46 |
+| Character extraction, candidates, canonical sheet, lock, version history, consistency flags | brief 4 | S06, S07, S25, S26 |
+| Model research, identical-prompt evaluation, dated report, per-task recommendation | brief 5 | A43, A10 |
+| Quality director: draft, director review, premium, technical QA, mastering; per-shot regeneration | brief 5 | S26, S21, S20 |
+| Corporate identity: five directions, logo set, brand book, exports, similarity checks | brief 5 | A44 |
+| Film branding (logo, posters, character posters, thumbnails, titles, press kit, ads) | brief 5 | S27, A40 |
+| Campaign steps 1-11 and the 17 deliverables | brief 5 | S28 |
+| Campaign approval, publishing packages, analysis and learnings (steps 11-13) | brief 5 | A39, A38, A36 |
+| Thumbnail, poster, trailer opening, caption and time comparisons | brief 5 | A41 |
+| Authorized autonomous publication | briefs 3.4, 5 | A37 (automation switch) |
+
 Supporting screens added: A33 Approvals inbox (BR-853), A34 Publishing queue (G8), A35 Promotions (ADM-020); `/legal/accept`, `/account-suspended`, `/unavailable`, `/update-required`, merge prompt (NAVIGATION 5-6).
 
-Critical journeys (PRD 3.5) → screens: CJ-01..04 V01/V02/V10/V11 · CJ-05 V11 · CJ-06/07 V15 · CJ-08 V16 · CJ-09/10 V25 + V21 · CJ-11/12 V10 language sheet · CJ-13 A06 · CJ-14 S03/S04 · CJ-15 S07 · CJ-16 S09/S13 · CJ-17 S09/A14 · CJ-18 S16 · CJ-19 S15/S16.
+Critical journeys (PRD 3.5) → screens: CJ-01..04 V01/V02/V10/V11 · CJ-05 V11 · CJ-06/07 V15 · CJ-08 V16 · CJ-09/10 V25 + V21 · CJ-11/12 V10 language sheet · CJ-13 A06 · CJ-14 S03/S04 · CJ-15 S07 · CJ-16 S09/S13 · CJ-17 S09/A14 · CJ-18 S16 · CJ-19 S15/S16 · CJ-20 A34 · CJ-21 V02/V08/V10. Step-by-step flows: `USER_FLOWS.md`.
 
 ## 7. Sources
 - WCAG 2.2 (SC 1.4.10, 2.1.4, 2.2.1, 2.2.2, 2.4.11, 2.5.1, 2.5.7, 2.5.8, 3.2.6, 3.3.7, 3.3.8, 4.1.3): https://www.w3.org/TR/WCAG22/
@@ -1142,4 +1492,6 @@ Critical journeys (PRD 3.5) → screens: CJ-01..04 V01/V02/V10/V11 · CJ-05 V11 
 - Apple App Review Guidelines (native billing, Sign in with Apple; cited through PRD source S1): https://developer.apple.com/app-store/review/guidelines/
 - Google Play subscriptions (manage-subscription deep link, grace/hold messaging): https://developer.android.com/google/play/billing/subscriptions
 - Chrome autoplay policy ("Muted autoplay is always allowed"): https://developer.chrome.com/blog/autoplay
+- Google Search: [localized versions](https://developers.google.com/search/docs/specialty/international/localized-versions) · [spam policies](https://developers.google.com/search/docs/essentials/spam-policies) · [VideoObject](https://developers.google.com/search/docs/appearance/structured-data/video) · [structured data gallery](https://developers.google.com/search/docs/appearance/structured-data/search-gallery) · [Search Analytics API](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) · [URL Inspection API](https://developers.google.com/webmaster-tools/v1/urlInspection.index/inspect) (all read 2026-12-16)
+- Platform publishing: [Instagram content publishing](https://developers.facebook.com/docs/instagram-platform/content-publishing/) · [YouTube videos.insert](https://developers.google.com/youtube/v3/docs/videos/insert) (both read 2026-12-16) · [TikTok direct post](https://developers.tiktok.com/doc/content-posting-api-reference-direct-post) (search-result text only, page not reachable from this machine)
 - Internal: `docs/PRODUCT_REQUIREMENTS.md`, `docs/BUSINESS_RULES.md`, `docs/DECISIONS.md`, `docs/design/BRAND.md`, `packages/design-tokens/tokens.json`
