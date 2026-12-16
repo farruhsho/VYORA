@@ -633,7 +633,7 @@ export const SetAiBudgetRequestSchema = z.discriminatedUnion('scope', [
   }),
 ]);
 
-/** A producer asks for a larger project or episode budget (S22). A super admin decides. */
+/** A producer asks for a larger project or episode budget (S22). The owner decides. */
 export const RequestAiBudgetRequestSchema = z.strictObject({
   scope: BudgetScopeSchema.extract(['PROJECT', 'EPISODE']),
   projectId: IdSchema,

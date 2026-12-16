@@ -7,7 +7,7 @@
  * Runtime values that live in their own table are marked `table`: the registry then only holds the platform default.
  */
 import { z } from 'zod';
-import { CountryCodeSchema, LocalTimeSchema } from './common';
+import { CountryCodeSchema, LocalTimeSchema, TimeZoneSchema } from './common';
 import { ContentRatingSchema, IdentityCheckMethodSchema } from './generated/enums';
 import type { PermissionName } from './permissions';
 
@@ -17,7 +17,7 @@ interface SettingSpec<T extends z.ZodType = z.ZodType> {
   readonly description: string;
   /** Rules that define or use the value. UR-xx are proposals (USER_FLOWS section 6). */
   readonly refs: string;
-  /** Who may change it. Default: `platform.settings.edit` (super admin). */
+  /** Who may change it. Default: `platform.settings.edit` (owner). */
   readonly editableBy?: PermissionName;
   /** Needs founder approval before production. */
   readonly founder?: true;
@@ -85,11 +85,28 @@ export const SETTINGS = {
     'BR-109',
   ),
   'access.auto_unlock_daily_max': setting(int(0, 100), 20, 'Auto-unlocks per user per reward day', 'BR-215'),
-  'series.ads_per_unlock': setting(
-    int(1, 10),
-    3,
-    'Rewarded ads needed to unlock an episode',
-    'BR-112, BR-214',
+
+  // ---- rewarded unlocks (BR-214..219). Limits, duration and eligibility: rewarded_unlock_policies ----
+  'platform.time_zone': setting(
+    TimeZoneSchema,
+    'UTC',
+    'Time zone of the platform: the default of reports and of the reward reset',
+    'BR-216, BI-006',
+    { founder: true },
+  ),
+  'rewards.unlock.reset_time_zone': setting(
+    TimeZoneSchema.nullable(),
+    null,
+    'Midnight in this zone starts a new day for rewarded unlocks. null = platform.time_zone; Kyrgyzstan: Asia/Bishkek',
+    'BR-216',
+    { founder: true, editableBy: 'economy.reward_limit.edit' },
+  ),
+  'ads.coin_rewards.enabled': setting(
+    z.boolean(),
+    false,
+    'Offer rewarded ads for bonus coins too. Every such ad takes one slot of the daily limit of rewarded unlocks',
+    'BR-517',
+    { founder: true, editableBy: 'economy.reward_limit.edit' },
   ),
 
   // ---- coin economy ----
@@ -122,14 +139,14 @@ export const SETTINGS = {
     ],
     'Proposed coin pack ladder. Seeds the products table; the live catalog is products and price_points',
     'BR-405',
-    { ...assumed, founder: true, table: 'products', editableBy: 'economy.purchase_config.edit' },
+    { ...assumed, founder: true, table: 'products', editableBy: 'economy.price.edit' },
   ),
   'economy.web_purchase_daily_max': setting(
     z.strictObject({ count: int(0, 100), usdMinor: int(0, 1_000_000) }),
     { count: 5, usdMinor: 20_000 },
     'Web coin purchases per user per day: number and USD-equivalent cents',
     'BR-409',
-    { ...assumed, editableBy: 'economy.purchase_config.edit' },
+    { ...assumed, editableBy: 'economy.price.edit' },
   ),
 
   // ---- rewards and referral ----
@@ -169,10 +186,6 @@ export const SETTINGS = {
   ),
 
   // ---- advertising (a country row in ad_policy_rules overrides these) ----
-  'ads.ad_unlocks_per_day': setting(int(0, 50), 5, 'Ad unlocks per user per reward day', 'BR-214', {
-    table: 'ad_policy_rules',
-    editableBy: 'platform.ads.edit',
-  }),
   'ads.rewarded.enabled_countries': setting(
     CountryRuleSchema,
     { mode: 'ALL_EXCEPT', countries: [] },
@@ -184,25 +197,13 @@ export const SETTINGS = {
     table: 'ad_policy_rules',
     editableBy: 'platform.ads.edit',
   }),
-  'ads.rewarded.hourly_cap': setting(
-    int(0, 60),
-    6,
-    'Rewarded ads per user per rolling hour',
-    'BR-510',
-    adRule,
-  ),
-  'ads.rewarded.daily_cap': setting(
-    int(0, 200),
-    20,
-    'Rewarded ads per user per reward day',
-    'BR-510',
-    adRule,
-  ),
-  'ads.rewarded.cooldown_s': setting(int(0, 3600), 30, 'Seconds between two rewarded ads', 'BR-510', adRule),
+  'ads.rewarded.hourly_cap': setting(int(0, 60), 6, 'Coin ads per user per rolling hour', 'BR-510', adRule),
+  'ads.rewarded.daily_cap': setting(int(0, 200), 20, 'Coin ads per user per reward day', 'BR-510', adRule),
+  'ads.rewarded.cooldown_s': setting(int(0, 3600), 30, 'Seconds between two coin ads', 'BR-510', adRule),
   'ads.rewarded.device_daily_cap': setting(
     int(0, 500),
     30,
-    'Rewarded ads per device per day',
+    'Rewarded ads per device per day, all accounts and purposes',
     'BR-511',
     adRule,
   ),
@@ -216,23 +217,21 @@ export const SETTINGS = {
       editableBy: 'platform.ads.edit',
     },
   ),
-  'ads.rewarded.allow_premium': setting(z.boolean(), false, 'Offer rewarded ads to premium users', 'BR-501', {
+  'ads.rewarded.allow_premium': setting(z.boolean(), false, 'Offer rewarded ads to ad-free plans', 'BR-501', {
     editableBy: 'platform.ads.edit',
   }),
-  'ads.web_rewarded.enabled': setting(z.boolean(), false, 'Rewarded ads on the web', 'BR-520', {
-    editableBy: 'platform.ads.edit',
-  }),
-  'ads.web_rewarded.hourly_cap': setting(
-    int(0, 60),
-    2,
-    'Web rewarded ads per user per hour',
+  'ads.web_rewarded.enabled': setting(
+    z.boolean(),
+    false,
+    'Rewarded ads on the web. Works only with an ad provider whose reward the server can verify',
     'BR-520',
-    adRule,
+    { editableBy: 'platform.ads.edit' },
   ),
+  'ads.web_rewarded.hourly_cap': setting(int(0, 60), 2, 'Web coin ads per user per hour', 'BR-520', adRule),
   'ads.web_rewarded.daily_cap': setting(
     int(0, 200),
     5,
-    'Web rewarded ads per user per reward day',
+    'Web coin ads per user per reward day',
     'BR-520',
     adRule,
   ),
@@ -253,13 +252,6 @@ export const SETTINGS = {
   ),
 
   // ---- premium ----
-  'premium.web_grace_days': setting(
-    int(0, 30),
-    7,
-    'Days of access after a failed web renewal',
-    'BR-623',
-    assumed,
-  ),
   'premium.web_hold_until_day': setting(
     int(1, 60),
     30,
@@ -267,6 +259,17 @@ export const SETTINGS = {
     'BR-623',
     assumed,
   ),
+  'payments.gateway.retry_days': setting(
+    z.array(int(1, 30)).min(1).max(6),
+    [1, 3, 6],
+    'Days after a failed renewal charge of a bank gateway on which this server tries again',
+    'BR-626',
+    { ...assumed, editableBy: 'platform.payment_provider.manage' },
+  ),
+  'payments.checkout_ttl_min': setting(int(5, 1440), 30, 'Minutes a payment page can be paid', 'BR-416', {
+    ...assumed,
+    editableBy: 'platform.payment_provider.manage',
+  }),
   'premium.family_sharing': setting(z.boolean(), false, 'Apple Family Sharing for subscriptions', 'BR-621', {
     founder: true,
   }),
@@ -292,13 +295,18 @@ export const SETTINGS = {
     'BR-1400',
     { ...assumed, founder: true },
   ),
-  'account.max_devices': setting(int(1, 50), 5, 'Signed-in devices per account', 'BR-1420', assumed),
-  'account.max_streams': setting(int(1, 10), 2, 'Concurrent streams per account', 'BR-1421', assumed),
   'auth.reauth_max_age_min': setting(
     int(1, 60),
     5,
     'Minutes a re-authentication stays fresh',
     'G-REAUTH',
+    assumed,
+  ),
+  'auth.reauth_report_max_age_min': setting(
+    int(5, 120),
+    30,
+    'Minutes a re-authentication stays fresh for reading the full financial reports',
+    'G-REAUTH, BR-858',
     assumed,
   ),
   'auth.mfa.max_attempts': setting(
@@ -312,9 +320,9 @@ export const SETTINGS = {
 
   // ---- governance ----
   'admin.four_eyes.coin_grant_threshold': setting(
-    int(0, 1_000_000),
+    int(0, 5000),
     5000,
-    'Coin grant above which a second approver is needed',
+    'Coin grant above which a second approver or the owner is needed',
     'BR-853',
     assumed,
   ),
@@ -330,6 +338,15 @@ export const SETTINGS = {
     false,
     'Let a producer approve own language versions and publications; such records are flagged',
     'ROLE-005',
+  ),
+
+  // ---- statistics (BR-765) ----
+  'analytics.valid_view': setting(
+    z.strictObject({ minSeconds: int(1, 120), minPercent: int(1, 100), dedupeMinutes: int(1, 1440) }),
+    { minSeconds: 10, minPercent: 30, dedupeMinutes: 30 },
+    'A valid view needs one of the two minimums; a viewer counts once per episode within the window',
+    'BR-765',
+    assumed,
   ),
 
   // ---- recommendations ----
@@ -413,7 +430,7 @@ export const SETTINGS = {
     'BR-1203',
   ),
   'ai.job_cost_cap_factor': setting(
-    num(1, 5),
+    num(1, 2),
     2,
     'Spend cap of a job as a multiple of the estimate',
     'BR-1224',
@@ -563,7 +580,9 @@ export const FEATURE_FLAGS = {
   'payments.stripe': { enabled: true, isKillSwitch: true, description: 'Web payments' },
   'payments.apple': { enabled: true, isKillSwitch: true, description: 'App Store purchases' },
   'payments.google': { enabled: true, isKillSwitch: true, description: 'Google Play purchases' },
+  'payments.gateway': { enabled: true, isKillSwitch: true, description: 'Hosted checkout of other banks' },
   ads: { enabled: true, isKillSwitch: true, description: 'All advertising' },
+  rewarded_unlocks: { enabled: true, isKillSwitch: true, description: 'Unlocking with a rewarded ad' },
   ai_generation: { enabled: true, isKillSwitch: true, description: 'New AI generation jobs' },
   marketing_publishing: { enabled: true, isKillSwitch: true, description: 'Publishing to social accounts' },
   viewer_mfa: { enabled: false, isKillSwitch: false, description: 'Two-step sign-in for viewers (AUTH-010)' },

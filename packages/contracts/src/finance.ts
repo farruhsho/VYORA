@@ -1,14 +1,19 @@
 /**
- * Revenue, expenses, refunds, reconciliation, wallet overrides, financial exports.
+ * Payments, refunds, settlements, bank lines, expenses, reconciliation, wallet overrides and the owner's reports.
  * Schemas for routes/finance.routes.ts. Name prefixes: Finance*. Conventions: README.md.
  *
  * - Staff never send a price, a balance or a refund amount: the server computes them (BR-355). Coins of a grant are the
  *   only amount a person chooses.
  * - There is no route that takes coins from a wallet freely. Coins leave by refund clawback, or by the reversal of one
  *   ledger row (BR-359).
- * - `executedOrPending` answers tell whether the action ran or waits for a second person (BR-853).
+ * - `executedOrPending` answers tell whether the action ran or waits for a second person (BR-853). The owner may decide
+ *   alone; that is flagged (BR-859).
+ * - Finance works with lists and records (`finance.operations.*`). The full reports - revenue, cash flow, expenses as a
+ *   whole, profit - are for the owner, after a fresh re-authentication (BR-858).
+ * - CONFIRMED is money that a provider settled, a network finalized or a bank booked. ESTIMATED is everything else. The
+ *   two are separate fields and are never added up (BR-890).
  * - Report amounts are USD in micros at the rate of the transaction day (BR-415). Estimates are separate fields.
- * - CSV files: admin.createExport. Marketing spend: marketing domain.
+ * - CSV, XLSX and PDF files: admin.createExport. Marketing spend: marketing domain.
  */
 import { z } from 'zod';
 import { AdminEpisodeRefSchema, AdminStaffRefSchema, AdminUserRefSchema } from './admin';
@@ -44,9 +49,12 @@ import {
 } from './common';
 import {
   ActorTypeSchema,
+  AdNetworkSchema,
   AdminReasonCodeSchema,
   BillingEventTypeSchema,
   BillingStoreSchema,
+  CashFlowCategorySchema,
+  ClientPlatformSchema,
   CoinBucketSchema,
   CoinOperationTypeSchema,
   CoinSourceSchema,
@@ -56,18 +64,32 @@ import {
   EntitlementStateSchema,
   ExpenseCategorySchema,
   ExpenseSourceSchema,
+  FinanceImportKindSchema,
+  FinanceImportStatusSchema,
+  FinanceSourceTypeSchema,
+  MatchStatusSchema,
   MetricBasisSchema,
+  PaymentEventTypeSchema,
   PaymentKindSchema,
+  PaymentMethodKindSchema,
   PaymentStatusSchema,
+  ProviderSettlementStatusSchema,
   ReconciliationIssueSchema,
   ReconciliationItemStatusSchema,
   ReconciliationKindSchema,
   RefundInitiatorSchema,
   RefundKindSchema,
   RefundStatusSchema,
+  RewardFailureCodeSchema,
+  RewardedUnlockStatusSchema,
   RunStatusSchema,
+  SettlementLineTypeSchema,
+  SettlementStatusSchema,
   StoreEnvironmentSchema,
   SubscriptionStatusSchema,
+  TaxKindSchema,
+  ThreeDsStatusSchema,
+  UnlockScopeSchema,
   UnlockSourceSchema,
   VerificationStateSchema,
 } from './generated/enums';
@@ -293,6 +315,55 @@ export const FinanceCreateAccessGrantRequestSchema = z.discriminatedUnion('scope
 ]);
 export type FinanceCreateAccessGrantRequest = z.infer<typeof FinanceCreateAccessGrantRequestSchema>;
 
+// ---- rewarded unlocks (BR-214..219) ------------------------------------------------------------
+
+/** Every attempt with its proof. Coin unlocks are in listUnlocks. */
+export const FinanceRewardedUnlockSchema = z.object({
+  id: IdSchema,
+  user: AdminUserRefSchema,
+  scope: UnlockScopeSchema,
+  target: z.object({ id: IdSchema, title: z.string() }),
+  requestedEpisode: AdminEpisodeRefSchema.nullable(),
+  status: RewardedUnlockStatusSchema,
+  failureCode: RewardFailureCodeSchema.nullable(),
+  platform: ClientPlatformSchema,
+  network: AdNetworkSchema,
+  countryCode: CountryCodeSchema.nullable(),
+  adSessionId: IdSchema.nullable(),
+  /** Event id of the network. Each one can unlock at most once. */
+  providerEventId: z.string().nullable(),
+  verificationState: VerificationStateSchema.nullable(),
+  policyVersion: z.int(),
+  /** Counter of the person before and after, `14 -> 15`. Null until UNLOCKED. */
+  rewardDay: IsoDateSchema.nullable(),
+  counterBefore: count.nullable(),
+  counterAfter: count.nullable(),
+  dailyLimit: count,
+  riskScore: z.int(),
+  createdAt: IsoDateTimeSchema,
+  verifiedAt: IsoDateTimeSchema.nullable(),
+  unlockedAt: IsoDateTimeSchema.nullable(),
+  accessExpiresAt: IsoDateTimeSchema.nullable(),
+  reversedAt: IsoDateTimeSchema.nullable(),
+  reverseReason: AdminReasonCodeSchema.nullable(),
+  isTest: z.boolean(),
+});
+export type FinanceRewardedUnlock = z.infer<typeof FinanceRewardedUnlockSchema>;
+export const FinanceRewardedUnlockPageSchema = pageOf(FinanceRewardedUnlockSchema);
+export const FinanceRewardedUnlockListQuerySchema = pageQuery({
+  userId: IdSchema.optional(),
+  seriesId: IdSchema.optional(),
+  status: queryList(RewardedUnlockStatusSchema).optional(),
+  failureCode: queryList(RewardFailureCodeSchema).optional(),
+  platform: ClientPlatformSchema.optional(),
+  network: AdNetworkSchema.optional(),
+  countryCode: CountryCodeSchema.optional(),
+  minRiskScore: queryInt(0, 100).optional(),
+  includeTest: queryBoolean().default(false),
+  ...DATE_RANGE_SHAPE,
+  sort: sortBy(['createdAt', 'riskScore'], '-createdAt'),
+});
+
 // ---- premium (A02, A21) ------------------------------------------------------------------------
 
 /** One step in the life of an entitlement, normalized over all stores. */
@@ -352,7 +423,7 @@ export const FinancePremiumSchema = z.object({
 });
 export type FinancePremium = z.infer<typeof FinancePremiumSchema>;
 
-/** Starts now or after the latest complimentary period (BR-612). More than 90 days waits for a second person. */
+/** Starts now or after the latest complimentary period (BR-612). More than 90 days waits for the owner. */
 export const FinanceCompPremiumRequestSchema = z.strictObject({
   planId: IdSchema,
   days: z.int().min(1).max(365),
@@ -376,7 +447,11 @@ export const FinanceSubscriptionSchema = z.object({
   user: AdminUserRefSchema,
   plan: PlanRefSchema,
   provider: BillingStoreSchema,
+  /** Which gateway; empty for Stripe and the stores. */
+  providerKey: z.string(),
   storeProductId: z.string(),
+  /** Gateways only: this server charges the saved card then (BR-626). */
+  nextChargeAt: IsoDateTimeSchema.nullable(),
   status: SubscriptionStatusSchema,
   autoRenew: z.boolean(),
   currentPeriodStart: IsoDateTimeSchema,
@@ -424,8 +499,10 @@ export const FinancePaymentListQuerySchema = pageQuery({
   q: z.string().trim().min(4).max(200).optional(),
   userId: IdSchema.optional(),
   provider: BillingStoreSchema.optional(),
+  providerKey: z.string().max(48).optional(),
   kind: queryList(PaymentKindSchema).optional(),
   status: queryList(PaymentStatusSchema).optional(),
+  settlementStatus: queryList(SettlementStatusSchema).optional(),
   issue: FinancePaymentIssueSchema.optional(),
   includeTest: queryBoolean().default(false),
   /** Window of `purchasedAt`. */
@@ -437,16 +514,28 @@ export const FinancePaymentSchema = z.object({
   id: IdSchema,
   user: AdminUserRefSchema,
   provider: BillingStoreSchema,
+  /** Which gateway; empty for Stripe and the stores. */
+  providerKey: z.string(),
+  methodKind: PaymentMethodKindSchema.nullable(),
   kind: PaymentKindSchema,
   /** Null for a product that is not in the catalog. */
   product: z.object({ id: IdSchema, sku: z.string() }).nullable(),
   storeProductId: z.string().nullable(),
   providerTransactionId: z.string(),
+  /** Authorized, captured or failed. Whether the money reached the bank is `settlementStatus`. */
   status: PaymentStatusSchema,
+  authorizedAt: IsoDateTimeSchema.nullable(),
+  capturedAt: IsoDateTimeSchema.nullable(),
+  /** PENDING = the provider still holds the money; SETTLED = paid out (BR-891). */
+  settlementStatus: SettlementStatusSchema,
+  settledAt: IsoDateTimeSchema.nullable(),
   /** BR-414. All in the currency of `gross`. */
   gross: MoneySchema,
   taxMinor: z.int().min(0),
+  /** ESTIMATED until a report of the provider names the real value. */
+  taxBasis: MetricBasisSchema.exclude(['PROJECTED']),
   feeMinor: z.int().min(0),
+  feeBasis: MetricBasisSchema.exclude(['PROJECTED']),
   netMinor: z.int(),
   /** Null until the rate of the day is known. */
   usdGrossMicros: UsdMicrosSchema.nullable(),
@@ -523,6 +612,18 @@ export const FinancePaymentDetailSchema = FinancePaymentSchema.extend({
   creditOperationId: IdSchema.nullable(),
   lot: FinanceCoinLotSchema.nullable(),
   refunds: z.array(FinanceRefundSchema),
+  threeDsStatus: ThreeDsStatusSchema.nullable(),
+  settlementId: IdSchema.nullable(),
+  /** Everything that happened to the payment, oldest first. Append-only. */
+  events: z.array(
+    z.object({
+      type: PaymentEventTypeSchema,
+      providerStatus: z.string().nullable(),
+      amount: MoneySchema.nullable(),
+      actorType: ActorTypeSchema,
+      occurredAt: IsoDateTimeSchema,
+    }),
+  ),
 });
 export type FinancePaymentDetail = z.infer<typeof FinancePaymentDetailSchema>;
 
@@ -535,12 +636,14 @@ export const FinanceRefundPreviewSchema = z.object({
   /**
    * AUTOMATIC     within 14 days and no coin spent: the person has a right to it
    * DISCRETIONARY finance decides
+   * MANUAL        finance decides and then asks the bank in writing, because the gateway has no refund call. The refund
+   *               stays PENDING until a settlement report or the bank statement shows it
    * STORE         Apple or Google decides about its own sales (BR-724)
    * CLOSED        already refunded, disputed or never completed
    */
-  eligibility: z.enum(['AUTOMATIC', 'DISCRETIONARY', 'STORE', 'CLOSED']),
+  eligibility: z.enum(['AUTOMATIC', 'DISCRETIONARY', 'MANUAL', 'STORE', 'CLOSED']),
   amount: MoneySchema,
-  /** Above USD 100 a second person decides (BR-853). */
+  /** Above USD 100 the owner decides (BR-853). */
   needsApproval: z.boolean(),
   clawback: z.object({
     total: CoinsSchema,
@@ -720,7 +823,7 @@ export const FinanceReconciliationItemSchema = z.object({
   kind: ReconciliationKindSchema,
   issue: ReconciliationIssueSchema,
   status: ReconciliationItemStatusSchema,
-  /** `payment`, `refund`, `subscription`, `entitlement` or `wallet`. */
+  /** `payment`, `refund`, `subscription`, `entitlement`, `wallet`, `provider_settlement` or `bank_statement_line`. */
   entityType: z.string(),
   entityId: IdSchema.nullable(),
   /** Id at the provider. A Google purchase token is shortened, because it works like a key. */
@@ -747,6 +850,217 @@ export const FinanceResolveReconciliationItemRequestSchema = z.strictObject({
 export type FinanceResolveReconciliationItemRequest = z.infer<
   typeof FinanceResolveReconciliationItemRequestSchema
 >;
+
+// ---- settlements of providers, stores and ad networks (BR-891, BR-892) --------------------------
+
+const MinorSchema = z.int();
+/** One payout. gross - refunds - chargebacks - fees - withheld tax + adjustments = net, checked by the database. */
+export const FinanceSettlementSchema = z.object({
+  id: IdSchema,
+  sourceType: FinanceSourceTypeSchema,
+  /** Provider key, `apple-app-store`, `google-play` or the ad network. */
+  sourceKey: z.string(),
+  settlementRef: z.string(),
+  /** EXPECTED = computed from payments, no report yet. MATCHED = found on the bank statement. */
+  status: ProviderSettlementStatusSchema,
+  periodStart: IsoDateSchema,
+  periodEnd: IsoDateSchema,
+  currency: CurrencyCodeSchema,
+  grossMinor: MinorSchema,
+  refundsMinor: MinorSchema,
+  chargebacksMinor: MinorSchema,
+  feesMinor: MinorSchema,
+  taxWithheldMinor: MinorSchema,
+  adjustmentsMinor: MinorSchema,
+  netMinor: MinorSchema,
+  payoutExpectedOn: IsoDateSchema.nullable(),
+  paidOutOn: IsoDateSchema.nullable(),
+  /** Lines without a payment or refund here, or with another amount. */
+  unmatchedLines: count,
+  isOverdue: z.boolean(),
+  isTest: z.boolean(),
+});
+export type FinanceSettlement = z.infer<typeof FinanceSettlementSchema>;
+export const FinanceSettlementPageSchema = pageOf(FinanceSettlementSchema);
+export const FinanceSettlementListQuerySchema = pageQuery({
+  sourceType: FinanceSourceTypeSchema.optional(),
+  sourceKey: z.string().max(64).optional(),
+  status: queryList(ProviderSettlementStatusSchema).optional(),
+  isOverdue: queryBoolean().optional(),
+  includeTest: queryBoolean().default(false),
+  ...DATE_RANGE_SHAPE,
+  sort: sortBy(['periodEnd', 'netMinor'], '-periodEnd'),
+});
+export const FinanceSettlementDetailSchema = FinanceSettlementSchema.extend({
+  /** At most 1000; all of them: export SETTLEMENTS. Lines with a difference first. */
+  lines: z.array(
+    z.object({
+      id: IdSchema,
+      type: SettlementLineTypeSchema,
+      providerTransactionId: z.string().nullable(),
+      paymentId: IdSchema.nullable(),
+      refundId: IdSchema.nullable(),
+      grossMinor: MinorSchema,
+      feeMinor: MinorSchema,
+      netMinor: MinorSchema,
+      /** What this platform expected. Null when nothing matches. */
+      expectedNetMinor: MinorSchema.nullable(),
+      occurredOn: IsoDateSchema.nullable(),
+      matchStatus: MatchStatusSchema,
+    }),
+  ),
+  bankLines: z.array(z.object({ id: IdSchema, bookedOn: IsoDateSchema, amountMinor: MinorSchema })),
+});
+export type FinanceSettlementDetail = z.infer<typeof FinanceSettlementDetailSchema>;
+
+// ---- imports and bank statement (BR-892, BR-893) -----------------------------------------------
+
+const ColumnSchema = text(1, 100);
+/** Header names of a CSV statement. Either one signed `amount` column, or `credit` and `debit`. */
+export const FinanceBankColumnsSchema = z
+  .strictObject({
+    bookedOn: ColumnSchema,
+    dateFormat: z.enum(['YYYY-MM-DD', 'DD.MM.YYYY', 'DD/MM/YYYY', 'MM/DD/YYYY']),
+    amount: ColumnSchema.optional(),
+    credit: ColumnSchema.optional(),
+    debit: ColumnSchema.optional(),
+    decimalSeparator: z.enum(['.', ',']),
+    reference: ColumnSchema.optional(),
+    counterparty: ColumnSchema.optional(),
+    description: ColumnSchema.optional(),
+    balance: ColumnSchema.optional(),
+  })
+  .refine((c) => (c.amount !== undefined) !== (c.credit !== undefined && c.debit !== undefined), {
+    path: ['amount'],
+    error: 'Name either the amount column, or the credit and the debit column',
+  });
+export type FinanceBankColumns = z.infer<typeof FinanceBankColumnsSchema>;
+
+/**
+ * A file that was uploaded before, or the API of the provider when `assetId` is absent. The same file twice changes nothing.
+ * A bank statement stores a label of the account, never its number.
+ */
+export const FinanceCreateImportRequestSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('PROVIDER_SETTLEMENT'),
+    sourceType: FinanceSourceTypeSchema,
+    sourceKey: text(1, 64),
+    assetId: IdSchema.optional(),
+    period: z.strictObject({ from: IsoDateSchema, to: IsoDateSchema }).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('AD_REPORT'),
+    sourceKey: AdNetworkSchema,
+    assetId: IdSchema.optional(),
+    period: z.strictObject({ from: IsoDateSchema, to: IsoDateSchema }).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('BANK_STATEMENT'),
+    accountLabel: text(1, 64),
+    currency: CurrencyCodeSchema,
+    assetId: IdSchema,
+    columns: FinanceBankColumnsSchema,
+  }),
+]);
+export type FinanceCreateImportRequest = z.infer<typeof FinanceCreateImportRequestSchema>;
+export const FinanceImportSchema = z.object({
+  id: IdSchema,
+  kind: FinanceImportKindSchema,
+  status: FinanceImportStatusSchema,
+  sourceType: FinanceSourceTypeSchema.nullable(),
+  sourceKey: z.string(),
+  fileAssetId: IdSchema.nullable(),
+  periodStart: IsoDateSchema.nullable(),
+  periodEnd: IsoDateSchema.nullable(),
+  rowCount: count,
+  acceptedCount: count,
+  rowErrors: z.array(z.object({ row: count, code: z.string(), message: z.string() })),
+  createdBy: AdminStaffRefSchema.nullable(),
+  createdAt: IsoDateTimeSchema,
+  finishedAt: IsoDateTimeSchema.nullable(),
+});
+export type FinanceImport = z.infer<typeof FinanceImportSchema>;
+export const FinanceImportPageSchema = pageOf(FinanceImportSchema);
+export const FinanceImportListQuerySchema = pageQuery({
+  kind: FinanceImportKindSchema.optional(),
+  sort: sortBy(['createdAt'], '-createdAt'),
+});
+
+export const FinanceBankLineSchema = z.object({
+  id: IdSchema,
+  accountLabel: z.string(),
+  bankReference: z.string(),
+  bookedOn: IsoDateSchema,
+  /** Positive = money came in. */
+  amountMinor: MinorSchema,
+  currency: CurrencyCodeSchema,
+  balanceAfterMinor: MinorSchema.nullable(),
+  counterparty: z.string().nullable(),
+  description: z.string().nullable(),
+  category: CashFlowCategorySchema,
+  matchStatus: MatchStatusSchema,
+  settlementId: IdSchema.nullable(),
+  expenseId: IdSchema.nullable(),
+  matchedBy: AdminStaffRefSchema.nullable(),
+  matchedAt: IsoDateTimeSchema.nullable(),
+  isTest: z.boolean(),
+});
+export type FinanceBankLine = z.infer<typeof FinanceBankLineSchema>;
+export const FinanceBankLinePageSchema = pageOf(FinanceBankLineSchema);
+export const FinanceBankLineListQuerySchema = pageQuery({
+  accountLabel: z.string().max(64).optional(),
+  matchStatus: queryList(MatchStatusSchema).optional(),
+  category: queryList(CashFlowCategorySchema).optional(),
+  includeTest: queryBoolean().default(false),
+  ...DATE_RANGE_SHAPE,
+  sort: sortBy(['bookedOn', 'amountMinor'], '-bookedOn'),
+});
+/** Connects a line with a payout or a booked cost, or explains why it has none. The amount never changes. */
+export const FinanceMatchBankLineRequestSchema = z
+  .strictObject({
+    category: CashFlowCategorySchema,
+    settlementId: IdSchema.nullable(),
+    expenseId: IdSchema.nullable(),
+    /** Needed without a settlement or an expense. */
+    note: text(3, 500).optional(),
+  })
+  .refine((m) => m.settlementId === null || m.expenseId === null, {
+    path: ['expenseId'],
+    error: 'A line belongs to a settlement or to an expense',
+  })
+  .refine((m) => m.settlementId !== null || m.expenseId !== null || m.note !== undefined, {
+    path: ['note'],
+    error: 'Explain a line without settlement and expense',
+  });
+export type FinanceMatchBankLineRequest = z.infer<typeof FinanceMatchBankLineRequestSchema>;
+
+// ---- tax rates for the estimate (BR-894) -------------------------------------------------------
+
+/** Entered by a person with the source. Without a rate the estimate is null, never a guess. */
+export const FinanceTaxRateSchema = z.object({
+  id: IdSchema,
+  countryCode: CountryCodeSchema,
+  kind: TaxKindSchema,
+  /** 1200 = 12 %. */
+  rateBps: z.int().min(0).max(10_000),
+  effectiveFrom: IsoDateSchema,
+  effectiveTo: IsoDateSchema.nullable(),
+  source: z.string(),
+  createdBy: AdminStaffRefSchema.nullable(),
+  createdAt: IsoDateTimeSchema,
+});
+export type FinanceTaxRate = z.infer<typeof FinanceTaxRateSchema>;
+export const FinanceTaxRateListSchema = z.object({ items: z.array(FinanceTaxRateSchema) });
+/** The rate before it ends on the day before. */
+export const FinanceCreateTaxRateRequestSchema = z.strictObject({
+  countryCode: CountryCodeSchema,
+  kind: TaxKindSchema,
+  rateBps: z.int().min(0).max(10_000),
+  effectiveFrom: IsoDateSchema,
+  /** Law, article or adviser. */
+  source: text(5, 500),
+});
+export type FinanceCreateTaxRateRequest = z.infer<typeof FinanceCreateTaxRateRequestSchema>;
 
 // ---- exchange rates (BR-415) -------------------------------------------------------------------
 
@@ -780,26 +1094,134 @@ export const FinanceCreateFxRateRequestSchema = z.strictObject({
 });
 export type FinanceCreateFxRateRequest = z.infer<typeof FinanceCreateFxRateRequestSchema>;
 
-// ---- revenue (A24) -----------------------------------------------------------------------------
+// ---- owner overview and cash flow (BR-890) -----------------------------------------------------
+
+/** Sources of income. They are exclusive, so they add up to the total. */
+export const FinanceRevenueSourceSchema = z.enum([
+  'COINS',
+  'SUBSCRIPTIONS',
+  'REWARDED_ADS',
+  'OTHER_ADS',
+  'OTHER',
+]);
+export type FinanceRevenueSource = z.infer<typeof FinanceRevenueSourceSchema>;
 
 const REPORT_QUERY_SHAPE = {
   ...ANALYTICS_FILTER_SHAPE,
   store: queryList(BillingStoreSchema).optional(),
+  providerKey: z.string().max(48).optional(),
+  /** Currency of the payment. Amounts stay in USD. */
+  currency: queryList(CurrencyCodeSchema).optional(),
+  source: queryList(FinanceRevenueSourceSchema).optional(),
 } as const;
-export const FinanceRevenueQuerySchema = z.object({
-  ...REPORT_QUERY_SHAPE,
-  granularity: AnalyticsGranularitySchema.default('DAY'),
-});
 
-/** Verified payments of the period. net = gross - taxes - fees - refunds. */
+/** Verified payments of the period. net = gross - taxes - fees - refunds - chargebacks. */
 export const FinanceSalesSchema = z.object({
   grossMicrosUsd: UsdMicrosSchema,
   taxesMicrosUsd: UsdMicrosSchema,
   feesMicrosUsd: UsdMicrosSchema,
   refundsMicrosUsd: UsdMicrosSchema,
+  chargebacksMicrosUsd: UsdMicrosSchema,
   netMicrosUsd: UsdMicrosSchema,
 });
 export type FinanceSales = z.infer<typeof FinanceSalesSchema>;
+
+/** Confirmed income of one period. Payments count when they were captured, advertising when the network finalized it. */
+const ConfirmedIncomeSchema = z.object({
+  grossMicrosUsd: UsdMicrosSchema,
+  netMicrosUsd: UsdMicrosSchema,
+});
+export const FinanceOwnerOverviewQuerySchema = z.object(REPORT_QUERY_SHAPE);
+
+/**
+ * First page of the owner. `confirmed` and `estimated` never share a number. A null means that the source is missing or
+ * not connected, as `status` says; it is never shown as zero.
+ */
+export const FinanceOwnerOverviewSchema = z.object({
+  meta: AnalyticsMetaSchema,
+  /** Today, yesterday, this week, month and year in `meta.timeZone`, whatever the filter dates are. */
+  confirmedByPeriod: z.object({
+    today: ConfirmedIncomeSchema,
+    yesterday: ConfirmedIncomeSchema,
+    thisWeek: ConfirmedIncomeSchema,
+    thisMonth: ConfirmedIncomeSchema,
+    thisYear: ConfirmedIncomeSchema,
+  }),
+  /** The filtered period. */
+  confirmed: z.object({
+    sales: FinanceSalesSchema,
+    sources: z.array(
+      z.object({
+        source: FinanceRevenueSourceSchema,
+        netMicrosUsd: UsdMicrosSchema.nullable(),
+        status: MetricStatusSchema,
+      }),
+    ),
+    /** Captured payments that the providers still hold. */
+    pendingSettlementMicrosUsd: UsdMicrosSchema,
+    settledMicrosUsd: UsdMicrosSchema,
+    expenses: z.object({
+      aiProduction: UsdMicrosSchema,
+      storageAndDelivery: UsdMicrosSchema,
+      marketing: UsdMicrosSchema,
+      operating: UsdMicrosSchema,
+    }),
+    /** Net income - booked expenses. Null while a cost of the period has no invoice; see `estimated`. */
+    operatingProfitMicrosUsd: UsdMicrosSchema.nullable(),
+    /** From the bank statement. Null without an import for the period. */
+    cashIn: UsdMicrosSchema.nullable(),
+    cashOut: UsdMicrosSchema.nullable(),
+  }),
+  estimated: z.object({
+    /** Earnings that the networks have not finalized yet. */
+    advertising: MetricUsdEstimateSchema.nullable(),
+    /** Part of it from rewarded ads. */
+    rewardedAdvertising: MetricUsdEstimateSchema.nullable(),
+    advertisingStatus: MetricStatusSchema,
+    /** Costs without an invoice. */
+    openExpenses: MetricUsdEstimateSchema.nullable(),
+    /** Null without tax rates (listTaxRates). Not a tax return. */
+    taxLiability: MetricUsdEstimateSchema.nullable(),
+    operatingProfit: MetricUsdEstimateSchema.nullable(),
+  }),
+  /** Work that waits: differences, overdue payouts, unmatched bank lines, open disputes. */
+  attention: z.array(z.object({ kind: z.string(), count, path: z.string() })),
+});
+export type FinanceOwnerOverview = z.infer<typeof FinanceOwnerOverviewSchema>;
+
+export const FinanceCashFlowQuerySchema = z.object({
+  ...DATE_RANGE_SHAPE,
+  timeZone: ANALYTICS_FILTER_SHAPE.timeZone,
+  granularity: AnalyticsGranularitySchema.default('MONTH'),
+  accountLabel: z.string().max(64).optional(),
+  includeTest: queryBoolean().default(false),
+});
+/** Money that moved on the bank accounts, from imported statements only. Payouts that are due are a forecast next to it. */
+export const FinanceCashFlowReportSchema = z.object({
+  meta: AnalyticsMetaSchema,
+  status: MetricStatusSchema,
+  points: z.array(
+    z.object({
+      date: IsoDateSchema,
+      inMicrosUsd: UsdMicrosSchema,
+      outMicrosUsd: UsdMicrosSchema,
+      categories: z.array(z.object({ category: CashFlowCategorySchema, amountMicrosUsd: UsdMicrosSchema })),
+      isPartial: z.boolean(),
+    }),
+  ),
+  /** Last balance on a statement, per account. */
+  balances: z.array(z.object({ accountLabel: z.string(), balance: MoneySchema, bookedOn: IsoDateSchema })),
+  expectedPayouts: z.array(
+    z.object({ sourceKey: z.string(), expectedOn: IsoDateSchema.nullable(), estimate: MoneySchema }),
+  ),
+});
+export type FinanceCashFlowReport = z.infer<typeof FinanceCashFlowReportSchema>;
+// ---- revenue (A24) -----------------------------------------------------------------------------
+
+export const FinanceRevenueQuerySchema = z.object({
+  ...REPORT_QUERY_SHAPE,
+  granularity: AnalyticsGranularitySchema.default('DAY'),
+});
 
 export const FinanceRevenueReportSchema = z.object({
   meta: AnalyticsMetaSchema,
@@ -808,14 +1230,15 @@ export const FinanceRevenueReportSchema = z.object({
     total: FinanceSalesSchema,
     coins: FinanceSalesSchema,
     subscriptions: FinanceSalesSchema,
+    /** Finalized earnings of the networks. Not a part of `total`. Null = nothing finalized for the period. */
+    adsConfirmedMicrosUsd: UsdMicrosSchema.nullable(),
     /** Purchased coins that were spent: the recognized coin revenue (BR-311). Not a part of `total`. */
     recognizedCoinsMicrosUsd: UsdMicrosSchema,
   }),
   estimated: z.object({
+    /** Earnings of days that are not finalized. Never added to a measured value (BR-890). */
     ads: MetricUsdEstimateSchema.nullable(),
     adsStatus: MetricStatusSchema,
-    /** Measured net revenue plus advertising. */
-    netWithAds: MetricUsdEstimateSchema.nullable(),
   }),
   points: z.array(
     z.object({
@@ -824,6 +1247,7 @@ export const FinanceRevenueReportSchema = z.object({
       subscriptionsNetMicrosUsd: UsdMicrosSchema,
       refundsMicrosUsd: UsdMicrosSchema,
       recognizedCoinsMicrosUsd: UsdMicrosSchema,
+      confirmedAdsMicrosUsd: UsdMicrosSchema.nullable(),
       /** Estimate. Null without a report of the networks. */
       estimatedAdsMicrosUsd: UsdMicrosSchema.nullable(),
       isPartial: z.boolean(),
@@ -836,8 +1260,19 @@ export type FinanceRevenueReport = z.infer<typeof FinanceRevenueReportSchema>;
 
 export const FinanceRevenueBreakdownQuerySchema = z.object({
   ...REPORT_QUERY_SHAPE,
-  /** The first three split payments. The others split the revenue that is attributed to titles (BR-315). */
-  dimension: z.enum(['STORE', 'COUNTRY', 'PRODUCT', 'SERIES', 'EPISODE', 'LANGUAGE']),
+  /** SERIES, EPISODE and LANGUAGE split the revenue that is attributed to titles (BR-315), the others payments. */
+  dimension: z.enum([
+    'STORE',
+    'PROVIDER',
+    'PAYMENT_METHOD',
+    'CURRENCY',
+    'PLATFORM',
+    'COUNTRY',
+    'PRODUCT',
+    'SERIES',
+    'EPISODE',
+    'LANGUAGE',
+  ]),
   limit: queryInt(1, 250).default(50),
 });
 /** Largest first. */
@@ -962,7 +1397,10 @@ export type FinanceReverseExpenseRequest = z.infer<typeof FinanceReverseExpenseR
 
 export const FinanceProfitabilityQuerySchema = z.object(ANALYTICS_FILTER_SHAPE);
 
-/** Every figure of this report is an estimate: it allocates premium, advertising and shared costs to titles. */
+/**
+ * Every figure of this report is an estimate: it allocates plans, advertising and shared costs to titles. Revenue is
+ * confirmed revenue only; advertising that the networks have not finalized is not in it.
+ */
 export const FinanceProfitabilityReportSchema = z.object({
   meta: AnalyticsMetaSchema,
   basis: z.literal('ESTIMATED'),

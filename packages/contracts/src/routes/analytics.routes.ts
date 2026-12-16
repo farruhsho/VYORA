@@ -1,4 +1,4 @@
-/** Routes of the analytics domain. Schemas: ../analytics.ts. CSV files of these reports: admin.createExport. */
+/** Routes of the analytics domain. Schemas: ../analytics.ts. Files of these reports: admin.createExport. */
 import {
   AnalyticsAdsReportSchema,
   AnalyticsAlertListSchema,
@@ -16,6 +16,7 @@ import {
   AnalyticsProductionReportSchema,
   AnalyticsRetentionQuerySchema,
   AnalyticsRetentionSchema,
+  AnalyticsRewardedUnlockReportSchema,
   AnalyticsRewardsReportSchema,
   AnalyticsSeriesListQuerySchema,
   AnalyticsSeriesPageSchema,
@@ -29,8 +30,8 @@ import { idParams } from '../common';
 import { ClientEventBatchResultSchema, ClientEventBatchSchema } from '../events';
 import { defineRoutes } from '../route';
 
-/** Metrics of two groups: people (platform) and money (finance). The answer holds what the caller may see. */
-const DASHBOARD = { permission: ['analytics.platform.read', 'analytics.finance.read'] } as const;
+/** Metrics of two groups: people (platform) and money (the owner). The answer holds what the caller may see now. */
+const DASHBOARD = { permission: ['analytics.platform.read', 'finance.report.read'] } as const;
 const PLATFORM = { permission: 'analytics.platform.read' } as const;
 const CONTENT = { permission: 'analytics.content.read' } as const;
 
@@ -61,7 +62,7 @@ export const analyticsRoutes = defineRoutes('analytics', {
     auth: {
       permission: [
         'analytics.platform.read',
-        'analytics.finance.read',
+        'finance.operations.read',
         'analytics.trust.read',
         'content.publish',
         'system.health.read',
@@ -118,7 +119,7 @@ export const analyticsRoutes = defineRoutes('analytics', {
     method: 'GET',
     path: '/admin/analytics/series',
     auth: CONTENT,
-    description: 'Most watched series with completion, unlocks and revenue (BI-003)',
+    description: 'Most watched series and films with views by access method, completion and revenue (BI-003)',
     query: AnalyticsSeriesListQuerySchema,
     response: AnalyticsSeriesPageSchema,
   },
@@ -126,7 +127,7 @@ export const analyticsRoutes = defineRoutes('analytics', {
     method: 'GET',
     path: '/admin/analytics/series/:seriesId',
     auth: CONTENT,
-    description: 'One series by day, episode and language',
+    description: 'One series or film by day, episode, language, country and platform',
     params: idParams('seriesId'),
     query: AnalyticsFilterSchema.omit({ seriesId: true }),
     response: AnalyticsSeriesReportSchema,
@@ -169,15 +170,24 @@ export const analyticsRoutes = defineRoutes('analytics', {
   getRewardsReport: {
     method: 'GET',
     path: '/admin/analytics/rewards',
-    auth: { permission: ['economy.config.read', 'economy.config.edit', 'analytics.finance.read'] },
+    auth: { permission: ['economy.config.read', 'economy.config.edit', 'finance.operations.read'] },
     description: 'Claims, issued bonus coins and reached caps (A19)',
     query: AnalyticsFilterSchema,
     response: AnalyticsRewardsReportSchema,
   },
+  getRewardedUnlockReport: {
+    method: 'GET',
+    path: '/admin/analytics/rewarded-unlocks',
+    auth: { permission: ['platform.ads.edit', 'economy.reward_limit.edit', 'finance.operations.read'] },
+    description:
+      'Rewarded unlocks: requests, proofs, limits reached, titles, countries and ad revenue (brief 6)',
+    query: AnalyticsFilterSchema,
+    response: AnalyticsRewardedUnlockReportSchema,
+  },
   getAdsReport: {
     method: 'GET',
     path: '/admin/analytics/ads',
-    auth: { permission: ['platform.ads.edit', 'analytics.finance.read'] },
+    auth: { permission: ['platform.ads.edit', 'finance.operations.read'] },
     description: 'Requests, views, verified rewards and the earnings that the networks report (A20)',
     query: AnalyticsFilterSchema,
     response: AnalyticsAdsReportSchema,
@@ -185,7 +195,7 @@ export const analyticsRoutes = defineRoutes('analytics', {
   getSubscriptionsReport: {
     method: 'GET',
     path: '/admin/analytics/subscriptions',
-    auth: { permission: ['economy.config.read', 'economy.config.edit', 'analytics.finance.read'] },
+    auth: { permission: ['economy.config.read', 'economy.config.edit', 'finance.operations.read'] },
     description: 'Subscribers by state, new, ended and recovered subscriptions (A21)',
     query: AnalyticsFilterSchema,
     response: AnalyticsSubscriptionsReportSchema,

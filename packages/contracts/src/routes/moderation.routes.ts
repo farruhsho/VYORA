@@ -127,7 +127,7 @@ export const moderationRoutes = defineRoutes('moderation', {
     response: ModerationCaseDetailSchema,
     idempotent: true,
     audited: true,
-    errors: ['INVALID_STATE', 'SELF_TARGET_FORBIDDEN', 'LAST_SUPER_ADMIN'],
+    errors: ['INVALID_STATE', 'SELF_TARGET_FORBIDDEN', 'LAST_OWNER', 'OWNER_PROTECTED'],
   },
   reverseAction: {
     method: 'POST',

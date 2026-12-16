@@ -100,6 +100,9 @@ export type ActorType = z.infer<typeof ActorTypeSchema>;
 export const ContentRatingSchema = z.enum(['ALL', 'AGE_13', 'AGE_16', 'AGE_18']);
 export type ContentRating = z.infer<typeof ContentRatingSchema>;
 
+export const ContentTypeSchema = z.enum(['SERIES', 'FILM']);
+export type ContentType = z.infer<typeof ContentTypeSchema>;
+
 export const SeriesStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'UNPUBLISHED', 'REMOVED', 'ARCHIVED']);
 export type SeriesStatus = z.infer<typeof SeriesStatusSchema>;
 
@@ -267,7 +270,9 @@ export const AccessSourceSchema = z.enum([
   'ADMIN_GRANT',
   'PROMO',
   'PREMIUM',
-  'UNLOCK',
+  'COIN_UNLOCK',
+  'AD_UNLOCK',
+  'GRANTED_UNLOCK',
   'STAFF_PREVIEW',
 ]);
 export type AccessSource = z.infer<typeof AccessSourceSchema>;
@@ -299,6 +304,7 @@ export const CoinSourceSchema = z.enum([
   'COMPENSATION',
   'TEST',
   'EPISODE_UNLOCK',
+  'FILM_UNLOCK',
   'EXPIRY',
   'REFUND',
   'CHARGEBACK',
@@ -328,6 +334,7 @@ export type CoinTxnType = z.infer<typeof CoinTxnTypeSchema>;
 
 export const CoinOperationTypeSchema = z.enum([
   'EPISODE_UNLOCK',
+  'FILM_UNLOCK',
   'AUTO_UNLOCK',
   'PURCHASE_CREDIT',
   'PLAN_BONUS_CREDIT',
@@ -356,15 +363,44 @@ export type VerificationState = z.infer<typeof VerificationStateSchema>;
 export const DebtEntryTypeSchema = z.enum(['DEBT_CREATED', 'DEBT_REPAID', 'DEBT_CANCELLED']);
 export type DebtEntryType = z.infer<typeof DebtEntryTypeSchema>;
 
-export const UnlockSourceSchema = z.enum([
-  'COINS',
-  'REWARDED_AD',
-  'PROMO',
-  'ADMIN',
-  'POLICY_GRANDFATHER',
-  'MERGE',
-]);
+export const UnlockSourceSchema = z.enum(['COINS', 'PROMO', 'ADMIN', 'POLICY_GRANDFATHER', 'MERGE']);
 export type UnlockSource = z.infer<typeof UnlockSourceSchema>;
+
+export const UnlockScopeSchema = z.enum(['EPISODE', 'FILM', 'SEASON', 'BUNDLE']);
+export type UnlockScope = z.infer<typeof UnlockScopeSchema>;
+
+export const RewardedUnlockStatusSchema = z.enum([
+  'PENDING',
+  'AD_REQUESTED',
+  'AD_SHOWN',
+  'VERIFICATION_PENDING',
+  'VERIFIED',
+  'UNLOCKED',
+  'FAILED',
+  'REJECTED',
+  'EXPIRED',
+  'REVERSED',
+]);
+export type RewardedUnlockStatus = z.infer<typeof RewardedUnlockStatusSchema>;
+
+export const RewardFailureCodeSchema = z.enum([
+  'AD_NOT_AVAILABLE',
+  'AD_ERROR',
+  'AD_DISMISSED',
+  'SUPERSEDED',
+  'SESSION_MISMATCH',
+  'LATE_CALLBACK',
+  'VERIFICATION_TIMEOUT',
+  'RISK_REJECTED',
+  'LIMIT_REACHED',
+  'ALREADY_ENTITLED',
+  'CONTENT_UNAVAILABLE',
+  'PROVIDER_INVALIDATED',
+]);
+export type RewardFailureCode = z.infer<typeof RewardFailureCodeSchema>;
+
+export const UnlockDurationModeSchema = z.enum(['PERIOD', 'FIXED_END', 'PERMANENT']);
+export type UnlockDurationMode = z.infer<typeof UnlockDurationModeSchema>;
 
 export const GrantScopeSchema = z.enum(['EPISODE', 'SERIES']);
 export type GrantScope = z.infer<typeof GrantScopeSchema>;
@@ -383,10 +419,75 @@ export type AdminReasonCode = z.infer<typeof AdminReasonCodeSchema>;
 export const ProductTypeSchema = z.enum(['COIN_PACK', 'SUBSCRIPTION', 'PREMIUM_PASS']);
 export type ProductType = z.infer<typeof ProductTypeSchema>;
 
-export const BillingStoreSchema = z.enum(['APPLE', 'GOOGLE', 'STRIPE']);
+export const BillingStoreSchema = z.enum(['APPLE', 'GOOGLE', 'STRIPE', 'GATEWAY']);
 export type BillingStore = z.infer<typeof BillingStoreSchema>;
 
-export const PlanPeriodSchema = z.enum(['WEEKLY', 'MONTHLY', 'ANNUAL', 'CUSTOM']);
+export const IntegrationStatusSchema = z.enum([
+  'AWAITING_CONFIGURATION',
+  'SANDBOX',
+  'ACTIVE',
+  'DISABLED',
+  'ERROR',
+]);
+export type IntegrationStatus = z.infer<typeof IntegrationStatusSchema>;
+
+export const PaymentMethodKindSchema = z.enum([
+  'VISA',
+  'MASTERCARD',
+  'ELCARD',
+  'UNIONPAY',
+  'BANK_QR',
+  'E_WALLET',
+  'STORE_ACCOUNT',
+  'OTHER',
+]);
+export type PaymentMethodKind = z.infer<typeof PaymentMethodKindSchema>;
+
+export const ThreeDsStatusSchema = z.enum(['NOT_OFFERED', 'PASSED', 'ATTEMPTED', 'FAILED']);
+export type ThreeDsStatus = z.infer<typeof ThreeDsStatusSchema>;
+
+export const CheckoutStatusSchema = z.enum([
+  'CREATED',
+  'REDIRECTED',
+  'COMPLETED',
+  'FAILED',
+  'CANCELLED',
+  'EXPIRED',
+]);
+export type CheckoutStatus = z.infer<typeof CheckoutStatusSchema>;
+
+export const PaymentEventTypeSchema = z.enum([
+  'CREATED',
+  'REDIRECTED',
+  'AUTHENTICATED',
+  'AUTHORIZED',
+  'CAPTURED',
+  'FAILED',
+  'CANCELLED',
+  'FEE_CONFIRMED',
+  'SETTLED',
+  'REFUND_REQUESTED',
+  'REFUNDED',
+  'REFUND_FAILED',
+  'CHARGEBACK_OPENED',
+  'CHARGEBACK_WON',
+  'CHARGEBACK_LOST',
+]);
+export type PaymentEventType = z.infer<typeof PaymentEventTypeSchema>;
+
+export const SettlementStatusSchema = z.enum(['NOT_EXPECTED', 'PENDING', 'HELD', 'SETTLED']);
+export type SettlementStatus = z.infer<typeof SettlementStatusSchema>;
+
+export const PlanTierSchema = z.enum(['FREE', 'BASIC', 'STANDARD', 'PREMIUM', 'CUSTOM']);
+export type PlanTier = z.infer<typeof PlanTierSchema>;
+
+export const PlanContentAccessSchema = z.enum(['FREE_ONLY', 'SELECTED', 'STANDARD', 'ALL']);
+export type PlanContentAccess = z.infer<typeof PlanContentAccessSchema>;
+
+export const PlanAdExperienceSchema = z.enum(['FULL_ADS', 'REDUCED_ADS', 'AD_FREE']);
+export type PlanAdExperience = z.infer<typeof PlanAdExperienceSchema>;
+
+export const PlanPeriodSchema = z.enum(['NONE', 'WEEKLY', 'MONTHLY', 'ANNUAL', 'CUSTOM']);
 export type PlanPeriod = z.infer<typeof PlanPeriodSchema>;
 
 export const PaymentKindSchema = z.enum([
@@ -399,6 +500,7 @@ export type PaymentKind = z.infer<typeof PaymentKindSchema>;
 
 export const PaymentStatusSchema = z.enum([
   'PENDING',
+  'AUTHORIZED',
   'COMPLETED',
   'FAILED',
   'CANCELLED',
@@ -485,6 +587,7 @@ export const WebhookSourceSchema = z.enum([
   'APPLE_ASSN_V2',
   'ADMOB_SSV',
   'GAM_WEB_SSV',
+  'PAYMENT_GATEWAY',
   'CLOUDFLARE_STREAM',
   'AI_PROVIDER',
   'EMAIL_PROVIDER',
@@ -551,11 +654,14 @@ export const AdFormatSchema = z.enum([
 ]);
 export type AdFormat = z.infer<typeof AdFormatSchema>;
 
-export const AdNetworkSchema = z.enum(['ADMOB', 'GAM_APP', 'GAM_WEB']);
+export const AdNetworkSchema = z.enum(['ADMOB', 'GAM_APP', 'GAM_WEB', 'YANDEX_WEB', 'APPLIXIR_WEB']);
 export type AdNetwork = z.infer<typeof AdNetworkSchema>;
 
-export const AdPurposeSchema = z.enum(['COINS', 'EPISODE_UNLOCK']);
+export const AdPurposeSchema = z.enum(['COINS', 'CONTENT_UNLOCK']);
 export type AdPurpose = z.infer<typeof AdPurposeSchema>;
+
+export const AdVerificationMethodSchema = z.enum(['SIGNED_CALLBACK', 'PROVIDER_API', 'NONE']);
+export type AdVerificationMethod = z.infer<typeof AdVerificationMethodSchema>;
 
 export const AdSessionStatusSchema = z.enum(['OPEN', 'CREDITED', 'HELD', 'EXPIRED', 'REJECTED', 'CANCELLED']);
 export type AdSessionStatus = z.infer<typeof AdSessionStatusSchema>;
@@ -587,7 +693,6 @@ export const AdRuleTypeSchema = z.enum([
   'COOLDOWN_SECONDS',
   'DEVICE_DAILY',
   'NEW_ACCOUNT_TOTAL',
-  'AD_UNLOCKS_PER_DAY',
   'SESSION_TTL_MINUTES',
   'WEB_HOURLY',
   'WEB_DAILY',
@@ -598,9 +703,6 @@ export const AdRuleTypeSchema = z.enum([
   'INTERSTITIAL_INSTALL_GRACE_MIN',
 ]);
 export type AdRuleType = z.infer<typeof AdRuleTypeSchema>;
-
-export const AdUnlockProgressStatusSchema = z.enum(['IN_PROGRESS', 'COMPLETED', 'EXPIRED']);
-export type AdUnlockProgressStatus = z.infer<typeof AdUnlockProgressStatusSchema>;
 
 export const NotificationCategorySchema = z.enum([
   'SECURITY',
@@ -728,6 +830,9 @@ export const SupportTicketStatusSchema = z.enum([
 ]);
 export type SupportTicketStatus = z.infer<typeof SupportTicketStatusSchema>;
 
+export const TicketAuthorSchema = z.enum(['USER', 'STAFF', 'SYSTEM']);
+export type TicketAuthor = z.infer<typeof TicketAuthorSchema>;
+
 export const RiskFlagKindSchema = z.enum([
   'REFUND_ABUSE',
   'AD_FRAUD',
@@ -758,11 +863,12 @@ export const ApprovalActionSchema = z.enum([
   'UNLOCK_REVOKE',
   'COMP_PREMIUM',
   'WEB_REFUND',
-  'ROLE_GRANT_SUPER_ADMIN',
+  'ROLE_GRANT_OWNER',
   'DISABLE_PROTECTION',
   'LOC_AUTO_PUBLISH',
   'NOTIFICATION_CAMPAIGN',
   'SUBSCRIPTION_TRANSFER',
+  'FINANCE_ADJUSTMENT',
 ]);
 export type ApprovalAction = z.infer<typeof ApprovalActionSchema>;
 
@@ -784,6 +890,11 @@ export const ReconciliationKindSchema = z.enum([
   'GOOGLE_VOIDED_PURCHASES',
   'APPLE_NOTIFICATION_HISTORY',
   'STRIPE_EVENTS',
+  'GATEWAY_PAYMENTS',
+  'PROVIDER_SETTLEMENTS',
+  'BANK_STATEMENTS',
+  'AD_REVENUE',
+  'REWARD_COUNTERS',
   'AI_COSTS',
   'AI_BUDGETS',
 ]);
@@ -808,11 +919,86 @@ export const ExpenseCategorySchema = z.enum([
   'OTHER_INFRA',
   'MARKETING_ADS',
   'MARKETING_OTHER',
+  'SALARIES',
+  'CONTRACTORS',
+  'CONTENT_LICENSES',
+  'LEGAL_AND_ACCOUNTING',
+  'OFFICE',
+  'BANK_FEES',
+  'TAXES',
+  'OTHER_OPERATING',
 ]);
 export type ExpenseCategory = z.infer<typeof ExpenseCategorySchema>;
 
 export const ExpenseSourceSchema = z.enum(['AI_COST_ROLLUP', 'INVOICE_IMPORT', 'PROVIDER_API', 'MANUAL']);
 export type ExpenseSource = z.infer<typeof ExpenseSourceSchema>;
+
+export const FinanceSourceTypeSchema = z.enum(['PAYMENT_PROVIDER', 'APP_STORE', 'AD_NETWORK']);
+export type FinanceSourceType = z.infer<typeof FinanceSourceTypeSchema>;
+
+export const ProviderSettlementStatusSchema = z.enum(['EXPECTED', 'PAID', 'MATCHED', 'DISPUTED']);
+export type ProviderSettlementStatus = z.infer<typeof ProviderSettlementStatusSchema>;
+
+export const SettlementLineTypeSchema = z.enum([
+  'CHARGE',
+  'REFUND',
+  'CHARGEBACK',
+  'CHARGEBACK_REVERSAL',
+  'FEE',
+  'TAX',
+  'RESERVE',
+  'RESERVE_RELEASE',
+  'AD_EARNINGS',
+  'ADJUSTMENT',
+]);
+export type SettlementLineType = z.infer<typeof SettlementLineTypeSchema>;
+
+export const MatchStatusSchema = z.enum(['UNMATCHED', 'MATCHED', 'MISMATCH', 'IGNORED']);
+export type MatchStatus = z.infer<typeof MatchStatusSchema>;
+
+export const FinanceImportKindSchema = z.enum(['PROVIDER_SETTLEMENT', 'BANK_STATEMENT', 'AD_REPORT']);
+export type FinanceImportKind = z.infer<typeof FinanceImportKindSchema>;
+
+export const FinanceImportStatusSchema = z.enum(['PENDING', 'PROCESSING', 'COMPLETED', 'PARTIAL', 'FAILED']);
+export type FinanceImportStatus = z.infer<typeof FinanceImportStatusSchema>;
+
+export const CashFlowCategorySchema = z.enum([
+  'CUSTOMER_PAYMENTS',
+  'AD_INCOME',
+  'OTHER_INCOME',
+  'SUPPLIERS',
+  'PAYROLL',
+  'MARKETING',
+  'TAXES',
+  'BANK_FEES',
+  'REFUNDS',
+  'OWNER_FUNDING',
+  'INTERNAL_TRANSFER',
+  'OTHER',
+]);
+export type CashFlowCategory = z.infer<typeof CashFlowCategorySchema>;
+
+export const TaxKindSchema = z.enum([
+  'VAT',
+  'SALES_TAX',
+  'TURNOVER_TAX',
+  'INCOME_TAX',
+  'WITHHOLDING_TAX',
+  'OTHER',
+]);
+export type TaxKind = z.infer<typeof TaxKindSchema>;
+
+export const ExportFormatSchema = z.enum(['CSV', 'XLSX', 'PDF']);
+export type ExportFormat = z.infer<typeof ExportFormatSchema>;
+
+export const ExportStatusSchema = z.enum(['QUEUED', 'RUNNING', 'READY', 'FAILED', 'EXPIRED']);
+export type ExportStatus = z.infer<typeof ExportStatusSchema>;
+
+export const ReportFrequencySchema = z.enum(['DAILY', 'WEEKLY', 'MONTHLY', 'ANNUAL']);
+export type ReportFrequency = z.infer<typeof ReportFrequencySchema>;
+
+export const SafetyTermListSchema = z.enum(['PROTECTED_WORK', 'REAL_PERSON']);
+export type SafetyTermList = z.infer<typeof SafetyTermListSchema>;
 
 export const AiProviderStatusSchema = z.enum(['AWAITING_CONFIGURATION', 'ACTIVE', 'DISABLED', 'ERROR']);
 export type AiProviderStatus = z.infer<typeof AiProviderStatusSchema>;
@@ -1225,6 +1411,10 @@ export const ReconciliationIssueSchema = z.enum([
   'REFUND_MISMATCH',
   'ENTITLEMENT_MISMATCH',
   'BALANCE_MISMATCH',
+  'FEE_MISMATCH',
+  'DUPLICATE_ENTRY',
+  'SETTLEMENT_OVERDUE',
+  'UNMATCHED_BANK_ENTRY',
 ]);
 export type ReconciliationIssue = z.infer<typeof ReconciliationIssueSchema>;
 

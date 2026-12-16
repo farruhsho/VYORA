@@ -33,12 +33,15 @@ import {
   CoinTxnTypeSchema,
   NetworkModeSchema,
   ReferralStatusSchema,
+  RewardFailureCodeSchema,
+  RewardedUnlockStatusSchema,
   TaskCompletionStatusSchema,
   TaskRecurrenceSchema,
+  UnlockScopeSchema,
   UnlockSourceSchema,
   WalletStatusSchema,
 } from './generated/enums';
-import { PlaybackGrantSchema } from './playback';
+import { AccessRewardBlockSchema, AccessRewardQuotaSchema, PlaybackGrantSchema } from './playback';
 
 // ---- wallet ------------------------------------------------------------------------------------
 
@@ -129,9 +132,11 @@ export type UnlockSeriesPage = z.infer<typeof UnlockSeriesPageSchema>;
 
 export const UnlockedEpisodeSchema = z.object({
   episode: EpisodeRefSchema,
-  source: UnlockSourceSchema,
+  source: z.enum([...UnlockSourceSchema.options, 'REWARDED_AD']),
   coinsSpent: CoinsSchema,
   unlockedAt: IsoDateTimeSchema,
+  /** Null = permanent. Only unlocks by a rewarded ad end; ended ones are not listed. */
+  accessUntil: IsoDateTimeSchema.nullable(),
 });
 export type UnlockedEpisode = z.infer<typeof UnlockedEpisodeSchema>;
 
@@ -140,33 +145,48 @@ export type UnlockedEpisodePage = z.infer<typeof UnlockedEpisodePageSchema>;
 
 // ---- rewarded ads: state shared with the rewards page ------------------------------------------
 
-/** Progress of an unlock through ads: K verified ads within 60 min (BR-214). */
-export const AdUnlockStateSchema = z.object({
-  episodeId: IdSchema,
-  adsRequired: z.int().min(1).max(10),
-  adsCompleted: z.int().min(0),
-  /** Null before the first ad. Afterwards the progress is void. */
-  windowEndsAt: IsoDateTimeSchema.nullable(),
-  isUnlocked: z.boolean(),
+/**
+ * One attempt to unlock content with one rewarded ad (BR-214..219). Content opens only at UNLOCKED, which the server sets
+ * after the ad provider proved the view; the client never unlocks anything. A finished attempt can be tried again.
+ */
+export const AdUnlockSchema = z.object({
+  id: IdSchema,
+  status: RewardedUnlockStatusSchema,
+  scope: UnlockScopeSchema,
+  /** Null for a bundle. */
+  series: SeriesRefSchema.nullable(),
+  /** The episode to play next. */
+  episodeId: IdSchema.nullable(),
+  /** Null while it runs, after success, and when the reason is not disclosed (BR-545). */
+  failureCode: RewardFailureCodeSchema.extract([
+    'AD_NOT_AVAILABLE',
+    'AD_ERROR',
+    'AD_DISMISSED',
+    'VERIFICATION_TIMEOUT',
+    'LIMIT_REACHED',
+    'ALREADY_ENTITLED',
+    'CONTENT_UNAVAILABLE',
+  ]).nullable(),
+  quota: AccessRewardQuotaSchema,
+  unlockedAt: IsoDateTimeSchema.nullable(),
+  /** End of the access; null on an UNLOCKED attempt = permanent. */
+  accessUntil: IsoDateTimeSchema.nullable(),
 });
-export type AdUnlockState = z.infer<typeof AdUnlockStateSchema>;
+export type AdUnlock = z.infer<typeof AdUnlockSchema>;
 
 /**
- * NOT_OFFERED        switched off, region, platform, Premium (BR-501) or no ad network configured: hide the option
- * CONSENT_REQUIRED   show the consent dialog first (BR-1404)
- * AD_UNLOCK_CAP      5 ad unlocks today (BR-214)
- * the others         same meaning as the error codes
+ * NOT_OFFERED                  switched off, region, platform, ad-free plan or no verified ad provider: hide the option
+ * ALREADY_ENTITLED             the person can watch already
+ * AD_CAP_HOURLY, AD_CAP_DAILY, EARN_CAP_REACHED   ads for coins only (BR-510, BR-460)
+ * the others                   see AccessRewardBlockSchema
  */
 export const AdIneligibleReasonSchema = z.enum([
   'NOT_OFFERED',
-  'CONSENT_REQUIRED',
+  'ALREADY_ENTITLED',
   'AD_CAP_HOURLY',
   'AD_CAP_DAILY',
-  'AD_UNLOCK_CAP',
-  'AD_COOLDOWN',
-  'SESSION_IN_PROGRESS',
   'EARN_CAP_REACHED',
-  'REWARDS_UNAVAILABLE',
+  ...AccessRewardBlockSchema.options,
 ]);
 export type AdIneligibleReason = z.infer<typeof AdIneligibleReasonSchema>;
 
@@ -177,9 +197,8 @@ export const AdEligibilitySchema = z.object({
   retryAt: IsoDateTimeSchema.nullable(),
   /** "+10 coins"; 0 for an unlock, which never credits coins. */
   rewardCoins: CoinsSchema,
-  /** "6 left today" (BR-510). */
-  remainingToday: z.int().min(0),
-  unlock: AdUnlockStateSchema.nullable(),
+  /** Unlocks, and coin ads when they are offered, share this allowance (BR-517). */
+  quota: AccessRewardQuotaSchema,
 });
 export type AdEligibility = z.infer<typeof AdEligibilitySchema>;
 
@@ -254,7 +273,7 @@ export const RewardSummarySchema = z.object({
   dailyEarnCap: CoinsSchema,
   bonusExpiryDays: z.int().min(1),
   daily: RewardDailySchema,
-  /** Null for guests. */
+  /** Ads for coins. NOT_OFFERED unless the owner switched them on (BR-517). Null for guests. */
   ads: AdEligibilitySchema.nullable(),
   /** Up to three; all of them in wallet.listTasks. */
   tasks: z.array(TaskItemSchema).max(3),
@@ -384,26 +403,35 @@ export type AdConfig = z.infer<typeof AdConfigSchema>;
 
 export const AdEligibilityQuerySchema = z.discriminatedUnion('purpose', [
   z.object({ purpose: z.literal('COINS') }),
-  z.object({ purpose: z.literal('EPISODE_UNLOCK'), episodeId: IdSchema }),
+  z.object({ purpose: z.literal('CONTENT_UNLOCK'), episodeId: IdSchema, bundleId: IdSchema.optional() }),
 ]);
 export type AdEligibilityQuery = z.infer<typeof AdEligibilityQuerySchema>;
 
 export const AdSessionRequestSchema = z.discriminatedUnion('purpose', [
   z.strictObject({ purpose: z.literal('COINS') }),
-  z.strictObject({ purpose: z.literal('EPISODE_UNLOCK'), episodeId: IdSchema }),
+  /**
+   * The locked episode, or the episode of a film. The server decides how much the ad opens (the title's setting); a bundle
+   * that contains the title is the only choice the client has.
+   */
+  z.strictObject({
+    purpose: z.literal('CONTENT_UNLOCK'),
+    episodeId: IdSchema,
+    bundleId: IdSchema.optional(),
+  }),
 ]);
 export type AdSessionRequest = z.infer<typeof AdSessionRequestSchema>;
 
 /**
- * One rewarded ad (BR-502). Only `status` CREDITED means a reward; a "reward earned" callback in the app means nothing
- * (BR-506). HELD = "Your reward is being checked".
+ * One rewarded ad (BR-502). For coins only `status` CREDITED means a reward, for content only `unlock.status` UNLOCKED; a
+ * "reward earned" callback in the app means nothing (BR-506). HELD = "Your reward is being checked".
  */
 export const AdSessionSchema = z.object({
   id: IdSchema,
   purpose: AdPurposeSchema,
   status: AdSessionStatusSchema,
   rewardCoins: CoinsSchema,
-  unlock: AdUnlockStateSchema.nullable(),
+  /** Set for CONTENT_UNLOCK. */
+  unlock: AdUnlockSchema.nullable(),
   expiresAt: IsoDateTimeSchema,
   creditedAt: IsoDateTimeSchema.nullable(),
   /** Balance after the credit; null before it and for an unlock. */
@@ -417,3 +445,17 @@ export const AdSessionCreatedSchema = AdSessionSchema.extend({
   ssv: z.object({ userId: z.string(), customData: z.string() }),
 });
 export type AdSessionCreated = z.infer<typeof AdSessionCreatedSchema>;
+
+/**
+ * What the ad SDK reported. It moves the attempt to AD_SHOWN, VERIFICATION_PENDING or FAILED and never unlocks anything.
+ *   SHOWN      the ad is on screen
+ *   EARNED     the SDK called its reward callback: wait for the proof of the provider
+ *   DISMISSED  closed before the reward
+ *   NO_FILL    no ad was available; ERROR and CANCELLED (while loading) also free the next attempt
+ */
+export const AdSessionReportRequestSchema = z.strictObject({
+  event: z.enum(['SHOWN', 'EARNED', 'DISMISSED', 'NO_FILL', 'ERROR', 'CANCELLED']),
+  /** Code of the SDK, for support. */
+  errorCode: text(1, 64).optional(),
+});
+export type AdSessionReportRequest = z.infer<typeof AdSessionReportRequestSchema>;

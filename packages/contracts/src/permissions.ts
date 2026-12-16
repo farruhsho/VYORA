@@ -1,7 +1,11 @@
 /**
  * Single source of staff permissions, roles and the default role -> permission matrix.
- * The seed writes these into `permissions`, `roles` and `role_permissions`; the running system reads the database, so a
- * super admin can edit the derived roles (ADM-006). The API denies by default (NFR-SEC-01).
+ * The seed writes these into `permissions`, `roles` and `role_permissions`; the running system reads the database, so the
+ * owner can edit the derived roles (ADM-006). The API denies by default (NFR-SEC-01).
+ *
+ * Brief 6: reward limits, payment and advertising providers, coin and plan prices, monetization rules, full financial
+ * reports and the approval of sensitive finance actions belong to the owner alone. Those keys are `ownerOnly` and
+ * `sensitive`; a role editor cannot hand them out, and every route behind them re-authenticates and writes an audit record.
  *
  * `row` is the numbered row of PRD 2.2 (13-39) and NAVIGATION 8.6 (40-51). Rows 1-12 are viewer capabilities, not
  * staff permissions: the route's auth level, the access resolver and the minor profile decide them.
@@ -23,8 +27,8 @@ interface PermissionSpec {
   readonly sensitive?: true;
   /** Some or all uses need a second approver (BR-853, BR-1103, BR-1506). */
   readonly fourEyes?: true;
-  /** May not be added to any other role. */
-  readonly superAdminOnly?: true;
+  /** Held by the role `owner` only; may not be added to any other role. */
+  readonly ownerOnly?: true;
 }
 
 export const PERMISSIONS = {
@@ -50,11 +54,23 @@ export const PERMISSIONS = {
   'economy.config.read': { row: 22, description: 'View access rules, prices, rewards, plans and promotions' },
   'economy.config.edit': {
     row: 22,
-    description: 'Configure free episodes, coin prices, access tier, rewards, plans and promotions',
+    sensitive: true,
+    ownerOnly: true,
+    description:
+      'Change monetization rules: access tier, free episodes, episode and film prices, rewards, promotions',
   },
-  'economy.purchase_config.edit': {
+  'economy.price.edit': {
     row: 22,
-    description: 'Edit coin packs and web purchase limits (BUSINESS_RULES 19: finance may change)',
+    sensitive: true,
+    ownerOnly: true,
+    description: 'Change coin packs, subscription plans, their prices and the web purchase limits',
+  },
+  'economy.reward_limit.edit': {
+    row: 22,
+    sensitive: true,
+    ownerOnly: true,
+    description:
+      'Change the rules of rewarded unlocks: limits, reset time zone, duration, eligibility (BR-217)',
   },
 
   // ---- creator studio ----
@@ -90,7 +106,7 @@ export const PERMISSIONS = {
   'localization.auto_publish.edit': {
     row: 17,
     fourEyes: true,
-    superAdminOnly: true,
+    ownerOnly: true,
     description: 'Enable auto-publish for a series, language and track type (BR-1103)',
   },
   'studio.publication.submit': { row: 18, ownable: true, description: 'Submit an episode for publication' },
@@ -122,7 +138,7 @@ export const PERMISSIONS = {
     row: 27,
     sensitive: true,
     fourEyes: true,
-    superAdminOnly: true,
+    ownerOnly: true,
     description: 'Assign roles and edit derived roles (ROLE-002)',
   },
 
@@ -149,16 +165,41 @@ export const PERMISSIONS = {
     fourEyes: true,
     description: 'Process web refunds and record chargebacks',
   },
-  'finance.report.read': { row: 31, description: 'View revenue, expense and profitability reports' },
+  'finance.operations.read': {
+    row: 31,
+    description: 'View settlements, bank lines, expense records, exchange rates and reconciliation',
+  },
+  'finance.operations.export': {
+    row: 31,
+    sensitive: true,
+    description: 'Export payments, refunds, settlements, bank lines and expense records for the accountant',
+  },
+  'finance.report.read': {
+    row: 31,
+    sensitive: true,
+    ownerOnly: true,
+    description:
+      'View the full financial reports: revenue, cash flow, profit, margins and the owner overview',
+  },
   'finance.report.export': {
     row: 31,
     sensitive: true,
-    description: 'Export financial reports and user billing data',
+    ownerOnly: true,
+    description: 'Export the full financial reports',
   },
-  'finance.expense.record': { row: 31, description: 'Record infrastructure and other manual costs' },
+  'finance.approval.decide': {
+    row: 30,
+    sensitive: true,
+    ownerOnly: true,
+    fourEyes: true,
+    description:
+      'Approve sensitive finance actions: large refunds and grants, reversals, corrections (BR-853)',
+  },
+  'finance.expense.record': { row: 31, description: 'Record invoices and other costs' },
   'finance.reconciliation.manage': {
     row: 31,
-    description: 'Run reconciliations and resolve mismatches (BR-358)',
+    description:
+      'Import settlement reports and bank statements, run reconciliations and resolve mismatches (BR-358, BR-892)',
   },
 
   // ---- AI gateway ----
@@ -167,14 +208,14 @@ export const PERMISSIONS = {
   'ai.credential.manage': {
     row: 32,
     sensitive: true,
-    superAdminOnly: true,
+    ownerOnly: true,
     description: 'Create, rotate and revoke provider API keys (write-only)',
   },
   'ai.budget.read': { row: 33, ownable: true, description: 'View AI budgets and spend' },
   'ai.budget.edit': {
     row: 33,
     sensitive: true,
-    superAdminOnly: true,
+    ownerOnly: true,
     description: 'Set AI budgets and cost limits (BR-1201)',
   },
   'ai.spend.approve': {
@@ -194,21 +235,33 @@ export const PERMISSIONS = {
   'ai.benchmark.manage': { row: 49, description: 'Run benchmarks and publish a model recommendation' },
 
   // ---- platform ----
-  'platform.settings.edit': { row: 36, superAdminOnly: true, description: 'View and edit platform settings' },
+  'platform.settings.edit': { row: 36, ownerOnly: true, description: 'View and edit platform settings' },
   'platform.flags.edit': {
     row: 36,
     sensitive: true,
     fourEyes: true,
-    superAdminOnly: true,
+    ownerOnly: true,
     description: 'Change feature flags and kill switches',
   },
   'platform.integration.manage': {
     row: 36,
     sensitive: true,
-    superAdminOnly: true,
-    description: 'Configure payment, store, ad, email, storage and CDN integrations',
+    description:
+      'Configure sign-in, email, push, storage, streaming and CDN. Payment and ad providers are separate',
   },
-  'platform.ads.edit': { row: 36, description: 'Configure ad placements, caps, regions and rewards' },
+  'platform.payment_provider.manage': {
+    row: 36,
+    sensitive: true,
+    ownerOnly: true,
+    description: 'Configure payment providers, their credentials and where each one is offered (BR-417)',
+  },
+  'platform.ads.edit': {
+    row: 36,
+    sensitive: true,
+    ownerOnly: true,
+    description:
+      'Configure ad providers per platform, their credentials, placements, caps and regions (BR-520)',
+  },
   'platform.languages.edit': { row: 36, description: 'Configure languages' },
   'platform.legal.edit': { row: 36, description: 'Publish versions of legal documents (BR-1411)' },
   'platform.infra.read': { row: 36, description: 'View storage and CDN usage and cost' },
@@ -227,7 +280,6 @@ export const PERMISSIONS = {
   'analytics.platform.read': { row: 38, description: 'View the executive dashboard and viewer analytics' },
   'analytics.content.read': { row: 38, ownable: true, description: 'View content analytics' },
   'analytics.trust.read': { row: 38, description: 'View trust and safety metrics' },
-  'analytics.finance.read': { row: 38, description: 'View financial dashboards' },
   'analytics.production.read': {
     row: 38,
     ownable: true,
@@ -235,13 +287,13 @@ export const PERMISSIONS = {
   },
   'analytics.test_data.read': {
     row: 38,
-    superAdminOnly: true,
+    ownerOnly: true,
     description: 'Include test data in reports (BI-007)',
   },
   'testing.account.read': { row: 39, description: 'View test accounts and the tester allowlist' },
   'testing.account.manage': {
     row: 39,
-    superAdminOnly: true,
+    ownerOnly: true,
     description: 'Mark test accounts and edit the tester allowlist (BR-804)',
   },
 
@@ -346,10 +398,15 @@ interface RoleSpec {
 
 /** Every role is a staff role and requires MFA (ROLE-003). A viewer has no role; premium is an entitlement (ROLE-001). */
 export const ROLES = {
-  super_admin: { name: 'Super admin', isSystem: true, description: 'Full control of the platform' },
+  /** At least one account holds it (LAST_OWNER). Staff without this role cannot act on an owner's account (BR-860). */
+  owner: { name: 'Owner', isSystem: true, description: 'Full control, all money settings and reports' },
   creator: { name: 'Creator', isSystem: true, description: 'Produces own or assigned series' },
   moderator: { name: 'Moderator', isSystem: true, description: 'Reports, copyright and content actions' },
-  finance: { name: 'Finance', isSystem: true, description: 'Revenue, refunds, reconciliation and reports' },
+  finance: {
+    name: 'Finance manager',
+    isSystem: true,
+    description: 'Payments, refunds, settlements, bank lines, expenses and reconciliation',
+  },
   content_manager: {
     name: 'Content manager',
     isSystem: false,
@@ -361,7 +418,7 @@ export const ROLES = {
     description: 'Language QC and approval only',
   },
   support_agent: {
-    name: 'Support agent',
+    name: 'Support manager',
     isSystem: false,
     description: 'Reads users, wallets and subscriptions; grants unlocks',
   },
@@ -376,6 +433,12 @@ export const ROLES = {
     isSystem: false,
     description: 'Security center and system health',
   },
+  tech_admin: {
+    name: 'Technical administrator',
+    isSystem: true,
+    description:
+      'Infrastructure, integrations, AI gateway and security; no prices, payment secrets or reports',
+  },
 } as const satisfies Record<string, RoleSpec>;
 
 export type RoleKey = keyof typeof ROLES;
@@ -384,7 +447,7 @@ export const RoleKeySchema = z.enum(ROLE_KEYS as [RoleKey, ...RoleKey[]]);
 
 /** Seed matrix. A person with several roles holds the union (ROLE-001). */
 export const DEFAULT_ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly PermissionKey[]>> = {
-  super_admin: PERMISSION_KEYS,
+  owner: PERMISSION_KEYS,
   creator: [
     'content.preview',
     'content.edit',
@@ -422,7 +485,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permiss
   ],
   finance: [
     'economy.config.read',
-    'economy.purchase_config.edit',
     'users.read',
     'finance.user_billing.read',
     'wallet.coins.adjust',
@@ -430,14 +492,13 @@ export const DEFAULT_ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permiss
     'access.unlock.revoke',
     'premium.comp.grant',
     'finance.refund.manage',
-    'finance.report.read',
-    'finance.report.export',
+    'finance.operations.read',
+    'finance.operations.export',
     'finance.expense.record',
     'finance.reconciliation.manage',
     'ai.budget.read:any',
     'platform.infra.read',
     'audit.finance.read',
-    'analytics.finance.read',
     'testing.account.read',
     'marketing.read:any',
     'marketing.spend.record',
@@ -468,6 +529,27 @@ export const DEFAULT_ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permiss
     'security.risk.read',
     'security.risk.decide',
     'security.session.revoke',
+    'system.health.read',
+  ],
+  tech_admin: [
+    'ai.registry.read',
+    'ai.registry.edit',
+    'ai.queue.manage:any',
+    'ai.benchmark.read',
+    'ai.benchmark.manage',
+    'platform.integration.manage',
+    'platform.languages.edit',
+    'platform.infra.read',
+    'platform.infra.manage',
+    'audit.read',
+    'testing.account.read',
+    'security.center',
+    'security.risk.read',
+    'security.risk.decide',
+    'security.session.revoke',
+    'security.staff_session.revoke',
+    'security.scan.release',
+    'security.mfa.reset',
     'system.health.read',
   ],
 };

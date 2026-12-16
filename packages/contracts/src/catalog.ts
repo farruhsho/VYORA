@@ -27,6 +27,7 @@ import {
 } from './common';
 import {
   ContentRatingSchema,
+  ContentTypeSchema,
   FeedFeedbackKindSchema,
   SeriesAccessTierSchema,
   SeriesCompletionSchema,
@@ -69,6 +70,8 @@ export type SeriesBadge = z.infer<typeof SeriesBadgeSchema>;
 /** The least a row needs to name and open a series. */
 export const SeriesRefSchema = z.object({
   id: IdSchema,
+  /** FILM: one video, which is its only episode. Show no episode numbers, list or "next episode" (BR-113). */
+  contentType: ContentTypeSchema,
   /** Slug in the returned locale, `{title}-{shortId}`: the public page is `/series/{slug}` (NAVIGATION 5.1). */
   slug: SeoSlugSchema,
   title: z.string(),
@@ -193,16 +196,18 @@ export type SeriesViewerState = z.infer<typeof SeriesViewerStateSchema>;
  * State of an episode tile for this actor (SER-002). Display only: whether it plays is decided by
  * playback.getEpisodeAccess and the playback token.
  *   FREE      free for everybody now
- *   UNLOCKED  covered by the actor's own unlock, grant or promotion
+ *   UNLOCKED  covered by the actor's own unlock, grant or promotion; `until` is set when it ends
  *   PREMIUM   needs Premium; `canWatch` tells whether this actor has it
  *   EARLY     early release for Premium until `opensAt` (BR-110)
- *   LOCKED    needs an account, coins, ads or Premium; `price` is set when coins work
+ *   LOCKED    needs an account, coins, an ad or a plan; `price` is set when coins work
  */
 export const EpisodeAccessStateSchema = z.object({
   label: z.enum(['FREE', 'UNLOCKED', 'PREMIUM', 'EARLY', 'LOCKED']),
   canWatch: z.boolean(),
   price: CoinPriceSchema.nullable(),
   opensAt: IsoDateTimeSchema.nullable(),
+  /** End of a temporary unlock, for example by a rewarded ad. */
+  until: IsoDateTimeSchema.nullable(),
 });
 export type EpisodeAccessState = z.infer<typeof EpisodeAccessStateSchema>;
 
@@ -298,6 +303,7 @@ export const HomeRailSchema = z.object({
     'COLLECTION',
     'TRENDING',
     'NEW_RELEASES',
+    'FILMS',
     'GENRE',
     'PREMIUM',
     'AUDIO_LANGUAGE',
@@ -435,6 +441,8 @@ const LANGUAGE_FILTERS = {
   subtitles: LanguageCodeSchema.optional(),
   /** Without this, `audio` and `subtitles`, lists cover the actor's content languages. */
   allLanguages: queryBoolean().default(false),
+  /** Absent = series and films. */
+  contentType: ContentTypeSchema.optional(),
 } as const;
 
 const SORT_FIELDS = ['popularity', 'publishedAt', 'title'] as const;

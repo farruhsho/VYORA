@@ -159,6 +159,19 @@ export const ERRORS = {
   REFERRAL_NOT_ELIGIBLE: err(409, 'This referral code cannot be used on your account'), // BR-470..475
 
   // ---- advertising ----
+  /** The limit counts unlocks of the account over all devices and platforms (BR-216). */
+  REWARD_LIMIT_REACHED: err(
+    429,
+    'You have used all rewarded unlocks for now. You can still use coins or a subscription',
+    z.object({
+      period: z.enum(['DAY', 'WEEK', 'TITLE']),
+      limit: z.int().min(0),
+      used: z.int().min(0),
+      resetsAt: IsoDateTimeSchema,
+    }),
+  ),
+  /** The person can watch already, so no ad is needed (BR-219). */
+  ALREADY_ENTITLED: err(409, 'You already have access', z.object({ until: IsoDateTimeSchema.nullable() })),
   AD_NOT_ELIGIBLE: err(403, 'Rewarded ads are not available'), // BR-501
   AD_CAP_HOURLY: err(429, 'Hourly limit reached', retry), // BR-510
   AD_CAP_DAILY: err(429, 'Daily limit reached', retry), // BR-510, BR-511
@@ -171,6 +184,7 @@ export const ERRORS = {
   PURCHASE_LIMIT_REACHED: err(429, 'The daily purchase limit is reached', retry), // BR-409
   PURCHASES_BLOCKED: err(403, 'Web purchases are blocked on this account'), // BR-713, BR-720
   WITHDRAWAL_ACK_REQUIRED: err(422, 'Confirm immediate delivery to continue'), // BR-410
+  RENEWAL_CONSENT_REQUIRED: err(422, 'Accept the renewal terms to continue'), // BR-626
   SUBSCRIPTION_BOUND_TO_OTHER_ACCOUNT: err(409, `This subscription belongs to another ${BRAND.name} account`), // BR-404, BR-624
   REFUND_NOT_ELIGIBLE: err(409, 'This purchase cannot be refunded automatically'), // BR-723
 
@@ -193,7 +207,9 @@ export const ERRORS = {
   APPROVAL_CLOSED: err(409, 'This request was already decided or has expired'), // BR-853
   /** The approved content changed, so the approval no longer applies (BR-1003, UR-06). */
   APPROVAL_VOID: err(409, 'The content changed after it was approved'),
-  LAST_SUPER_ADMIN: err(409, 'The last super admin cannot be removed'), // ROLE-002
+  LAST_OWNER: err(409, 'The last owner cannot be removed'), // ROLE-002
+  /** Only an owner may change roles, sessions or sign-in of an account that holds the owner role (BR-860). */
+  OWNER_PROTECTED: err(403, 'Only an owner can do this to an owner account'),
   SYSTEM_ROLE_READ_ONLY: err(409, 'System roles cannot be edited'), // A04
   REPORT_LIMIT: err(429, 'You sent many reports today', retry), // BR-1315, SOC-004
   SOCIAL_ACCOUNT_NOT_CONNECTED: err(409, 'This social account is not connected'), // A37

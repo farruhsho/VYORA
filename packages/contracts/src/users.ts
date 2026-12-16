@@ -44,7 +44,7 @@ export const MeSchema = z.object({
   ageBand: AgeBandSchema,
   uiLocale: LanguageCodeSchema,
   createdAt: IsoDateTimeSchema,
-  /** Empty for viewers. Role keys are data, so a role added by a super admin can appear here. */
+  /** Empty for viewers. Role keys are data, so a role added by the owner can appear here. */
   roles: z.array(z.string()),
   /** Union of all roles. Use `hasPermission` and `permissionScope`. It only hides controls: the API decides. */
   permissions: z.array(PermissionKeySchema),

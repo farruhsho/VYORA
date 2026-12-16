@@ -161,7 +161,7 @@ export const notificationsRoutes = defineRoutes('notifications', {
     method: 'POST',
     path: '/admin/notifications/campaigns/:campaignId/send',
     auth: CAMPAIGNS,
-    description: 'Send now or schedule. More than 10,000 recipients wait for a super admin (BR-1506)',
+    description: 'Send now or schedule. More than 10,000 recipients wait for the owner (BR-1506)',
     params: idParams('campaignId'),
     body: NotificationCampaignSendRequestSchema,
     response: executedOrPending(NotificationCampaignSchema),

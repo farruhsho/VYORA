@@ -440,7 +440,7 @@ export const GenerateVoiceRequestSchema = z.discriminatedUnion('origin', [
     ...AI_SPEND_SHAPE,
   }),
 ]);
-/** Ask for a consent record that does not exist yet. A super admin creates it with the signed document. */
+/** Ask for a consent record that does not exist yet. The owner creates it with the signed document. */
 export const RequestVoiceConsentRequestSchema = z.strictObject({
   projectId: IdSchema,
   languageCodes: z.array(LanguageCodeSchema).min(1).max(100),

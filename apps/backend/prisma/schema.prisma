@@ -11,7 +11,7 @@
 //   * Event/append-only tables (analytics_events, advertising_events) carry no FKs.
 //   * Rules Prisma cannot express (CHECKs, partial unique indexes, append-only triggers,
 //     audit hash chain, deferred wallet reconciliation) live in prisma/sql/001_integrity.sql (brief 1)
-//     and prisma/sql/002_growth_identity.sql (briefs 3, 4 and 5).
+//     prisma/sql/002_growth_identity.sql (briefs 3, 4 and 5) and prisma/sql/003_monetization.sql (brief 6).
 // =============================================================================
 
 generator client {
@@ -195,6 +195,15 @@ enum ContentRating {
   AGE_18
 
   @@map("content_rating")
+}
+
+/// A title is a series or a film. A film is one `series` row with exactly one EPISODE row (003_monetization.sql), so
+/// player, access, ledger, languages and statistics work the same for both.
+enum ContentType {
+  SERIES
+  FILM
+
+  @@map("content_type")
 }
 
 enum SeriesStatus {
@@ -461,14 +470,19 @@ enum QcResult {
 }
 
 // ---- engagement -------------------------------------------------------------
-/// BR-202 grant precedence; recorded on playback for revenue/BI attribution.
+/// BR-202 grant precedence; recorded on playback for revenue/BI attribution. Reports keep free, ad, coin and
+/// subscription views apart (brief 6), so unlocks are split by the way they were obtained.
 enum AccessSource {
   FREE
   TRAILER
   ADMIN_GRANT
   PROMO
+  /// Any paid or complimentary plan.
   PREMIUM
-  UNLOCK
+  COIN_UNLOCK
+  AD_UNLOCK
+  /// Permanent unlock without payment: promo code, staff, grandfathering, guest merge.
+  GRANTED_UNLOCK
   STAFF_PREVIEW
 
   @@map("access_source")
@@ -530,6 +544,7 @@ enum CoinSource {
   COMPENSATION
   TEST
   EPISODE_UNLOCK
+  FILM_UNLOCK
   EXPIRY
   REFUND
   CHARGEBACK
@@ -563,6 +578,7 @@ enum CoinTxnType {
 /// Idempotency namespace for wallet mutations (BR-354 operation_type).
 enum CoinOperationType {
   EPISODE_UNLOCK
+  FILM_UNLOCK
   AUTO_UNLOCK
   PURCHASE_CREDIT
   PLAN_BONUS_CREDIT
@@ -602,16 +618,67 @@ enum DebtEntryType {
   @@map("debt_entry_type")
 }
 
-/// BR-213 unlock sources.
+/// BR-213 sources of a permanent unlock. Rewarded ads have their own table (rewarded_unlocks).
 enum UnlockSource {
   COINS
-  REWARDED_AD
   PROMO
   ADMIN
   POLICY_GRANDFATHER
   MERGE
 
   @@map("unlock_source")
+}
+
+/// What one verified rewarded ad opens (BR-214).
+enum UnlockScope {
+  EPISODE
+  FILM
+  SEASON
+  BUNDLE
+
+  @@map("unlock_scope")
+}
+
+/// Life of one rewarded unlock (brief 6 section 3). Allowed steps: app_rewarded_unlocks_guard (003).
+enum RewardedUnlockStatus {
+  PENDING
+  AD_REQUESTED
+  AD_SHOWN
+  VERIFICATION_PENDING
+  VERIFIED
+  UNLOCKED
+  FAILED
+  REJECTED
+  EXPIRED
+  REVERSED
+
+  @@map("rewarded_unlock_status")
+}
+
+/// Why an attempt ended without an unlock.
+enum RewardFailureCode {
+  AD_NOT_AVAILABLE
+  AD_ERROR
+  AD_DISMISSED
+  SUPERSEDED
+  SESSION_MISMATCH
+  LATE_CALLBACK
+  VERIFICATION_TIMEOUT
+  RISK_REJECTED
+  LIMIT_REACHED
+  ALREADY_ENTITLED
+  CONTENT_UNAVAILABLE
+  PROVIDER_INVALIDATED
+
+  @@map("reward_failure_code")
+}
+
+enum UnlockDurationMode {
+  PERIOD
+  FIXED_END
+  PERMANENT
+
+  @@map("unlock_duration_mode")
 }
 
 enum GrantScope {
@@ -643,15 +710,125 @@ enum ProductType {
   @@map("product_type")
 }
 
+/// GATEWAY = any other hosted checkout, for example a Kyrgyz bank. `provider_key` then names it (payment_providers.key).
 enum BillingStore {
   APPLE
   GOOGLE
   STRIPE
+  GATEWAY
 
   @@map("billing_store")
 }
 
+/// State of an external payment or advertising provider. Only ACTIVE serves real users.
+enum IntegrationStatus {
+  AWAITING_CONFIGURATION
+  SANDBOX
+  ACTIVE
+  DISABLED
+  ERROR
+
+  @@map("integration_status")
+}
+
+enum PaymentMethodKind {
+  VISA
+  MASTERCARD
+  ELCARD
+  UNIONPAY
+  BANK_QR
+  E_WALLET
+  STORE_ACCOUNT
+  OTHER
+
+  @@map("payment_method_kind")
+}
+
+enum ThreeDsStatus {
+  NOT_OFFERED
+  PASSED
+  ATTEMPTED
+  FAILED
+
+  @@map("three_ds_status")
+}
+
+enum CheckoutStatus {
+  CREATED
+  REDIRECTED
+  COMPLETED
+  FAILED
+  CANCELLED
+  EXPIRED
+
+  @@map("checkout_status")
+}
+
+enum PaymentEventType {
+  CREATED
+  REDIRECTED
+  AUTHENTICATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  CANCELLED
+  FEE_CONFIRMED
+  SETTLED
+  REFUND_REQUESTED
+  REFUNDED
+  REFUND_FAILED
+  CHARGEBACK_OPENED
+  CHARGEBACK_WON
+  CHARGEBACK_LOST
+
+  @@map("payment_event_type")
+}
+
+/// Where the money of a captured payment is. Captured money is not on the bank account yet (BR-890).
+enum SettlementStatus {
+  NOT_EXPECTED
+  PENDING
+  HELD
+  SETTLED
+
+  @@map("settlement_status")
+}
+
+/// Plan family shown to viewers (brief 6). CUSTOM = a plan the owner invented.
+enum PlanTier {
+  FREE
+  BASIC
+  STANDARD
+  PREMIUM
+  CUSTOM
+
+  @@map("plan_tier")
+}
+
+/// What a plan opens besides free episodes.
+enum PlanContentAccess {
+  FREE_ONLY
+  /// The titles in plan_content_items.
+  SELECTED
+  /// Every premium-eligible episode except PREMIUM_ONLY ones.
+  STANDARD
+  ALL
+
+  @@map("plan_content_access")
+}
+
+enum PlanAdExperience {
+  FULL_ADS
+  /// No interstitials; banners and native ads stay.
+  REDUCED_ADS
+  AD_FREE
+
+  @@map("plan_ad_experience")
+}
+
 enum PlanPeriod {
+  /// The free plan: nothing to renew.
+  NONE
   WEEKLY
   MONTHLY
   ANNUAL
@@ -669,8 +846,10 @@ enum PaymentKind {
   @@map("payment_kind")
 }
 
+/// AUTHORIZED = the bank holds the money. COMPLETED = captured and verified. Settlement is a separate field.
 enum PaymentStatus {
   PENDING
+  AUTHORIZED
   COMPLETED
   FAILED
   CANCELLED
@@ -787,6 +966,7 @@ enum WebhookSource {
   APPLE_ASSN_V2
   ADMOB_SSV
   GAM_WEB_SSV
+  PAYMENT_GATEWAY
   CLOUDFLARE_STREAM
   AI_PROVIDER
   EMAIL_PROVIDER
@@ -897,19 +1077,32 @@ enum AdFormat {
   @@map("ad_format")
 }
 
+/// The _WEB networks serve the web client, the others the apps. New networks need an adapter and a policy check.
 enum AdNetwork {
   ADMOB
   GAM_APP
   GAM_WEB
+  /// Has no server-side proof, so it can never unlock content (BR-503).
+  YANDEX_WEB
+  APPLIXIR_WEB
 
   @@map("ad_network")
 }
 
 enum AdPurpose {
   COINS
-  EPISODE_UNLOCK
+  CONTENT_UNLOCK
 
   @@map("ad_purpose")
+}
+
+/// How a provider proves that an ad was watched to the end. Content is unlocked only with the first two (BR-503).
+enum AdVerificationMethod {
+  SIGNED_CALLBACK
+  PROVIDER_API
+  NONE
+
+  @@map("ad_verification_method")
 }
 
 /// BR-502 ad session states (+ HELD for risk score >= 70, BR-541).
@@ -958,7 +1151,6 @@ enum AdRuleType {
   COOLDOWN_SECONDS
   DEVICE_DAILY
   NEW_ACCOUNT_TOTAL
-  AD_UNLOCKS_PER_DAY
   SESSION_TTL_MINUTES
   WEB_HOURLY
   WEB_DAILY
@@ -969,14 +1161,6 @@ enum AdRuleType {
   INTERSTITIAL_INSTALL_GRACE_MIN
 
   @@map("ad_rule_type")
-}
-
-enum AdUnlockProgressStatus {
-  IN_PROGRESS
-  COMPLETED
-  EXPIRED
-
-  @@map("ad_unlock_progress_status")
 }
 
 // ---- notifications ----------------------------------------------------------
@@ -1175,6 +1359,14 @@ enum SupportTicketStatus {
   @@map("support_ticket_status")
 }
 
+enum TicketAuthor {
+  USER
+  STAFF
+  SYSTEM
+
+  @@map("ticket_author")
+}
+
 enum RiskFlagKind {
   REFUND_ABUSE
   AD_FRAUD
@@ -1210,7 +1402,7 @@ enum AuditResult {
   @@map("audit_result")
 }
 
-/// BR-853 four-eyes actions.
+/// BR-853 actions that need a second person, or the owner (BR-859).
 enum ApprovalAction {
   COIN_GRANT
   BULK_COIN_ACTION
@@ -1218,11 +1410,12 @@ enum ApprovalAction {
   UNLOCK_REVOKE
   COMP_PREMIUM
   WEB_REFUND
-  ROLE_GRANT_SUPER_ADMIN
+  ROLE_GRANT_OWNER
   DISABLE_PROTECTION
   LOC_AUTO_PUBLISH
   NOTIFICATION_CAMPAIGN
   SUBSCRIPTION_TRANSFER
+  FINANCE_ADJUSTMENT
 
   @@map("approval_action")
 }
@@ -1246,6 +1439,11 @@ enum ReconciliationKind {
   GOOGLE_VOIDED_PURCHASES
   APPLE_NOTIFICATION_HISTORY
   STRIPE_EVENTS
+  GATEWAY_PAYMENTS
+  PROVIDER_SETTLEMENTS
+  BANK_STATEMENTS
+  AD_REVENUE
+  REWARD_COUNTERS
   AI_COSTS
   AI_BUDGETS
 
@@ -1276,6 +1474,14 @@ enum ExpenseCategory {
   OTHER_INFRA
   MARKETING_ADS
   MARKETING_OTHER
+  SALARIES
+  CONTRACTORS
+  CONTENT_LICENSES
+  LEGAL_AND_ACCOUNTING
+  OFFICE
+  BANK_FEES
+  TAXES
+  OTHER_OPERATING
 
   @@map("expense_category")
 }
@@ -1289,7 +1495,131 @@ enum ExpenseSource {
   @@map("expense_source")
 }
 
+enum FinanceSourceType {
+  PAYMENT_PROVIDER
+  APP_STORE
+  AD_NETWORK
+
+  @@map("finance_source_type")
+}
+
+enum ProviderSettlementStatus {
+  EXPECTED
+  PAID
+  /// Found on the bank statement.
+  MATCHED
+  DISPUTED
+
+  @@map("provider_settlement_status")
+}
+
+enum SettlementLineType {
+  CHARGE
+  REFUND
+  CHARGEBACK
+  CHARGEBACK_REVERSAL
+  FEE
+  TAX
+  RESERVE
+  RESERVE_RELEASE
+  AD_EARNINGS
+  ADJUSTMENT
+
+  @@map("settlement_line_type")
+}
+
+enum MatchStatus {
+  UNMATCHED
+  MATCHED
+  MISMATCH
+  IGNORED
+
+  @@map("match_status")
+}
+
+enum FinanceImportKind {
+  PROVIDER_SETTLEMENT
+  BANK_STATEMENT
+  AD_REPORT
+
+  @@map("finance_import_kind")
+}
+
+enum FinanceImportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIAL
+  FAILED
+
+  @@map("finance_import_status")
+}
+
+enum CashFlowCategory {
+  CUSTOMER_PAYMENTS
+  AD_INCOME
+  OTHER_INCOME
+  SUPPLIERS
+  PAYROLL
+  MARKETING
+  TAXES
+  BANK_FEES
+  REFUNDS
+  OWNER_FUNDING
+  INTERNAL_TRANSFER
+  OTHER
+
+  @@map("cash_flow_category")
+}
+
+enum TaxKind {
+  VAT
+  SALES_TAX
+  TURNOVER_TAX
+  INCOME_TAX
+  WITHHOLDING_TAX
+  OTHER
+
+  @@map("tax_kind")
+}
+
+enum ExportFormat {
+  CSV
+  XLSX
+  PDF
+
+  @@map("export_format")
+}
+
+enum ExportStatus {
+  QUEUED
+  RUNNING
+  READY
+  FAILED
+  EXPIRED
+
+  @@map("export_status")
+}
+
+enum ReportFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  ANNUAL
+
+  @@map("report_frequency")
+}
+
 // ---- AI gateway -------------------------------------------------------------
+enum SafetyTermList {
+  /// Franchises and characters of others (BR-1330).
+  PROTECTED_WORK
+  /// Needs a likeness release (BR-1331).
+  REAL_PERSON
+
+  @@map("safety_term_list")
+}
+
 enum AiProviderStatus {
   AWAITING_CONFIGURATION
   ACTIVE
@@ -1847,6 +2177,10 @@ enum ReconciliationIssue {
   REFUND_MISMATCH
   ENTITLEMENT_MISMATCH
   BALANCE_MISMATCH
+  FEE_MISMATCH
+  DUPLICATE_ENTRY
+  SETTLEMENT_OVERDUE
+  UNMATCHED_BANK_ENTRY
 
   @@map("reconciliation_issue")
 }
@@ -2220,7 +2554,10 @@ model User {
   taskCompletions         TaskCompletion[]         @relation("UserTaskCompletions")
   rewards                 Reward[]                 @relation("UserRewards")
   adSessions              AdSession[]              @relation("UserAdSessions")
-  adUnlockProgress        AdUnlockProgress[]       @relation("UserAdUnlockProgress")
+  rewardedUnlocks         RewardedUnlock[]         @relation("UserRewardedUnlocks")
+  rewardCounters          DailyRewardCounter[]     @relation("UserRewardCounters")
+  checkoutSessions        CheckoutSession[]        @relation("UserCheckoutSessions")
+  savedPaymentMethods     SavedPaymentMethod[]     @relation("UserSavedPaymentMethods")
   payments                Payment[]                @relation("UserPayments")
   subscriptions           Subscription[]           @relation("UserSubscriptions")
   entitlements            Entitlement[]            @relation("UserEntitlements")
@@ -2390,6 +2727,7 @@ model Device {
   pushTokens       PushToken[]         @relation("DevicePushTokens")
   dailyCheckIns    DailyCheckIn[]      @relation("DeviceDailyCheckIns")
   adSessions       AdSession[]         @relation("DeviceAdSessions")
+  rewardedUnlocks  RewardedUnlock[]    @relation("DeviceRewardedUnlocks")
   playbackSessions PlaybackSession[]   @relation("DevicePlaybackSessions")
 
   @@map("devices")
@@ -2734,6 +3072,7 @@ model Language {
   seoPages               SeoPage[]                       @relation("SeoPageLanguage")
   editorialTranslations  EditorialPageTranslation[]      @relation("EditorialTranslationLanguage")
   marketingPostVariants  MarketingPostVariant[]          @relation("PostVariantLanguage")
+  bundleTranslations     ContentBundleTranslation[]      @relation("BundleTranslationLanguage")
 
   @@map("languages")
 }
@@ -2750,6 +3089,7 @@ model Genre {
   translations GenreTranslation[]  @relation("GenreTranslations")
   series       SeriesGenre[]       @relation("GenreSeries")
   affinities   UserGenreAffinity[] @relation("GenreAffinities")
+  planItems    PlanContentItem[]   @relation("PlanItemGenre")
 
   @@map("genres")
 }
@@ -2799,6 +3139,7 @@ model Collection {
 
   translations CollectionTranslation[] @relation("CollectionTranslations")
   items        CollectionItem[]        @relation("CollectionItems")
+  planItems    PlanContentItem[]       @relation("PlanItemCollection")
 
   @@index([kind, isActive, sortOrder])
   @@map("collections")
@@ -2836,12 +3177,15 @@ model CollectionItem {
   @@map("collection_items")
 }
 
-/// A short-drama series. Access configuration per BR-101..112; geo per BR-1340; AI disclosure per BR-1336.
+/// A title: a short-drama series or a film (`content_type`). Access configuration per BR-101..113; geo per BR-1340; AI
+/// disclosure per BR-1336.
 model Series {
   id                       String              @id @default(uuid(7)) @db.Uuid
   /// Language-neutral internal handle. The public, localized slug is in seo_pages.
   slug                     String              @unique @db.VarChar(120)
   originalLanguageCode     String              @map("original_language_code") @db.VarChar(16)
+  /// Frozen after the first publication. A FILM has one EPISODE row (season 1, episode 1) and free_episode_count 0.
+  contentType              ContentType         @default(SERIES) @map("content_type")
   status                   SeriesStatus        @default(DRAFT)
   accessTier               SeriesAccessTier    @default(STANDARD) @map("access_tier")
   /// BR-101/103: episodes with sequence_index <= this are FREE (0..10000).
@@ -2850,8 +3194,8 @@ model Series {
   coinPriceDefault         Int?                @map("coin_price_default")
   coinUnlockEnabled        Boolean             @default(true) @map("coin_unlock_enabled")
   adUnlockEnabled          Boolean             @default(true) @map("ad_unlock_enabled")
-  /// BR-214 K verified ads per unlock (1..10).
-  adsPerUnlock             Int                 @default(3) @map("ads_per_unlock")
+  /// BR-214 what one verified ad opens: EPISODE or SEASON for a series, always FILM for a film.
+  adUnlockScope            UnlockScope         @default(EPISODE) @map("ad_unlock_scope")
   premiumEligible          Boolean             @default(true) @map("premium_eligible")
   rating                   ContentRating       @default(AGE_13)
   geoMode                  GeoAvailabilityMode @default(WORLDWIDE) @map("geo_mode")
@@ -2898,6 +3242,9 @@ model Series {
   accessGrants        AccessGrant[]                   @relation("SeriesAccessGrants")
   promotionTargets    PromotionTarget[]               @relation("SeriesPromotionTargets")
   adSessions          AdSession[]                     @relation("SeriesAdSessions")
+  rewardedUnlocks     RewardedUnlock[]                @relation("SeriesRewardedUnlocks")
+  bundleItems         ContentBundleItem[]             @relation("BundleItemSeries")
+  planItems           PlanContentItem[]               @relation("PlanItemSeries")
   reports             Report[]                        @relation("ReportSeries")
   moderationCases     ModerationCase[]                @relation("ModerationCaseSeries")
   copyrightRecords    CopyrightRecord[]               @relation("CopyrightRecordSeries")
@@ -2959,11 +3306,62 @@ model Season {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  series   Series    @relation("SeriesSeasons", fields: [seriesId], references: [id], onDelete: Cascade)
-  episodes Episode[] @relation("SeasonEpisodes")
+  series          Series           @relation("SeriesSeasons", fields: [seriesId], references: [id], onDelete: Cascade)
+  episodes        Episode[]        @relation("SeasonEpisodes")
+  rewardedUnlocks RewardedUnlock[] @relation("SeasonRewardedUnlocks")
 
   @@unique([seriesId, seasonNumber])
   @@map("seasons")
+}
+
+/// A named set of titles that one grant opens together (brief 6: "season or bundle unlock"). An unlock copies the
+/// titles it covers, so a later change of the bundle never takes access away.
+model ContentBundle {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  key             String    @unique @db.VarChar(64)
+  isActive        Boolean   @default(false) @map("is_active")
+  adUnlockEnabled Boolean   @default(false) @map("ad_unlock_enabled")
+  startsAt        DateTime? @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime? @map("ends_at") @db.Timestamptz(3)
+  createdById     String?   @map("created_by_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  translations    ContentBundleTranslation[] @relation("BundleTranslations")
+  items           ContentBundleItem[]        @relation("BundleItems")
+  rewardedUnlocks RewardedUnlock[]           @relation("BundleRewardedUnlocks")
+
+  @@map("content_bundles")
+}
+
+model ContentBundleTranslation {
+  bundleId     String   @map("bundle_id") @db.Uuid
+  languageCode String   @map("language_code") @db.VarChar(16)
+  name         String   @db.VarChar(120)
+  description  String?  @db.VarChar(500)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  bundle   ContentBundle @relation("BundleTranslations", fields: [bundleId], references: [id], onDelete: Cascade)
+  language Language      @relation("BundleTranslationLanguage", fields: [languageCode], references: [code], onDelete: Restrict)
+
+  @@id([bundleId, languageCode])
+  @@map("content_bundle_translations")
+}
+
+model ContentBundleItem {
+  bundleId  String   @map("bundle_id") @db.Uuid
+  seriesId  String   @map("series_id") @db.Uuid
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  bundle ContentBundle @relation("BundleItems", fields: [bundleId], references: [id], onDelete: Cascade)
+  series Series        @relation("BundleItemSeries", fields: [seriesId], references: [id], onDelete: Restrict)
+
+  @@id([bundleId, seriesId])
+  @@index([seriesId])
+  @@map("content_bundle_items")
 }
 
 /// Episode or trailer. `sequence_index` (BR-100) is unique per series (partial unique in SQL) and frozen once published.
@@ -3023,7 +3421,8 @@ model Episode {
   accessGrants         AccessGrant[]        @relation("EpisodeAccessGrants")
   promotionTargets     PromotionTarget[]    @relation("EpisodePromotionTargets")
   adSessions           AdSession[]          @relation("EpisodeAdSessions")
-  adUnlockProgress     AdUnlockProgress[]   @relation("EpisodeAdUnlockProgress")
+  rewardedUnlocks      RewardedUnlock[]     @relation("EpisodeRewardedUnlocks")
+  statsDaily           EpisodeStatsDaily[]  @relation("EpisodeStatsDaily")
   reports              Report[]             @relation("ReportEpisode")
   moderationCases      ModerationCase[]     @relation("ModerationCaseEpisode")
   copyrightRecords     CopyrightRecord[]    @relation("CopyrightRecordEpisode")
@@ -3128,6 +3527,8 @@ model MediaAsset {
   identityChecks      CharacterIdentityCheck[]   @relation("IdentityCheckAsset")
   seoImages           SeoPage[]                  @relation("SeoPageImage")
   editorialHeroes     EditorialPage[]            @relation("EditorialHero")
+  expenseDocuments    ExpenseRecord[]            @relation("ExpenseDocument")
+  financeImports      FinanceImport[]            @relation("FinanceImportFile")
 
   @@unique([bucket, objectKey])
   @@index([contentSha256])
@@ -3434,6 +3835,12 @@ model WatchHistory {
   audioLanguageCode    String?         @map("audio_language_code") @db.VarChar(16)
   subtitleLanguageCode String?         @map("subtitle_language_code") @db.VarChar(16)
   platform             ClientPlatform?
+  countryCode          String?         @map("country_code") @db.Char(2)
+  completed            Boolean         @default(false)
+  /// BR-765: set once, when the session passes the minimum watch time and is not suspicious. Reports count these.
+  validViewAt          DateTime?       @map("valid_view_at") @db.Timestamptz(3)
+  /// `FAST_REPEAT`, `IMPOSSIBLE_SPEED`, `BOT_SIGNAL` ... A suspicious session is stored but never a valid view.
+  suspicionReason      String?         @map("suspicion_reason") @db.VarChar(48)
   createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -3445,6 +3852,7 @@ model WatchHistory {
   @@index([userId, startedAt(sort: Desc)])
   @@index([guestSessionId, startedAt(sort: Desc)])
   @@index([episodeId, startedAt])
+  @@index([seriesId, validViewAt])
   @@map("watch_history")
 }
 
@@ -3479,6 +3887,7 @@ model PlaybackSession {
   videoAsset   VideoAsset    @relation("VideoAssetPlaybackSessions", fields: [videoAssetId], references: [id], onDelete: Restrict)
 
   @@index([userId, leaseExpiresAt])
+  @@index([guestSessionId])
   @@index([episodeId, issuedAt])
   @@index([issuedAt])
   @@map("playback_sessions")
@@ -3676,8 +4085,9 @@ model CoinLot {
   @@map("coin_lots")
 }
 
-/// One wallet mutation = one operation (idempotency scope, BR-354). Insert-only (trigger), written once
-/// at the end of the transaction with the response snapshot for exact replays.
+/// One wallet mutation = one operation (idempotency scope, BR-354). Insert-only (trigger), and the FIRST row the
+/// transaction writes, with the complete response for exact replays: lots, ledger rows and unlocks reference it through
+/// immediate foreign keys (ARCHITECTURE 9.2).
 model CoinOperation {
   id             String            @id @default(uuid(7)) @db.Uuid
   walletId       String            @map("wallet_id") @db.Uuid
@@ -3789,35 +4199,34 @@ model WalletDebtEntry {
   @@map("wallet_debt_ledger")
 }
 
-/// Permanent per-user per-episode unlock, valid for all languages and devices (BR-213, BR-250).
+/// Permanent per-user per-episode unlock, valid for all languages and devices (BR-213, BR-250). A film bought with
+/// coins is the unlock of its single episode. Rewarded ads write rewarded_unlocks instead, because those can expire.
 model EpisodeUnlock {
-  id                 String           @id @default(uuid(7)) @db.Uuid
-  userId             String           @map("user_id") @db.Uuid
-  episodeId          String           @map("episode_id") @db.Uuid
-  seriesId           String           @map("series_id") @db.Uuid
-  source             UnlockSource
-  coinsSpent         Int              @default(0) @map("coins_spent")
-  priceSnapshot      Int?             @map("price_snapshot")
-  operationId        String?          @map("operation_id") @db.Uuid
-  promoRedemptionId  String?          @map("promo_redemption_id") @db.Uuid
-  adUnlockProgressId String?          @unique @map("ad_unlock_progress_id") @db.Uuid
-  grantedById        String?          @map("granted_by_id") @db.Uuid
-  isTest             Boolean          @default(false) @map("is_test")
+  id                String           @id @default(uuid(7)) @db.Uuid
+  userId            String           @map("user_id") @db.Uuid
+  episodeId         String           @map("episode_id") @db.Uuid
+  seriesId          String           @map("series_id") @db.Uuid
+  source            UnlockSource
+  coinsSpent        Int              @default(0) @map("coins_spent")
+  priceSnapshot     Int?             @map("price_snapshot")
+  operationId       String?          @map("operation_id") @db.Uuid
+  promoRedemptionId String?          @map("promo_redemption_id") @db.Uuid
+  grantedById       String?          @map("granted_by_id") @db.Uuid
+  isTest            Boolean          @default(false) @map("is_test")
   /// BR-253 revocation (fraud/legal/refund abuse) - never by unpublish or price change.
-  revokedAt          DateTime?        @map("revoked_at") @db.Timestamptz(3)
-  revokedById        String?          @map("revoked_by_id") @db.Uuid
-  revokeReason       AdminReasonCode? @map("revoke_reason")
-  revokeCaseRef      String?          @map("revoke_case_ref") @db.VarChar(64)
-  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  revokedAt         DateTime?        @map("revoked_at") @db.Timestamptz(3)
+  revokedById       String?          @map("revoked_by_id") @db.Uuid
+  revokeReason      AdminReasonCode? @map("revoke_reason")
+  revokeCaseRef     String?          @map("revoke_case_ref") @db.VarChar(64)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user             User              @relation("UserEpisodeUnlocks", fields: [userId], references: [id], onDelete: Restrict)
-  episode          Episode           @relation("EpisodeUnlocks", fields: [episodeId], references: [id], onDelete: Restrict)
-  series           Series            @relation("SeriesEpisodeUnlocks", fields: [seriesId], references: [id], onDelete: Restrict)
-  operation        CoinOperation?    @relation("OperationUnlocks", fields: [operationId], references: [id], onDelete: Restrict)
-  promoRedemption  PromoRedemption?  @relation("PromoRedemptionUnlocks", fields: [promoRedemptionId], references: [id], onDelete: SetNull)
-  adUnlockProgress AdUnlockProgress? @relation("AdUnlockProgressUnlock", fields: [adUnlockProgressId], references: [id], onDelete: SetNull)
-  transactions     CoinTransaction[] @relation("UnlockTransactions")
+  user            User              @relation("UserEpisodeUnlocks", fields: [userId], references: [id], onDelete: Restrict)
+  episode         Episode           @relation("EpisodeUnlocks", fields: [episodeId], references: [id], onDelete: Restrict)
+  series          Series            @relation("SeriesEpisodeUnlocks", fields: [seriesId], references: [id], onDelete: Restrict)
+  operation       CoinOperation?    @relation("OperationUnlocks", fields: [operationId], references: [id], onDelete: Restrict)
+  promoRedemption PromoRedemption?  @relation("PromoRedemptionUnlocks", fields: [promoRedemptionId], references: [id], onDelete: SetNull)
+  transactions    CoinTransaction[] @relation("UnlockTransactions")
 
   @@unique([userId, episodeId])
   @@index([episodeId])
@@ -4155,7 +4564,8 @@ model AdPolicyRule {
   @@map("ad_policy_rules")
 }
 
-/// Server-issued rewarded-ad session; its id is the SSV `custom_data` (BR-502..516).
+/// Server-issued rewarded-ad session: what is exchanged with the ad provider. Its id is the SSV `custom_data`
+/// (BR-502..516). The reward itself is a rewarded_unlocks row (1:1) or a coin credit.
 model AdSession {
   id                    String             @id @default(uuid(7)) @db.Uuid
   userId                String             @map("user_id") @db.Uuid
@@ -4167,7 +4577,6 @@ model AdSession {
   purpose               AdPurpose
   episodeId             String?            @map("episode_id") @db.Uuid
   seriesId              String?            @map("series_id") @db.Uuid
-  adUnlockProgressId    String?            @map("ad_unlock_progress_id") @db.Uuid
   /// Fixed at creation (BR-504).
   rewardAmount          Int                @map("reward_amount")
   rewardItem            String?            @map("reward_item") @db.VarChar(32)
@@ -4182,16 +4591,20 @@ model AdSession {
   creditedAt            DateTime?          @map("credited_at") @db.Timestamptz(3)
   expiresAt             DateTime           @map("expires_at") @db.Timestamptz(3)
   operationId           String?            @map("operation_id") @db.Uuid
+  /// COINS only: the slot of the daily counter that this credit used (BR-517). Content unlocks keep it on rewarded_unlocks.
+  counterId             String?            @map("counter_id") @db.Uuid
+  counterAfter          Int?               @map("counter_after")
   isTest                Boolean            @default(false) @map("is_test")
   createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user             User              @relation("UserAdSessions", fields: [userId], references: [id], onDelete: Restrict)
-  device           Device?           @relation("DeviceAdSessions", fields: [deviceId], references: [id], onDelete: SetNull)
-  placement        AdPlacement       @relation("PlacementAdSessions", fields: [placementId], references: [id], onDelete: Restrict)
-  episode          Episode?          @relation("EpisodeAdSessions", fields: [episodeId], references: [id], onDelete: Restrict)
-  series           Series?           @relation("SeriesAdSessions", fields: [seriesId], references: [id], onDelete: Restrict)
-  adUnlockProgress AdUnlockProgress? @relation("AdUnlockProgressSessions", fields: [adUnlockProgressId], references: [id], onDelete: SetNull)
+  user           User                @relation("UserAdSessions", fields: [userId], references: [id], onDelete: Restrict)
+  device         Device?             @relation("DeviceAdSessions", fields: [deviceId], references: [id], onDelete: SetNull)
+  placement      AdPlacement         @relation("PlacementAdSessions", fields: [placementId], references: [id], onDelete: Restrict)
+  episode        Episode?            @relation("EpisodeAdSessions", fields: [episodeId], references: [id], onDelete: Restrict)
+  series         Series?             @relation("SeriesAdSessions", fields: [seriesId], references: [id], onDelete: Restrict)
+  counter        DailyRewardCounter? @relation("CounterAdSessions", fields: [counterId], references: [id], onDelete: Restrict)
+  rewardedUnlock RewardedUnlock?     @relation("RewardedUnlockAdSession")
 
   @@unique([network, providerTransactionId])
   @@index([userId, createdAt])
@@ -4200,27 +4613,170 @@ model AdSession {
   @@map("ad_sessions")
 }
 
-/// K-of-N ad unlock progress within 60 min (BR-214).
-model AdUnlockProgress {
-  id             String                 @id @default(uuid(7)) @db.Uuid
-  userId         String                 @map("user_id") @db.Uuid
-  episodeId      String                 @map("episode_id") @db.Uuid
-  requiredCount  Int                    @map("required_count")
-  creditedCount  Int                    @default(0) @map("credited_count")
-  status         AdUnlockProgressStatus @default(IN_PROGRESS)
-  firstSessionAt DateTime               @map("first_session_at") @db.Timestamptz(3)
-  expiresAt      DateTime               @map("expires_at") @db.Timestamptz(3)
-  completedAt    DateTime?              @map("completed_at") @db.Timestamptz(3)
-  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+/// Rules of rewarded unlocks (BR-214, BR-217). Only the owner writes them. A change is a new row and retires the old
+/// one, so every unlock points to the exact rules it was granted under. The most specific live row wins as a whole:
+/// (country, platform), (country, any), ('ZZ', platform), ('ZZ', any).
+model RewardedUnlockPolicy {
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  version              Int                @unique @default(autoincrement())
+  /// 'ZZ' = every country without its own row.
+  countryCode          String             @default("ZZ") @map("country_code") @db.Char(2)
+  /// NULL = every platform without its own row.
+  platform             ClientPlatform?
+  isEnabled            Boolean            @default(true) @map("is_enabled")
+  /// Successful unlocks per account and reward day, over all platforms and devices together.
+  dailyLimit           Int                @default(15) @map("daily_limit")
+  /// Per week, Monday to Sunday in the reset time zone. NULL = no weekly limit.
+  weeklyLimit          Int?               @map("weekly_limit")
+  /// Per title and reward day. NULL = no limit per title.
+  titleDailyLimit      Int?               @map("title_daily_limit")
+  /// Between the last unlock and the next attempt. 0 = no cooldown.
+  cooldownSeconds      Int                @default(0) @map("cooldown_seconds")
+  minAccountAgeHours   Int                @default(0) @map("min_account_age_hours")
+  requireVerifiedEmail Boolean            @default(false) @map("require_verified_email")
+  /// Attempts with a higher risk score are refused (BR-541).
+  maxRiskScore         Int                @default(69) @map("max_risk_score")
+  allowedScopes        UnlockScope[]      @default([EPISODE, FILM]) @map("allowed_scopes")
+  durationMode         UnlockDurationMode @default(PERIOD) @map("duration_mode")
+  /// PERIOD only.
+  durationHours        Int?               @default(48) @map("duration_hours")
+  /// FIXED_END only.
+  fixedEndAt           DateTime?          @map("fixed_end_at") @db.Timestamptz(3)
+  effectiveFrom        DateTime           @default(now()) @map("effective_from") @db.Timestamptz(3)
+  retiredAt            DateTime?          @map("retired_at") @db.Timestamptz(3)
+  createdById          String?            @map("created_by_id") @db.Uuid
+  reasonText           String             @map("reason_text") @db.VarChar(1000)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  user       User           @relation("UserAdUnlockProgress", fields: [userId], references: [id], onDelete: Cascade)
-  episode    Episode        @relation("EpisodeAdUnlockProgress", fields: [episodeId], references: [id], onDelete: Restrict)
-  adSessions AdSession[]    @relation("AdUnlockProgressSessions")
-  unlock     EpisodeUnlock? @relation("AdUnlockProgressUnlock")
+  unlocks RewardedUnlock[] @relation("PolicyRewardedUnlocks")
 
-  @@index([userId, episodeId, status])
-  @@map("ad_unlock_progress")
+  @@index([countryCode, platform])
+  @@map("rewarded_unlock_policies")
+}
+
+/// Authoritative counter of rewarded unlocks per account and reward day (BR-216). Written only by app_take_reward_slot
+/// (003): a lock per user, a conditional UPDATE and the CHECK used <= daily_limit. It never goes down.
+model DailyRewardCounter {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  /// Calendar date in `time_zone` when the window started.
+  rewardDay     DateTime  @map("reward_day") @db.Date
+  timeZone      String    @map("time_zone") @db.VarChar(64)
+  windowStart   DateTime  @map("window_start") @db.Timestamptz(3)
+  windowEnd     DateTime  @map("window_end") @db.Timestamptz(3)
+  used          Int       @default(0)
+  /// Limit that applied to the last slot that was given out.
+  dailyLimit    Int       @map("daily_limit")
+  lastGrantedAt DateTime? @map("last_granted_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user       User             @relation("UserRewardCounters", fields: [userId], references: [id], onDelete: Restrict)
+  unlocks    RewardedUnlock[] @relation("CounterRewardedUnlocks")
+  adSessions AdSession[]      @relation("CounterAdSessions")
+
+  @@unique([userId, rewardDay])
+  @@index([rewardDay])
+  @@map("daily_reward_counters")
+}
+
+/// One attempt to unlock content with one rewarded ad, and, when UNLOCKED, the access grant itself (BR-214..219).
+/// The resolver reads rows with status UNLOCKED and access_expires_at NULL or in the future. Never deleted.
+model RewardedUnlock {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  userId             String               @map("user_id") @db.Uuid
+  scope              UnlockScope
+  /// The title. NULL only for a bundle.
+  seriesId           String?              @map("series_id") @db.Uuid
+  seasonId           String?              @map("season_id") @db.Uuid
+  episodeId          String?              @map("episode_id") @db.Uuid
+  bundleId           String?              @map("bundle_id") @db.Uuid
+  /// BUNDLE only: the titles it covered when the attempt started.
+  coveredSeriesIds   String[]             @default([]) @map("covered_series_ids") @db.Uuid
+  /// Episode the viewer was about to play. Statistics "unlocks by episode" use it for wider scopes.
+  requestedEpisodeId String?              @map("requested_episode_id") @db.Uuid
+  status             RewardedUnlockStatus @default(PENDING)
+  failureCode        RewardFailureCode?   @map("failure_code")
+  platform           ClientPlatform
+  network            AdNetwork
+  adSessionId        String?              @unique @map("ad_session_id") @db.Uuid
+  /// Event id of the provider, copied from the verified callback.
+  providerEventId    String?              @map("provider_event_id") @db.VarChar(128)
+  verificationState  VerificationState?   @map("verification_state")
+  /// Rules at the start of the attempt. They stay valid for it when the owner changes the policy meanwhile.
+  policyId           String               @map("policy_id") @db.Uuid
+  dailyLimit         Int                  @map("daily_limit")
+  durationMode       UnlockDurationMode   @map("duration_mode")
+  durationHours      Int?                 @map("duration_hours")
+  fixedEndAt         DateTime?            @map("fixed_end_at") @db.Timestamptz(3)
+  /// Slot of the daily counter. Set together with UNLOCKED; (counter_id, counter_after) is unique (003).
+  counterId          String?              @map("counter_id") @db.Uuid
+  counterBefore      Int?                 @map("counter_before")
+  counterAfter       Int?                 @map("counter_after")
+  deviceId           String?              @map("device_id") @db.Uuid
+  countryCode        String?              @map("country_code") @db.Char(2)
+  riskScore          Int                  @default(0) @map("risk_score")
+  idempotencyKey     String               @map("idempotency_key") @db.VarChar(200)
+  adRequestedAt      DateTime?            @map("ad_requested_at") @db.Timestamptz(3)
+  adShownAt          DateTime?            @map("ad_shown_at") @db.Timestamptz(3)
+  /// The client said that the ad ended. Never enough to unlock.
+  clientCompletedAt  DateTime?            @map("client_completed_at") @db.Timestamptz(3)
+  verifiedAt         DateTime?            @map("verified_at") @db.Timestamptz(3)
+  unlockedAt         DateTime?            @map("unlocked_at") @db.Timestamptz(3)
+  /// An attempt without a verified ad ends here.
+  expiresAt          DateTime             @map("expires_at") @db.Timestamptz(3)
+  /// End of the access. NULL on an unlocked row = permanent.
+  accessExpiresAt    DateTime?            @map("access_expires_at") @db.Timestamptz(3)
+  reversedAt         DateTime?            @map("reversed_at") @db.Timestamptz(3)
+  reversedById       String?              @map("reversed_by_id") @db.Uuid
+  reverseReason      AdminReasonCode?     @map("reverse_reason")
+  approvalId         String?              @map("approval_id") @db.Uuid
+  isTest             Boolean              @default(false) @map("is_test")
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      User                 @relation("UserRewardedUnlocks", fields: [userId], references: [id], onDelete: Restrict)
+  series    Series?              @relation("SeriesRewardedUnlocks", fields: [seriesId], references: [id], onDelete: Restrict)
+  season    Season?              @relation("SeasonRewardedUnlocks", fields: [seasonId], references: [id], onDelete: Restrict)
+  episode   Episode?             @relation("EpisodeRewardedUnlocks", fields: [episodeId], references: [id], onDelete: Restrict)
+  bundle    ContentBundle?       @relation("BundleRewardedUnlocks", fields: [bundleId], references: [id], onDelete: Restrict)
+  adSession AdSession?           @relation("RewardedUnlockAdSession", fields: [adSessionId], references: [id], onDelete: Restrict)
+  policy    RewardedUnlockPolicy @relation("PolicyRewardedUnlocks", fields: [policyId], references: [id], onDelete: Restrict)
+  counter   DailyRewardCounter?  @relation("CounterRewardedUnlocks", fields: [counterId], references: [id], onDelete: Restrict)
+  device    Device?              @relation("DeviceRewardedUnlocks", fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt, status])
+  @@index([seriesId, unlockedAt])
+  @@index([requestedEpisodeId])
+  @@map("rewarded_unlocks")
+}
+
+/// Advertising provider of one platform. Web, Android and iOS are configured separately (brief 6 section 4).
+model AdProvider {
+  id                    String               @id @default(uuid(7)) @db.Uuid
+  platform              ClientPlatform
+  network               AdNetwork
+  status                IntegrationStatus    @default(AWAITING_CONFIGURATION)
+  verificationMethod    AdVerificationMethod @default(NONE) @map("verification_method")
+  /// Set by the owner after the provider's current policy was read and allows "watch an ad to open an episode".
+  contentUnlockApproved Boolean              @default(false) @map("content_unlock_approved")
+  policyCheckedAt       DateTime?            @map("policy_checked_at") @db.Timestamptz(3)
+  policySourceUrl       String?              @map("policy_source_url") @db.VarChar(512)
+  policyNotes           String?              @map("policy_notes") @db.VarChar(2000)
+  /// Lower is tried first.
+  priority              Int                  @default(100)
+  /// Public ids only (app id, network code). Secrets are in integration_credentials.
+  config                Json                 @default("{}")
+  lastCheckedAt         DateTime?            @map("last_checked_at") @db.Timestamptz(3)
+  lastError             String?              @map("last_error") @db.VarChar(1000)
+  updatedById           String?              @map("updated_by_id") @db.Uuid
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([platform, network])
+  @@map("ad_providers")
 }
 
 /// Append-only ad funnel events (brief 10.2, BR-509). No FKs (event table, partition-ready by occurred_at).
@@ -4251,7 +4807,9 @@ model AdvertisingEvent {
   @@map("advertising_events")
 }
 
-/// Daily ad revenue imported from network reporting (brief 15.4 "Advertising income").
+/// Daily ad revenue imported from network reporting (brief 15.4 "Advertising income"). The estimate of the network and
+/// the amount it confirmed after its month-end correction are two columns and are never added up. Money that arrived is
+/// a provider_settlements row with a bank statement line.
 model AdRevenueDaily {
   id                      String         @id @default(uuid(7)) @db.Uuid
   date                    DateTime       @db.Date
@@ -4259,9 +4817,14 @@ model AdRevenueDaily {
   platform                ClientPlatform
   adUnitId                String         @map("ad_unit_id") @db.VarChar(200)
   countryCode             String         @map("country_code") @db.Char(2)
+  format                  AdFormat?
+  requests                Int            @default(0)
   impressions             Int            @default(0)
   clicks                  Int            @default(0)
   estimatedEarningsMicros BigInt         @map("estimated_earnings_micros")
+  /// NULL until the network finalized the period.
+  confirmedEarningsMicros BigInt?        @map("confirmed_earnings_micros")
+  confirmedAt             DateTime?      @map("confirmed_at") @db.Timestamptz(3)
   currency                String         @db.Char(3)
   isTest                  Boolean        @default(false) @map("is_test")
   importedAt              DateTime       @default(now()) @map("imported_at") @db.Timestamptz(3)
@@ -4277,28 +4840,38 @@ model AdRevenueDaily {
 // 6. PRODUCTS, PAYMENTS, SUBSCRIPTIONS, ENTITLEMENTS, WEBHOOKS
 // =============================================================================
 
-/// Premium plan definition with benefit flags (BR-600/601).
+/// Plan of one tier and one billing period with its benefits (BR-600/601). The FREE plan has no product; the resolver
+/// uses it for everyone without an entitlement.
 model SubscriptionPlan {
-  id                      String     @id @default(uuid(7)) @db.Uuid
-  code                    String     @unique @db.VarChar(64)
-  /// Plan family for "one active subscription per plan group" (partial unique in SQL).
-  planGroup               String     @default("premium") @map("plan_group") @db.VarChar(32)
-  period                  PlanPeriod
-  periodDays              Int?       @map("period_days")
-  isAutoRenewing          Boolean    @default(true) @map("is_auto_renewing")
-  trialDays               Int        @default(0) @map("trial_days")
-  unlimitedEligibleAccess Boolean    @default(true) @map("unlimited_eligible_access")
-  adFree                  Boolean    @default(true) @map("ad_free")
-  premiumSeries           Boolean    @default(true) @map("premium_series")
-  earlyAccess             Boolean    @default(true) @map("early_access")
-  maxQualityHeight        Int        @default(1080) @map("max_quality_height")
-  monthlyBonusCoins       Int        @default(0) @map("monthly_bonus_coins")
-  isActive                Boolean    @default(true) @map("is_active")
-  sortOrder               Int        @default(0) @map("sort_order")
-  createdAt               DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt               DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String            @id @default(uuid(7)) @db.Uuid
+  code              String            @unique @db.VarChar(64)
+  tier              PlanTier
+  /// "One active subscription per plan group" (partial unique in SQL). All tiers share one group, so a user changes
+  /// the tier instead of paying twice.
+  planGroup         String            @default("main") @map("plan_group") @db.VarChar(32)
+  period            PlanPeriod
+  periodDays        Int?              @map("period_days")
+  isAutoRenewing    Boolean           @default(true) @map("is_auto_renewing")
+  trialDays         Int               @default(0) @map("trial_days")
+  /// Days of access after a failed renewal on the web (BR-623). Stores apply their own setting.
+  graceDays         Int               @default(7) @map("grace_days")
+  contentAccess     PlanContentAccess @map("content_access")
+  adExperience      PlanAdExperience  @map("ad_experience")
+  earlyAccess       Boolean           @default(false) @map("early_access")
+  maxQualityHeight  Int               @default(720) @map("max_quality_height")
+  /// Simultaneous streams (BR-1421) and signed-in devices (BR-1420).
+  maxStreams        Int               @default(1) @map("max_streams")
+  maxDevices        Int               @default(5) @map("max_devices")
+  /// The right to download. The app offers downloads only when that feature exists.
+  downloadsAllowed  Boolean           @default(false) @map("downloads_allowed")
+  monthlyBonusCoins Int               @default(0) @map("monthly_bonus_coins")
+  isActive          Boolean           @default(true) @map("is_active")
+  sortOrder         Int               @default(0) @map("sort_order")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   translations  SubscriptionPlanTranslation[] @relation("PlanTranslations")
+  contentItems  PlanContentItem[]             @relation("PlanContentItems")
   products      Product[]                     @relation("ProductPlan")
   subscriptions Subscription[]                @relation("PlanSubscriptions")
   entitlements  Entitlement[]                 @relation("PlanEntitlements")
@@ -4312,6 +4885,8 @@ model SubscriptionPlanTranslation {
   languageCode String   @map("language_code") @db.VarChar(16)
   name         String   @db.VarChar(80)
   description  String?  @db.VarChar(500)
+  /// Additional benefits, one line each.
+  benefits     String[] @default([])
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -4320,6 +4895,28 @@ model SubscriptionPlanTranslation {
 
   @@id([planId, languageCode])
   @@map("subscription_plan_translations")
+}
+
+/// Content of a plan with content_access = SELECTED. Read live, so adding a title reaches current subscribers.
+model PlanContentItem {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  planId       String   @map("plan_id") @db.Uuid
+  seriesId     String?  @map("series_id") @db.Uuid
+  genreId      String?  @map("genre_id") @db.Uuid
+  collectionId String?  @map("collection_id") @db.Uuid
+  createdById  String?  @map("created_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  plan       SubscriptionPlan @relation("PlanContentItems", fields: [planId], references: [id], onDelete: Cascade)
+  series     Series?          @relation("PlanItemSeries", fields: [seriesId], references: [id], onDelete: Cascade)
+  genre      Genre?           @relation("PlanItemGenre", fields: [genreId], references: [id], onDelete: Cascade)
+  collection Collection?      @relation("PlanItemCollection", fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, seriesId])
+  @@unique([planId, genreId])
+  @@unique([planId, collectionId])
+  @@index([seriesId])
+  @@map("plan_content_items")
 }
 
 /// Sellable catalog item (coin pack or plan). product -> coins comes only from here (BR-402).
@@ -4342,6 +4939,7 @@ model Product {
   storeSkus   ProductStoreSku[] @relation("ProductStoreSkus")
   pricePoints PricePoint[]      @relation("ProductPricePoints")
   payments    Payment[]         @relation("ProductPayments")
+  checkouts   CheckoutSession[] @relation("ProductCheckouts")
 
   @@index([type, isActive, sortOrder])
   @@map("products")
@@ -4370,20 +4968,22 @@ model ProductStoreSku {
 /// Price per store and region (web PSP price list; store tiers mirrored for display/estimates only).
 /// country 'ZZ' = default for countries without an explicit row.
 model PricePoint {
-  id            String       @id @default(uuid(7)) @db.Uuid
-  productId     String       @map("product_id") @db.Uuid
-  store         BillingStore
-  countryCode   String       @default("ZZ") @map("country_code") @db.Char(2)
-  currency      String       @db.Char(3)
-  amountMinor   Int          @map("amount_minor")
-  taxInclusive  Boolean      @default(true) @map("tax_inclusive")
-  stripePriceId String?      @map("stripe_price_id") @db.VarChar(100)
-  effectiveFrom DateTime     @default(now()) @map("effective_from") @db.Timestamptz(3)
-  effectiveTo   DateTime?    @map("effective_to") @db.Timestamptz(3)
-  isActive      Boolean      @default(true) @map("is_active")
-  createdById   String?      @map("created_by_id") @db.Uuid
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String       @id @default(uuid(7)) @db.Uuid
+  productId      String       @map("product_id") @db.Uuid
+  store          BillingStore
+  countryCode    String       @default("ZZ") @map("country_code") @db.Char(2)
+  currency       String       @db.Char(3)
+  amountMinor    Int          @map("amount_minor")
+  /// Crossed-out price of a discount. It must be a price that was really charged before.
+  compareAtMinor Int?         @map("compare_at_minor")
+  taxInclusive   Boolean      @default(true) @map("tax_inclusive")
+  stripePriceId  String?      @map("stripe_price_id") @db.VarChar(100)
+  effectiveFrom  DateTime     @default(now()) @map("effective_from") @db.Timestamptz(3)
+  effectiveTo    DateTime?    @map("effective_to") @db.Timestamptz(3)
+  isActive       Boolean      @default(true) @map("is_active")
+  createdById    String?      @map("created_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   product Product @relation("ProductPricePoints", fields: [productId], references: [id], onDelete: Cascade)
 
@@ -4392,63 +4992,78 @@ model PricePoint {
   @@map("price_points")
 }
 
-/// Verified purchase/renewal from a store or PSP. Exactly-once by (provider, provider_transaction_id) (BR-403).
+/// Verified purchase/renewal from a store or PSP. Exactly-once by (provider, provider_key, provider_transaction_id)
+/// (BR-403). COMPLETED = captured; money on the bank account = settlement_status SETTLED.
 model Payment {
-  id                      String           @id @default(uuid(7)) @db.Uuid
-  userId                  String           @map("user_id") @db.Uuid
+  id                      String             @id @default(uuid(7)) @db.Uuid
+  userId                  String             @map("user_id") @db.Uuid
   provider                BillingStore
+  /// Names the gateway when provider = GATEWAY, '' otherwise.
+  providerKey             String             @default("") @map("provider_key") @db.VarChar(48)
+  methodKind              PaymentMethodKind? @map("method_kind")
   kind                    PaymentKind
-  productId               String?          @map("product_id") @db.Uuid
-  storeProductId          String?          @map("store_product_id") @db.VarChar(200)
+  productId               String?            @map("product_id") @db.Uuid
+  storeProductId          String?            @map("store_product_id") @db.VarChar(200)
   /// Apple transactionId / Google orderId / Stripe PaymentIntent or invoice id.
-  providerTransactionId   String           @map("provider_transaction_id") @db.VarChar(200)
+  providerTransactionId   String             @map("provider_transaction_id") @db.VarChar(200)
   /// Apple originalTransactionId / Google purchaseToken / Stripe subscription id.
-  providerReference       String?          @map("provider_reference") @db.VarChar(512)
-  subscriptionId          String?          @map("subscription_id") @db.Uuid
-  status                  PaymentStatus    @default(PENDING)
+  providerReference       String?            @map("provider_reference") @db.VarChar(512)
+  subscriptionId          String?            @map("subscription_id") @db.Uuid
+  status                  PaymentStatus      @default(PENDING)
   environment             StoreEnvironment
-  isTest                  Boolean          @default(false) @map("is_test")
-  grossMinor              Int              @map("gross_minor")
-  taxMinor                Int              @default(0) @map("tax_minor")
-  feeMinor                Int              @default(0) @map("fee_minor")
-  netMinor                Int              @map("net_minor")
-  currency                String           @db.Char(3)
+  isTest                  Boolean            @default(false) @map("is_test")
+  authorizedAt            DateTime?          @map("authorized_at") @db.Timestamptz(3)
+  capturedAt              DateTime?          @map("captured_at") @db.Timestamptz(3)
+  settlementStatus        SettlementStatus   @default(PENDING) @map("settlement_status")
+  settledAt               DateTime?          @map("settled_at") @db.Timestamptz(3)
+  grossMinor              Int                @map("gross_minor")
+  taxMinor                Int                @default(0) @map("tax_minor")
+  feeMinor                Int                @default(0) @map("fee_minor")
+  /// ESTIMATED from the contract rate until the provider or its settlement report states the fee; then MEASURED.
+  feeBasis                MetricBasis        @default(ESTIMATED) @map("fee_basis")
+  taxBasis                MetricBasis        @default(ESTIMATED) @map("tax_basis")
+  netMinor                Int                @map("net_minor")
+  currency                String             @db.Char(3)
   /// BR-415 FX snapshot (USD per 1 unit of currency) for the purchase date.
-  fxRateUsd               Decimal?         @map("fx_rate_usd") @db.Decimal(20, 10)
-  fxRateDate              DateTime?        @map("fx_rate_date") @db.Date
-  usdGrossMicros          BigInt?          @map("usd_gross_micros")
-  usdNetMicros            BigInt?          @map("usd_net_micros")
-  storefrontCountry       String?          @map("storefront_country") @db.Char(2)
-  quantity                Int              @default(1)
-  coinsCredited           Int              @default(0) @map("coins_credited")
-  purchasedAt             DateTime         @map("purchased_at") @db.Timestamptz(3)
-  verifiedAt              DateTime?        @map("verified_at") @db.Timestamptz(3)
+  fxRateUsd               Decimal?           @map("fx_rate_usd") @db.Decimal(20, 10)
+  fxRateDate              DateTime?          @map("fx_rate_date") @db.Date
+  usdGrossMicros          BigInt?            @map("usd_gross_micros")
+  usdNetMicros            BigInt?            @map("usd_net_micros")
+  storefrontCountry       String?            @map("storefront_country") @db.Char(2)
+  quantity                Int                @default(1)
+  coinsCredited           Int                @default(0) @map("coins_credited")
+  purchasedAt             DateTime           @map("purchased_at") @db.Timestamptz(3)
+  verifiedAt              DateTime?          @map("verified_at") @db.Timestamptz(3)
   /// Google acknowledge/consume (BR-406, <= 3 days).
-  acknowledgedAt          DateTime?        @map("acknowledged_at") @db.Timestamptz(3)
-  consumedAt              DateTime?        @map("consumed_at") @db.Timestamptz(3)
+  acknowledgedAt          DateTime?          @map("acknowledged_at") @db.Timestamptz(3)
+  consumedAt              DateTime?          @map("consumed_at") @db.Timestamptz(3)
   /// BR-404 account-binding mismatch (support log).
-  boundUserMismatch       Boolean          @default(false) @map("bound_user_mismatch")
+  boundUserMismatch       Boolean            @default(false) @map("bound_user_mismatch")
   /// BR-410 EU withdrawal waiver for web purchases.
-  withdrawalWaiverAt      DateTime?        @map("withdrawal_waiver_at") @db.Timestamptz(3)
-  withdrawalWaiverVersion String?          @map("withdrawal_waiver_version") @db.VarChar(16)
+  withdrawalWaiverAt      DateTime?          @map("withdrawal_waiver_at") @db.Timestamptz(3)
+  withdrawalWaiverVersion String?            @map("withdrawal_waiver_version") @db.VarChar(16)
   /// Redacted verification facts (no tokens, no card data).
-  verificationFacts       Json?            @map("verification_facts")
-  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  verificationFacts       Json?              @map("verification_facts")
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user         User              @relation("UserPayments", fields: [userId], references: [id], onDelete: Restrict)
-  product      Product?          @relation("ProductPayments", fields: [productId], references: [id], onDelete: Restrict)
-  subscription Subscription?     @relation("SubscriptionPayments", fields: [subscriptionId], references: [id], onDelete: Restrict)
-  lots         CoinLot[]         @relation("PaymentLots")
-  transactions CoinTransaction[] @relation("PaymentTransactions")
-  refunds      Refund[]          @relation("PaymentRefunds")
-  entitlements Entitlement[]     @relation("PaymentEntitlements")
+  user            User                     @relation("UserPayments", fields: [userId], references: [id], onDelete: Restrict)
+  product         Product?                 @relation("ProductPayments", fields: [productId], references: [id], onDelete: Restrict)
+  subscription    Subscription?            @relation("SubscriptionPayments", fields: [subscriptionId], references: [id], onDelete: Restrict)
+  lots            CoinLot[]                @relation("PaymentLots")
+  transactions    CoinTransaction[]        @relation("PaymentTransactions")
+  refunds         Refund[]                 @relation("PaymentRefunds")
+  entitlements    Entitlement[]            @relation("PaymentEntitlements")
+  events          PaymentEvent[]           @relation("PaymentEvents")
+  checkout        CheckoutSession?         @relation("CheckoutPayment")
+  settlementLines ProviderSettlementLine[] @relation("SettlementLinePayment")
 
-  @@unique([provider, providerTransactionId])
+  @@unique([provider, providerKey, providerTransactionId])
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([subscriptionId])
   @@index([purchasedAt])
+  @@index([settlementStatus, capturedAt])
   @@index([providerReference])
   @@map("payments")
 }
@@ -4458,6 +5073,7 @@ model Refund {
   id                  String          @id @default(uuid(7)) @db.Uuid
   paymentId           String          @map("payment_id") @db.Uuid
   provider            BillingStore
+  providerKey         String          @default("") @map("provider_key") @db.VarChar(48)
   providerRefundId    String          @map("provider_refund_id") @db.VarChar(200)
   kind                RefundKind
   status              RefundStatus    @default(PENDING)
@@ -4476,11 +5092,12 @@ model Refund {
   createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  payment           Payment           @relation("PaymentRefunds", fields: [paymentId], references: [id], onDelete: Restrict)
-  clawbackOperation CoinOperation?    @relation("RefundClawbackOperation", fields: [clawbackOperationId], references: [id], onDelete: Restrict)
-  debtEntries       WalletDebtEntry[] @relation("RefundDebtEntries")
+  payment           Payment                  @relation("PaymentRefunds", fields: [paymentId], references: [id], onDelete: Restrict)
+  clawbackOperation CoinOperation?           @relation("RefundClawbackOperation", fields: [clawbackOperationId], references: [id], onDelete: Restrict)
+  debtEntries       WalletDebtEntry[]        @relation("RefundDebtEntries")
+  settlementLines   ProviderSettlementLine[] @relation("SettlementLineRefund")
 
-  @@unique([provider, providerRefundId])
+  @@unique([provider, providerKey, providerRefundId])
   @@index([paymentId])
   @@index([occurredAt])
   @@map("refunds")
@@ -4493,6 +5110,7 @@ model Subscription {
   planId                 String             @map("plan_id") @db.Uuid
   planGroup              String             @map("plan_group") @db.VarChar(32)
   provider               BillingStore
+  providerKey            String             @default("") @map("provider_key") @db.VarChar(48)
   /// Apple originalTransactionId / Google purchaseToken / Stripe subscription id.
   providerSubscriptionId String             @map("provider_subscription_id") @db.VarChar(512)
   storeProductId         String             @map("store_product_id") @db.VarChar(200)
@@ -4507,6 +5125,10 @@ model Subscription {
   trialEndsAt            DateTime?          @map("trial_ends_at") @db.Timestamptz(3)
   isTrial                Boolean            @default(false) @map("is_trial")
   cancelReason           String?            @map("cancel_reason") @db.VarChar(64)
+  /// GATEWAY only: this server charges the saved card, because a bank gateway has no subscription object (BR-626).
+  savedPaymentMethodId   String?            @map("saved_payment_method_id") @db.Uuid
+  nextChargeAt           DateTime?          @map("next_charge_at") @db.Timestamptz(3)
+  chargeAttempts         Int                @default(0) @map("charge_attempts")
   environment            StoreEnvironment
   isTest                 Boolean            @default(false) @map("is_test")
   /// Google linkedPurchaseToken chain: the old row points to its successor.
@@ -4518,14 +5140,15 @@ model Subscription {
   createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user         User             @relation("UserSubscriptions", fields: [userId], references: [id], onDelete: Restrict)
-  plan         SubscriptionPlan @relation("PlanSubscriptions", fields: [planId], references: [id], onDelete: Restrict)
-  supersededBy Subscription?    @relation("SubscriptionSupersede", fields: [supersededById], references: [id], onDelete: Restrict)
-  supersedes   Subscription?    @relation("SubscriptionSupersede")
-  payments     Payment[]        @relation("SubscriptionPayments")
-  entitlements Entitlement[]    @relation("SubscriptionEntitlements")
+  user          User                @relation("UserSubscriptions", fields: [userId], references: [id], onDelete: Restrict)
+  plan          SubscriptionPlan    @relation("PlanSubscriptions", fields: [planId], references: [id], onDelete: Restrict)
+  supersededBy  Subscription?       @relation("SubscriptionSupersede", fields: [supersededById], references: [id], onDelete: Restrict)
+  supersedes    Subscription?       @relation("SubscriptionSupersede")
+  paymentMethod SavedPaymentMethod? @relation("SubscriptionPaymentMethod", fields: [savedPaymentMethodId], references: [id], onDelete: Restrict)
+  payments      Payment[]           @relation("SubscriptionPayments")
+  entitlements  Entitlement[]       @relation("SubscriptionEntitlements")
 
-  @@unique([provider, providerSubscriptionId])
+  @@unique([provider, providerKey, providerSubscriptionId])
   @@index([userId, status])
   @@index([status, currentPeriodEnd])
   @@map("subscriptions")
@@ -4534,33 +5157,36 @@ model Subscription {
 /// Provider-independent premium/comp entitlement with BR-602 state machine. Resolver reads only this table
 /// (ACTIVE/GRACE and now < access_until). Benefit flags are snapshotted from the plan.
 model Entitlement {
-  id                      String            @id @default(uuid(7)) @db.Uuid
-  userId                  String            @map("user_id") @db.Uuid
-  source                  EntitlementSource
-  state                   EntitlementState  @default(PENDING)
-  subscriptionId          String?           @map("subscription_id") @db.Uuid
-  planId                  String?           @map("plan_id") @db.Uuid
-  promotionId             String?           @map("promotion_id") @db.Uuid
-  paymentId               String?           @map("payment_id") @db.Uuid
-  autoRenew               Boolean           @default(false) @map("auto_renew")
-  startsAt                DateTime          @map("starts_at") @db.Timestamptz(3)
-  periodEnd               DateTime          @map("period_end") @db.Timestamptz(3)
-  graceEndsAt             DateTime?         @map("grace_ends_at") @db.Timestamptz(3)
+  id               String            @id @default(uuid(7)) @db.Uuid
+  userId           String            @map("user_id") @db.Uuid
+  source           EntitlementSource
+  state            EntitlementState  @default(PENDING)
+  subscriptionId   String?           @map("subscription_id") @db.Uuid
+  planId           String?           @map("plan_id") @db.Uuid
+  promotionId      String?           @map("promotion_id") @db.Uuid
+  paymentId        String?           @map("payment_id") @db.Uuid
+  autoRenew        Boolean           @default(false) @map("auto_renew")
+  startsAt         DateTime          @map("starts_at") @db.Timestamptz(3)
+  periodEnd        DateTime          @map("period_end") @db.Timestamptz(3)
+  graceEndsAt      DateTime?         @map("grace_ends_at") @db.Timestamptz(3)
   /// period_end, or grace end while GRACE; NULL in no-access states.
-  accessUntil             DateTime?         @map("access_until") @db.Timestamptz(3)
-  unlimitedEligibleAccess Boolean           @default(true) @map("unlimited_eligible_access")
-  adFree                  Boolean           @default(true) @map("ad_free")
-  premiumSeries           Boolean           @default(true) @map("premium_series")
-  earlyAccess             Boolean           @default(true) @map("early_access")
-  maxQualityHeight        Int               @default(1080) @map("max_quality_height")
-  isTest                  Boolean           @default(false) @map("is_test")
-  grantedById             String?           @map("granted_by_id") @db.Uuid
-  reasonCode              AdminReasonCode?  @map("reason_code")
-  reasonText              String?           @map("reason_text") @db.VarChar(1000)
-  approvalId              String?           @map("approval_id") @db.Uuid
-  version                 Int               @default(0)
-  createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt               DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  accessUntil      DateTime?         @map("access_until") @db.Timestamptz(3)
+  planTier         PlanTier          @map("plan_tier")
+  contentAccess    PlanContentAccess @map("content_access")
+  adExperience     PlanAdExperience  @map("ad_experience")
+  earlyAccess      Boolean           @default(false) @map("early_access")
+  maxQualityHeight Int               @map("max_quality_height")
+  maxStreams       Int               @map("max_streams")
+  maxDevices       Int               @map("max_devices")
+  downloadsAllowed Boolean           @default(false) @map("downloads_allowed")
+  isTest           Boolean           @default(false) @map("is_test")
+  grantedById      String?           @map("granted_by_id") @db.Uuid
+  reasonCode       AdminReasonCode?  @map("reason_code")
+  reasonText       String?           @map("reason_text") @db.VarChar(1000)
+  approvalId       String?           @map("approval_id") @db.Uuid
+  version          Int               @default(0)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user         User               @relation("UserEntitlements", fields: [userId], references: [id], onDelete: Restrict)
   subscription Subscription?      @relation("SubscriptionEntitlements", fields: [subscriptionId], references: [id], onDelete: Restrict)
@@ -4594,12 +5220,192 @@ model EntitlementEvent {
   @@map("entitlement_events")
 }
 
+/// Payment service: store billing, Stripe or a hosted checkout of a bank (brief 6). Rows describe what the contract with
+/// the provider really offers; nothing here is assumed. Never deleted.
+model PaymentProvider {
+  id                     String              @id @default(uuid(7)) @db.Uuid
+  key                    String              @unique @db.VarChar(48)
+  displayName            String              @map("display_name") @db.VarChar(100)
+  store                  BillingStore
+  /// Code adapter in the backend registry.
+  adapterKey             String              @map("adapter_key") @db.VarChar(48)
+  status                 IntegrationStatus   @default(AWAITING_CONFIGURATION)
+  methods                PaymentMethodKind[] @default([])
+  supportsThreeDs        Boolean             @default(false) @map("supports_three_ds")
+  supportsAuthCapture    Boolean             @default(false) @map("supports_auth_capture")
+  supportsRefunds        Boolean             @default(false) @map("supports_refunds")
+  supportsPartialRefunds Boolean             @default(false) @map("supports_partial_refunds")
+  /// Charging a saved card without the customer present.
+  supportsRecurring      Boolean             @default(false) @map("supports_recurring")
+  currencies             String[]            @default([])
+  countries              String[]            @default([])
+  settlementCurrency     String?             @map("settlement_currency") @db.Char(3)
+  /// Days between capture and payout, from the contract. A later payout raises SETTLEMENT_OVERDUE.
+  settlementDays         Int?                @map("settlement_days")
+  /// Contract fee for estimates: basis points of the amount plus a fixed part in minor units.
+  feeBps                 Int?                @map("fee_bps")
+  feeFixedMinor          Int?                @map("fee_fixed_minor")
+  /// Public values only (merchant id, terminal id, page language). Secrets are in integration_credentials.
+  config                 Json                @default("{}")
+  docsUrl                String?             @map("docs_url") @db.VarChar(512)
+  contractRef            String?             @map("contract_ref") @db.VarChar(200)
+  lastCheckedAt          DateTime?           @map("last_checked_at") @db.Timestamptz(3)
+  lastError              String?             @map("last_error") @db.VarChar(1000)
+  updatedById            String?             @map("updated_by_id") @db.Uuid
+  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  routes PaymentRoute[] @relation("PaymentProviderRoutes")
+
+  @@map("payment_providers")
+}
+
+/// Which provider serves a country, platform and kind of product. 'ZZ' = every country without its own row.
+model PaymentRoute {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  providerId     String         @map("provider_id") @db.Uuid
+  countryCode    String         @default("ZZ") @map("country_code") @db.Char(2)
+  platform       ClientPlatform
+  productType    ProductType    @map("product_type")
+  /// Lower is offered first.
+  priority       Int            @default(100)
+  isEnabled      Boolean        @default(false) @map("is_enabled")
+  /// Needed for a provider other than the store inside a mobile app: the store programme that allows it.
+  storePolicyRef String?        @map("store_policy_ref") @db.VarChar(512)
+  updatedById    String?        @map("updated_by_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  provider PaymentProvider @relation("PaymentProviderRoutes", fields: [providerId], references: [id], onDelete: Restrict)
+
+  @@unique([countryCode, platform, productType, providerId])
+  @@map("payment_routes")
+}
+
+/// Sealed secret of an external service: payment provider, store, ad network, e-mail, storage ... (AES-256-GCM, same
+/// scheme as provider_credentials, which holds the AI keys). Write-only.
+model IntegrationCredential {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  /// Key of ADMIN_INTEGRATIONS in the contract, or `gateway-{payment_providers.key}`.
+  integrationKey String           @map("integration_key") @db.VarChar(64)
+  /// Field of the adapter, for example `api_key`, `webhook_secret`, `reporting_key`.
+  name           String           @db.VarChar(64)
+  ciphertext     Bytes
+  iv             Bytes
+  authTag        Bytes            @map("auth_tag")
+  keyVersion     Int              @default(1) @map("key_version")
+  maskedHint     String           @map("masked_hint") @db.VarChar(32)
+  isTestMode     Boolean          @map("is_test_mode")
+  status         CredentialStatus @default(ACTIVE)
+  createdById    String?          @map("created_by_id") @db.Uuid
+  revokedAt      DateTime?        @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([integrationKey])
+  @@map("integration_credentials")
+}
+
+/// Our order, created before the buyer leaves for the payment page (BR-416). A callback is accepted only when amount and
+/// currency equal this row. `merchant_reference` is the order number the gateway sees.
+model CheckoutSession {
+  id                      String             @id @default(uuid(7)) @db.Uuid
+  userId                  String             @map("user_id") @db.Uuid
+  productId               String             @map("product_id") @db.Uuid
+  purpose                 PaymentKind
+  provider                BillingStore
+  providerKey             String             @default("") @map("provider_key") @db.VarChar(48)
+  merchantReference       String             @unique @map("merchant_reference") @db.VarChar(64)
+  providerSessionId       String?            @map("provider_session_id") @db.VarChar(200)
+  status                  CheckoutStatus     @default(CREATED)
+  platform                ClientPlatform
+  countryCode             String?            @map("country_code") @db.Char(2)
+  amountMinor             Int                @map("amount_minor")
+  currency                String             @db.Char(3)
+  /// Coins promised when the order was made.
+  coins                   Int?
+  methodKind              PaymentMethodKind? @map("method_kind")
+  threeDsStatus           ThreeDsStatus?     @map("three_ds_status")
+  /// Consent to repeated charges, with the version of the text (BR-626).
+  recurringConsentAt      DateTime?          @map("recurring_consent_at") @db.Timestamptz(3)
+  recurringConsentVersion String?            @map("recurring_consent_version") @db.VarChar(16)
+  idempotencyKey          String             @map("idempotency_key") @db.VarChar(200)
+  requestHash             String             @map("request_hash") @db.Char(64)
+  paymentId               String?            @unique @map("payment_id") @db.Uuid
+  failureCode             String?            @map("failure_code") @db.VarChar(64)
+  expiresAt               DateTime           @map("expires_at") @db.Timestamptz(3)
+  completedAt             DateTime?          @map("completed_at") @db.Timestamptz(3)
+  isTest                  Boolean            @default(false) @map("is_test")
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User     @relation("UserCheckoutSessions", fields: [userId], references: [id], onDelete: Restrict)
+  product Product  @relation("ProductCheckouts", fields: [productId], references: [id], onDelete: Restrict)
+  payment Payment? @relation("CheckoutPayment", fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, idempotencyKey])
+  @@unique([provider, providerKey, providerSessionId])
+  @@index([status, expiresAt])
+  @@map("checkout_sessions")
+}
+
+/// Append-only history of a payment: authorized, captured, settled, refunded, disputed (brief 6 "payment_events").
+model PaymentEvent {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  paymentId      String           @map("payment_id") @db.Uuid
+  type           PaymentEventType
+  /// State in the words of the provider.
+  providerStatus String?          @map("provider_status") @db.VarChar(64)
+  amountMinor    Int?             @map("amount_minor")
+  currency       String?          @db.Char(3)
+  webhookEventId String?          @map("webhook_event_id") @db.Uuid
+  actorType      ActorType        @map("actor_type")
+  actorId        String?          @map("actor_id") @db.Uuid
+  /// One row per fact, whatever the number of notifications.
+  dedupeKey      String           @unique @map("dedupe_key") @db.VarChar(200)
+  occurredAt     DateTime         @map("occurred_at") @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  payment Payment @relation("PaymentEvents", fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, occurredAt])
+  @@map("payment_events")
+}
+
+/// Card token of a gateway for renewals. Never a card number or CVV: only what the provider returned (brief 6).
+model SavedPaymentMethod {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  userId          String            @map("user_id") @db.Uuid
+  provider        BillingStore
+  providerKey     String            @default("") @map("provider_key") @db.VarChar(48)
+  kind            PaymentMethodKind
+  last4           String?           @db.Char(4)
+  expiryMonth     Int?              @map("expiry_month")
+  expiryYear      Int?              @map("expiry_year")
+  tokenCiphertext Bytes             @map("token_ciphertext")
+  tokenIv         Bytes             @map("token_iv")
+  tokenAuthTag    Bytes             @map("token_auth_tag")
+  keyVersion      Int               @default(1) @map("key_version")
+  consentAt       DateTime          @map("consent_at") @db.Timestamptz(3)
+  consentVersion  String            @map("consent_version") @db.VarChar(16)
+  isTest          Boolean           @default(false) @map("is_test")
+  revokedAt       DateTime?         @map("revoked_at") @db.Timestamptz(3)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user          User           @relation("UserSavedPaymentMethods", fields: [userId], references: [id], onDelete: Restrict)
+  subscriptions Subscription[] @relation("SubscriptionPaymentMethod")
+
+  @@index([userId])
+  @@map("saved_payment_methods")
+}
+
 /// Raw inbound webhook / callback, stored before processing (NFR-AVAIL-04). Append-only; dedupe by
 /// (source, provider_key, provider_event_id). Processing state lives in webhook_event_states.
 model WebhookEvent {
   id              String            @id @default(uuid(7)) @db.Uuid
   source          WebhookSource
-  /// Sub-provider for AI/email sources (e.g. `kling`, `sync_so`); '' otherwise.
+  /// Sub-provider for AI, email and gateway sources (e.g. `kling`, or payment_providers.key); '' otherwise.
   providerKey     String            @default("") @map("provider_key") @db.VarChar(48)
   /// Apple notificationUUID / Pub/Sub messageId / Stripe evt id / SSV transaction_id / delivery id.
   providerEventId String            @map("provider_event_id") @db.VarChar(255)
@@ -5038,11 +5844,31 @@ model SupportTicket {
   createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user User? @relation("UserSupportTickets", fields: [userId], references: [id], onDelete: SetNull)
+  user     User?                  @relation("UserSupportTickets", fields: [userId], references: [id], onDelete: SetNull)
+  messages SupportTicketMessage[] @relation("TicketMessages")
 
   @@index([status, category, createdAt])
   @@index([userId])
   @@map("support_tickets")
+}
+
+/// Reply or internal note on a ticket. The first message is support_tickets.body. Insert-only.
+model SupportTicketMessage {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  ticketId           String       @map("ticket_id") @db.Uuid
+  author             TicketAuthor
+  authorId           String?      @map("author_id") @db.Uuid
+  body               String       @db.VarChar(8000)
+  /// Staff only. Never sent to the person.
+  isInternal         Boolean      @default(false) @map("is_internal")
+  /// Files in media_assets that were uploaded for this ticket.
+  attachmentAssetIds String[]     @default([]) @map("attachment_asset_ids") @db.Uuid
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket SupportTicket @relation("TicketMessages", fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_messages")
 }
 
 /// Fraud/abuse decision with its signals (BR-546), appealable via support.
@@ -5116,6 +5942,8 @@ model Approval {
   requestedById      String         @map("requested_by_id") @db.Uuid
   requestReason      String         @map("request_reason") @db.VarChar(1000)
   decidedById        String?        @map("decided_by_id") @db.Uuid
+  /// BR-859: the owner decided alone. Only then may requester and decider be the same person (trigger in 003).
+  isOwnerDecision    Boolean        @default(false) @map("is_owner_decision")
   decidedAt          DateTime?      @map("decided_at") @db.Timestamptz(3)
   decisionNote       String?        @map("decision_note") @db.VarChar(1000)
   expiresAt          DateTime       @map("expires_at") @db.Timestamptz(3)
@@ -5198,39 +6026,248 @@ model ReconciliationRun {
 /// Append-only cost ledger: AI, storage, CDN, streaming, compute, fees (brief 15.4). Corrections are
 /// negative entries referencing `reverses_id`.
 model ExpenseRecord {
-  id           String              @id @default(uuid(7)) @db.Uuid
-  category     ExpenseCategory
-  source       ExpenseSource
-  vendor       String              @db.VarChar(100)
-  description  String?             @db.VarChar(500)
-  incurredOn   DateTime            @map("incurred_on") @db.Date
-  periodStart  DateTime?           @map("period_start") @db.Date
-  periodEnd    DateTime?           @map("period_end") @db.Date
+  id              String              @id @default(uuid(7)) @db.Uuid
+  category        ExpenseCategory
+  source          ExpenseSource
+  vendor          String              @db.VarChar(100)
+  description     String?             @db.VarChar(500)
+  incurredOn      DateTime            @map("incurred_on") @db.Date
+  periodStart     DateTime?           @map("period_start") @db.Date
+  periodEnd       DateTime?           @map("period_end") @db.Date
   /// Signed; negative only for corrections.
-  amountMinor  BigInt              @map("amount_minor")
-  currency     String              @db.Char(3)
-  usdMicros    BigInt              @map("usd_micros")
-  fxRateUsd    Decimal?            @map("fx_rate_usd") @db.Decimal(20, 10)
-  projectId    String?             @map("project_id") @db.Uuid
-  seriesId     String?             @map("series_id") @db.Uuid
-  episodeId    String?             @map("episode_id") @db.Uuid
+  amountMinor     BigInt              @map("amount_minor")
+  currency        String              @db.Char(3)
+  usdMicros       BigInt              @map("usd_micros")
+  fxRateUsd       Decimal?            @map("fx_rate_usd") @db.Decimal(20, 10)
+  projectId       String?             @map("project_id") @db.Uuid
+  seriesId        String?             @map("series_id") @db.Uuid
+  episodeId       String?             @map("episode_id") @db.Uuid
   /// Marketing spend (brief 3 section 4): campaign, channel and market. CAC = this / attributed registrations.
-  campaignId   String?             @map("campaign_id") @db.Uuid
-  channel      AttributionChannel?
-  countryCode  String?             @map("country_code") @db.Char(2)
-  languageCode String?             @map("language_code") @db.VarChar(16)
-  invoiceRef   String?             @map("invoice_ref") @db.VarChar(200)
-  reversesId   String?             @map("reverses_id") @db.Uuid
+  campaignId      String?             @map("campaign_id") @db.Uuid
+  channel         AttributionChannel?
+  countryCode     String?             @map("country_code") @db.Char(2)
+  languageCode    String?             @map("language_code") @db.VarChar(16)
+  invoiceRef      String?             @map("invoice_ref") @db.VarChar(200)
+  documentAssetId String?             @map("document_asset_id") @db.Uuid
+  reversesId      String?             @map("reverses_id") @db.Uuid
   /// ESTIMATED until the invoice arrives; the estimate is then reversed and the invoice booked as MEASURED.
-  basis        MetricBasis         @default(MEASURED)
-  isTest       Boolean             @default(false) @map("is_test")
-  createdById  String?             @map("created_by_id") @db.Uuid
-  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  basis           MetricBasis         @default(MEASURED)
+  isTest          Boolean             @default(false) @map("is_test")
+  createdById     String?             @map("created_by_id") @db.Uuid
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  document  MediaAsset?         @relation("ExpenseDocument", fields: [documentAssetId], references: [id], onDelete: Restrict)
+  bankLines BankStatementLine[] @relation("BankLineExpense")
 
   @@index([incurredOn, category])
   @@index([projectId, incurredOn])
   @@index([campaignId, incurredOn])
   @@map("expense_records")
+}
+
+/// A report file or API download with money facts. The same file is never read twice (content hash).
+model FinanceImport {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  kind          FinanceImportKind
+  status        FinanceImportStatus @default(PENDING)
+  sourceType    FinanceSourceType?  @map("source_type")
+  /// Provider key, network or, for a bank statement, the label of the account.
+  sourceKey     String              @map("source_key") @db.VarChar(64)
+  /// NULL when an adapter downloaded it.
+  fileAssetId   String?             @map("file_asset_id") @db.Uuid
+  contentSha256 String              @map("content_sha256") @db.Char(64)
+  periodStart   DateTime?           @map("period_start") @db.Date
+  periodEnd     DateTime?           @map("period_end") @db.Date
+  rowCount      Int                 @default(0) @map("row_count")
+  acceptedCount Int                 @default(0) @map("accepted_count")
+  /// [{row, code, message}], at most 200 entries.
+  rowErrors     Json?               @map("row_errors")
+  isTest        Boolean             @default(false) @map("is_test")
+  createdById   String?             @map("created_by_id") @db.Uuid
+  finishedAt    DateTime?           @map("finished_at") @db.Timestamptz(3)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  file        MediaAsset?          @relation("FinanceImportFile", fields: [fileAssetId], references: [id], onDelete: Restrict)
+  settlements ProviderSettlement[] @relation("ImportSettlements")
+  bankLines   BankStatementLine[]  @relation("ImportBankLines")
+
+  @@unique([kind, sourceKey, contentSha256])
+  @@index([kind, createdAt])
+  @@map("finance_imports")
+}
+
+/// Payout of a payment provider, store or ad network (BR-891).
+/// net = gross - refunds - chargebacks - fees - tax withheld + adjustments (CHECK in 003).
+model ProviderSettlement {
+  id               String                   @id @default(uuid(7)) @db.Uuid
+  sourceType       FinanceSourceType        @map("source_type")
+  sourceKey        String                   @map("source_key") @db.VarChar(64)
+  /// Payout or report id of the provider.
+  settlementRef    String                   @map("settlement_ref") @db.VarChar(200)
+  importId         String?                  @map("import_id") @db.Uuid
+  status           ProviderSettlementStatus @default(EXPECTED)
+  periodStart      DateTime                 @map("period_start") @db.Date
+  periodEnd        DateTime                 @map("period_end") @db.Date
+  currency         String                   @db.Char(3)
+  grossMinor       BigInt                   @map("gross_minor")
+  refundsMinor     BigInt                   @default(0) @map("refunds_minor")
+  chargebacksMinor BigInt                   @default(0) @map("chargebacks_minor")
+  feesMinor        BigInt                   @default(0) @map("fees_minor")
+  taxWithheldMinor BigInt                   @default(0) @map("tax_withheld_minor")
+  adjustmentsMinor BigInt                   @default(0) @map("adjustments_minor")
+  netMinor         BigInt                   @map("net_minor")
+  payoutExpectedOn DateTime?                @map("payout_expected_on") @db.Date
+  paidOutOn        DateTime?                @map("paid_out_on") @db.Date
+  isTest           Boolean                  @default(false) @map("is_test")
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  financeImport FinanceImport?           @relation("ImportSettlements", fields: [importId], references: [id], onDelete: Restrict)
+  lines         ProviderSettlementLine[] @relation("SettlementLines")
+  bankLines     BankStatementLine[]      @relation("BankLineSettlement")
+
+  @@unique([sourceType, sourceKey, settlementRef])
+  @@index([status, payoutExpectedOn])
+  @@index([periodEnd])
+  @@map("provider_settlements")
+}
+
+/// One transaction in a settlement report, matched to our payment or refund.
+model ProviderSettlementLine {
+  id                    String             @id @default(uuid(7)) @db.Uuid
+  settlementId          String             @map("settlement_id") @db.Uuid
+  lineNo                Int                @map("line_no")
+  type                  SettlementLineType
+  providerTransactionId String?            @map("provider_transaction_id") @db.VarChar(200)
+  paymentId             String?            @map("payment_id") @db.Uuid
+  refundId              String?            @map("refund_id") @db.Uuid
+  /// Signed, as the provider reports it.
+  grossMinor            BigInt             @map("gross_minor")
+  feeMinor              BigInt             @default(0) @map("fee_minor")
+  netMinor              BigInt             @map("net_minor")
+  currency              String             @db.Char(3)
+  occurredOn            DateTime?          @map("occurred_on") @db.Date
+  matchStatus           MatchStatus        @default(UNMATCHED) @map("match_status")
+  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  settlement ProviderSettlement @relation("SettlementLines", fields: [settlementId], references: [id], onDelete: Restrict)
+  payment    Payment?           @relation("SettlementLinePayment", fields: [paymentId], references: [id], onDelete: Restrict)
+  refund     Refund?            @relation("SettlementLineRefund", fields: [refundId], references: [id], onDelete: Restrict)
+
+  @@unique([settlementId, lineNo])
+  @@index([paymentId])
+  @@index([refundId])
+  @@index([matchStatus])
+  @@map("provider_settlement_lines")
+}
+
+/// One booking of a bank statement. The only source of "money on the account" and of actual cash flow (BR-893).
+model BankStatementLine {
+  id                String           @id @default(uuid(7)) @db.Uuid
+  importId          String           @map("import_id") @db.Uuid
+  /// Label chosen by the owner. The account number itself is not stored.
+  accountLabel      String           @map("account_label") @db.VarChar(64)
+  /// Reference of the bank, or a hash of the row when the bank gives none.
+  bankReference     String           @map("bank_reference") @db.VarChar(200)
+  bookedOn          DateTime         @map("booked_on") @db.Date
+  /// Signed: positive = money came in.
+  amountMinor       BigInt           @map("amount_minor")
+  currency          String           @db.Char(3)
+  balanceAfterMinor BigInt?          @map("balance_after_minor")
+  counterparty      String?          @db.VarChar(200)
+  description       String?          @db.VarChar(1000)
+  category          CashFlowCategory @default(OTHER)
+  matchStatus       MatchStatus      @default(UNMATCHED) @map("match_status")
+  settlementId      String?          @map("settlement_id") @db.Uuid
+  expenseId         String?          @map("expense_id") @db.Uuid
+  matchedById       String?          @map("matched_by_id") @db.Uuid
+  matchedAt         DateTime?        @map("matched_at") @db.Timestamptz(3)
+  isTest            Boolean          @default(false) @map("is_test")
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  financeImport FinanceImport       @relation("ImportBankLines", fields: [importId], references: [id], onDelete: Restrict)
+  settlement    ProviderSettlement? @relation("BankLineSettlement", fields: [settlementId], references: [id], onDelete: Restrict)
+  expense       ExpenseRecord?      @relation("BankLineExpense", fields: [expenseId], references: [id], onDelete: Restrict)
+
+  @@unique([accountLabel, bankReference])
+  @@index([bookedOn])
+  @@index([matchStatus, bookedOn])
+  @@index([settlementId])
+  @@map("bank_statement_lines")
+}
+
+/// Rate for tax ESTIMATES (BR-894). Figures from it are always marked as estimates; the tax return is the accountant's.
+model TaxRate {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  countryCode   String    @map("country_code") @db.Char(2)
+  kind          TaxKind
+  rateBps       Int       @map("rate_bps")
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  /// Law, article or adviser the rate comes from.
+  source        String    @db.VarChar(500)
+  createdById   String?   @map("created_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([countryCode, kind, effectiveFrom])
+  @@map("tax_rates")
+}
+
+/// Report file made for staff. The file is deleted at expires_at; the row stays.
+model StaffExport {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  /// Key of ADMIN_EXPORTS in the contract.
+  report        String       @db.VarChar(48)
+  format        ExportFormat @default(CSV)
+  filters       Json
+  timeZone      String       @default("UTC") @map("time_zone") @db.VarChar(64)
+  includesTest  Boolean      @default(false) @map("includes_test")
+  status        ExportStatus @default(QUEUED)
+  requestedById String?      @map("requested_by_id") @db.Uuid
+  scheduleId    String?      @map("schedule_id") @db.Uuid
+  fileName      String?      @map("file_name") @db.VarChar(255)
+  /// Object in the private bucket.
+  storageKey    String?      @map("storage_key") @db.VarChar(512)
+  rowCount      Int?         @map("row_count")
+  sizeBytes     BigInt?      @map("size_bytes")
+  errorCode     String?      @map("error_code") @db.VarChar(64)
+  completedAt   DateTime?    @map("completed_at") @db.Timestamptz(3)
+  expiresAt     DateTime?    @map("expires_at") @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  schedule ReportSchedule? @relation("ScheduleExports", fields: [scheduleId], references: [id], onDelete: SetNull)
+
+  @@index([report, createdAt])
+  @@index([status, expiresAt])
+  @@index([scheduleId])
+  @@map("staff_exports")
+}
+
+model ReportSchedule {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  name         String          @db.VarChar(200)
+  report       String          @db.VarChar(48)
+  format       ExportFormat    @default(CSV)
+  filters      Json
+  frequency    ReportFrequency
+  timeZone     String          @map("time_zone") @db.VarChar(64)
+  /// Staff who get a link. The permission of the report is checked again at every run.
+  recipientIds String[]        @map("recipient_ids") @db.Uuid
+  isActive     Boolean         @default(true) @map("is_active")
+  nextRunAt    DateTime?       @map("next_run_at") @db.Timestamptz(3)
+  createdById  String?         @map("created_by_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  exports StaffExport[] @relation("ScheduleExports")
+
+  @@index([isActive, nextRunAt])
+  @@map("report_schedules")
 }
 
 /// Append-only product analytics event (BI-001). Composite PK (id, occurred_at) keeps the table
@@ -5307,6 +6344,41 @@ model SeriesStatsDaily {
   @@map("series_stats_daily")
 }
 
+/// Per-episode daily statistics by access method (brief 6 "Film and series analytics"). A film has one episode, so these
+/// are also its figures. Recomputable from watch_history, rewarded_unlocks and the ledger. Viewers are not additive over
+/// days or episodes: use series_stats_daily or a query for distinct viewers.
+model EpisodeStatsDaily {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  episodeId       String   @map("episode_id") @db.Uuid
+  seriesId        String   @map("series_id") @db.Uuid
+  date            DateTime @db.Date
+  plays           Int      @default(0)
+  validViews      Int      @default(0) @map("valid_views")
+  suspiciousViews Int      @default(0) @map("suspicious_views")
+  distinctViewers Int      @default(0) @map("distinct_viewers")
+  completes       Int      @default(0)
+  watchSeconds    BigInt   @default(0) @map("watch_seconds")
+  /// Valid views by access method. These five columns add up to valid_views (CHECK in 003).
+  freeViews       Int      @default(0) @map("free_views")
+  adUnlockViews   Int      @default(0) @map("ad_unlock_views")
+  coinUnlockViews Int      @default(0) @map("coin_unlock_views")
+  planViews       Int      @default(0) @map("plan_views")
+  grantViews      Int      @default(0) @map("grant_views")
+  adUnlocks       Int      @default(0) @map("ad_unlocks")
+  coinUnlocks     Int      @default(0) @map("coin_unlocks")
+  coinsSpent      Int      @default(0) @map("coins_spent")
+  /// 20 counters: valid sessions that reached 0 %, 5 % ... 95 % of the episode. The steepest fall is the drop-off point.
+  reachedBuckets  Int[]    @default([]) @map("reached_buckets")
+  computedAt      DateTime @default(now()) @map("computed_at") @db.Timestamptz(3)
+
+  episode Episode @relation("EpisodeStatsDaily", fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@unique([episodeId, date])
+  @@index([seriesId, date])
+  @@index([date])
+  @@map("episode_stats_daily")
+}
+
 // =============================================================================
 // 10. AI GATEWAY (providers, credentials, models, routing, budgets, jobs)
 // =============================================================================
@@ -5344,6 +6416,21 @@ model AiProvider {
   voiceProfiles   VoiceProfile[]           @relation("ProviderVoiceProfiles")
 
   @@map("ai_providers")
+}
+
+/// Names that prompts may not use (BR-1330, BR-1331). The moderation step of the AI gateway matches term and aliases.
+model AiSafetyTerm {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  list           SafetyTermList
+  term           String         @db.VarChar(200)
+  /// Lower case without accents and punctuation; unique per list.
+  normalizedTerm String         @map("normalized_term") @db.VarChar(200)
+  aliases        String[]       @default([])
+  createdById    String?        @map("created_by_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([list, normalizedTerm])
+  @@map("ai_safety_terms")
 }
 
 /// Encrypted provider secret (AES-256-GCM, master key from env). Never returned; only `masked_hint`.
@@ -5826,6 +6913,8 @@ model ProductionProject {
   id                       String        @id @default(uuid(7)) @db.Uuid
   seriesId                 String?       @unique @map("series_id") @db.Uuid
   title                    String        @db.VarChar(200)
+  /// A film project has one episode.
+  contentType              ContentType   @default(SERIES) @map("content_type")
   logline                  String?       @db.VarChar(1000)
   targetAudience           String?       @map("target_audience") @db.VarChar(500)
   targetEpisodeCount       Int?          @map("target_episode_count")

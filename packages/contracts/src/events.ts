@@ -55,6 +55,7 @@ import {
   SeoEntityTypeSchema,
   SocialPlatformSchema,
   SupportTicketCategorySchema,
+  UnlockScopeSchema,
   UnlockSourceSchema,
 } from './generated/enums';
 
@@ -188,7 +189,8 @@ export const EVENTS = {
   }),
   episode_unlocked: server({
     ...episode,
-    source: UnlockSourceSchema,
+    source: z.enum([...UnlockSourceSchema.options, 'REWARDED_AD']),
+    scope: UnlockScopeSchema,
     coinsSpent: CoinsSchema,
     auto: z.boolean(),
   }),
@@ -229,6 +231,8 @@ export const EVENTS = {
   ad_no_fill: client({ adUnit: z.string().max(200), provider: token }),
   reward_verified: server(ad),
   reward_credited: server({ ...ad, purpose: AdPurposeSchema, coins: CoinsSchema }),
+  reward_rejected: server({ ...ad, purpose: AdPurposeSchema, code: token }),
+  reward_limit_reached: server({ period: z.enum(['DAY', 'WEEK', 'TITLE']), limit: z.int().min(0) }),
 
   // ---- account and security ----
   signup_view: client({ reason: token }),

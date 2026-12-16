@@ -36,6 +36,7 @@ import {
 import {
   ArtifactStatusSchema,
   ContentRatingSchema,
+  ContentTypeSchema,
   EpisodeStatusSchema,
   GateArtifactTypeSchema,
   GateDecisionSchema,
@@ -202,6 +203,8 @@ export const ProjectSetupSchema = z
 
 export const ProjectSummarySchema = z.object({
   id: IdSchema,
+  /** A FILM project has one episode. */
+  contentType: ContentTypeSchema,
   title: z.string(),
   logline: z.string().nullable(),
   /** Null until the setup is complete. */
@@ -244,6 +247,7 @@ export const ProjectSchema = ProjectSummarySchema.extend({
 export type Project = z.infer<typeof ProjectSchema>;
 
 export const ListProjectsQuerySchema = pageQuery({
+  contentType: ContentTypeSchema.optional(),
   status: queryList(ProjectStatusSchema).optional(),
   column: queryList(ProjectBoardColumnSchema).optional(),
   ownerId: IdSchema.optional(),
@@ -253,11 +257,14 @@ export const ListProjectsQuerySchema = pageQuery({
 });
 
 const PROJECT_FIELDS = {
+  /** SERIES when absent. It cannot change once the series exists (BR-113). */
+  contentType: ContentTypeSchema,
   title: text(1, 200),
   logline: text(1, 1000).nullable(),
   targetAudience: text(1, 500).nullable(),
   targetEpisodeCount: z.int().min(1).max(1000).nullable(),
-  targetEpisodeDurationSec: z.int().min(10).max(1800).nullable(),
+  /** Up to 30 min for an episode, up to 4 h for a film. */
+  targetEpisodeDurationSec: z.int().min(10).max(14_400).nullable(),
   originalLanguageCode: LanguageCodeSchema,
   /** True: only models with commercial use and recent terms may work on it (BR-1337). */
   publishable: z.boolean(),
@@ -265,11 +272,22 @@ const PROJECT_FIELDS = {
   defaultRoutingMode: RoutingModeSchema.exclude(['PINNED']),
   setup: ProjectSetupSchema,
 } as const;
+/** The length limit depends on the type, and a film is one video. */
+const projectFits = (p: {
+  contentType?: 'SERIES' | 'FILM';
+  targetEpisodeCount?: number | null;
+  targetEpisodeDurationSec?: number | null;
+}) =>
+  p.contentType === 'FILM' ? (p.targetEpisodeCount ?? 1) === 1 : (p.targetEpisodeDurationSec ?? 0) <= 1800;
 /** Wizard step 1. The later steps save with updateProject, so "Save draft and exit" keeps everything. */
 export const CreateProjectRequestSchema = z
   .strictObject(PROJECT_FIELDS)
   .partial()
-  .required({ title: true, originalLanguageCode: true });
+  .required({ title: true, originalLanguageCode: true })
+  .refine(projectFits, {
+    path: ['contentType'],
+    error: 'A film has one episode; an episode of a series has at most 30 minutes',
+  });
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequestSchema>;
 export const UpdateProjectRequestSchema = z
   .strictObject({ ...PROJECT_FIELDS, status: ProjectStatusSchema })

@@ -4,7 +4,7 @@ The API contract of DASTOVIA as data: zod schemas, inferred types, error codes, 
 
 ```
 npm run build -w @platform/contracts   # regenerates enums from schema.prisma, compiles to dist/
-npm test -w @platform/contracts        # build + type assertions + client test + convention checks over every route
+npm test -w @platform/contracts        # build + type assertions + client, convention and monetization tests
 ```
 
 | File                                                          | Content                                                                           |
@@ -57,17 +57,21 @@ export const walletRoutes = defineRoutes('wallet', {
 
 **Auth** is one of `'public'`, `'guest'` (guest or account), `'user'` (active account) or `{ permission }` (staff with MFA). For an `ownable` permission name the base key; the service limits people without `:any` to their own resources (`permissionScope`).
 
-| Flag              | Set it when                                                                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `idempotent`      | The route moves money, coins or rewards, or starts a paid job. The client must send `Idempotency-Key` (UUIDv4, the same on every retry) |
-| `audited`         | Every staff write in admin, moderation, finance and security, and every BR-850 action                                                   |
-| `reauth`          | The action is sensitive: needs a sign-in or re-authentication less than 5 minutes old                                                   |
-| `legalGate`       | Purchases, rewards and unlocks, which stop while a major legal version is not accepted                                                  |
-| `allowRestricted` | Suspended or pending-deletion accounts need it too                                                                                      |
-| `rateLimit`       | Anything but ordinary reads and writes. Classes are in `route.ts`                                                                       |
-| `errors`          | The interface reacts to a specific code                                                                                                 |
+| Flag              | Set it when                                                                                                                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `idempotent`      | The route moves money, coins or rewards, or starts a paid job. The client must send `Idempotency-Key` (UUIDv4, the same on every retry)                                                                                              |
+| `audited`         | Every staff write in admin, moderation, finance and security, and every BR-850 action                                                                                                                                                |
+| `reauth`          | The action is sensitive: needs a sign-in or re-authentication less than 5 minutes old. `'report'`: 30 minutes, for reading the owner's financial reports. Every write whose permissions are all `ownerOnly` money permissions has it |
+| `legalGate`       | Purchases, rewards and unlocks, which stop while a major legal version is not accepted                                                                                                                                               |
+| `allowRestricted` | Suspended or pending-deletion accounts need it too                                                                                                                                                                                   |
+| `rateLimit`       | Anything but ordinary reads and writes. Classes are in `route.ts`                                                                                                                                                                    |
+| `errors`          | The interface reacts to a specific code                                                                                                                                                                                              |
 
 **Special routes.** `status: 204` with `NoContentSchema`; `format: 'sse'` (the response schema describes one event's data); `format: 'redirect'` with `status: 302`; `format: 'binary'`; `rawBody: true` for uploads and signed webhooks. Overrides by staff spread `OVERRIDE_REASON_SHAPE` into the body. Actions that can need a second approver answer `executedOrPending(Result)`.
+
+**Money of the owner** (brief 6). Prices, plans, reward limits, payment and ad providers, the full financial reports and large finance actions use permissions that are `ownerOnly` in `permissions.ts`; a test checks that their routes have `reauth` and `audited`. A report that other staff may open too hides money and says why in `meta.money`. Confirmed and estimated amounts are separate fields and never added up (BR-890).
+
+**Rewarded ads.** The client may start an ad and report what it saw. Only the server unlocks, after the network proved the view, so no request carries a limit, a duration, a scope or a result.
 
 **Integrations without credentials** answer `INTEGRATION_AWAITING_CONFIGURATION`. They never pretend to work.
 

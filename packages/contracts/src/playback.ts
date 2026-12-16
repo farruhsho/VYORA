@@ -27,7 +27,9 @@ import {
   AudioTrackKindSchema,
   ClientPlatformSchema,
   NetworkModeSchema,
+  PlanTierSchema,
   SubtitleKindSchema,
+  UnlockScopeSchema,
 } from './generated/enums';
 
 /** Seconds between progress reports (BR-761) and stream heartbeats, and the life of a stream lease (BR-1421). */
@@ -37,7 +39,49 @@ export const PROGRESS_BATCH_LIMITS = { maxEvents: 500, maxAgeDays: 30 } as const
 
 // ---- access ------------------------------------------------------------------------------------
 
-/** Ways to open a locked episode. Only methods that are switched on and allowed for this actor are listed (BR-201). */
+/** How long an unlock by a rewarded ad lasts. The owner configures it (BR-218). */
+export const AccessDurationSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('PERIOD'), hours: z.int().min(1) }),
+  z.object({ mode: z.literal('FIXED_END'), endsAt: IsoDateTimeSchema }),
+  z.object({ mode: z.literal('PERMANENT') }),
+]);
+export type AccessDuration = z.infer<typeof AccessDurationSchema>;
+
+/** "14 of 15 rewarded unlocks left today". Counts the account, not the device or the platform (BR-216). */
+export const AccessRewardQuotaSchema = z.object({
+  dailyLimit: z.int().min(0),
+  usedToday: z.int().min(0),
+  remainingToday: z.int().min(0),
+  /** Next midnight in the reset time zone. */
+  resetsAt: IsoDateTimeSchema,
+  /** Null = no weekly limit. */
+  remainingThisWeek: z.int().min(0).nullable(),
+});
+export type AccessRewardQuota = z.infer<typeof AccessRewardQuotaSchema>;
+
+/**
+ * LIMIT_DAILY           every unlock of today is used: disable the option until `quota.resetsAt`
+ * LIMIT_WEEKLY, _TITLE  the optional limits per week and per title
+ * ACCOUNT_NOT_ELIGIBLE  a rule of the owner, for example the age of the account or an unverified email
+ * CONSENT_REQUIRED      show the consent dialog first (BR-1404)
+ * UNAVAILABLE           temporarily not possible. Fraud signals are never disclosed (BR-545)
+ */
+export const AccessRewardBlockSchema = z.enum([
+  'LIMIT_DAILY',
+  'LIMIT_WEEKLY',
+  'LIMIT_TITLE',
+  'COOLDOWN',
+  'ATTEMPT_IN_PROGRESS',
+  'CONSENT_REQUIRED',
+  'ACCOUNT_NOT_ELIGIBLE',
+  'UNAVAILABLE',
+]);
+export type AccessRewardBlock = z.infer<typeof AccessRewardBlockSchema>;
+
+/**
+ * Ways to open a locked episode or film. Only methods that are switched on for this title, platform and country are listed
+ * (BR-201). A rewarded ad that only the person's limit blocks stays in the list with `blockedBy`.
+ */
 export const AccessOfferSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('COINS'),
@@ -46,13 +90,21 @@ export const AccessOfferSchema = z.discriminatedUnion('type', [
     approximateMoney: MoneySchema.nullable(),
   }),
   z.object({
+    /** One verified ad opens this: the episode, the film, the season or the bundle (BR-214). Say so before the ad. */
     type: z.literal('REWARDED_AD'),
-    adsRequired: z.int().min(1).max(10),
-    /** Verified ads in the running 60 min window (BR-214); the window is null before the first one. */
-    adsCompleted: z.int().min(0),
-    windowEndsAt: IsoDateTimeSchema.nullable(),
+    scope: UnlockScopeSchema,
+    duration: AccessDurationSchema,
+    /** Null for guests, who sign up first. */
+    quota: AccessRewardQuotaSchema.nullable(),
+    blockedBy: AccessRewardBlockSchema.nullable(),
+    /** When a cooldown or a limit ends. */
+    retryAt: IsoDateTimeSchema.nullable(),
   }),
-  z.object({ type: z.literal('PREMIUM') }),
+  z.object({
+    type: z.literal('PREMIUM'),
+    /** The lowest plan that opens this title. */
+    fromTier: PlanTierSchema,
+  }),
 ]);
 export type AccessOffer = z.infer<typeof AccessOfferSchema>;
 
@@ -61,7 +113,7 @@ export const AccessDecisionSchema = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('ALLOW'),
     source: AccessSourceSchema,
-    /** End of a temporary grant (promotion, Premium period); null = permanent or free. */
+    /** End of a temporary grant (rewarded ad, promotion, plan period); null = permanent or free. */
     until: IsoDateTimeSchema.nullable(),
   }),
   z.object({

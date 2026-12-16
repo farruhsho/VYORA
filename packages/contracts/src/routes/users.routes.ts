@@ -273,7 +273,7 @@ export const usersRoutes = defineRoutes('users', {
     audited: true,
     reauth: true,
     allowRestricted: true,
-    errors: ['INVALID_STATE', 'LAST_SUPER_ADMIN'],
+    errors: ['INVALID_STATE', 'LAST_OWNER'],
   },
   restoreAccount: {
     method: 'POST',

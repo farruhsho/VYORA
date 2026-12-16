@@ -13,7 +13,7 @@
 --   later migration that recreates an affected table. Every statement is idempotent
 --   (CREATE OR REPLACE / IF NOT EXISTS / DROP ... IF EXISTS + ADD), so re-running the file is safe.
 --
--- Custom SQLSTATEs (mapped by AllExceptionsFilter -> 500 INTEGRITY_VIOLATION, alert):
+-- Custom SQLSTATEs (mapped by AllExceptionsFilter -> 500 INTERNAL_ERROR with an alert; the client never sees them):
 --   VY001 append-only / immutable row mutation      VY004 episode sequence locked (BR-100)
 --   VY002 ledger continuity violation (BR-351/352)  VY005 TRUNCATE blocked
 --   VY003 wallet reconciliation mismatch (BR-358)   VY006 forbidden state transition
@@ -57,7 +57,7 @@ END $$;
 
 -- 2b. Append-only with retention purge. TG_ARGV[0] = retention interval, TG_ARGV[1] = timestamp column.
 --     DELETE passes only when app.allow_purge = 'on' AND the row is older than the retention.
-CREATE OR REPLACE FUNCTION app_runtimeend_only_with_purge() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_append_only_with_purge() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_ts timestamptz;
 BEGIN
@@ -111,19 +111,19 @@ CREATE TRIGGER trg_expense_records_append_only BEFORE UPDATE OR DELETE ON expens
 -- append-only with retention purge (PRD 9.4: analytics 13 months, audit 7 years; webhooks kept 7 years)
 DROP TRIGGER IF EXISTS trg_analytics_events_append_only ON analytics_events;
 CREATE TRIGGER trg_analytics_events_append_only BEFORE UPDATE OR DELETE ON analytics_events
-  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('13 months', 'occurred_at');
+  FOR EACH ROW EXECUTE FUNCTION app_append_only_with_purge('13 months', 'occurred_at');
 
 DROP TRIGGER IF EXISTS trg_advertising_events_append_only ON advertising_events;
 CREATE TRIGGER trg_advertising_events_append_only BEFORE UPDATE OR DELETE ON advertising_events
-  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('13 months', 'occurred_at');
+  FOR EACH ROW EXECUTE FUNCTION app_append_only_with_purge('13 months', 'occurred_at');
 
 DROP TRIGGER IF EXISTS trg_audit_logs_append_only ON audit_logs;
 CREATE TRIGGER trg_audit_logs_append_only BEFORE UPDATE OR DELETE ON audit_logs
-  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('7 years', 'occurred_at');
+  FOR EACH ROW EXECUTE FUNCTION app_append_only_with_purge('7 years', 'occurred_at');
 
 DROP TRIGGER IF EXISTS trg_webhook_events_append_only ON webhook_events;
 CREATE TRIGGER trg_webhook_events_append_only BEFORE UPDATE OR DELETE ON webhook_events
-  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('7 years', 'received_at');
+  FOR EACH ROW EXECUTE FUNCTION app_append_only_with_purge('7 years', 'received_at');
 
 -- insert-only evidence
 DROP TRIGGER IF EXISTS trg_consent_records_insert_only ON consent_records;
@@ -211,10 +211,10 @@ CREATE TRIGGER trg_coin_wallets_guard_update BEFORE UPDATE ON coin_wallets
 CREATE OR REPLACE FUNCTION app_episode_unlocks_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF (NEW.id, NEW.user_id, NEW.episode_id, NEW.series_id, NEW.source, NEW.coins_spent, NEW.price_snapshot,
-      NEW.operation_id, NEW.promo_redemption_id, NEW.ad_unlock_progress_id, NEW.granted_by_id, NEW.is_test, NEW.created_at)
+      NEW.operation_id, NEW.promo_redemption_id, NEW.granted_by_id, NEW.is_test, NEW.created_at)
      IS DISTINCT FROM
      (OLD.id, OLD.user_id, OLD.episode_id, OLD.series_id, OLD.source, OLD.coins_spent, OLD.price_snapshot,
-      OLD.operation_id, OLD.promo_redemption_id, OLD.ad_unlock_progress_id, OLD.granted_by_id, OLD.is_test, OLD.created_at) THEN
+      OLD.operation_id, OLD.promo_redemption_id, OLD.granted_by_id, OLD.is_test, OLD.created_at) THEN
     RAISE EXCEPTION 'episode_unlocks: only revocation columns may change' USING ERRCODE = 'VY001';
   END IF;
   IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
@@ -258,7 +258,7 @@ CREATE TRIGGER trg_gate_approvals_guard_update BEFORE UPDATE ON gate_approvals
   FOR EACH ROW EXECUTE FUNCTION app_gate_approvals_guard_update();
 
 -- Approval decisions are final.
-CREATE OR REPLACE FUNCTION app_runtimerovals_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app_approvals_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF (NEW.action, NEW.payload, NEW.payload_hash, NEW.requested_by_id, NEW.created_at)
      IS DISTINCT FROM (OLD.action, OLD.payload, OLD.payload_hash, OLD.requested_by_id, OLD.created_at) THEN
@@ -271,7 +271,7 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_approvals_guard_update ON approvals;
 CREATE TRIGGER trg_approvals_guard_update BEFORE UPDATE ON approvals
-  FOR EACH ROW EXECUTE FUNCTION app_runtimerovals_guard_update();
+  FOR EACH ROW EXECUTE FUNCTION app_approvals_guard_update();
 
 -- Episodes: sequence_index frozen after first publication (BR-100); REMOVED is terminal (PRD 7).
 CREATE OR REPLACE FUNCTION app_episodes_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -538,7 +538,6 @@ ALTER TABLE series DROP CONSTRAINT IF EXISTS ck_series_access;
 ALTER TABLE series ADD CONSTRAINT ck_series_access CHECK (
   free_episode_count BETWEEN 0 AND 10000
   AND (coin_price_default IS NULL OR coin_price_default BETWEEN 1 AND 5000)
-  AND ads_per_unlock BETWEEN 1 AND 10
   AND (access_tier <> 'PREMIUM_ONLY' OR premium_eligible));
 ALTER TABLE series DROP CONSTRAINT IF EXISTS ck_series_geo;
 ALTER TABLE series ADD CONSTRAINT ck_series_geo CHECK (
@@ -638,7 +637,8 @@ ALTER TABLE watch_history DROP CONSTRAINT IF EXISTS ck_watch_history_owner;
 ALTER TABLE watch_history ADD CONSTRAINT ck_watch_history_owner CHECK (num_nonnulls(user_id, guest_session_id) = 1);
 ALTER TABLE watch_history DROP CONSTRAINT IF EXISTS ck_watch_history_values;
 ALTER TABLE watch_history ADD CONSTRAINT ck_watch_history_values CHECK (
-  watched_ms >= 0 AND start_position_ms >= 0 AND (ended_at IS NULL OR ended_at >= started_at));
+  (valid_view_at IS NULL OR suspicion_reason IS NULL) AND (country_code IS NULL OR app_is_country(country_code))  -- BR-765
+  AND watched_ms >= 0 AND start_position_ms >= 0 AND (ended_at IS NULL OR ended_at >= started_at));
 
 ALTER TABLE playback_sessions DROP CONSTRAINT IF EXISTS ck_playback_sessions_owner;
 ALTER TABLE playback_sessions ADD CONSTRAINT ck_playback_sessions_owner CHECK (num_nonnulls(user_id, guest_session_id) = 1);
@@ -723,8 +723,7 @@ ALTER TABLE episode_unlocks ADD CONSTRAINT ck_episode_unlocks_source CHECK (
   OR (source <> 'COINS' AND coins_spent = 0));
 ALTER TABLE episode_unlocks DROP CONSTRAINT IF EXISTS ck_episode_unlocks_links;
 ALTER TABLE episode_unlocks ADD CONSTRAINT ck_episode_unlocks_links CHECK (
-  (source <> 'REWARDED_AD' OR ad_unlock_progress_id IS NOT NULL)
-  AND (source <> 'ADMIN' OR granted_by_id IS NOT NULL));
+  source <> 'ADMIN' OR granted_by_id IS NOT NULL);
 ALTER TABLE episode_unlocks DROP CONSTRAINT IF EXISTS ck_episode_unlocks_revoke;
 ALTER TABLE episode_unlocks ADD CONSTRAINT ck_episode_unlocks_revoke CHECK (
   (revoked_at IS NULL) = (revoke_reason IS NULL) AND (revoked_at IS NULL OR revoked_by_id IS NOT NULL));
@@ -786,29 +785,26 @@ ALTER TABLE ad_placements ADD CONSTRAINT ck_ad_placements_reward CHECK (reward_a
 
 ALTER TABLE ad_sessions DROP CONSTRAINT IF EXISTS ck_ad_sessions_purpose;
 ALTER TABLE ad_sessions ADD CONSTRAINT ck_ad_sessions_purpose CHECK (
-  (purpose = 'EPISODE_UNLOCK') = (episode_id IS NOT NULL)
-  AND (purpose <> 'EPISODE_UNLOCK' OR ad_unlock_progress_id IS NOT NULL));
+  purpose <> 'COINS' OR (episode_id IS NULL AND series_id IS NULL));
 ALTER TABLE ad_sessions DROP CONSTRAINT IF EXISTS ck_ad_sessions_values;
 ALTER TABLE ad_sessions ADD CONSTRAINT ck_ad_sessions_values CHECK (
   reward_amount >= 0 AND risk_score BETWEEN 0 AND 100 AND expires_at > created_at
   AND (status <> 'CREDITED' OR (credited_at IS NOT NULL AND verification_state IS NOT NULL))
   AND (country_code IS NULL OR app_is_country(country_code)));
 
-ALTER TABLE ad_unlock_progress DROP CONSTRAINT IF EXISTS ck_ad_unlock_progress_counts;
-ALTER TABLE ad_unlock_progress ADD CONSTRAINT ck_ad_unlock_progress_counts CHECK (
-  required_count BETWEEN 1 AND 10 AND credited_count BETWEEN 0 AND required_count
-  AND expires_at > first_session_at
-  AND (status <> 'COMPLETED' OR (credited_count = required_count AND completed_at IS NOT NULL)));
-
 ALTER TABLE ad_revenue_daily DROP CONSTRAINT IF EXISTS ck_ad_revenue_daily_values;
 ALTER TABLE ad_revenue_daily ADD CONSTRAINT ck_ad_revenue_daily_values CHECK (
-  app_is_currency(currency) AND app_is_country(country_code) AND impressions >= 0 AND clicks >= 0);
+  app_is_currency(currency) AND app_is_country(country_code) AND requests >= 0 AND impressions >= 0 AND clicks >= 0
+  AND (confirmed_earnings_micros IS NULL) = (confirmed_at IS NULL));
 
 -- 6.7 monetization ------------------------------------------------------------
 ALTER TABLE subscription_plans DROP CONSTRAINT IF EXISTS ck_subscription_plans_values;
 ALTER TABLE subscription_plans ADD CONSTRAINT ck_subscription_plans_values CHECK (
   (period_days IS NULL OR period_days > 0) AND (period <> 'CUSTOM' OR period_days IS NOT NULL)
-  AND trial_days >= 0 AND monthly_bonus_coins >= 0 AND max_quality_height IN (360, 540, 720, 1080));
+  AND trial_days BETWEEN 0 AND 90 AND grace_days BETWEEN 0 AND 30 AND monthly_bonus_coins >= 0
+  AND max_quality_height IN (360, 540, 720, 1080) AND max_streams BETWEEN 1 AND 10 AND max_devices BETWEEN 1 AND 50
+  AND (tier = 'FREE') = (period = 'NONE')
+  AND (tier <> 'FREE' OR (content_access = 'FREE_ONLY' AND NOT is_auto_renewing AND trial_days = 0 AND monthly_bonus_coins = 0)));
 
 ALTER TABLE products DROP CONSTRAINT IF EXISTS ck_products_type;
 ALTER TABLE products ADD CONSTRAINT ck_products_type CHECK (
@@ -822,6 +818,7 @@ ALTER TABLE products ADD CONSTRAINT ck_products_misc CHECK (
 ALTER TABLE price_points DROP CONSTRAINT IF EXISTS ck_price_points_values;
 ALTER TABLE price_points ADD CONSTRAINT ck_price_points_values CHECK (
   amount_minor > 0 AND app_is_currency(currency) AND app_is_country(country_code)
+  AND (compare_at_minor IS NULL OR compare_at_minor > amount_minor)
   AND (effective_to IS NULL OR effective_to > effective_from));
 
 ALTER TABLE payments DROP CONSTRAINT IF EXISTS ck_payments_amounts;
@@ -857,7 +854,7 @@ ALTER TABLE entitlements ADD CONSTRAINT ck_entitlements_period CHECK (
   period_end > starts_at
   AND (state NOT IN ('ACTIVE', 'GRACE') OR access_until IS NOT NULL)
   AND (state <> 'GRACE' OR (grace_ends_at IS NOT NULL AND access_until = grace_ends_at))
-  AND max_quality_height IN (360, 540, 720, 1080));
+  AND max_quality_height IN (360, 540, 720, 1080) AND max_streams BETWEEN 1 AND 10 AND max_devices BETWEEN 1 AND 50);
 
 ALTER TABLE webhook_events DROP CONSTRAINT IF EXISTS ck_webhook_events_id;
 ALTER TABLE webhook_events ADD CONSTRAINT ck_webhook_events_id CHECK (char_length(provider_event_id) >= 1);
@@ -922,7 +919,9 @@ ALTER TABLE risk_flags ADD CONSTRAINT ck_risk_flags_score CHECK (
 -- 6.9 governance ----------------------------------------------------------------
 ALTER TABLE approvals DROP CONSTRAINT IF EXISTS ck_approvals_four_eyes;
 ALTER TABLE approvals ADD CONSTRAINT ck_approvals_four_eyes CHECK (
-  (decided_by_id IS NULL OR decided_by_id <> requested_by_id)                                               -- BR-854
+  (decided_by_id IS NULL OR decided_by_id <> requested_by_id OR is_owner_decision)                          -- BR-853, BR-859
+  AND (target_user_id IS NULL OR (target_user_id <> requested_by_id
+    AND (decided_by_id IS NULL OR target_user_id <> decided_by_id)))                                        -- BR-854
   AND (status NOT IN ('APPROVED', 'REJECTED', 'EXECUTED', 'FAILED') OR (decided_by_id IS NOT NULL AND decided_at IS NOT NULL))
   AND (status <> 'EXECUTED' OR executed_at IS NOT NULL)
   AND expires_at > created_at AND expires_at <= created_at + interval '72 hours'
@@ -1032,7 +1031,7 @@ ALTER TABLE generation_results ADD CONSTRAINT ck_generation_results_rating CHECK
 ALTER TABLE production_projects DROP CONSTRAINT IF EXISTS ck_production_projects_targets;
 ALTER TABLE production_projects ADD CONSTRAINT ck_production_projects_targets CHECK (
   (target_episode_count IS NULL OR target_episode_count > 0)
-  AND (target_episode_duration_sec IS NULL OR target_episode_duration_sec BETWEEN 10 AND 1800));
+  AND (target_episode_duration_sec IS NULL OR target_episode_duration_sec BETWEEN 10 AND 14400));
 
 ALTER TABLE character_relationships DROP CONSTRAINT IF EXISTS ck_character_relationships_self;
 ALTER TABLE character_relationships ADD CONSTRAINT ck_character_relationships_self CHECK (from_id <> to_id);
@@ -1096,18 +1095,19 @@ CREATE INDEX IF NOT EXISTS ix_render_jobs_queue_p ON render_jobs (queued_at) WHE
 
 -- engagement
 CREATE INDEX IF NOT EXISTS ix_playback_sessions_live_p ON playback_sessions (user_id, lease_expires_at) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS ix_playback_sessions_live_guest_p ON playback_sessions (guest_session_id, lease_expires_at)
+  WHERE ended_at IS NULL AND guest_session_id IS NOT NULL;
 
 -- wallet
 CREATE UNIQUE INDEX IF NOT EXISTS ux_coin_transactions_expiry_per_lot ON coin_transactions (lot_id) WHERE type = 'EXPIRY'; -- BR-322
 CREATE INDEX IF NOT EXISTS ix_coin_lots_spendable_p ON coin_lots (wallet_id, bucket, expires_at, created_at) WHERE remaining > 0; -- BR-310
 CREATE INDEX IF NOT EXISTS ix_coin_lots_expiry_job_p ON coin_lots (expires_at) WHERE bucket = 'BONUS' AND remaining > 0;      -- BR-322
-CREATE UNIQUE INDEX IF NOT EXISTS ux_ad_unlock_progress_open ON ad_unlock_progress (user_id, episode_id) WHERE status = 'IN_PROGRESS';
 CREATE INDEX IF NOT EXISTS ix_ad_sessions_open_p ON ad_sessions (expires_at) WHERE status = 'OPEN';
 CREATE INDEX IF NOT EXISTS ix_access_grants_active_p ON access_grants (user_id) WHERE revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS ix_rewards_held_p ON rewards (created_at) WHERE status = 'HELD';
 
 -- monetization: one live store subscription per (user, plan group, provider) (BR-610 allows iOS + web in parallel)
-CREATE UNIQUE INDEX IF NOT EXISTS ux_subscriptions_live_per_group ON subscriptions (user_id, plan_group, provider)
+CREATE UNIQUE INDEX IF NOT EXISTS ux_subscriptions_live_per_group ON subscriptions (user_id, plan_group, provider, provider_key)
   WHERE status IN ('PENDING', 'ACTIVE', 'IN_GRACE', 'ON_HOLD', 'PAUSED');
 CREATE UNIQUE INDEX IF NOT EXISTS ux_entitlements_live_per_subscription ON entitlements (subscription_id)
   WHERE subscription_id IS NOT NULL AND state IN ('PENDING', 'ACTIVE', 'GRACE', 'ON_HOLD', 'PAUSED');

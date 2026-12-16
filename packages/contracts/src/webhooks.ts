@@ -35,9 +35,10 @@ export type WebhookAck = z.infer<typeof WebhookAckSchema>;
 
 /**
  * `gam-web` is Ad Manager's check for rewarded web ads. Its callback format is not public (RISKS R-009), so that route
- * answers INTEGRATION_AWAITING_CONFIGURATION until a real callback was captured.
+ * answers INTEGRATION_AWAITING_CONFIGURATION until a real callback was captured. Networks without a server callback have
+ * no entry here and can never unlock content (BR-503).
  */
-export const WebhookAdNetworkParamSchema = z.enum(['admob', 'gam-web']);
+export const WebhookAdNetworkParamSchema = z.enum(['admob', 'gam-web', 'applixir']);
 
 /**
  * Parameters of an AdMob callback (https://developers.google.com/admob/android/ssv). The signature covers the raw query
@@ -120,9 +121,12 @@ export const WebhookAppStoreNotificationSchema = z.looseObject({
 });
 export type WebhookAppStoreNotification = z.infer<typeof WebhookAppStoreNotificationSchema>;
 
-// ---- AI and email providers --------------------------------------------------------------------
+// ---- AI, email and payment providers -----------------------------------------------------------
 
-/** Adapter key as stored in `webhook_events.provider_key`, for example `kling`. */
+/**
+ * Adapter key as stored in `webhook_events.provider_key`, for example `kling`; for a payment gateway the `key` of its
+ * payment_providers row. The adapter knows signature, format and the answer its provider expects.
+ */
 export const WebhookProviderKeySchema = z
   .string()
   .min(1)

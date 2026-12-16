@@ -48,6 +48,19 @@ export const webhooksRoutes = defineRoutes('webhooks', {
     errors: CALLBACK_ERRORS,
   },
 
+  receivePaymentGateway: {
+    method: 'POST',
+    path: '/webhooks/payments/:providerKey',
+    auth: 'public',
+    description:
+      'Result callback of a bank or payment gateway. The payment state is then read from its API and compared with the order: amount, currency, reference (BR-416)',
+    params: z.object({ providerKey: WebhookProviderKeySchema }),
+    rawBody: true,
+    response: WebhookAckSchema,
+    rateLimit: 'webhook',
+    errors: CALLBACK_ERRORS,
+  },
+
   // ---- advertising ----
   receiveAdVerification: {
     method: 'GET',

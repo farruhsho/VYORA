@@ -568,7 +568,7 @@ export const charactersRoutes = defineRoutes('characters', {
     method: 'POST',
     path: '/studio/voice-consent-requests',
     auth: EDIT,
-    description: 'Ask the super admins for a consent record before a clone',
+    description: 'Ask the owner for a consent record before a clone',
     body: RequestVoiceConsentRequestSchema,
     response: NoContentSchema,
     status: 204,

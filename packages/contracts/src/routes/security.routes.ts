@@ -146,12 +146,12 @@ export const securityRoutes = defineRoutes('security', {
     method: 'POST',
     path: '/admin/security/staff-sessions/revoke',
     auth: { permission: 'security.staff_session.revoke' },
-    description: 'End sessions of staff members',
+    description: 'End sessions of staff members. Sessions of an owner: only an owner (BR-860)',
     body: RevokeSecuritySessionsRequestSchema,
     response: SecurityRevokedSessionsSchema,
     audited: true,
     reauth: true,
-    errors: ['SELF_TARGET_FORBIDDEN'],
+    errors: ['SELF_TARGET_FORBIDDEN', 'OWNER_PROTECTED'],
   },
   resetMfa: {
     method: 'POST',
@@ -164,7 +164,7 @@ export const securityRoutes = defineRoutes('security', {
     response: SecurityRevokedSessionsSchema,
     audited: true,
     reauth: true,
-    errors: ['MFA_NOT_ENABLED', 'SELF_TARGET_FORBIDDEN'],
+    errors: ['MFA_NOT_ENABLED', 'SELF_TARGET_FORBIDDEN', 'OWNER_PROTECTED'],
   },
 
   // ---- risk flags ----

@@ -4,6 +4,7 @@ import { LanguageCodeSchema, idParams, pageQuery } from '../common';
 import {
   CheckoutCoinPackRequestSchema,
   CheckoutSessionSchema,
+  CheckoutStateSchema,
   CheckoutSubscriptionRequestSchema,
   PlanListSchema,
   PremiumOverviewSchema,
@@ -57,7 +58,8 @@ export const monetizationRoutes = defineRoutes('monetization', {
     method: 'GET',
     path: '/store/plans',
     auth: 'guest',
-    description: 'Premium plans for the platform and region of the caller (V16, PREM-001)',
+    description:
+      'Free, Basic, Standard, Premium and other plans for the platform and region of the caller (V16, PREM-001)',
     query: CatalogLocaleQuerySchema,
     response: PlanListSchema,
   },
@@ -76,6 +78,16 @@ export const monetizationRoutes = defineRoutes('monetization', {
     rateLimit: 'money',
     legalGate: true,
     errors: [...WEB_PURCHASE_ERRORS, 'WALLET_FROZEN'],
+  },
+  getCheckout: {
+    method: 'GET',
+    path: '/payments/web/checkouts/:checkoutId',
+    auth: 'user',
+    description: 'State of one own checkout; polled after the payment page ("Payment processing…", BR-416)',
+    params: idParams('checkoutId'),
+    query: CatalogLocaleQuerySchema,
+    response: CheckoutStateSchema,
+    allowRestricted: true,
   },
   submitApplePurchase: {
     method: 'POST',
@@ -128,7 +140,7 @@ export const monetizationRoutes = defineRoutes('monetization', {
     method: 'GET',
     path: '/payments/:paymentId',
     auth: 'user',
-    description: 'State of one own payment; polled after a checkout ("Payment processing…")',
+    description: 'One own payment with its refund state',
     params: idParams('paymentId'),
     query: CatalogLocaleQuerySchema,
     response: PurchaseSchema,
@@ -170,7 +182,7 @@ export const monetizationRoutes = defineRoutes('monetization', {
     idempotent: true,
     rateLimit: 'money',
     legalGate: true,
-    errors: [...WEB_PURCHASE_ERRORS, 'CONFLICT'],
+    errors: [...WEB_PURCHASE_ERRORS, 'RENEWAL_CONSENT_REQUIRED', 'CONFLICT'],
   },
   cancelSubscription: {
     method: 'POST',

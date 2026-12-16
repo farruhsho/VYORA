@@ -8,6 +8,9 @@
  * - Test data is excluded. `includeTest` needs `analytics.test_data.read`; `meta.includesTest` then tells the interface
  *   to show the test data banner.
  * - Money in reports is USD in micros, converted at the rate of the transaction day (BR-415).
+ * - Confirmed and estimated revenue are never added up (BR-890): `ad_revenue` is shown next to `net_revenue`, not in it.
+ * - Money belongs to the owner. In a report that other staff may open too, money is left out or null unless the caller
+ *   holds `finance.report.read` and re-authenticated lately; `meta.money` tells why.
  */
 import { z } from 'zod';
 import { AdminEpisodeRefSchema } from './admin';
@@ -35,12 +38,15 @@ import {
   AdNetworkSchema,
   AiTaskTypeSchema,
   ClientPlatformSchema,
+  ContentTypeSchema,
   EntitlementStateSchema,
   MetricBasisSchema,
   ModerationActionTypeSchema,
   ModerationPrioritySchema,
   ReportCategorySchema,
+  RewardFailureCodeSchema,
   RewardSourceSchema,
+  UnlockScopeSchema,
 } from './generated/enums';
 import type { PermissionName } from './permissions';
 
@@ -90,7 +96,7 @@ const estimated = (unit: MetricUnit, source: MetricSource, permission: Permissio
   ({ unit, basis: 'ESTIMATED', source, permission, definition }) as const;
 
 const VIEWERS = 'analytics.platform.read';
-const MONEY = 'analytics.finance.read';
+const MONEY = 'finance.report.read';
 
 /** Every number of the dashboards. Keys are stored in `analytics_daily_metrics.metric`. */
 export const METRICS = {
@@ -103,6 +109,25 @@ export const METRICS = {
   mau: measured('COUNT', 'EVENTS', VIEWERS, 'People and guests with a session in the last 30 UTC days', [
     'session_start',
   ]),
+  wau: measured('COUNT', 'EVENTS', VIEWERS, 'People and guests with a session in the last 7 UTC days', [
+    'session_start',
+  ]),
+  returning_users: measured(
+    'COUNT',
+    'EVENTS',
+    VIEWERS,
+    'People and guests with a session in the period and an earlier one on another UTC day',
+    ['session_start'],
+  ),
+  plan_subscribers: measured('COUNT', 'DATABASE', VIEWERS, 'Accounts with an active paid or trial plan'),
+  free_users: measured('COUNT', 'DATABASE', VIEWERS, 'Registered accounts without an active plan'),
+  subscriber_churn: measured(
+    'RATIO',
+    'DATABASE',
+    VIEWERS,
+    'Subscriptions that ended in the period / active ones at its start',
+  ),
+  suspicious_accounts: measured('COUNT', 'DATABASE', VIEWERS, 'Accounts with an open risk flag'),
   concurrent_viewers: measured('COUNT', 'DATABASE', VIEWERS, 'Open playback sessions right now'),
   guest_viewers: measured('COUNT', 'EVENTS', VIEWERS, 'Guest sessions that started an episode', [
     'playback_start',
@@ -138,7 +163,22 @@ export const METRICS = {
   watch_seconds: measured('SECONDS', 'EVENTS', VIEWERS, 'Watch time accepted by the server', [
     'playback_session_ended',
   ]),
-  episode_starts: measured('COUNT', 'EVENTS', VIEWERS, 'Started episodes', ['playback_start']),
+  published_films: measured('COUNT', 'DATABASE', VIEWERS, 'Published films'),
+  published_episodes: measured('COUNT', 'DATABASE', VIEWERS, 'Published episodes of series'),
+  episode_starts: measured('COUNT', 'EVENTS', VIEWERS, 'Started episodes and films', ['playback_start']),
+  valid_views: measured(
+    'COUNT',
+    'DATABASE',
+    VIEWERS,
+    'Views with enough watch time by a person who is not suspicious, once per viewer, episode and window (BR-765)',
+  ),
+  suspicious_views: measured('COUNT', 'DATABASE', VIEWERS, 'Views left out of valid_views as suspicious'),
+  unique_viewers: measured('COUNT', 'EVENTS', VIEWERS, 'People and guests with a valid view'),
+  average_watch_seconds: measured('SECONDS', 'EVENTS', VIEWERS, 'watch_seconds / episode_starts'),
+  rewarded_unlocks: measured('COUNT', 'DATABASE', VIEWERS, 'Content unlocked by a verified rewarded ad', [
+    'episode_unlocked',
+  ]),
+  coin_unlocks: measured('COUNT', 'DATABASE', VIEWERS, 'Content unlocked with coins', ['episode_unlocked']),
   completion_rate: measured(
     'RATIO',
     'EVENTS',
@@ -187,6 +227,36 @@ export const METRICS = {
     MONEY,
     'Coin and subscription payments - taxes - fees - refunds. Advertising is not included',
   ),
+  gross_revenue: measured(
+    'USD_MICROS',
+    'FORMULA',
+    MONEY,
+    'Coin and subscription payments before fees, taxes and refunds + ad_revenue_confirmed',
+  ),
+  ad_revenue_confirmed: measured(
+    'USD_MICROS',
+    'PROVIDER_REPORT',
+    MONEY,
+    'Earnings that the ad networks finalized, rewarded ads included',
+  ),
+  rewarded_ad_revenue_confirmed: measured(
+    'USD_MICROS',
+    'PROVIDER_REPORT',
+    MONEY,
+    'Finalized earnings of rewarded ads. Part of ad_revenue_confirmed',
+  ),
+  net_revenue: measured(
+    'USD_MICROS',
+    'FORMULA',
+    MONEY,
+    'net_payment_revenue + ad_revenue_confirmed. Earnings that are not finalized are not included',
+  ),
+  operating_expenses: measured(
+    'USD_MICROS',
+    'EXPENSES',
+    MONEY,
+    'Booked costs without AI production, infrastructure and marketing',
+  ),
   ai_cost: measured(
     'USD_MICROS',
     'COST_LINES',
@@ -206,10 +276,27 @@ export const METRICS = {
     'USD_MICROS',
     'PROVIDER_REPORT',
     MONEY,
-    'Earnings that the ad networks report before their final settlement',
+    'Earnings that the ad networks report and have not finalized. Never added to net_revenue',
   ),
-  net_revenue: estimated('USD_MICROS', 'FORMULA', MONEY, 'net_payment_revenue + ad_revenue'),
+  rewarded_ad_revenue: estimated(
+    'USD_MICROS',
+    'PROVIDER_REPORT',
+    MONEY,
+    'Part of ad_revenue that comes from rewarded ads',
+  ),
+  rewarded_ecpm: estimated(
+    'USD_MICROS',
+    'FORMULA',
+    MONEY,
+    'Reported earnings of rewarded ads / impressions x 1000',
+  ),
   arpdau: estimated('USD_MICROS', 'FORMULA', MONEY, 'net_revenue / dau, as the average of the days'),
+  tax_liability: estimated(
+    'USD_MICROS',
+    'FORMULA',
+    MONEY,
+    'Taxable amounts x the entered tax rates (BR-894). Not a tax return',
+  ),
   delivery_cost: estimated('USD_MICROS', 'FORMULA', MONEY, 'Delivered data and minutes x the list price'),
   storage_cost: estimated('USD_MICROS', 'FORMULA', MONEY, 'Average stored data x the list price'),
   customer_acquisition_cost: estimated(
@@ -224,7 +311,12 @@ export const METRICS = {
     MONEY,
     '(net_revenue - AI cost - storage, delivery and other infrastructure) / net_revenue. Invoices where booked, else estimates',
   ),
-  operating_profit: estimated('USD_MICROS', 'FORMULA', MONEY, 'Gross margin amount - marketing_spend'),
+  operating_profit: estimated(
+    'USD_MICROS',
+    'FORMULA',
+    MONEY,
+    'Gross margin amount - marketing_spend - operating_expenses',
+  ),
 } as const satisfies Record<string, MetricSpec>;
 
 export type MetricKey = keyof typeof METRICS;
@@ -261,6 +353,8 @@ export const AnalyticsMetaSchema = z.object({
   generatedAt: IsoDateTimeSchema,
   /** Events up to this moment are counted. Older than 15 minutes = show "Data delayed". Null = no events yet. */
   dataUntil: IsoDateTimeSchema.nullable(),
+  /** REAUTH_REQUIRED = the owner has to confirm the password to see money here. */
+  money: z.enum(['SHOWN', 'NOT_PERMITTED', 'REAUTH_REQUIRED']),
 });
 export type AnalyticsMeta = z.infer<typeof AnalyticsMetaSchema>;
 
@@ -341,6 +435,14 @@ export const AnalyticsAlertSchema = z.object({
     'RIGHTS_EXPIRING',
     'DATA_REQUEST_DUE',
     'ANALYTICS_DELAYED',
+    'SETTLEMENT_OVERDUE',
+    'SETTLEMENT_MISMATCH',
+    'BANK_LINE_UNMATCHED',
+    'CHARGEBACK_OPENED',
+    'PAYMENT_PROVIDER_ERROR',
+    'AD_PROVIDER_ERROR',
+    'REWARD_ABUSE',
+    'SUSPICIOUS_VIEWS',
   ]),
   severity: ModerationPrioritySchema,
   /** Number of affected things. */
@@ -466,8 +568,8 @@ export type AnalyticsFunnel = z.infer<typeof AnalyticsFunnelSchema>;
 // ---- content (A05, A30, studio) ----------------------------------------------------------------
 
 /**
- * Revenue of a title by BR-315. Coins are measured; premium and ad revenue are allocations, so they stay apart. Null
- * without `analytics.finance.read`.
+ * Revenue of a title by BR-315. Coins are measured; plan and ad revenue are allocations, so they stay apart. Null
+ * as `meta.money` explains, or in a list without meta when the caller may not see money.
  */
 export const AnalyticsTitleRevenueSchema = z.object({
   coinMicrosUsd: UsdMicrosSchema,
@@ -476,23 +578,46 @@ export const AnalyticsTitleRevenueSchema = z.object({
 });
 export type AnalyticsTitleRevenue = z.infer<typeof AnalyticsTitleRevenueSchema>;
 
+/** Valid views by the way the viewer got access. The five numbers add up to `validViews`. */
+export const AnalyticsViewsByAccessSchema = z.object({
+  free: z.int().min(0),
+  rewardedAd: z.int().min(0),
+  coins: z.int().min(0),
+  plan: z.int().min(0),
+  /** Staff, promotion and other grants. */
+  granted: z.int().min(0),
+});
+export type AnalyticsViewsByAccess = z.infer<typeof AnalyticsViewsByAccessSchema>;
+
 const PERFORMANCE_SHAPE = {
   starts: z.int().min(0),
+  /** BR-765. Popularity and rankings use this number, not `starts`. */
+  validViews: z.int().min(0),
+  viewsByAccess: AnalyticsViewsByAccessSchema,
+  suspiciousViews: z.int().min(0),
   viewers: z.int().min(0),
   watchSeconds: z.int().min(0),
   averageWatchSeconds: z.number().nullable(),
   completionRatio: z.number().nullable(),
   unlocks: z.int().min(0),
+  /** Parts of `unlocks`. */
+  rewardedUnlocks: z.int().min(0),
+  coinUnlocks: z.int().min(0),
   unlockConversion: z.number().nullable(),
   revenue: AnalyticsTitleRevenueSchema.nullable(),
 } as const;
 
 export const AnalyticsSeriesListQuerySchema = pageQuery({
   ...ANALYTICS_FILTER_SHAPE,
-  sort: sortBy(['starts', 'watchSeconds', 'completionRatio', 'unlocks', 'coinRevenue'], '-starts'),
+  contentType: ContentTypeSchema.optional(),
+  sort: sortBy(
+    ['validViews', 'starts', 'watchSeconds', 'completionRatio', 'unlocks', 'coinRevenue'],
+    '-validViews',
+  ),
 });
 export const AnalyticsSeriesRowSchema = z.object({
   seriesId: IdSchema,
+  contentType: ContentTypeSchema,
   title: z.string(),
   ...PERFORMANCE_SHAPE,
 });
@@ -504,6 +629,8 @@ export const AnalyticsSeriesReportSchema = z.object({
   series: AnalyticsSeriesRowSchema,
   daily: z.array(z.object({ date: IsoDateSchema, starts: z.int(), watchSeconds: z.int(), unlocks: z.int() })),
   episodes: z.array(z.object({ episode: AdminEpisodeRefSchema, ...PERFORMANCE_SHAPE })),
+  countries: z.array(z.object({ countryCode: CountryCodeSchema, validViews: z.int().min(0) })),
+  platforms: z.array(z.object({ platform: ClientPlatformSchema, validViews: z.int().min(0) })),
   /** By the audio language that was watched. */
   languages: z.array(
     z.object({
@@ -520,8 +647,10 @@ export const AnalyticsEpisodeReportSchema = z.object({
   meta: AnalyticsMetaSchema,
   episode: AdminEpisodeRefSchema,
   ...PERFORMANCE_SHAPE,
-  /** 10 steps of 10 %: part of the starts that reached the end of the step. */
-  dropOff: z.array(z.object({ toPercent: z.int().min(10).max(100), ratio: z.number() })),
+  /** 20 steps of 5 %: part of the valid views that reached the start of the step. */
+  dropOff: z.array(z.object({ atPercent: z.int().min(0).max(95), ratio: z.number() })).max(20),
+  /** Start of the step with the steepest fall after the first one. Null with fewer than 50 valid views. */
+  dropOffPercent: z.int().min(5).max(95).nullable(),
 });
 export type AnalyticsEpisodeReport = z.infer<typeof AnalyticsEpisodeReportSchema>;
 
@@ -615,7 +744,63 @@ export const AnalyticsRewardsReportSchema = z.object({
 });
 export type AnalyticsRewardsReport = z.infer<typeof AnalyticsRewardsReportSchema>;
 
-/** A20. Counters are measured. Earnings are what the network reports before settlement, so they are estimates. */
+/** "Rewarded Unlock Analytics" of brief 6. Counts come from rewarded_unlocks and ad_sessions, never from the client. */
+export const AnalyticsRewardedUnlockReportSchema = z.object({
+  meta: AnalyticsMetaSchema,
+  requests: z.int().min(0),
+  impressions: z.int().min(0),
+  /** Completions that the network proved. */
+  verified: z.int().min(0),
+  unlocked: z.int().min(0),
+  failures: z.array(z.object({ code: RewardFailureCodeSchema, count: z.int().min(0) })),
+  /** Refused for risk, a wrong user, a duplicate or a late event. */
+  suspicious: z.int().min(0),
+  reversed: z.int().min(0),
+  /** People who used every unlock of a day, summed over the days. */
+  reachedDailyLimit: z.int().min(0),
+  users: z.int().min(0),
+  averagePerUser: z.number().nullable(),
+  averagePerDay: z.number().nullable(),
+  daily: z.array(
+    z.object({
+      /** Reward day in the reset time zone. */
+      date: IsoDateSchema,
+      unlocked: z.int().min(0),
+      users: z.int().min(0),
+      reachedLimit: z.int().min(0),
+    }),
+  ),
+  countries: z.array(z.object({ countryCode: CountryCodeSchema, unlocked: z.int().min(0) })),
+  platforms: z.array(z.object({ platform: ClientPlatformSchema, unlocked: z.int().min(0) })),
+  scopes: z.array(z.object({ scope: UnlockScopeSchema, unlocked: z.int().min(0) })),
+  titles: z
+    .array(
+      z.object({
+        seriesId: IdSchema,
+        title: z.string(),
+        contentType: ContentTypeSchema,
+        unlocked: z.int().min(0),
+      }),
+    )
+    .max(100),
+  episodes: z.array(z.object({ episode: AdminEpisodeRefSchema, unlocked: z.int().min(0) })).max(100),
+  /** Revenue of rewarded ads. Null as `meta.money` explains. */
+  revenue: z
+    .object({
+      status: MetricStatusSchema,
+      /** Finalized by the networks, for the finalized days only. */
+      confirmedMicrosUsd: UsdMicrosSchema.nullable(),
+      /** Reported for the days that are not finalized. */
+      estimated: MetricUsdEstimateSchema.nullable(),
+      /** First report against the final value of the finalized days: how good the estimates are. */
+      finalizedDaysFirstReportedMicrosUsd: UsdMicrosSchema.nullable(),
+      ecpm: MetricUsdEstimateSchema.nullable(),
+    })
+    .nullable(),
+});
+export type AnalyticsRewardedUnlockReport = z.infer<typeof AnalyticsRewardedUnlockReportSchema>;
+
+/** A20. Counters are measured. Earnings are estimates until the network finalized them. */
 export const AnalyticsAdsReportSchema = z.object({
   meta: AnalyticsMetaSchema,
   measured: z.object({
@@ -634,7 +819,8 @@ export const AnalyticsAdsReportSchema = z.object({
       z.object({
         network: AdNetworkSchema,
         platform: ClientPlatformSchema,
-        estimate: MetricUsdEstimateSchema,
+        confirmedMicrosUsd: UsdMicrosSchema.nullable(),
+        estimate: MetricUsdEstimateSchema.nullable(),
       }),
     ),
   }),

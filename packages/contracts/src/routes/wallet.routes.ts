@@ -1,12 +1,13 @@
 /** Routes of the wallet domain. Schemas: ../wallet.ts. */
 import { CatalogLocaleQuerySchema } from '../catalog';
-import { LanguageCodeSchema, NoContentSchema, idParams, pageQuery } from '../common';
+import { LanguageCodeSchema, idParams, pageQuery } from '../common';
 import { defineRoutes } from '../route';
 import {
   AdConfigSchema,
   AdEligibilityQuerySchema,
   AdEligibilitySchema,
   AdSessionCreatedSchema,
+  AdSessionReportRequestSchema,
   AdSessionRequestSchema,
   AdSessionSchema,
   LedgerPageSchema,
@@ -55,7 +56,7 @@ export const walletRoutes = defineRoutes('wallet', {
     path: '/episodes/:episodeId/unlock',
     auth: 'user',
     description:
-      'Open an episode with coins: at most one debit, the unlock is permanent (BR-205, BR-210..213). Create the key ' +
+      'Open an episode or a film with coins: at most one debit, the unlock is permanent (BR-205, BR-210..213). Create the key ' +
       'when the sheet opens and keep it for retries',
     params: idParams('episodeId'),
     body: UnlockRequestSchema,
@@ -188,7 +189,8 @@ export const walletRoutes = defineRoutes('wallet', {
     method: 'GET',
     path: '/ads/rewarded/eligibility',
     auth: 'user',
-    description: 'May this person start a rewarded ad now, and if not, why (BR-501, BR-510..516)',
+    description:
+      'May this person start a rewarded ad now, if not why, and how many unlocks are left (BR-216, BR-217)',
     query: AdEligibilityQuerySchema,
     response: AdEligibilitySchema,
   },
@@ -196,7 +198,8 @@ export const walletRoutes = defineRoutes('wallet', {
     method: 'POST',
     path: '/ads/rewarded/sessions',
     auth: 'user',
-    description: 'Start one rewarded ad after an explicit tap (BR-500, BR-502). The reward is fixed here',
+    description:
+      'Start one rewarded ad after an explicit tap. Checks limits and eligibility and creates the pending unlock (BR-214..217, BR-502)',
     body: AdSessionRequestSchema,
     response: AdSessionCreatedSchema,
     status: 201,
@@ -205,6 +208,9 @@ export const walletRoutes = defineRoutes('wallet', {
     legalGate: true,
     errors: [
       'AD_NOT_ELIGIBLE',
+      'REWARD_LIMIT_REACHED',
+      'ALREADY_ENTITLED',
+      'EMAIL_NOT_VERIFIED',
       'AD_CAP_HOURLY',
       'AD_CAP_DAILY',
       'AD_COOLDOWN',
@@ -219,31 +225,19 @@ export const walletRoutes = defineRoutes('wallet', {
     method: 'GET',
     path: '/ads/rewarded/sessions/:adSessionId',
     auth: 'user',
-    description: 'Reward status, polled every 2 s for 30 s after the ad closed (BR-506)',
+    description: 'Reward or unlock status, polled every 2 s for 30 s after the ad closed (BR-506)',
     params: idParams('adSessionId'),
     response: AdSessionSchema,
   },
-  grantWebAdReward: {
+  reportAdSession: {
     method: 'POST',
-    path: '/ads/rewarded/sessions/:adSessionId/client-grant',
+    path: '/ads/rewarded/sessions/:adSessionId/report',
     auth: 'user',
     description:
-      'Web only: the ad slot reported the reward. Off by default, lower caps, recorded as attested (BR-520)',
+      'What the ad SDK reported: shown, finished, closed early or no ad. Never unlocks or credits (BR-506)',
     params: idParams('adSessionId'),
+    body: AdSessionReportRequestSchema,
     response: AdSessionSchema,
-    idempotent: true,
-    rateLimit: 'money',
-    legalGate: true,
-    errors: ['FEATURE_DISABLED', 'INVALID_STATE', 'GONE', 'REWARDS_UNAVAILABLE'],
-  },
-  cancelAdSession: {
-    method: 'POST',
-    path: '/ads/rewarded/sessions/:adSessionId/cancel',
-    auth: 'user',
-    description: 'No ad was shown (no fill, load error, cancelled while loading): frees the next attempt',
-    params: idParams('adSessionId'),
-    response: NoContentSchema,
-    status: 204,
     errors: ['INVALID_STATE'],
   },
 });

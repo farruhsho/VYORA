@@ -1,0 +1,144 @@
+/** Brief 6 in the contract: rewarded unlocks, plans, providers and the owner's money. */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import c from '../dist/index.js';
+
+const ID = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+const quota = {
+  dailyLimit: 15,
+  usedToday: 15,
+  remainingToday: 0,
+  resetsAt: '2026-12-17T18:00:00Z',
+  remainingThisWeek: null,
+};
+const policy = {
+  countryCode: null,
+  platform: null,
+  isEnabled: true,
+  dailyLimit: 15,
+  weeklyLimit: null,
+  titleDailyLimit: null,
+  cooldownSeconds: 0,
+  minAccountAgeHours: 0,
+  requireVerifiedEmail: false,
+  maxRiskScore: 69,
+  allowedScopes: ['EPISODE', 'FILM'],
+  durationMode: 'PERIOD',
+  durationHours: 48,
+  fixedEndAt: null,
+  reasonText: 'Default of brief 6',
+};
+
+test('a used-up limit keeps the ad offer visible, with the reason and the reset time', () => {
+  const offer = {
+    type: 'REWARDED_AD',
+    scope: 'EPISODE',
+    duration: { mode: 'PERIOD', hours: 48 },
+    quota,
+    blockedBy: 'LIMIT_DAILY',
+    retryAt: quota.resetsAt,
+  };
+  assert.equal(c.AccessOfferSchema.parse(offer).quota.remainingToday, 0);
+  assert.ok(!c.AccessOfferSchema.safeParse({ ...offer, blockedBy: 'RISK_SCORE' }).success);
+});
+
+test('the client can ask for an ad but has no route that unlocks or credits', () => {
+  const paths = Object.values(c.routes.wallet).map((route) => `${route.method} ${route.path}`);
+  assert.ok(paths.includes('POST /ads/rewarded/sessions'));
+  assert.ok(paths.includes('POST /ads/rewarded/sessions/:adSessionId/report'));
+  assert.ok(!paths.some((path) => /ads\/.*(grant|complete|reward$)/.test(path)));
+  const events = c.AdSessionReportRequestSchema;
+  assert.ok(events.safeParse({ event: 'EARNED' }).success);
+  for (const body of [{ event: 'UNLOCKED' }, { event: 'EARNED', status: 'UNLOCKED' }])
+    assert.ok(!events.safeParse(body).success);
+  const request = { purpose: 'CONTENT_UNLOCK', episodeId: ID };
+  assert.ok(c.AdSessionRequestSchema.safeParse(request).success);
+  // The scope, the limit and the duration are decided by the server.
+  for (const field of ['scope', 'dailyLimit', 'durationHours'])
+    assert.ok(!c.AdSessionRequestSchema.safeParse({ ...request, [field]: 1 }).success, field);
+});
+
+test('reward policy: the duration fits its mode and the limit has bounds', () => {
+  const ok = (change) => c.AdminSetRewardPolicyRequestSchema.safeParse({ ...policy, ...change }).success;
+  assert.ok(ok({}));
+  assert.ok(ok({ countryCode: 'KG', platform: 'ANDROID', dailyLimit: 20, weeklyLimit: 60 }));
+  assert.ok(ok({ durationMode: 'PERMANENT', durationHours: null }));
+  assert.ok(ok({ durationMode: 'FIXED_END', durationHours: null, fixedEndAt: '2027-01-01T00:00:00Z' }));
+  assert.ok(!ok({ durationMode: 'PERMANENT' }));
+  assert.ok(!ok({ durationHours: null }));
+  assert.ok(!ok({ dailyLimit: -1 }));
+  assert.ok(!ok({ dailyLimit: 101 }));
+});
+
+test('plans: the free plan cannot be added twice and a custom period needs its days', () => {
+  const plan = {
+    code: 'standard_monthly',
+    tier: 'STANDARD',
+    period: 'MONTHLY',
+    periodDays: null,
+    isAutoRenewing: true,
+    trialDays: 0,
+    graceDays: 7,
+    benefits: {
+      contentAccess: 'STANDARD',
+      adExperience: 'AD_FREE',
+      earlyAccess: false,
+      maxQualityHeight: 1080,
+      maxStreams: 2,
+      maxDevices: 5,
+      downloadsAllowed: false,
+      monthlyBonusCoins: 0,
+    },
+    contentItems: [],
+    isActive: false,
+    sortOrder: 20,
+    translations: [{ languageCode: 'en', name: 'Standard', description: null }],
+  };
+  const ok = (change) => c.AdminCreatePlanRequestSchema.safeParse({ ...plan, ...change }).success;
+  assert.ok(ok({}));
+  assert.ok(ok({ tier: 'CUSTOM', period: 'CUSTOM', periodDays: 10 }));
+  assert.ok(!ok({ tier: 'FREE' }));
+  assert.ok(!ok({ period: 'NONE' }));
+  assert.ok(!ok({ period: 'CUSTOM' }));
+});
+
+test('integrations: payment and ad secrets need the owner, other services the technical administrator', () => {
+  assert.equal(c.integrationPermission('stripe'), 'platform.payment_provider.manage');
+  assert.equal(c.integrationPermission('gateway-freedom-pay'), 'platform.payment_provider.manage');
+  assert.equal(c.integrationPermission('admob'), 'platform.ads.edit');
+  assert.equal(c.integrationPermission('storage'), 'platform.integration.manage');
+  for (const key of ['gateway-', 'gateway-X', 'toString', 'unknown'])
+    assert.ok(!c.AdminIntegrationKeySchema.safeParse(key).success, key);
+  const tech = c.DEFAULT_ROLE_PERMISSIONS.tech_admin;
+  assert.ok(tech.includes('platform.integration.manage'));
+  assert.ok(!tech.some((key) => /payment_provider|ads\.edit|finance|economy/.test(key)));
+});
+
+test('the finance role works with records and cannot open or export the reports of the owner', () => {
+  const finance = c.DEFAULT_ROLE_PERMISSIONS.finance;
+  for (const key of ['finance.operations.read', 'finance.operations.export', 'finance.reconciliation.manage'])
+    assert.ok(finance.includes(key), key);
+  for (const report of ['REVENUE', 'AD_REVENUE', 'CASH_FLOW', 'PROFITABILITY', 'OWNER_SUMMARY'])
+    assert.ok(!finance.includes(c.ADMIN_EXPORTS[report]), report);
+  for (const report of ['PAYMENTS', 'SETTLEMENTS', 'BANK_STATEMENT', 'EXPENSES'])
+    assert.ok(finance.includes(c.ADMIN_EXPORTS[report]), report);
+});
+
+test('confirmed and estimated revenue are separate metrics', () => {
+  assert.equal(c.METRICS.net_revenue.basis, 'MEASURED');
+  assert.equal(c.METRICS.ad_revenue_confirmed.basis, 'MEASURED');
+  assert.equal(c.METRICS.ad_revenue.basis, 'ESTIMATED');
+  assert.ok(!/\+ ad_revenue\b(?!_)/.test(c.METRICS.net_revenue.definition));
+  const estimated = c.FinanceRevenueReportSchema.shape.estimated.shape;
+  assert.deepEqual(Object.keys(estimated).sort(), ['ads', 'adsStatus']);
+});
+
+test('a bank statement names one amount column, or credit and debit', () => {
+  const columns = { bookedOn: 'Date', dateFormat: 'DD.MM.YYYY', decimalSeparator: ',' };
+  const ok = (change) => c.FinanceBankColumnsSchema.safeParse({ ...columns, ...change }).success;
+  assert.ok(ok({ amount: 'Sum' }));
+  assert.ok(ok({ credit: 'In', debit: 'Out' }));
+  assert.ok(!ok({}));
+  assert.ok(!ok({ credit: 'In' }));
+  assert.ok(!ok({ amount: 'Sum', credit: 'In', debit: 'Out' }));
+});

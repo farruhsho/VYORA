@@ -1,6 +1,8 @@
 /**
- * Users, roles, approvals, catalog and economy configuration, settings, flags, integrations, audit.
+ * Users, roles, approvals, catalog and monetization configuration, settings, flags, integrations, audit, exports.
  * Schemas for routes/admin.routes.ts. Name prefixes: Admin*. Conventions: README.md.
+ *
+ * Prices, plans, reward limits, payment and ad providers are owner-only (brief 6): see permissions.ts.
  *
  * Owned elsewhere: wallet, unlock and premium overrides, payments, refunds and subscribers (finance); cases, copyright
  * and rights records (moderation); dashboards (analytics); languages (localization); AI configuration (ai); uploads,
@@ -40,6 +42,7 @@ import {
   AdNetworkSchema,
   type AdRuleType,
   AdRuleTypeSchema,
+  AdVerificationMethodSchema,
   AdminReasonCodeSchema,
   AgeBandSchema,
   ApprovalActionSchema,
@@ -51,23 +54,32 @@ import {
   ConsentPurposeSchema,
   ContentOriginSchema,
   ContentRatingSchema,
+  ContentTypeSchema,
   DataRequestStatusSchema,
   DataRequestTypeSchema,
   EntitlementStateSchema,
   EpisodeKindSchema,
   EpisodeStatusSchema,
+  ExportFormatSchema,
+  ExportStatusSchema,
   GeoAvailabilityModeSchema,
   GuestSessionStatusSchema,
+  IntegrationStatusSchema,
   LegalDocTypeSchema,
   ModerationPrioritySchema,
   OAuthProviderSchema,
+  PaymentMethodKindSchema,
+  PlanAdExperienceSchema,
+  PlanContentAccessSchema,
   PlanPeriodSchema,
+  PlanTierSchema,
   ProductTypeSchema,
   ProductionGateSchema,
   PromotionStatusSchema,
   PromotionTypeSchema,
   QcResultSchema,
   ReferralStatusSchema,
+  ReportFrequencySchema,
   RewardSourceSchema,
   RewardStatusSchema,
   RightsChecklistStatusSchema,
@@ -79,6 +91,8 @@ import {
   SupportTicketStatusSchema,
   TaskRecurrenceSchema,
   TranslationReviewStateSchema,
+  UnlockDurationModeSchema,
+  UnlockScopeSchema,
   UserStatusSchema,
   VideoAssetStatusSchema,
   WalletStatusSchema,
@@ -385,7 +399,7 @@ export const AdminRoleMatrixSchema = z.object({
       isSensitive: z.boolean(),
       /** Some or all uses need a second person (BR-853). */
       needsSecondApprover: z.boolean(),
-      superAdminOnly: z.boolean(),
+      ownerOnly: z.boolean(),
     }),
   ),
 });
@@ -394,7 +408,7 @@ export type AdminRoleMatrix = z.infer<typeof AdminRoleMatrixSchema>;
 export const AdminUpdateRoleRequestSchema = z.strictObject({
   name: text(1, 100),
   description: text(0, 500).nullable(),
-  /** The complete new set. Keys marked `superAdminOnly` are refused. */
+  /** The complete new set. Keys marked `ownerOnly` are refused. */
   permissions: z.array(PermissionKeySchema).max(PERMISSION_KEYS.length),
   note: NoteSchema,
 });
@@ -425,7 +439,7 @@ export const AdminStaffMemberSchema = AdminStaffRefSchema.extend({
 export type AdminStaffMember = z.infer<typeof AdminStaffMemberSchema>;
 export const AdminStaffPageSchema = pageOf(AdminStaffMemberSchema);
 
-/** Replaces all roles of a person. A request that adds super_admin waits as a whole for a second super admin. */
+/** Replaces all roles of a person. Only an owner may add the role `owner` or change the roles of an owner (BR-860). */
 export const AdminSetUserRolesRequestSchema = z.strictObject({
   roles: z
     .array(z.strictObject({ key: AdminRoleKeySchema, expiresAt: IsoDateTimeSchema.nullable().optional() }))
@@ -459,7 +473,9 @@ export const AdminApprovalSchema = z.object({
   decidedBy: AdminStaffRefSchema.nullable(),
   decidedAt: IsoDateTimeSchema.nullable(),
   decisionNote: z.string().nullable(),
-  /** Why the caller cannot decide it. Null = the caller can. */
+  /** The owner decided without a second person, which is allowed, flagged and audited (BR-859). */
+  isOwnerDecision: z.boolean(),
+  /** Why the caller cannot decide it. Null = the caller can. OWN_REQUEST does not apply to an owner. */
   blockedBy: z.enum(['OWN_REQUEST', 'SELF_TARGET', 'MISSING_PERMISSION', 'CLOSED']).nullable(),
 });
 export type AdminApproval = z.infer<typeof AdminApprovalSchema>;
@@ -552,6 +568,7 @@ export type AdminBulkResult = z.infer<typeof AdminBulkResultSchema>;
 export const AdminSeriesListQuerySchema = pageQuery({
   q: z.string().trim().min(1).max(200).optional(),
   status: queryList(SeriesStatusSchema).optional(),
+  contentType: ContentTypeSchema.optional(),
   accessTier: SeriesAccessTierSchema.optional(),
   origin: ContentOriginSchema.optional(),
   genreId: IdSchema.optional(),
@@ -564,6 +581,7 @@ export const AdminSeriesListQuerySchema = pageQuery({
 export const AdminSeriesListItemSchema = z.object({
   id: IdSchema,
   slug: z.string(),
+  contentType: ContentTypeSchema,
   /** In the original language. */
   title: z.string(),
   poster: AdminImageSchema.nullable(),
@@ -603,7 +621,8 @@ export const AdminSeriesAccessSchema = z.object({
   platformDefaultPrice: CoinPriceSchema,
   coinUnlockEnabled: z.boolean(),
   adUnlockEnabled: z.boolean(),
-  adsPerUnlock: z.int(),
+  /** What one rewarded ad opens: the episode or the whole season; always FILM for a film (BR-214). */
+  adUnlockScope: UnlockScopeSchema.exclude(['BUNDLE']),
   premiumEligible: z.boolean(),
 });
 export type AdminSeriesAccess = z.infer<typeof AdminSeriesAccessSchema>;
@@ -652,8 +671,12 @@ const SERIES_METADATA_SHAPE = {
   ownerUserId: IdSchema.nullable().optional(),
 } as const;
 
-/** Creates a draft with the platform defaults for access. The text is in `originalLanguageCode`. */
+/**
+ * Creates a draft with the platform defaults for access. The text is in `originalLanguageCode`. A FILM gets its season and
+ * its only episode at once. The type cannot change after the first publication (BR-113).
+ */
 export const AdminCreateSeriesRequestSchema = z.strictObject({
+  contentType: ContentTypeSchema.default('SERIES'),
   originalLanguageCode: LanguageCodeSchema,
   /** Internal handle. Absent = made from the title. The public address per language belongs to the SEO domain. */
   slug: SlugSchema.max(120).optional(),
@@ -667,6 +690,7 @@ export const AdminCreateSeriesRequestSchema = z.strictObject({
 export type AdminCreateSeriesRequest = z.infer<typeof AdminCreateSeriesRequestSchema>;
 
 export const AdminUpdateSeriesRequestSchema = z.strictObject({
+  contentType: ContentTypeSchema.optional(),
   rating: ContentRatingSchema.optional(),
   isAiGenerated: z.boolean().optional(),
   ...SERIES_METADATA_SHAPE,
@@ -705,8 +729,8 @@ export const AdminUpdateSeriesAccessRequestSchema = z.strictObject({
   coinPriceDefault: CoinPriceSchema.nullable().optional(),
   coinUnlockEnabled: z.boolean().optional(),
   adUnlockEnabled: z.boolean().optional(),
-  /** BR-214. */
-  adsPerUnlock: z.int().min(1).max(10).optional(),
+  /** BR-214. Refused for a film, whose scope is fixed. */
+  adUnlockScope: UnlockScopeSchema.extract(['EPISODE', 'SEASON']).optional(),
   premiumEligible: z.boolean().optional(),
   episodes: z
     .array(z.strictObject({ episodeId: IdSchema, ...EPISODE_ACCESS_SHAPE }))
@@ -1134,6 +1158,7 @@ export const AdminHomeRailSchema = z.discriminatedUnion('source', [
       'CONTINUE_WATCHING',
       'TRENDING',
       'NEW_RELEASES',
+      'FILMS',
       'PREMIUM',
       'AUDIO_LANGUAGE',
       'SUBTITLE_LANGUAGE',
@@ -1177,6 +1202,7 @@ export const AdminSettingSchema = z.object({
       'ad_policy_rules',
       'ranking_configs',
       'products',
+      'subscription_plans',
       'ai_budgets',
       'localization_auto_publish_policies',
     ])
@@ -1250,6 +1276,8 @@ export const AdminPricePointSchema = z.object({
   /** Null = every country without its own price. */
   countryCode: CountryCodeSchema.nullable(),
   price: MoneySchema,
+  /** Crossed-out price of a discount: one that was really charged before. */
+  compareAt: MoneySchema.nullable(),
   taxInclusive: z.boolean(),
   effectiveFrom: IsoDateTimeSchema,
   effectiveTo: IsoDateTimeSchema.nullable(),
@@ -1333,11 +1361,18 @@ export const AdminSetStoreSkusRequestSchema = z.strictObject({
 });
 export type AdminSetStoreSkusRequest = z.infer<typeof AdminSetStoreSkusRequestSchema>;
 
-/** Web price list only. App Store and Google Play prices are set in the stores and read from there (BR-411). */
+/**
+ * Web price list only. App Store and Google Play prices are set in the stores and read from there (BR-411). A change is a
+ * new price, so old payments and reports keep the price they were made with.
+ */
 export const AdminCreatePriceRequestSchema = z.strictObject({
+  /** STRIPE, or GATEWAY for every bank gateway. */
+  store: BillingStoreSchema.extract(['STRIPE', 'GATEWAY']),
   /** Null = every country without its own price. */
   countryCode: CountryCodeSchema.nullable(),
   amountMinor: z.int().min(1).max(100_000_000),
+  /** Must be higher than `amountMinor`. */
+  compareAtMinor: z.int().min(1).max(100_000_000).nullable().optional(),
   currency: CurrencyCodeSchema,
   taxInclusive: z.boolean(),
   /** Absent = now. The price it replaces ends at the same moment. */
@@ -1346,33 +1381,55 @@ export const AdminCreatePriceRequestSchema = z.strictObject({
 });
 export type AdminCreatePriceRequest = z.infer<typeof AdminCreatePriceRequestSchema>;
 
-// ---- premium plans (A21) -----------------------------------------------------------------------
+// ---- plans (A21): Free, Basic, Standard, Premium and others of the owner ------------------------
 
 export const AdminPlanBenefitsSchema = z.strictObject({
-  unlimitedEligibleAccess: z.boolean(),
-  adFree: z.boolean(),
-  premiumSeries: z.boolean(),
+  /** Which locked titles the plan opens (BR-601). SELECTED = `contentItems`. */
+  contentAccess: PlanContentAccessSchema,
+  adExperience: PlanAdExperienceSchema,
   earlyAccess: z.boolean(),
   maxQualityHeight: z.literal([360, 540, 720, 1080]),
+  /** Streams at the same time (BR-1421) and signed-in devices (BR-1420). */
+  maxStreams: z.int().min(1).max(10),
+  maxDevices: z.int().min(1).max(50),
+  /** The right to download. The apps show downloads only when they have that feature. */
+  downloadsAllowed: z.boolean(),
   /** Credited as purchased coins once per paid period (BR-601). */
   monthlyBonusCoins: z.int().min(0).max(100_000),
 });
 export type AdminPlanBenefits = z.infer<typeof AdminPlanBenefitsSchema>;
 
+/** A title, genre or collection that a SELECTED plan includes. */
+export const AdminPlanContentItemSchema = z.strictObject({
+  kind: z.enum(['SERIES', 'GENRE', 'COLLECTION']),
+  id: IdSchema,
+});
+export type AdminPlanContentItem = z.infer<typeof AdminPlanContentItemSchema>;
+
 export const AdminPlanSchema = z.object({
   id: IdSchema,
   code: z.string(),
+  tier: PlanTierSchema,
+  /** A person holds one plan per group, so a change of the tier replaces the old plan. */
   planGroup: z.string(),
+  /** NONE for the one FREE plan. */
   period: PlanPeriodSchema,
   /** CUSTOM only. */
   periodDays: z.int().nullable(),
   isAutoRenewing: z.boolean(),
   trialDays: z.int(),
+  graceDays: z.int(),
   benefits: AdminPlanBenefitsSchema,
+  contentItems: z.array(AdminPlanContentItemSchema.extend({ title: z.string() })),
   isActive: z.boolean(),
   sortOrder: z.int(),
   translations: z.array(
-    z.object({ languageCode: LanguageCodeSchema, name: z.string(), description: z.string().nullable() }),
+    z.object({
+      languageCode: LanguageCodeSchema,
+      name: z.string(),
+      description: z.string().nullable(),
+      extraBenefits: z.array(z.string()),
+    }),
   ),
   products: z.array(AdminProductSchema),
   activeSubscribers: z.int().min(0),
@@ -1382,8 +1439,12 @@ export const AdminPlanListSchema = z.object({ items: z.array(AdminPlanSchema) })
 
 const PLAN_EDIT_SHAPE = {
   trialDays: z.int().min(0).max(90),
+  /** Access after a failed web renewal (BR-623). The stores use their own value. */
+  graceDays: z.int().min(0).max(30),
   /** Subscribers keep the benefits of the period they paid for. */
   benefits: AdminPlanBenefitsSchema,
+  /** SELECTED only. */
+  contentItems: z.array(AdminPlanContentItemSchema).max(1000),
   isActive: z.boolean(),
   sortOrder: z.int().min(0).max(10_000),
   translations: z
@@ -1392,6 +1453,7 @@ const PLAN_EDIT_SHAPE = {
         languageCode: LanguageCodeSchema,
         name: text(1, 80),
         description: text(0, 500).nullable(),
+        extraBenefits: z.array(text(1, 120)).max(10).default([]),
       }),
     )
     .min(1)
@@ -1403,7 +1465,9 @@ export const AdminCreatePlanRequestSchema = z
       .string()
       .max(64)
       .regex(/^[a-z0-9]+(?:_[a-z0-9]+)*$/),
-    period: PlanPeriodSchema,
+    /** The seed creates the one FREE plan, which can be edited but not added (BR-600). */
+    tier: PlanTierSchema.exclude(['FREE']),
+    period: PlanPeriodSchema.exclude(['NONE']),
     /** BR-600. */
     periodDays: z.int().min(1).max(365).nullable(),
     isAutoRenewing: z.boolean(),
@@ -1414,11 +1478,218 @@ export const AdminCreatePlanRequestSchema = z
     error: 'periodDays belongs to CUSTOM plans, and they need it',
   });
 export type AdminCreatePlanRequest = z.infer<typeof AdminCreatePlanRequestSchema>;
-/** Period and renewal of a plan never change: create a new plan instead. */
+/** Tier, period and renewal of a plan never change: create a new plan instead. */
 export const AdminUpdatePlanRequestSchema = z
   .strictObject({ ...PLAN_EDIT_SHAPE, note: NoteSchema })
   .partial();
 export type AdminUpdatePlanRequest = z.infer<typeof AdminUpdatePlanRequestSchema>;
+
+// ---- rules of rewarded unlocks (BR-214..219) ----------------------------------------------------
+
+const REWARD_POLICY_SHAPE = {
+  /** Null = every country without its own rule. */
+  countryCode: CountryCodeSchema.nullable(),
+  /** Null = every platform without its own rule. */
+  platform: ClientPlatformSchema.nullable(),
+  isEnabled: z.boolean(),
+  /** Successful unlocks per account and day over all devices and platforms. 15 by default. */
+  dailyLimit: z.int().min(0).max(100),
+  /** Monday to Sunday. Null = no weekly limit. */
+  weeklyLimit: z.int().min(1).max(700).nullable(),
+  /** Per title and day. Null = no limit per title. */
+  titleDailyLimit: z.int().min(1).max(100).nullable(),
+  cooldownSeconds: z.int().min(0).max(86_400),
+  minAccountAgeHours: z.int().min(0).max(8760),
+  requireVerifiedEmail: z.boolean(),
+  /** An attempt with a higher risk score is refused (BR-541). */
+  maxRiskScore: z.int().min(0).max(100),
+  allowedScopes: z.array(UnlockScopeSchema).min(1).max(4),
+  durationMode: UnlockDurationModeSchema,
+  /** PERIOD only. */
+  durationHours: z.int().min(1).max(8760).nullable(),
+  /** FIXED_END only. */
+  fixedEndAt: IsoDateTimeSchema.nullable(),
+} as const;
+
+/**
+ * One version of the rules for a country and platform. Versions never change: a save adds one, and unlocks that are running
+ * or done keep the version they started with. The most exact row wins: country and platform, country, platform, default.
+ */
+export const AdminRewardPolicySchema = z.object({
+  id: IdSchema,
+  version: z.int(),
+  ...REWARD_POLICY_SHAPE,
+  effectiveFrom: IsoDateTimeSchema,
+  retiredAt: IsoDateTimeSchema.nullable(),
+  reasonText: z.string(),
+  createdBy: AdminStaffRefSchema.nullable(),
+  createdAt: IsoDateTimeSchema,
+});
+export type AdminRewardPolicy = z.infer<typeof AdminRewardPolicySchema>;
+
+export const AdminRewardPolicyListQuerySchema = z.object({ includeRetired: queryBoolean().default(false) });
+export const AdminRewardPolicyListSchema = z.object({
+  /** Zone whose midnight starts a new day: settings `rewards.unlock.reset_time_zone`, then `platform.time_zone`. */
+  resetTimeZone: TimeZoneSchema,
+  nextResetAt: IsoDateTimeSchema,
+  items: z.array(AdminRewardPolicySchema),
+});
+export type AdminRewardPolicyList = z.infer<typeof AdminRewardPolicyListSchema>;
+
+/** Replaces the current version of the same country and platform now. A lower limit never takes an unlock back. */
+export const AdminSetRewardPolicyRequestSchema = z
+  .strictObject({ ...REWARD_POLICY_SHAPE, reasonText: text(10, 1000) })
+  .refine(
+    (rule) =>
+      (rule.durationMode === 'PERIOD') === (rule.durationHours !== null) &&
+      (rule.durationMode === 'FIXED_END') === (rule.fixedEndAt !== null),
+    {
+      path: ['durationMode'],
+      error: 'PERIOD needs durationHours, FIXED_END needs fixedEndAt, nothing else does',
+    },
+  );
+export type AdminSetRewardPolicyRequest = z.infer<typeof AdminSetRewardPolicyRequestSchema>;
+
+// ---- bundles: titles that one rewarded ad opens together (BR-214) --------------------------------
+
+const BUNDLE_SHAPE = {
+  isActive: z.boolean(),
+  adUnlockEnabled: z.boolean(),
+  startsAt: IsoDateTimeSchema.nullable(),
+  endsAt: IsoDateTimeSchema.nullable(),
+  translations: z
+    .array(
+      z.strictObject({
+        languageCode: LanguageCodeSchema,
+        name: text(1, 120),
+        description: text(0, 500).nullable(),
+      }),
+    )
+    .min(1)
+    .max(50),
+  /** In display order. An attempt that is running keeps the titles it started with. */
+  seriesIds: z.array(IdSchema).min(1).max(50),
+} as const;
+export const AdminBundleSchema = z.object({
+  id: IdSchema,
+  key: z.string(),
+  ...BUNDLE_SHAPE,
+  series: z.array(z.object({ id: IdSchema, title: z.string(), contentType: ContentTypeSchema })),
+  updatedAt: IsoDateTimeSchema,
+});
+export type AdminBundle = z.infer<typeof AdminBundleSchema>;
+export const AdminBundleListSchema = z.object({ items: z.array(AdminBundleSchema) });
+export const AdminCreateBundleRequestSchema = z
+  .strictObject({
+    key: z
+      .string()
+      .max(64)
+      .regex(/^[a-z0-9]+(?:_[a-z0-9]+)*$/),
+    ...BUNDLE_SHAPE,
+  })
+  .refine(windowIsValid, WINDOW_ERROR);
+export type AdminCreateBundleRequest = z.infer<typeof AdminCreateBundleRequestSchema>;
+export const AdminUpdateBundleRequestSchema = z
+  .strictObject({ ...BUNDLE_SHAPE, note: NoteSchema })
+  .partial()
+  .refine(windowIsValid, WINDOW_ERROR);
+export type AdminUpdateBundleRequest = z.infer<typeof AdminUpdateBundleRequestSchema>;
+
+// ---- payment providers (BR-416, BR-417) ----------------------------------------------------------
+
+/** Key of a provider: `stripe`, `apple-app-store`, `google-play` or the name of a bank gateway. Never reused. */
+export const AdminPaymentProviderKeySchema = z
+  .string()
+  .max(48)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+
+const PAYMENT_PROVIDER_SHAPE = {
+  displayName: text(1, 100),
+  /** What the contract with the provider covers. The server offers only what the code adapter can do as well. */
+  methods: z.array(PaymentMethodKindSchema).max(PaymentMethodKindSchema.options.length),
+  supportsThreeDs: z.boolean(),
+  supportsAuthCapture: z.boolean(),
+  supportsRefunds: z.boolean(),
+  supportsPartialRefunds: z.boolean(),
+  supportsRecurring: z.boolean(),
+  currencies: z.array(CurrencyCodeSchema).max(50),
+  settlementCurrency: CurrencyCodeSchema.nullable(),
+  /** Days until the payout. A later one raises SETTLEMENT_OVERDUE. */
+  settlementDays: z.int().min(0).max(365).nullable(),
+  /** Contract fee, used for estimates until the settlement report names the real one. 290 = 2.9 %. */
+  feeBps: z.int().min(0).max(5000).nullable(),
+  feeFixedMinor: z.int().min(0).max(1_000_000).nullable(),
+  contractRef: text(0, 200).nullable(),
+} as const;
+export const AdminPaymentProviderSchema = z.object({
+  id: IdSchema,
+  key: AdminPaymentProviderKeySchema,
+  store: BillingStoreSchema,
+  /** Code adapter. A provider without a registered adapter cannot leave AWAITING_CONFIGURATION. */
+  adapterKey: z.string(),
+  status: IntegrationStatusSchema,
+  ...PAYMENT_PROVIDER_SHAPE,
+  /** Public values such as the merchant id. Secrets are entered on the integrations page. */
+  config: z.record(z.string(), z.string()),
+  docsUrl: z.string().nullable(),
+  lastCheckedAt: IsoDateTimeSchema.nullable(),
+  lastError: z.string().nullable(),
+  updatedAt: IsoDateTimeSchema,
+});
+export type AdminPaymentProvider = z.infer<typeof AdminPaymentProviderSchema>;
+
+/** Where a provider is offered. The most exact country wins; lower `priority` is offered first. */
+export const AdminPaymentRouteSchema = z.strictObject({
+  providerId: IdSchema,
+  /** Null = every country without its own rows. */
+  countryCode: CountryCodeSchema.nullable(),
+  platform: ClientPlatformSchema,
+  productType: ProductTypeSchema,
+  priority: z.int().min(0).max(1000),
+  isEnabled: z.boolean(),
+  /** Needed for a provider other than the store inside an app: the store programme that allows it (BR-400). */
+  storePolicyRef: text(1, 512).nullable(),
+});
+export type AdminPaymentRoute = z.infer<typeof AdminPaymentRouteSchema>;
+export const AdminPaymentProviderListSchema = z.object({
+  items: z.array(AdminPaymentProviderSchema),
+  routes: z.array(AdminPaymentRouteSchema),
+  /** Adapters in the running backend, with the fields each one needs. */
+  adapters: z.array(z.object({ key: z.string(), name: z.string(), configFields: z.array(z.string()) })),
+});
+export type AdminPaymentProviderList = z.infer<typeof AdminPaymentProviderListSchema>;
+
+const ProviderConfigSchema = z.record(
+  z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,63}$/),
+  z.string().min(1).max(512),
+);
+/** Adds a bank gateway in state AWAITING_CONFIGURATION. Stripe and the two stores exist from the start. */
+export const AdminCreatePaymentProviderRequestSchema = z.strictObject({
+  key: AdminPaymentProviderKeySchema,
+  adapterKey: text(1, 48),
+  ...PAYMENT_PROVIDER_SHAPE,
+  config: ProviderConfigSchema.default({}),
+});
+export type AdminCreatePaymentProviderRequest = z.infer<typeof AdminCreatePaymentProviderRequestSchema>;
+/**
+ * SANDBOX uses test credentials and is refused in production; ACTIVE needs a successful connection test. DISABLED stops new
+ * payments; running ones, refunds and callbacks still work.
+ */
+export const AdminUpdatePaymentProviderRequestSchema = z
+  .strictObject({
+    ...PAYMENT_PROVIDER_SHAPE,
+    status: IntegrationStatusSchema.extract(['SANDBOX', 'ACTIVE', 'DISABLED']),
+    config: ProviderConfigSchema,
+    note: NoteSchema,
+  })
+  .partial();
+export type AdminUpdatePaymentProviderRequest = z.infer<typeof AdminUpdatePaymentProviderRequestSchema>;
+/** The complete routing table of one provider. */
+export const AdminSetPaymentRoutesRequestSchema = z.strictObject({
+  routes: z.array(AdminPaymentRouteSchema.omit({ providerId: true })).max(500),
+  note: NoteSchema,
+});
+export type AdminSetPaymentRoutesRequest = z.infer<typeof AdminSetPaymentRoutesRequestSchema>;
 
 // ---- promotions (A35) --------------------------------------------------------------------------
 
@@ -1777,13 +2048,48 @@ const AD_RULE_KEY_SHAPE = {
 export const AdminAdRuleSchema = z.object({ ...AD_RULE_KEY_SHAPE, value: z.int() });
 export type AdminAdRule = z.infer<typeof AdminAdRuleSchema>;
 
+/**
+ * One ad network on one platform; web, Android and iOS are configured separately. It may unlock content only when the
+ * server can verify a view and the owner confirmed that the current policy of the network allows it (BR-503, BR-520).
+ */
+export const AdminAdProviderSchema = z.object({
+  id: IdSchema,
+  platform: ClientPlatformSchema,
+  network: AdNetworkSchema,
+  status: IntegrationStatusSchema,
+  verificationMethod: AdVerificationMethodSchema,
+  contentUnlockApproved: z.boolean(),
+  policyCheckedAt: IsoDateTimeSchema.nullable(),
+  policySourceUrl: z.string().nullable(),
+  policyNotes: z.string().nullable(),
+  /** Lower is tried first. */
+  priority: z.int(),
+  /** Public ids such as the app id. Secrets are entered on the integrations page. */
+  config: z.record(z.string(), z.string()),
+  lastCheckedAt: IsoDateTimeSchema.nullable(),
+  lastError: z.string().nullable(),
+  updatedAt: IsoDateTimeSchema,
+});
+export type AdminAdProvider = z.infer<typeof AdminAdProviderSchema>;
+export const AdminUpdateAdProviderRequestSchema = z
+  .strictObject({
+    status: IntegrationStatusSchema.extract(['SANDBOX', 'ACTIVE', 'DISABLED']),
+    /** True needs `policySourceUrl`: the page of the network that allows "watch an ad to open an episode". */
+    contentUnlockApproved: z.boolean(),
+    policySourceUrl: z
+      .url({ protocol: /^https$/ })
+      .max(512)
+      .nullable(),
+    policyNotes: text(0, 2000).nullable(),
+    priority: z.int().min(0).max(1000),
+    config: ProviderConfigSchema,
+    note: NoteSchema,
+  })
+  .partial();
+export type AdminUpdateAdProviderRequest = z.infer<typeof AdminUpdateAdProviderRequestSchema>;
+
 export const AdminAdConfigSchema = z.object({
-  networks: z.array(
-    z.object({
-      network: AdNetworkSchema,
-      status: z.enum(['CONNECTED', 'AWAITING_CONFIGURATION', 'ERROR']),
-    }),
-  ),
+  providers: z.array(AdminAdProviderSchema),
   placements: z.array(AdminAdPlacementSchema),
   rules: z.array(AdminAdRuleSchema),
   /** Regions where ads need a consent dialog, and whether one is configured there (MR-17). */
@@ -1821,7 +2127,6 @@ const AD_RULE_SETTING: Partial<Record<AdRuleType, SettingKey>> = {
   USER_DAILY: 'ads.rewarded.daily_cap',
   COOLDOWN_SECONDS: 'ads.rewarded.cooldown_s',
   DEVICE_DAILY: 'ads.rewarded.device_daily_cap',
-  AD_UNLOCKS_PER_DAY: 'ads.ad_unlocks_per_day',
   SESSION_TTL_MINUTES: 'ads.rewarded.session_ttl_min',
   WEB_HOURLY: 'ads.web_rewarded.hourly_cap',
   WEB_DAILY: 'ads.web_rewarded.daily_cap',
@@ -1942,34 +2247,54 @@ export const AdminPublishLegalVersionResultSchema = z.object({
 
 // ---- integrations (A32) ------------------------------------------------------------------------
 
-/** Everything outside the AI gateway that needs credentials (D-007). AI providers belong to the ai domain. */
-export const AdminIntegrationKeySchema = z.enum([
-  'stripe',
-  'apple-app-store',
-  'google-play',
-  'google-sign-in',
-  'apple-sign-in',
-  'admob',
-  'google-ad-manager',
-  'consent-platform',
-  'email',
-  'push-fcm',
-  'push-apns',
-  'storage',
-  'streaming',
-  'cdn',
-  'malware-scanner',
-  'fx-rates',
-  'google-search-console',
-  'bing-webmaster',
-  'google-analytics',
-]);
+/** Everything outside the AI gateway that needs credentials (D-007), with the permission that may touch it. */
+export const ADMIN_INTEGRATIONS = {
+  stripe: 'platform.payment_provider.manage',
+  'apple-app-store': 'platform.payment_provider.manage',
+  'google-play': 'platform.payment_provider.manage',
+  admob: 'platform.ads.edit',
+  'google-ad-manager': 'platform.ads.edit',
+  applixir: 'platform.ads.edit',
+  'yandex-ads': 'platform.ads.edit',
+  'google-sign-in': 'platform.integration.manage',
+  'apple-sign-in': 'platform.integration.manage',
+  'consent-platform': 'platform.integration.manage',
+  email: 'platform.integration.manage',
+  'push-fcm': 'platform.integration.manage',
+  'push-apns': 'platform.integration.manage',
+  storage: 'platform.integration.manage',
+  streaming: 'platform.integration.manage',
+  cdn: 'platform.integration.manage',
+  'malware-scanner': 'platform.integration.manage',
+  'fx-rates': 'platform.integration.manage',
+  'google-search-console': 'platform.integration.manage',
+  'bing-webmaster': 'platform.integration.manage',
+  'google-analytics': 'platform.integration.manage',
+} as const satisfies Record<string, PermissionName>;
+
+/** A key of ADMIN_INTEGRATIONS, or `gateway-{key}` for the bank gateway with that key in payment_providers. */
+export const AdminIntegrationKeySchema = z
+  .string()
+  .max(64)
+  .refine((key) => Object.hasOwn(ADMIN_INTEGRATIONS, key) || /^gateway-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(key), {
+    error: 'Unknown integration',
+  });
 export type AdminIntegrationKey = z.infer<typeof AdminIntegrationKeySchema>;
+
+/** The integration routes are open to the holders of any of these; the service checks the one of the key. */
+export const ADMIN_INTEGRATION_PERMISSIONS: readonly PermissionName[] = [
+  ...new Set<PermissionName>(Object.values(ADMIN_INTEGRATIONS)),
+];
+export function integrationPermission(key: AdminIntegrationKey): PermissionName {
+  if (key.startsWith('gateway-')) return 'platform.payment_provider.manage';
+  return ADMIN_INTEGRATIONS[key as keyof typeof ADMIN_INTEGRATIONS];
+}
+
 export const AdminIntegrationParamsSchema = z.object({ integrationKey: AdminIntegrationKeySchema });
 
 export const AdminIntegrationSchema = z.object({
   key: AdminIntegrationKeySchema,
-  status: z.enum(['CONNECTED', 'AWAITING_CONFIGURATION', 'ERROR']),
+  status: IntegrationStatusSchema,
   /** Test credentials. Environments other than production accept nothing else (BR-806). */
   isTestMode: z.boolean(),
   fields: z.array(
@@ -2120,20 +2445,27 @@ export type AdminAuditChain = z.infer<typeof AdminAuditChainSchema>;
 // ---- exports and scheduled reports (A30 and every "Export" button) -----------------------------
 
 /**
- * Reports that can be exported as CSV, with the permission each one needs. `filters` takes the query parameters of the
- * list or report that the export copies.
+ * Reports that can be exported as CSV, XLSX or PDF, with the permission each one needs. `filters` takes the query
+ * parameters of the list or report that the export copies. The full financial reports are for the owner only.
  */
 export const ADMIN_EXPORTS = {
   USERS: 'users.privacy.manage',
   AUDIT_LOGS: 'audit.export',
   PROMO_CODES: 'economy.config.edit',
-  PAYMENTS: 'finance.report.export',
-  REFUNDS: 'finance.report.export',
-  SUBSCRIPTIONS: 'finance.report.export',
-  WALLET_LEDGER: 'finance.report.export',
+  PAYMENTS: 'finance.operations.export',
+  REFUNDS: 'finance.operations.export',
+  SUBSCRIPTIONS: 'finance.operations.export',
+  WALLET_LEDGER: 'finance.operations.export',
+  EXPENSES: 'finance.operations.export',
+  SETTLEMENTS: 'finance.operations.export',
+  BANK_STATEMENT: 'finance.operations.export',
+  RECONCILIATION: 'finance.operations.export',
+  REWARDED_UNLOCKS: 'finance.operations.export',
   REVENUE: 'finance.report.export',
-  EXPENSES: 'finance.report.export',
+  AD_REVENUE: 'finance.report.export',
+  CASH_FLOW: 'finance.report.export',
   PROFITABILITY: 'finance.report.export',
+  OWNER_SUMMARY: 'finance.report.export',
   MARKETING: 'marketing.read',
   VIEWER_ANALYTICS: 'analytics.platform.read',
   CONTENT_ANALYTICS: 'analytics.content.read',
@@ -2149,6 +2481,7 @@ export const ADMIN_EXPORT_PERMISSIONS: readonly PermissionName[] = [...new Set(O
 
 const EXPORT_SHAPE = {
   report: AdminExportReportSchema,
+  format: ExportFormatSchema,
   filters: z.record(z.string().max(64), z.union([z.string().max(512), z.number(), z.boolean()])),
 } as const;
 export const AdminCreateExportRequestSchema = z.strictObject({
@@ -2164,7 +2497,7 @@ export const AdminExportSchema = z.object({
   id: IdSchema,
   ...EXPORT_SHAPE,
   includesTest: z.boolean(),
-  status: z.enum(['QUEUED', 'RUNNING', 'READY', 'FAILED', 'EXPIRED']),
+  status: ExportStatusSchema,
   fileName: z.string().nullable(),
   rowCount: z.int().nullable(),
   sizeBytes: z.int().nullable(),
@@ -2184,8 +2517,8 @@ export const AdminExportDownloadSchema = z.object({ url: z.string(), expiresAt: 
 const SCHEDULE_SHAPE = {
   ...EXPORT_SHAPE,
   name: text(1, 200),
-  /** Covers the day, the week (Monday-Sunday) or the month before the run. */
-  frequency: z.enum(['DAILY', 'WEEKLY', 'MONTHLY']),
+  /** Covers the day, the week (Monday-Sunday), the month or the calendar year before the run. */
+  frequency: ReportFrequencySchema,
   timeZone: TimeZoneSchema,
   /** Staff who get an email with a link to sign in and download. The file itself is never sent. */
   recipientIds: z.array(IdSchema).min(1).max(20),

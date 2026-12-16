@@ -75,8 +75,11 @@ export interface RouteSpec {
   readonly rateLimit?: RateLimitClass;
   /** Writes an audit record (BR-850). */
   readonly audited?: true;
-  /** Needs a sign-in or re-authentication younger than `auth.reauth_max_age_min` (G-REAUTH), else REAUTH_REQUIRED. */
-  readonly reauth?: true;
+  /**
+   * Needs a sign-in or re-authentication younger than `auth.reauth_max_age_min` (G-REAUTH), else REAUTH_REQUIRED. 'report'
+   * uses the longer `auth.reauth_report_max_age_min`: reading the owner's financial reports.
+   */
+  readonly reauth?: true | 'report';
   /** Refused with LEGAL_ACCEPTANCE_REQUIRED while a major legal version is pending (BR-1411). Purchases, rewards, unlocks. */
   readonly legalGate?: true;
   /** Also open to suspended and pending-deletion accounts (AUTH-008, BR-1430). */

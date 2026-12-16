@@ -92,19 +92,19 @@ END $$;
 -- -----------------------------------------------------------------------------
 DROP TRIGGER IF EXISTS trg_security_events_append_only ON security_events;
 CREATE TRIGGER trg_security_events_append_only BEFORE UPDATE OR DELETE ON security_events
-  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('90 days', 'occurred_at');                      -- NFR-RET
+  FOR EACH ROW EXECUTE FUNCTION app_append_only_with_purge('90 days', 'occurred_at');                      -- NFR-RET
 
 DROP TRIGGER IF EXISTS trg_metric_samples_append_only ON metric_samples;
 CREATE TRIGGER trg_metric_samples_append_only BEFORE UPDATE OR DELETE ON metric_samples
-  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('90 days', 'sampled_at');
+  FOR EACH ROW EXECUTE FUNCTION app_append_only_with_purge('90 days', 'sampled_at');
 
 DROP TRIGGER IF EXISTS trg_attribution_touches_append_only ON attribution_touches;
 CREATE TRIGGER trg_attribution_touches_append_only BEFORE UPDATE OR DELETE ON attribution_touches
-  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('13 months', 'occurred_at');
+  FOR EACH ROW EXECUTE FUNCTION app_append_only_with_purge('13 months', 'occurred_at');
 
 DROP TRIGGER IF EXISTS trg_attribution_conversions_append_only ON attribution_conversions;
 CREATE TRIGGER trg_attribution_conversions_append_only BEFORE UPDATE OR DELETE ON attribution_conversions
-  FOR EACH ROW EXECUTE FUNCTION app_runtimeend_only_with_purge('7 years', 'occurred_at');
+  FOR EACH ROW EXECUTE FUNCTION app_append_only_with_purge('7 years', 'occurred_at');
 
 DROP TRIGGER IF EXISTS trg_upload_scans_insert_only ON upload_scans;
 CREATE TRIGGER trg_upload_scans_insert_only BEFORE UPDATE ON upload_scans

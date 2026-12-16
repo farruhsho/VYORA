@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0 |
-| Date | 2026-12-16 |
+| Version | 2.0, amended for founder brief 6 (D-017): rewarded unlocks, films, plans, owner, providers, settlements |
+| Date | 2026-12-17 |
 | Owner | Agent 1 - Product Research & Business Logic |
 | Companion | `docs/PRODUCT_REQUIREMENTS.md` (scope, journeys, priorities, sources S1-S24) |
 | Status | Engineering defaults decided. Items marked **FOUNDER** need approval before production. Numbers are configuration defaults (section 19) unless marked "invariant" |
@@ -14,7 +14,8 @@
 - **Invariant**: a rule that config can never change, for example "no negative balances".
 - **Time**: the server clock (UTC) is authoritative. Timestamps are ISO-8601 UTC. "Day" is defined per rule. Durations use exact instants: `+30 days` means `+30×24 h`.
 - **Coins**: integers. Real coins use currency code `VYC`; test coins use `VYT`. Money is integer minor units plus an ISO 4217 code.
-- **Actors**: `user` (registered account), `guest` (guest_session), `staff` (any admin role), `system`.
+- **Actors**: `user` (registered account), `guest` (guest_session), `staff` (any admin role), `system`. The **owner** is the staff role `owner`; it replaces the former super admin.
+- **Episode** also means the one video of a film (BR-113), unless a rule says otherwise.
 - **Sources**: `[S#]` is defined in PRODUCT_REQUIREMENTS.md section 11. `UNVERIFIED (model knowledge)` means the claim is not confirmed from an opened source.
 - **Error codes** are API contract names, for example `402 INSUFFICIENT_COINS`.
 
@@ -24,8 +25,10 @@
 |---|---|
 | Episode sequence index | 1-based position of an episode in a series, ordered by `(season_number, episode_number)` and contiguous across seasons. Trailers have no index |
 | Effective access type | FREE, LOCKED or PREMIUM_ONLY for an episode after series and episode config are applied (BR-101..105) |
-| Grant | Any existing right to watch: ADMIN_GRANT, PROMO, PREMIUM, UNLOCK |
-| Unlock | Permanent per-user per-episode right stored in `episode_unlocks` |
+| Grant | Any existing right to watch: ADMIN_GRANT, PROMO, PREMIUM (a plan), COIN_UNLOCK, AD_UNLOCK, GRANTED_UNLOCK |
+| Unlock | Per-user right to one episode. Bought or granted: permanent, in `episode_unlocks`. By a rewarded ad: usually temporary, in `rewarded_unlocks`, and it can also cover a season or a bundle |
+| Rewarded unlock day | Calendar day in the one reset time zone of the platform (BR-216). Not the reward day of a user |
+| Verified ad | A completed rewarded ad that the ad network proved to the server with a signed callback or through its API (BR-503) |
 | Lot | One credited quantity of coins: bucket, source, original amount, remaining, unit value, expiry |
 | Bucket | PURCHASED, BONUS or TEST |
 | Reward day | Calendar date in the user's `reward_timezone` (BR-452) |
@@ -49,7 +52,8 @@
 | BR-109 | **Coin price.** Effective price = `episode.coin_price` if set, else `series.coin_price_default` if set, else `access.episode_price_default_coins` = **50**. Integer in [1, 5000]. |
 | BR-110 | **Early release.** While `now < episode.early_access_until`, the episode is accessible only via ADMIN_GRANT, PREMIUM (plan has `early_access` benefit) or PROMO with `includes_early_access = true`. Coin and ad unlock are not offered (`LOCKED_PREMIUM`). After that instant, BR-101..105 apply. |
 | BR-111 | Effective type PREMIUM_ONLY: coin and ad unlock are never offered. The resolver returns `LOCKED_PREMIUM`. |
-| BR-112 | Series flags (defaults): `coin_unlock_enabled = true`, `ad_unlock_enabled = true`, `ads_per_unlock = 3`, `premium_eligible = true`. If `premium_eligible = false`, premium never grants that series' non-free episodes. If both unlock flags are false and the series is STANDARD, the episode is reachable only via grants (validation warning in Admin). |
+| BR-112 | Series flags (defaults): `coin_unlock_enabled = true`, `ad_unlock_enabled = true`, `ad_unlock_scope = EPISODE`, `premium_eligible = true`. If `premium_eligible = false`, no plan ever grants that series' non-free episodes. If both unlock flags are false and the series is STANDARD, the episode is reachable only via grants (validation warning in Admin). |
+| BR-113 | **Films.** `series.content_type ∈ {SERIES, FILM}`. A film is a title with one season and exactly one episode, so player, access, unlocks, languages and statistics work without a second code path. Differences: `free_episode_count` is 0 (a free film gets `access_override = FREE`), `ad_unlock_scope` is always FILM, the interface shows no episode number, list or "next episode", and production may target up to 4 h. The type is fixed after the first publication. |
 
 ## 2. Access resolver, precedence and acquisition
 
@@ -66,31 +70,38 @@
 6  t := effective_type(E)                                   (BR-101..105)
 7  if early_release(E, now)                                 -> check grants {ADMIN_GRANT, PROMO(early), PREMIUM(early)}; else LOCKED_PREMIUM
 8  if t == FREE                                             -> ALLOW(FREE)
-9  if A is guest  -> ALLOW(UNLOCK) if guest grandfather grant exists, else LOCKED(requires_account=true)
-10 for src in [ADMIN_GRANT, PROMO, PREMIUM, UNLOCK]:        (BR-202 order)
-      if active_grant(A, E, src)                            -> ALLOW(src)
+9  if A is guest  -> ALLOW(GRANTED_UNLOCK) if guest grandfather grant exists, else LOCKED(requires_account=true)
+10 for src in [ADMIN_GRANT, PROMO, PREMIUM, COIN_UNLOCK, GRANTED_UNLOCK, AD_UNLOCK]:   (BR-202 order)
+      if active_grant(A, E, src)                            -> ALLOW(src, until)
 11 if t == PREMIUM_ONLY                                     -> LOCKED_PREMIUM(offers=[PREMIUM])
 12 -> LOCKED(offers = [COINS(price) if coin_unlock_enabled]
-                    + [REWARDED_AD(K) if ad_unlock_enabled and ad-eligible (BR-501)]
-                    + [PREMIUM if premium_eligible])
+                    + [REWARDED_AD(scope, duration, quota, blockedBy) if ad_unlock_enabled and offered here (BR-501)]
+                    + [PREMIUM(lowest tier) if premium_eligible])
 ```
 
-- `active_grant(PREMIUM)` is true iff A has an entitlement in state `active` or `grace` (BR-603), the plan grants `unlimited_eligible_access`, and `series.premium_eligible = true`.
-- `active_grant(UNLOCK)` covers coin, ad, promo-code, admin-permanent and grandfather unlocks (all rows in `episode_unlocks`).
+- `active_grant(PREMIUM)` is true iff A has an entitlement in state `active` or `grace` (BR-603), `series.premium_eligible = true`, and its plan covers the title (BR-601 `content_access`).
+- `active_grant(COIN_UNLOCK / GRANTED_UNLOCK)` is a row in `episode_unlocks` that is not revoked. Its `source` decides between the two.
+- `active_grant(AD_UNLOCK)` is a row in `rewarded_unlocks` with status UNLOCKED, not reversed, `access_expires_at` null or in the future, that covers E by scope: the episode, its title (FILM), its season, or a title in the bundle snapshot.
+- A temporary grant returns `until`. A playback token never outlives it.
+- A rewarded-ad offer that only the limit of the person blocks stays in the list with `blockedBy` and `retryAt`, so the interface can show "0 of 15 left, resets at 00:00" (BR-216).
 
 | ID | Rule |
 |---|---|
-| BR-202 | **Precedence** (highest first): **ADMIN_GRANT > PROMO > PREMIUM > UNLOCK (existing) > COINS > REWARDED_AD**. The first four are existing grants, checked in this order; the first active one is the recorded `access_source` on `playback_start`, which drives revenue and BI attribution. The last two are acquisition methods, offered only when no grant exists. Rationale: free-to-user sources are evaluated before paid ones, so a user is never charged when a non-paying path exists. Premium is attributed before an existing unlock so premium value is measured. |
+| BR-202 | **Precedence** (highest first): **ADMIN_GRANT > PROMO > PREMIUM > COIN_UNLOCK > GRANTED_UNLOCK > AD_UNLOCK > COINS > REWARDED_AD**. The first six are existing grants, checked in this order; the first active one is the recorded `access_source` on `playback_start`, which drives revenue and BI attribution. The last two are acquisition methods, offered only when no grant exists. Rationale: free-to-user sources are evaluated before paid ones, so a user is never charged when a non-paying path exists. A plan is attributed before an existing unlock so its value is measured. |
 | BR-203 | Guests: only FREE, trailers and guest grandfather grants are ALLOW. Everything else returns `LOCKED` with `requires_account = true`. |
-| BR-204 | **Offer presentation.** If spendable balance ≥ price, the primary CTA is "Unlock for N coins". Otherwise the primary CTA is "Get coins". The rewarded-ad option is shown if eligible. Premium upsell is shown if `premium_eligible`. Any offered method can be chosen. |
-| BR-205 | **No double charge (invariant).** A coin debit or ad unlock is executed only if, inside the same DB transaction, the resolver finds no existing grant. Otherwise the server returns `200 {status: ALREADY_ENTITLED, debited: 0}`. A premium user therefore cannot spend coins on episodes covered by premium. |
+| BR-204 | **Offer presentation.** If spendable balance ≥ price, the primary CTA is "Unlock for N coins". Otherwise the primary CTA is "Get coins". The rewarded-ad option is shown with scope, duration and remaining unlocks, and disabled with the reset time when the limit is used up. The plan upsell names the lowest plan that opens the title. Cost and conditions are visible before the user chooses, and any offered method can be chosen. |
+| BR-205 | **No double charge (invariant).** A coin debit or a rewarded unlock is executed only if, inside the same DB transaction, the resolver finds no existing grant. Otherwise the server returns `ALREADY_ENTITLED`, debits nothing and uses no slot of the daily limit. A subscriber therefore cannot spend coins or ads on titles that the plan covers. |
 | BR-206 | Staff preview uses separate admin preview tokens that bypass BR-201 steps 1-12. They are logged and never issued to viewer clients. |
 | BR-210 | **Coin unlock transaction.** `POST /episodes/{id}/unlock {expected_price, idempotency_key}`. In one DB transaction: (1) lock the wallet row; (2) re-run the resolver (BR-205); (3) check the price (BR-211); (4) compute spendable balance (BR-212); (5) consume lots per BR-310; (6) insert the `episode_unlocks` row; (7) insert ledger rows; (8) commit. Then issue the playback token. |
 | BR-211 | If `expected_price ≠ effective price` at step 3: `409 PRICE_CHANGED {current_price}`, no debit. The unlock stores `price_snapshot` and `coins_spent`. Later price changes never affect existing unlocks. |
 | BR-212 | Spendable balance = Σ `remaining` over lots with `remaining > 0` and (`expires_at` is null or `expires_at > now`). If spendable < price: `402 INSUFFICIENT_COINS {shortfall}`, no debit. |
-| BR-213 | `episode_unlocks` is unique on `(user_id, episode_id)`. Fields: `source ∈ {COINS, REWARDED_AD, PROMO, ADMIN, POLICY_GRANDFATHER, MERGE}`, `coins_spent`, `price_snapshot`, `operation_id`, `created_at`, `revoked_at` (nullable), `revoke_reason`. |
-| BR-214 | **Ad unlock.** The user must complete `K = series.ads_per_unlock` (default 3) verified rewarded ads with purpose `EPISODE_UNLOCK(E)` within **60 min** of the first such session. On the K-th credited session, the unlock is created atomically (`source = REWARDED_AD`). Partial progress expires after 60 min and yields nothing. Max **5** ad unlocks per user per reward day. These sessions count toward the ad caps in BR-510/511 and never credit coins. |
+| BR-213 | `episode_unlocks` is unique on `(user_id, episode_id)`. Fields: `source ∈ {COINS, PROMO, ADMIN, POLICY_GRANDFATHER, MERGE}`, `coins_spent`, `price_snapshot`, `operation_id`, `created_at`, `revoked_at` (nullable), `revoke_reason`. Rewarded ads write `rewarded_unlocks` instead, because those unlocks can end and can cover more than one episode. |
+| BR-214 | **Rewarded unlock (D-017, replaces 3 ads per unlock and 5 per day).** **One verified rewarded ad opens one episode, one film, one season or one bundle.** The title decides the scope (`ad_unlock_scope`: EPISODE or SEASON for a series, FILM for a film); a bundle is an owner-made set of titles. Flow: the user taps a control that names the content and the ad → the server checks grant, offer, policy and counter and creates a `rewarded_unlocks` row PENDING with an ad session → the client shows the ad and reports what it saw → the network proves the view (BR-503) → one transaction takes a slot of the daily counter, sets UNLOCKED and the end of access → the client refreshes the playback authorization. States: PENDING → AD_REQUESTED → AD_SHOWN → VERIFICATION_PENDING → VERIFIED → UNLOCKED; or FAILED, EXPIRED, REJECTED; an UNLOCKED row can be REVERSED for fraud. Only VERIFIED can become UNLOCKED, and the database refuses any other way. A tap, an ad request, an impression and a client callback never unlock and never count. |
 | BR-215 | **Auto-unlock** (opt-in, default off; unavailable to minors per BR-1403). When ON and episode N completes, if N+1 is LOCKED, coin-unlockable and affordable, the server performs BR-210 with idempotency key `auto:{user_id}:{episode_id}`. The client shows a non-blocking notice with the price. Max **20** auto-unlocks per user per reward day. Turning the setting OFF takes effect on the next request. |
+| BR-216 | **Daily limit (invariant).** At most `daily_limit` (default **15**) successful unlocks per **account** and calendar day, over all devices, sessions, platforms, networks and IP addresses together. The counter lives in `daily_reward_counters` and changes only inside `app_complete_rewarded_unlock` / `app_take_reward_slot`, under a lock per account, so 40 simultaneous proofs give exactly 15 unlocks. The day starts at midnight in **one** reset time zone for everybody: `rewards.unlock.reset_time_zone`, or `platform.time_zone` when it is empty; Asia/Bishkek is offered in the panel. An unlock belongs to the day of the moment it succeeds. A counter never goes down: not by a reversal, a new device, a reinstall or a new login. Changing the zone lets the running window end first, so it gives no second allowance. The viewer always sees limit, remaining and reset time. At the limit the option is disabled and the message says: "You have used all 15 rewarded unlocks for today. Your limit will reset at the next daily reset. You can still access eligible content using coins or a subscription." |
+| BR-217 | **Rules per country and platform, owner only** (`economy.reward_limit.edit`, re-authentication, audit). `rewarded_unlock_policies`: on/off, daily limit, optional weekly limit (Monday to Sunday in the reset zone), optional limit per title and day, cooldown, minimum account age, verified email, highest risk score, allowed scopes, duration. The most exact row wins: country and platform, country, platform, default `ZZ`. Rows are versions: a change adds one and retires the old one. A running attempt keeps the version it started with. An attempt may start only while used + attempts in verification < limit, so nobody watches an ad for nothing. |
+| BR-218 | **Duration.** `PERIOD` (hours from the unlock), `FIXED_END` (a date) or `PERMANENT` (only if the terms of the ad network allow it). Default PERIOD **48 h**, an engineering assumption that the owner confirms (**FOUNDER**). It is never hard-coded and is shown before the ad. |
+| BR-219 | **A valid unlock is never paid twice.** While any grant covers the content, the server refuses to start an ad (`409 ALREADY_ENTITLED`). If access appears while the ad runs, the attempt ends REJECTED / ALREADY_ENTITLED and uses no slot. Two proofs for the same content give one unlock and one used slot. |
 | BR-220 | **Promotion types.** `FREE_WINDOW` (episodes or series; start/end; regions; audience) grants PROMO access while active and creates no unlock rows. `CODE_COINS` credits BONUS coins. `CODE_UNLOCK` creates permanent unlocks (`source = PROMO`) for listed episodes. `CODE_PREMIUM` creates a comp entitlement for N days (BR-612). |
 | BR-221 | **Code redemption.** One redemption per user per code. Global `max_redemptions`. Valid in `[starts_at, ends_at)`. Region and `new_users_only` (account age ≤ 7 days) constraints. Codes are case-insensitive. Max 10 failed attempts per user per hour, then `429 PROMO_RATE_LIMIT`. Unique key `(user_id, promo_code_id)`. |
 | BR-222 | Promo coins go to the BONUS bucket. Expiry is per promo (default 30 days, BR-320). |
@@ -103,11 +114,11 @@
 
 | ID | Rule |
 |---|---|
-| BR-250 | **Scope (invariant).** An unlock is **permanent, per user, per episode**. It is valid on every platform and device of the account, for **all language versions** (every audio and subtitle track, including languages added later), and for all qualities allowed by the user's current tier. Rationale: one visual production serves many languages (brief section 13), so per-language charging would be user-hostile and conflicts with cross-device sync. |
+| BR-250 | **Scope.** An unlock is per user and per episode, valid on every platform and device of the account, for **all language versions** (every audio and subtitle track, including languages added later), and for all qualities allowed by the user's plan. Unlocks by coins, promotion, staff, grandfathering or merge are **permanent (invariant)**. A rewarded unlock lasts as long as its policy says (BR-218) and covers its scope (BR-214). Buying a film with coins unlocks its one episode. Rationale: one visual production serves many languages (brief section 13), so per-language charging would be user-hostile. |
 | BR-251 | Unlocks are not transferable or giftable (gifting, if ever added, must follow Apple 3.1.1 gifting rules [S1]). |
 | BR-252 | Re-edited episode versions (same `episode_id`) stay unlocked. A new `episode_id` (for example a split episode) is not covered unless Admin migrates unlocks (audited). |
-| BR-253 | An unlock is revoked only by: (a) account hard deletion; (b) an admin fraud action with a case reference (BR-856); (c) refund-abuse handling (BR-713). It is **never** revoked by unpublish, price change, free-count change, premium changes or geo changes. |
-| BR-254 | Premium viewing never creates unlock rows. When premium ends, access to non-free episodes not otherwise unlocked ends at the next resolver call (the playback token is not renewed). |
+| BR-253 | An unlock is revoked only by: (a) account hard deletion; (b) an admin fraud action with a case reference (BR-856); (c) refund-abuse handling (BR-713). It is **never** revoked by unpublish, price change, free-count change, plan changes, geo changes or a lower rewarded limit. The end of a rewarded unlock at its time is not a revocation. |
+| BR-254 | Viewing with a plan never creates unlock rows. When the plan ends, access to non-free episodes not otherwise unlocked ends at the next resolver call (the playback token is not renewed). The same holds for a rewarded unlock that ended. |
 | BR-255 | A grandfather grant is an unlock with `source = POLICY_GRANDFATHER` and `coins_spent = 0`. |
 | BR-260 | **Permanent removal refund.** When an episode becomes `REMOVED`, each COINS-sourced unlock of it whose owner has `max_position < 90 %` of duration is refunded within 24 h. Ledger type `CONTENT_REMOVAL_REFUND`. Coins go back to the same buckets in the same amounts as the original consumption. Refunded BONUS lots get `expires_at = max(original_expires_at, now + 7 days)`. Ad-, promo- and admin-sourced unlocks get no refund. The user is notified. |
 | BR-261 | Temporary unpublish: no refunds; unlocks are retained; access resumes on republish. |
@@ -177,22 +188,24 @@
 
 | ID | Rule |
 |---|---|
-| BR-400 | Coins and premium are sold in apps through native billing only: Apple IAP on iOS, Google Play Billing on Android [S1][S5]. Web uses the PSP. No in-app calls to action toward web purchase on non-US iOS storefronts [S1]. US storefront link-outs are off (**FOUNDER**, P2). |
-| BR-401 | Credit only after server verification. Apple: signed transaction verified (signature chain, bundleId, productId, environment). Google: Play Developer API purchase state PURCHASED for the token. Web: PSP webhook signature valid and payment `succeeded`. |
+| BR-400 | Coins and plans are sold in apps through native billing only: Apple IAP on iOS, Google Play Billing on Android [S1][S5]. The web uses the payment providers of BR-417. No in-app calls to action toward web purchase on non-US iOS storefronts [S1]. US storefront link-outs are off (**FOUNDER**, P2). Another provider inside an app needs the reference of the store programme that allows it (`payment_routes.store_policy_ref`); the database refuses the route without it. |
+| BR-401 | Credit only after server verification. Apple: signed transaction verified (signature chain, bundleId, productId, environment). Google: Play Developer API purchase state PURCHASED for the token. Web: the signed callback is valid **and** the state read from the API of the provider is captured with the amount, currency and reference of our checkout session (BR-416). The return page of the browser proves nothing. |
 | BR-402 | `product_id → coins` comes from the server catalog. An unknown product_id gives no credit, a P1 alert and a support case. |
 | BR-403 | **Exactly-once.** Unique on `(store, store_transaction_id)`: Apple `transactionId`, Google `orderId` (fallback purchase token), web PSP payment ID. Duplicate notifications or client re-sends return the original result. |
-| BR-404 | **Account binding.** Apple `appAccountToken` = DASTOVIA user UUID. Google `obfuscatedAccountId` = SHA-256(user UUID) [S4]. If the binding identifies another user, coins go to the bound user and a support log is written. If unbound, they go to the authenticated requester. |
+| BR-404 | **Account binding.** Every user has a `billing_uuid` that is used nowhere else. Apple `appAccountToken` = `billing_uuid`. Google `obfuscatedAccountId` = SHA-256(`billing_uuid`) [S4]. If the binding identifies another user, coins go to the bound user and a support log is written. If unbound, they go to the authenticated requester. |
 | BR-405 | **Default pack catalog (FOUNDER to approve prices).** Base rate 100 coins ≈ USD 0.99. Proposed packs (USD → coins credited): 0.99 → 100; 4.99 → 550; 9.99 → 1,150; 19.99 → 2,400; 49.99 → 6,250. One first-purchase offer: 0.99 → 300, once per account lifetime. All credited to PURCHASED. Coin amounts per product are identical in all regions; fiat price follows store tiers and the web price list. |
 | BR-406 | Google: acknowledge/consume after the credit commits, and always within 3 days, or Google auto-refunds [S4]. Alert when an un-acknowledged purchase is older than 24 h. |
 | BR-407 | Google PENDING purchases: no credit until PURCHASED. Cancelled pending purchases produce no ledger rows [S4]. |
 | BR-408 | First-purchase offer eligibility: the account has no prior `PURCHASE_CREDIT` (real) on any platform. |
 | BR-409 | Web purchases require age ≥ 18 (BR-1403). Limits: max 5 purchases and USD 200 equivalent per user per day (config). Also subject to the BR-713 block. |
 | BR-410 | Web checkout for EU customers requires an unticked-by-default acknowledgement that delivery starts immediately and the withdrawal right is lost once coins are delivered [S22]. The record stores text version, timestamp and payment ID. |
-| BR-411 | Displayed prices come from the store's localized product details (StoreKit / Play) or the web price list. They are never hardcoded in clients. |
+| BR-411 | Displayed prices come from the store's localized product details (StoreKit / Play) or the web price list. They are never hardcoded in clients. A price change is a new row with a start date, so old payments keep their price. A crossed-out price must be one that was really charged before. |
 | BR-412 | **EU real-money equivalent** [S15]. For users whose country is in the EU, every coin price shown for an episode shows `≈ {money}` = `ceil_to_minor_unit(price_coins × P_base / 100)`, where `P_base` is the localized price of the 100-coin pack. Labelled "approx.". If `P_base` is unavailable, the equivalent is hidden (never guessed). |
 | BR-413 | **Multiplatform parity** (Apple 3.1.3(b) [S1]). A web coin pack or plan can be activated only if an app-store product with the same coin amount / benefits exists and is active. Web-bought coins and premium are honoured in apps. |
 | BR-414 | Tax: store sales are recorded as reported by the store (gross, tax, fee, proceeds). Web sales get tax from the tax engine or merchant of record (**FOUNDER**: OSS vs MoR [S20]). Every payment record has gross, tax, fee, net, currency and FX rate. |
 | BR-415 | FX: daily USD rate snapshot (source configured by finance) stored per payment. Reports convert with the stored rate, never today's rate. |
+| BR-416 | **Checkout session.** Before the buyer leaves for a payment page, the server stores an order: product, amount, currency, promised coins, provider, unique merchant reference, expiry (`payments.checkout_ttl_min`, 30 min), consents. A callback is matched by the reference, its signature is checked over the raw bytes, and then the payment state is fetched from the provider. Amount, currency and reference must equal the order, else nothing is credited and an alert is raised. Duplicates change nothing. A job polls unfinished sessions until they expire, because gateways stop repeating callbacks after a while. Card numbers, CVV and 3-D Secure codes never reach our servers; saved methods are tokens of the provider. |
+| BR-417 | **Payment providers.** One interface for Stripe, the two stores and any bank gateway with a hosted page (Visa, Mastercard, Elcard, QR; 3-D Secure where the gateway offers it). A provider declares what it can do: capture, refund, partial refund, saved card, currencies. `payment_routes` decides by country, platform and product type which providers are offered and in which order; the owner edits it (`platform.payment_provider.manage`). States: AWAITING_CONFIGURATION, SANDBOX (refused in production), ACTIVE (only after a successful connection test), DISABLED, ERROR. Nothing is simulated: without credentials the answer is `INTEGRATION_AWAITING_CONFIGURATION`. A gateway without a refund call gets a PENDING refund that a person requests from the bank and that closes when the settlement report or the bank statement shows it. |
 
 ## 5. Daily bonus, tasks, referral
 
@@ -240,54 +253,55 @@
 
 | ID | Rule |
 |---|---|
-| BR-500 | **Voluntary (invariant).** A rewarded ad starts only after an explicit tap on a control that states the reward ("+10 coins" or "Ad 1 of 3 to unlock Ep 12") [S8]. Rewarded ads never auto-start. Declining has no consequence. |
-| BR-501 | **Eligibility at session creation:** registered user; not premium, unless `ads.rewarded.allow_premium = true` (default false); country in `ads.rewarded.enabled_countries`; caps not reached (BR-510/511/515); no OPEN session younger than 3 min (BR-516); consent state resolved where CMP is required (BR-1404); device not blocked (BR-541). |
-| BR-502 | **Ad session.** `ad_session_id` is a UUIDv4. It is bound to user, device, platform, `purpose ∈ {COINS, EPISODE_UNLOCK(episode_id)}`, `reward_amount` (fixed at creation) and `expires_at = created_at + 60 min`. States: `OPEN` → `CREDITED` or `EXPIRED` or `REJECTED` or `CANCELLED`. |
-| BR-503 | **SSV verification (mobile)** [S7]. The signature is verified against the provider public key for `key_id`; keys are cached ≤ 24 h. `ad_unit` must be configured. `user_id` must equal the session user. `custom_data` must equal `ad_session_id`. The session must be OPEN and the callback timestamp ∈ [created_at, expires_at]. The signed query string must be unmodified (verified on the raw query). |
+| BR-500 | **Voluntary (invariant).** A rewarded ad starts only after an explicit tap on a control that states the reward ("Watch an ad to unlock Ep 12 for 48 h" or "+10 coins") [S8]. Rewarded ads never auto-start. Declining has no consequence. Nobody is asked to click an ad or to watch one as support, and no text suggests that the network checks or endorses the reward. |
+| BR-501 | **Eligibility at session creation:** registered user; not on an ad-free plan, unless `ads.rewarded.allow_premium = true` (default false); country in `ads.rewarded.enabled_countries`; a provider of this platform is ACTIVE, can prove views and is approved for content unlocks (BR-520); limits not reached (content: BR-216/217; coins: BR-510/515); no OPEN session younger than 3 min (BR-516); consent state resolved where CMP is required (BR-1404); device not blocked (BR-541). |
+| BR-502 | **Ad session.** `ad_session_id` is a UUIDv4. It is bound to user, device, platform, network, `purpose ∈ {COINS, CONTENT_UNLOCK}`, for content the `rewarded_unlocks` row, for coins `reward_amount` (fixed at creation), and `expires_at = created_at + 60 min`. States: `OPEN` → `CREDITED` or `EXPIRED` or `REJECTED` or `CANCELLED`. |
+| BR-503 | **Server-side verification** [S7]. Only a proof of the network counts: a signed callback (AdMob, Ad Manager app, AppLixir) or a state read from its API. For AdMob the signature is verified against the provider public key for `key_id`; keys are cached ≤ 24 h. `ad_unit` must be configured. `user_id` must equal the session user. `custom_data` must equal `ad_session_id`. The session must be OPEN and the callback timestamp ∈ [created_at, expires_at]. The signed query string must be unmodified (verified on the raw query). A network with only a browser event (Yandex web today) has `verification_method = NONE` and can never unlock content or credit coins. |
 | BR-504 | The credited amount is `session.reward_amount`. A callback `reward_amount` that differs is logged as an anomaly; the credit still equals the session amount. |
-| BR-505 | **Exactly-once (invariant).** Unique on `(provider, provider_transaction_id)` and unique credit per `ad_session_id`. Duplicate callbacks (AdMob retries up to 5 times [S7]) return HTTP 200 and do not credit. |
-| BR-506 | On mobile, client-side reward callbacks never credit. The UI shows "pending" until the server reports CREDITED. |
-| BR-507 | A callback after `expires_at` sets the session to EXPIRED with no credit, and is logged. Support may compensate manually (BR-855). |
+| BR-505 | **Exactly-once (invariant).** Unique on `(provider, provider_transaction_id)`, one credit per `ad_session_id`, one unlock per provider event. Duplicate callbacks (AdMob retries up to 5 times [S7]) return HTTP 200 and do not credit or unlock. |
+| BR-506 | Client-side reward callbacks never credit or unlock, on no platform. They move the attempt to "waiting for proof"; the UI shows "pending" until the server reports CREDITED or UNLOCKED. |
+| BR-507 | A callback after `expires_at` sets the session to EXPIRED with no credit and no unlock, and is logged (LATE_CALLBACK). A valid proof that arrives in time after the client reported an error still unlocks. Support may compensate manually (BR-855). |
 | BR-508 | The callback endpoint returns 200 for valid-but-rejected callbacks (with a logged reason), so the provider stops retrying. It returns 5xx only on internal failure, so the provider retries. |
 | BR-509 | Events recorded: `ad_requested`, `ad_impression`, `ad_start`, `ad_complete`, `reward_verified`, `reward_credited`, each with provider, ad_unit, session ID, platform, country and server timestamp (brief section 10.2). |
-| BR-510 | **User caps.** ≤ **6** rewarded sessions (CREDITED + OPEN) per rolling 60 min. ≤ **20** per reward day. ≥ **30 s** between the previous session's credit and creation of the next session. Violations return `429 AD_CAP_HOURLY / AD_CAP_DAILY / AD_COOLDOWN {retry_after}`. |
-| BR-511 | **Device cap.** ≤ 30 credited rewarded sessions per device per reward day across all accounts. |
-| BR-512 | Ad-unlock sessions (BR-214) follow BR-503..511 and create the unlock on the K-th credit. |
+| BR-510 | **User caps for coin ads.** ≤ **6** coin sessions (CREDITED + OPEN) per rolling 60 min. ≤ **20** per reward day. ≥ **30 s** between the previous session's credit and creation of the next session. Violations return `429 AD_CAP_HOURLY / AD_CAP_DAILY / AD_COOLDOWN {retry_after}`. Content unlocks do not use these caps: their limits are in BR-216/217 and answer `429 REWARD_LIMIT_REACHED {period, limit, used, resetsAt}`. |
+| BR-511 | **Device cap (fraud).** ≤ 30 verified rewarded sessions per device per reward day across all accounts and purposes. The effective cap is never below twice the highest daily limit of BR-216, so one account can always use its full allowance. |
+| BR-512 | Content unlocks follow BR-502..509 and BR-214. They never credit coins. |
 | BR-513 | **Regional settings.** `ads.rewarded.enabled_countries` (default: all countries not in the legal blocklist). Per-country override of `reward_amount` and caps is allowed. |
-| BR-514 | Default `reward_amount` = **10** BONUS coins (source AD_REWARD). |
+| BR-514 | Coin ads are **off** by default (BR-517). Default `reward_amount` = **10** BONUS coins (source AD_REWARD). |
 | BR-515 | At session creation, the remaining daily earn cap (BR-460) must be ≥ `reward_amount`, else `409 EARN_CAP_REACHED`. Once created, the session's promised reward is honoured on valid verification, because AdMob policy requires delivering the promised reward [S8]. |
 | BR-516 | While an OPEN session younger than 3 min exists, new session creation returns `409 SESSION_IN_PROGRESS`. Older OPEN sessions remain creditable until expiry and count toward caps. |
-| BR-520 | **Web rewarded (P1, flag `ads.web_rewarded.enabled`, default false)**. GPT shows only client events and supports only mobile-optimized pages [S9]. A credit requires: (a) a server ad session; (b) a client report of `RewardedSlotGrantedEvent` carrying the session ID; (c) ≥ 15 s between session creation and the report; (d) risk score < 70 (BR-541). Caps: ≤ 2 per hour, ≤ 5 per reward day. Ledger `verification_state = CLIENT_ATTESTED`, reported separately in BI. |
+| BR-517 | **Coins for ads must not weaken the limit of 15.** `ads.coin_rewards.enabled` is false. When the owner switches it on, every credited coin ad takes one slot of the same daily counter as an unlock. So a person can never watch more than `daily_limit` rewarded ads a day for value, in whatever form. |
+| BR-520 | **Ad provider per platform.** `ad_providers` has one row per platform and network; web, Android and iOS are configured separately. A row unlocks content only with a verification method, `content_unlock_approved = true` and a dated link to the current policy of the network. First providers: AdMob on Android and iOS. On the web the option stays **off** until a network with a verifiable callback is configured (Ad Manager needs a captured real callback first; AppLixir signs its callback). The former client-attested web reward (caps 2 and 5) is withdrawn. Findings and sources: `docs/research/ads-providers-2026-12.md`. |
 | BR-530 | **No mid-roll (invariant).** No ad interrupts an episode's playback in any tier. |
-| BR-531 | **Interstitials (non-premium only):** only at an episode boundary; not before the 3rd completed episode of the session; at most 1 per 3 boundaries; ≥ 5 min since the last interstitial; none in the first 10 min after first install; always skippable per provider format. |
-| BR-532 | Premium (`active`/`grace`): no interstitial, native, banner or rewarded prompts (except BR-501 `allow_premium`). |
+| BR-531 | **Interstitials (plans with FULL_ADS only):** only at an episode boundary; not before the 3rd completed episode of the session; at most 1 per 3 boundaries; ≥ 5 min since the last interstitial; none in the first 10 min after first install; always skippable per provider format. |
+| BR-532 | The plan decides (BR-601 `ad_experience`). REDUCED_ADS: no interstitials. AD_FREE: no interstitial, native, banner or rewarded prompts (except BR-501 `allow_premium`). |
 | BR-533 | Minors: non-personalized ads only. Interstitials ≥ 10 min apart. |
 | BR-534 | Ads are labelled "Ad" or "Sponsored". No creative or placement may imitate an episode, player control or system dialog. |
-| BR-535 | Banners only on non-player screens (series page, rewards, wallet) for non-premium users. They never overlay video. |
+| BR-535 | Banners only on non-player screens (series page, rewards, wallet) for plans that are not AD_FREE. They never overlay video. |
 | BR-540 | Device identity: per-install ID plus a platform attestation verdict where available. Stored hashed. |
-| BR-541 | **Reward risk score** 0-100, additive and capped at 100: attestation failed or emulator/rooted +50; > 3 accounts on the device in 30 days +30; datacenter/VPN IP +20; daily ad cap hit 7 days in a row +10. ≥ 70: reward credits `HELD` in the review queue (credited or rejected within 7 days). ≥ 90: rewards blocked for 30 days. |
+| BR-541 | **Reward risk score** 0-100, additive and capped at 100: attestation failed or emulator/rooted +50; > 3 accounts on the device in 30 days +30; datacenter/VPN IP +20; daily ad cap hit 7 days in a row +10. ≥ 70: coin rewards are `HELD` in the review queue (credited or rejected within 7 days) and a rewarded unlock is refused (policy `max_risk_score`, default 69). ≥ 90: rewards blocked for 30 days. The viewer sees a generic message (BR-545). |
 | BR-542 | Max 3 accounts per device may earn rewards in any 30-day window. |
 | BR-543 | Accounts < 24 h old: max 5 rewarded credits in total. |
 | BR-544 | Rewards later proven fraudulent are reversed (`REVERSAL`) up to the available BONUS balance. No debt. |
 | BR-545 | Blocked or held users see generic messages. Fraud signals are not disclosed. |
 | BR-546 | Every fraud decision is stored with its signals and is appealable through support. |
 
-## 7. Premium plans and entitlements
+## 7. Plans and entitlements
 
 | ID | Rule |
 |---|---|
-| BR-600 | **Plans**: WEEKLY (7 days), MONTHLY (1 calendar month), ANNUAL (12 months), all auto-renewing. **CUSTOM**: admin-defined auto-renewing period limited to store-supported periods (Apple minimum 7 days [S1]), or a **non-renewing pass** of 1-365 days (web; on iOS only as a non-renewing IAP product). Prices are **FOUNDER**. |
-| BR-601 | Benefit flags per plan (defaults all true except coins): `unlimited_eligible_access`, `ad_free`, `premium_series`, `early_access`, `max_quality = 1080p`, `monthly_bonus_coins = 0`. If > 0, bonus coins are credited to PURCHASED (BR-303) once per paid period, key `plancoins:{entitlement_id}:{period_start}`. |
+| BR-600 | **Plans.** Tiers FREE, BASIC, STANDARD, PREMIUM and CUSTOM; the owner can add, change and switch off plans. Periods: NONE (only the one FREE plan, which everybody has), WEEKLY (7 days), MONTHLY (1 calendar month), ANNUAL (12 months), all paid ones auto-renewing, and **CUSTOM**: an auto-renewing period limited to store-supported periods (Apple minimum 7 days [S1]), or a **non-renewing pass** of 1-365 days (web; on iOS only as a non-renewing IAP product). All tiers are in one plan group: changing the tier replaces the plan. Tier, period and renewal never change after creation. Names, prices and currencies are **FOUNDER**. |
+| BR-601 | What a plan includes: `content_access` (FREE_ONLY; SELECTED titles, genres and collections of the plan; STANDARD = every plan-eligible title except PREMIUM_ONLY ones; ALL), `ad_experience` (FULL_ADS, REDUCED_ADS, AD_FREE), `early_access`, `max_quality_height`, `max_streams`, `max_devices`, `downloads_allowed` (a right; the apps offer downloads only once that feature exists), `trial_days`, `grace_days`, `monthly_bonus_coins`, benefit texts. The entitlement stores a copy, so a change never takes anything from a paid period. Start values, all **FOUNDER** to confirm: Free = FREE_ONLY, FULL_ADS, 720p, 1 stream. Basic = STANDARD, REDUCED_ADS, 720p, 1. Standard = STANDARD, AD_FREE, 1080p, 2. Premium = ALL, AD_FREE, early access, 1080p, 4, downloads. If bonus coins > 0, they are credited to PURCHASED (BR-303) once per paid period, key `plancoins:{entitlement_id}:{period_start}`. |
 | BR-602 | **Entitlement states**: `pending`, `active`, `grace`, `on_hold`, `paused`, `expired`, `revoked`, `refunded`. Cancellation is not a state: it is `active` with `auto_renew = false`. |
 | BR-603 | **Access by state (invariant).** Access only in `active` and `grace`. No access in `pending`, `on_hold`, `paused`, `expired`, `revoked`, `refunded`. Access also requires `now < access_until`, where `access_until` = period end, or grace end in `grace`. |
 | BR-604 | Each provider event is normalized into one of: PURCHASED, PURCHASE_PENDING, PENDING_CANCELLED, RENEWED, RECOVERED, AUTO_RENEW_OFF, AUTO_RENEW_ON, RENEWAL_FAILED_GRACE, RENEWAL_FAILED_NO_GRACE, GRACE_EXPIRED, PAUSE_STARTED, RESUMED, EXPIRED, REVOKED, REFUNDED, REFUND_REVERSED. Transitions are in 7.1. |
 | BR-605 | **Source of truth.** A notification triggers a fetch of the authoritative state: Google `purchases.subscriptionsv2.get` [S3]; Apple subscription status for `originalTransactionId`; PSP subscription object. The state is derived from the fetched object, so out-of-order notifications are harmless. |
 | BR-606 | Notifications are stored raw first, then processed. Idempotent on `(provider, notification_id)`. Signature/JWS verification is mandatory. Unverifiable payloads are rejected and alerted. |
 | BR-607 | Trials and intro offers: entitlement `active` during the trial. The web enforces one trial per account per plan family. Stores enforce their own rules. |
-| BR-610 | **Multiple sources.** A user may hold several entitlements (for example iOS and web). Premium is effective if any entitlement grants access (BR-603). Benefits are the union. `access_until` is the max. |
+| BR-610 | **Multiple sources.** A user may hold several entitlements (for example iOS and web). Access is effective if any entitlement grants it (BR-603). Benefits are the union; without any, the FREE plan applies. `access_until` is the max. |
 | BR-611 | Before any premium purchase, if another entitlement is `active` with `auto_renew = true`, the client shows a blocking double-billing warning naming the platform. |
 | BR-612 | **Comp entitlements** (admin or promo): non-renewing, 1-365 days, start at `max(now, end of latest comp)`. They go `active → expired`, or `revoked` by an admin with a reason. |
-| BR-613 | Upgrade/downgrade follows store rules. On web: upgrades are immediate with PSP proration; downgrades apply at period end. |
+| BR-613 | Upgrade/downgrade follows store rules. On Stripe: upgrades are immediate with proration; downgrades apply at period end. On a bank gateway: an upgrade is a new purchase that starts now and replaces the old plan, with the unused days added as extra time; a downgrade applies at period end. |
 | BR-614 | Cancellation: `auto_renew = false`. Access continues until period end, then `expired` [S3]. |
 | BR-615 | Paused (Google): no access while paused. RESUMED gives `active`. A resume with a failed payment goes to `on_hold` [S3]. |
 | BR-616 | `grace` keeps access [S2][S3]. `on_hold` removes access [S3]. RECOVERED from either gives `active`. |
@@ -296,9 +310,10 @@
 | BR-619 | When premium access ends, the next resolver call follows BR-254. In-flight playback stops at token expiry (≤ 10 min). |
 | BR-621 | Apple Family Sharing is **off** for subscription products by default (**FOUNDER**). If enabled, an Apple `REVOKE` revokes the family member's entitlement [S2]. |
 | BR-622 | Price-increase notifications (Apple `PRICE_INCREASE` [S2], Google price-change RTDNs [S3]) trigger an in-app notice. State changes only on the resulting provider state. |
-| BR-623 | **Web dunning.** On a failed renewal: `grace` for 7 days with retries on days 1, 3, 5 and 7. Then `on_hold` until day 30 with weekly retries. Then `expired` and the PSP subscription is cancelled. Any successful retry gives `active` (RECOVERED). |
+| BR-623 | **Web dunning.** On a failed renewal: `grace` for `grace_days` of the plan (default 7) with retries on days 1, 3, 5 and 7 (Stripe) or `payments.gateway.retry_days` (gateways). Then `on_hold` until day 30 with weekly retries. Then `expired` and the subscription is cancelled. Any successful retry gives `active` (RECOVERED). |
 | BR-624 | **Restore** re-syncs store transactions for the signed-in account. If a store subscription is bound to another DASTOVIA account, it moves to the current account at most once per 90 days per `originalTransactionId` / purchase token (audited). Otherwise the user is told to contact support. |
 | BR-625 | Entitlement changes propagate to clients within 60 s (invalidation event). Clients also refresh entitlements on app foreground. |
+| BR-626 | **Renewal through a bank gateway.** Most banks have no subscription object, so this server charges the saved card (`subscriptions.next_charge_at`). Conditions: the gateway supports it and the contract allows it; the buyer accepted the renewal terms (price, period, first charge, how to cancel) before paying, stored with version and time (else `422 RENEWAL_CONSENT_REQUIRED`); one charge per period, idempotent by `renewal:{subscription_id}:{period_start}`; a receipt after each charge; cancelling stops the next charge at once and is as easy as buying. A gateway without saved cards sells non-renewing passes only. |
 
 ### 7.1 Entitlement state transitions
 
@@ -353,7 +368,7 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 |---|---|
 | BR-700 | **Inputs**: Apple `REFUND`, `REFUND_REVERSED`, `CONSUMPTION_REQUEST` [S2]; Google voided purchases and `SUBSCRIPTION_REVOKED` [S3][S4]; PSP refund and dispute webhooks; finance-initiated web refunds. All are idempotent by provider refund/void/dispute ID. |
 | BR-701 | **Coin clawback algorithm.** For a refunded coin purchase with lot L, clawback amount C = `L.original_amount`, taken in this order until C is exhausted: (1) L.remaining; (2) other BONUS lots, soonest `expires_at` first; (3) other PURCHASED lots, FIFO; (4) the rest is added to `coin_debt` (BR-710). TEST lots are never used. One ledger row per lot touched (`REFUND_CLAWBACK`, or `CHARGEBACK_CLAWBACK` for disputes). |
-| BR-702 | Unlocks are **not** revoked automatically by a refund. Rationale: the content was already consumed. Exposure is recovered via clawback and debt, and repeat abusers are handled by BR-713. |
+| BR-702 | Unlocks are **not** revoked automatically by a refund. Rationale: the content was already consumed. Exposure is recovered via clawback and debt, and repeat abusers are handled by BR-713. Rewarded unlocks cost no money and are never refunded. |
 | BR-703 | **Debt journal.** Debt changes are recorded in the append-only `wallet_debt_ledger` with `debt_before`, `debt_after`, `cause_ref` and `idempotency_key`. |
 | BR-710 | **Coin debt.** Decision: balances never go negative (BR-353). The unrecovered amount becomes `wallet.coin_debt ≥ 0`. While debt > 0, every new real credit (any bucket except TEST) is immediately followed by `DEBT_REPAYMENT` rows of `min(credit, debt)`, in the same transaction. The wallet UI shows debt and its cause. **Justification**: a hard non-negative invariant is simpler to verify and prevents any spending of unbacked coins, while the debt keeps the claim. **FOUNDER/legal**: confirm per market that new paid credits may repay debt (MR-53). |
 | BR-711 | Debt does not block free content, premium access or ad unlocks. Coin spending is impossible because the balance is 0. |
@@ -384,6 +399,7 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | BR-761 | Clients report every 10 s while playing and on pause, background, swipe or close. The server accepts `0 ≤ position ≤ duration` and rejects other values with `422`. |
 | BR-762 | **Cross-device conflict rule.** Last writer wins by `client_ts`, clamped to `[server_ts - 5 min, server_ts]`. `completed` is sticky. `max_position` is monotonic. |
 | BR-763 | **Offline**: clients queue up to 500 progress events and flush them in order on reconnect. Events with `client_ts` older than 30 days are dropped. |
+| BR-765 | **Valid view.** A playback session is one valid view when the server accepted at least `minSeconds` (10) or `minPercent` (30 %) of watch time, the viewer has no valid view of the same episode in the last `dedupeMinutes` (30), and no rule marks it suspicious (impossible speed, data-center traffic, blocked device, the same device in many accounts). The thresholds are in `analytics.valid_view`. Each valid view counts once under its access method: free, rewarded ad, coins, plan or granted. Suspicious sessions stay visible as a separate number and never enter rankings or revenue attribution. |
 
 ## 10. Test vs real transaction segregation
 
@@ -393,9 +409,9 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | BR-801 | `is_test = true` when any holds: the Apple transaction environment is Sandbox; the Google purchase is a test purchase (license tester; exact field: UNVERIFIED (model knowledge)); the PSP event is test-mode; the user is a test account; the ad unit is a test unit. Test coin credits go to the TEST bucket (`VYT`). |
 | BR-802 | In production, sandbox purchases are accepted only from allow-listed testers or as store-marked sandbox transactions (App Review), and never credit PURCHASED. |
 | BR-803 | TEST coins are spent first (BR-310) and are excluded from revenue, liability, KPIs and revenue attribution. |
-| BR-804 | `is_test_account` can be set only by a super admin (audited) and is irreversible for that account. Test accounts are excluded from DAU/MAU and all BI by default. |
-| BR-805 | Finance reports and CSV exports filter `is_test = false`. Including test data needs a super admin, and the output is watermarked "TEST DATA INCLUDED" in the file name and header. |
-| BR-806 | **Environment segregation.** Dev and staging hold only sandbox/test credentials. Live payment and ad credentials exist only in the production secret store. A deploy-time check fails a non-production deployment if any configured key matches a live-mode pattern. |
+| BR-804 | `is_test_account` can be set only by the owner (audited) and is irreversible for that account. Test accounts are excluded from DAU/MAU and all BI by default. |
+| BR-805 | Finance reports and exports filter `is_test = false`. Including test data needs the owner, and the output is watermarked "TEST DATA INCLUDED" in the file name and header. |
+| BR-806 | **Environment segregation.** Dev and staging hold only sandbox/test credentials. Live payment and ad credentials exist only in production, sealed in `integration_credentials` (AES-256-GCM, write-only) or in the secret store. A deploy-time check fails a non-production deployment if any configured key matches a live-mode pattern, and production refuses a provider in state SANDBOX. |
 | BR-807 | Non-production uses test ad units and test devices only. |
 | BR-808 | Non-production AI spend is `is_test`, excluded from production cost reports, and counted against a separate non-production budget (default USD 0, so paid calls are blocked until set). |
 
@@ -403,15 +419,27 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 
 | ID | Rule |
 |---|---|
-| BR-850 | **Audited actions** (minimum): role changes; login as staff; access config changes; price/catalog/plan changes; coin grants/deductions/reversals; unlock grants/revokes; comp premium; refunds and disputes; account suspend/restore/delete; content publish/unpublish/remove; moderation decisions; copyright actions; AI provider, key, model, routing and budget changes; feature flags/kill switches; promo creation; exports of personal or financial data; test-account flags. |
+| BR-850 | **Audited actions** (minimum): role changes; login as staff; access config changes; price/catalog/plan changes; **reward-limit, payment-provider, payment-route and ad-provider changes**; coin grants/deductions/reversals; unlock grants/revokes; rewarded unlock reversals; comp premium; refunds and disputes; settlement and bank-line decisions; tax and exchange rates; account suspend/restore/delete; content publish/unpublish/remove; moderation decisions; copyright actions; AI provider, key, model, routing and budget changes; feature flags/kill switches; promo creation; exports of personal or financial data and **every look at the full financial reports**; test-account flags. |
 | BR-851 | Audit record: `id`, `ts`, `actor_id`, `actor_roles`, `action`, `entity_type`, `entity_id`, `before`, `after`, `reason_code`, `reason_text`, `approval_id`, `request_id`, `ip_hash`, `user_agent`, `result`, `prev_hash`, `hash`. |
 | BR-852 | Overrides require a `reason_code` (enum: SUPPORT_COMPENSATION, BUG_REMEDIATION, FRAUD, LEGAL, PROMO, TEST, OTHER) plus `reason_text` ≥ 10 characters. |
-| BR-853 | **Four-eyes** (a second staff member with the same permission, not the initiator, approves within 72 h or the request expires) is required for: a coin grant > 5,000 to one user; bulk coin actions > 50,000 total or > 100 users; any ledger REVERSAL; any unlock revoke; comp premium > 90 days; a web refund > USD 100 equivalent; granting the super_admin role; disabling audit, payments or kill-switch protections. |
-| BR-854 | **No self-dealing (invariant).** A staff member cannot target their own account with grants, refunds or reversals, and cannot approve their own request (`403 SELF_APPROVAL_FORBIDDEN`). |
+| BR-853 | **Four-eyes** (a second staff member, not the initiator, approves within 72 h or the request expires) is required for: a coin grant > 5,000 to one user; bulk coin actions > 50,000 total or > 100 users; any ledger REVERSAL; any unlock revoke; comp premium > 90 days; a web refund > USD 100 equivalent; a correction in finance; moving a store subscription by hand; disabling audit, payments or kill-switch protections. The money actions in this list are decided by the owner (`finance.approval.decide`), the others by a holder of the same permission. The threshold for coin grants can be lowered, never raised above 5,000. |
+| BR-854 | **No self-dealing (invariant).** A staff member cannot target their own account with grants, refunds or reversals, and cannot approve their own request (`403 SELF_APPROVAL_FORBIDDEN`). The one exception is BR-859. |
 | BR-855 | Admin coin grants go to BONUS (source ADMIN_GRANT or COMPENSATION) with an expiry of 30 days or an explicit 7-365 days. Admins cannot create PURCHASED coins. The only exception is a REVERSAL of an erroneous clawback, which recreates the original purchased lot values. |
-| BR-856 | Unlock revocation requires `reason_code = FRAUD` or `LEGAL`, a case ID and four-eyes. The user is notified. |
+| BR-856 | Unlock revocation requires `reason_code = FRAUD` or `LEGAL`, a case ID and four-eyes. The user is notified. Reversing a rewarded unlock ends the access but gives no slot back (BR-216). |
 | BR-857 | **Audit log integrity (invariant).** Append-only (same DB controls as BR-350). Hash chain `hash = SHA-256(prev_hash ∥ canonical_json(record))`, verified daily; a break raises a P0 alert. Retention 7 years. |
-| BR-858 | All super admins are notified immediately of: role changes, API key create/rotate/delete, kill-switch toggles, AI budget changes, bulk financial actions, audit-chain alerts. |
+| BR-858 | **Owner-only money settings (brief 6).** Only the role `owner` may change: rewarded limits and duration; coin, plan and episode prices; free episodes, access rules, rewards and promotions; payment and ad providers with their credentials; and may read and export the full financial reports and approve sensitive finance actions. Each write needs a re-authentication younger than 5 min and an audit record; reading a full report needs one younger than 30 min and is recorded too. All owners are notified immediately of: role changes, API key create/rotate/delete, kill-switch toggles, AI budget changes, provider changes, bulk financial actions, audit-chain alerts. |
+| BR-859 | **The owner may decide alone.** A platform with one owner has no second person, so an action of BR-853 that the owner starts runs at once. It is stored as `approvals.is_owner_decision = true`, flagged in the audit log and shown in the daily summary. It never applies to the owner's own account (BR-854), and the database checks that the decider really holds the active role `owner`. |
+| BR-860 | **Owner protection.** Only an owner may grant or remove the role `owner`, or suspend, reset MFA, end sessions or change roles of an account that holds it (`403 OWNER_PROTECTED`). The last owner cannot be removed (`409 LAST_OWNER`). |
+
+### 11.1 Revenue, settlement and tax (brief 6)
+
+| ID | Rule |
+|---|---|
+| BR-890 | **Confirmed and estimated never mix (invariant).** Every money figure is CONFIRMED (captured payment, finalized ad report, booked invoice, bank line) or ESTIMATED (ad earnings before finalization, contract fee, open cost, tax). They are separate fields, separate columns in exports and separate marks on screen, and no total adds one to the other. Net revenue = payments − taxes − fees − refunds − chargebacks + **finalized** ad earnings. A missing source is shown as missing, never as 0. |
+| BR-891 | **Life of a payment.** `status`: PENDING → AUTHORIZED → COMPLETED (captured) or FAILED/CANCELLED, then PARTIALLY_REFUNDED, REFUNDED, CHARGEBACK_OPEN or CHARGEBACK_LOST. `settlement_status`: PENDING (the provider holds the money) → SETTLED (in a payout) or HELD; NOT_EXPECTED for test payments. Access and coins depend on the capture, never on the settlement. Each fact is one append-only row in `payment_events`. Fee and tax start as ESTIMATED from the contract rate and become MEASURED when the provider names them. |
+| BR-892 | **Settlement.** Payout reports of providers, stores and ad networks are imported from a file or their API. The database checks gross − refunds − chargebacks − fees − withheld tax + adjustments = net. Every line is matched to a payment or refund by the provider's transaction id. Unknown lines, other amounts, missing payments and payouts later than `settlement_days` become reconciliation items, which a person closes with an explanation. An import never changes a payment amount or a wallet. |
+| BR-893 | **Bank statement.** Imported as CSV with a column mapping. It is the only source of "money on the account" and of cash flow. A line is matched to a payout or an expense, or explained. Amounts are read-only. The account gets a label; its number is not stored. |
+| BR-894 | **Tax estimate.** Rates are entered by a person with country, kind, start date and legal source. The estimate is always labelled an estimate, is null without a rate, and is no tax return. An accountant confirms it. |
 
 ## 12. Recommendation ranking v1 (transparent, no ML infrastructure)
 
@@ -430,7 +458,7 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | BR-910 | "Not interested" excludes the series for 90 days and lowers that genre's affinity by 0.05 (floor 0). "Hide series" excludes it until unhidden. Both take effect on the next page. |
 | BR-911 | **Determinism and transparency.** For a fixed data snapshot, ranking is deterministic, with ties broken by `series_id` ascending. Signal values and the weights version are logged for a 1 % impression sample and for every "Why am I seeing this?" request, which shows the top 2 contributing signals in plain language. |
 | BR-912 | Locked cards: ≤ 1 per 10 feed items. A dismissed locked series is not shown again for 24 h. |
-| BR-913 | Weight changes need a super admin, are audited, and the version is stored on each impression. A/B testing is P2. |
+| BR-913 | Weight changes need the owner, are audited, and the version is stored on each impression. A/B testing is P2. |
 
 **Signal definitions:**
 
@@ -449,14 +477,14 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 
 | Gate | Artifact | Approver | Evidence required | Blocks |
 |---|---|---|---|---|
-| G1 | Screenplay version | Producer (own) or super admin | Continuity check report, runtime estimate | Scene breakdown |
-| G2 | Character (reference set + voice) | Producer or super admin | References selected; voice licence or consent ID | Scene generation using that character |
+| G1 | Screenplay version | Producer (own) or owner | Continuity check report, runtime estimate | Scene breakdown |
+| G2 | Character (reference set + voice) | Producer or owner | References selected; voice licence or consent ID | Scene generation using that character |
 | G3 | Storyboard / shot list (optional per project) | Producer | Frames per scene | Video generation if enabled |
 | G4 | Scene output version | Producer | Output asset + safety check pass | Assembly |
 | G5 | Automated QC | System | QC report pass (BR-1010) | Submission |
-| G6 | Rights and compliance checklist | Producer submits; super admin verifies | BR-1015 items complete | Publication |
-| G7 | Language version | Localization reviewer or super admin (BR-1102) | Localization QC pass (BR-1106) | Publishing that language |
-| G8 | Publication | Super admin or content_manager, not the producer (ROLE-005) | G1-G7 status, cost summary | Publication |
+| G6 | Rights and compliance checklist | Producer submits; owner verifies | BR-1015 items complete | Publication |
+| G7 | Language version | Localization reviewer or owner (BR-1102) | Localization QC pass (BR-1106) | Publishing that language |
+| G8 | Publication | Owner or content_manager, not the producer (ROLE-005) | G1-G7 status, cost summary | Publication |
 
 | ID | Rule |
 |---|---|
@@ -480,8 +508,8 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 |---|---|
 | BR-1100 | **Language version states**: `NOT_STARTED → GENERATING → QC_FAILED / IN_REVIEW → CHANGES_REQUESTED → IN_REVIEW → APPROVED → PUBLISHED ⇄ UNPUBLISHED`. Audio and subtitle tracks are separate versions, each with its own state. |
 | BR-1101 | Viewers see only PUBLISHED tracks. The language picker lists only those. |
-| BR-1102 | **No auto-publish by default (invariant default).** A track reaches APPROVED only by explicit human approval from a localization_reviewer or super admin, after QC passes. |
-| BR-1103 | **Auto-publish policy (opt-in).** A super admin may enable `loc.auto_publish` per (series, language, track type). It is audited, needs four-eyes, and expires after 90 days unless renewed. While enabled, a track with zero blocking QC issues is auto-APPROVED with `auto_approved = true` and is labelled per BR-1107. It cannot be enabled globally, or for series rated 18+. |
+| BR-1102 | **No auto-publish by default (invariant default).** A track reaches APPROVED only by explicit human approval from a localization_reviewer or owner, after QC passes. |
+| BR-1103 | **Auto-publish policy (opt-in).** The owner may enable `loc.auto_publish` per (series, language, track type). It is audited, needs four-eyes, and expires after 90 days unless renewed. While enabled, a track with zero blocking QC issues is auto-APPROVED with `auto_approved = true` and is labelled per BR-1107. It cannot be enabled globally, or for series rated 18+. |
 | BR-1104 | The original-language version must be PUBLISHED no later than any localized version of the same episode. |
 | BR-1105 | Glossary lock: character names and glossary terms follow the series glossary per language. A deviation is a blocking QC issue. |
 | BR-1106 | **Localization QC (blocking)**: dialogue line count equals the source; speaker of each line equals the source speaker; each dubbed line's duration ≤ 115 % of its slot after retiming; true peak ≤ -1 dBTP; subtitle cue start within ±200 ms of the dubbed line start; each character uses the voice assigned for that language; reading speed ≤ 20 characters/s (≤ 10 for zh, ja, ko) (DASTOVIA defaults). Non-blocking warnings: back-translation similarity below threshold; untranslated-token detection. |
@@ -497,10 +525,10 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | ID | Rule |
 |---|---|
 | BR-1200 | **Budget scopes**: platform per calendar month (UTC); per project (lifetime); per episode; per job (max). Optional per-provider monthly cap. |
-| BR-1201 | **Default platform budget = USD 0 (invariant default).** Every job with estimated cost > 0 is blocked (`BUDGET_NOT_SET`) until a super admin sets a budget (brief section 2.5: no spending without authorization). Zero-cost jobs (self-hosted) are allowed. |
+| BR-1201 | **Default platform budget = USD 0 (invariant default).** Every job with estimated cost > 0 is blocked (`BUDGET_NOT_SET`) until the owner sets a budget (brief section 2.5: no spending without authorization). Zero-cost jobs (self-hosted) are allowed. |
 | BR-1202 | **Estimate** before submission = Σ (model unit price × units) using the model's current `price_version`. If pricing is unknown, the estimate is null and the job needs manual approval with an explicit cost cap. |
 | BR-1203 | **Reservation.** `reserve = estimate × 1.2` is atomically reserved against every scope. If any scope's `remaining < reserve`, the result is `BUDGET_EXCEEDED {scope}` and nothing is submitted. |
-| BR-1204 | Jobs with estimate > USD 5 (config `ai.job_approval_threshold_usd`), or that would push an episode over its budget, need approval: from a producer with budget permission within the project budget, otherwise from a super admin. |
+| BR-1204 | Jobs with estimate > USD 5 (config `ai.job_approval_threshold_usd`), or that would push an episode over its budget, need approval: from a producer with budget permission within the project budget, otherwise from the owner. |
 | BR-1205 | Alerts at 50 %, 80 % and 100 % of each scope. At 100 % new reservations are blocked; running jobs finish. |
 | BR-1206 | **Settlement.** Actual cost (provider-reported, or computed from metered usage) replaces the reservation and the remainder is released. Any overage is recorded and alerted. If a scope is now exceeded, BR-1205 applies. |
 | BR-1207 | Every attempt, including failed attempts the provider bills, writes a cost line: `job_id`, `attempt_no`, provider, model, `price_version`, units, estimated, actual, currency, `is_test`. |
@@ -529,11 +557,11 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | BR-1225 | After exhaustion the job is `FAILED_NEEDS_REVIEW`, the owner is notified and it goes to the DLQ (BR-1231). No further automatic action. |
 | BR-1226 | **No blind resubmission (invariant).** Before any retry of an attempt that may have been accepted, query provider status by provider job ID or idempotency key. If still unknown after 3 checks over 15 min: `UNKNOWN_NEEDS_RECONCILE`. Reconciliation polls for 24 h, then a human decides. The attempt is never resubmitted automatically. |
 | BR-1227 | Idempotency: the caller's job key dedupes job creation (same key gives the same job). Attempt key `{job_id}:{attempt_no}` is sent to providers that support idempotency. |
-| BR-1228 | Manual retry is allowed from `FAILED_NEEDS_REVIEW` or a QC rejection, as a new attempt with a new reservation. ≤ 5 manual retries per scene per day; more needs a super admin. |
+| BR-1228 | Manual retry is allowed from `FAILED_NEEDS_REVIEW` or a QC rejection, as a new attempt with a new reservation. ≤ 5 manual retries per scene per day; more needs the owner. |
 | BR-1229 | Max wall time per class (config, per-model override): text 2 min, image 5 min, TTS 5 min, video 30 min, lip sync 30 min, upscale 30 min. Then a BR-1226 status check. |
 | BR-1230 | **Circuit breaker** per (provider, model): opens on ≥ 50 % TRANSIENT failures over the last 20 calls within 10 min, or on any AUTH_OR_QUOTA error. Open for 5 min, then half-open with 1 probe (cheapest task type); success closes it. Open circuits are skipped by routing (BR-1240). |
 | BR-1231 | DLQ items are visible in Admin and never auto-replayed. |
-| BR-1232 | One user action may enqueue ≤ 50 generation jobs (for example "generate all scenes"); more needs a super admin. |
+| BR-1232 | One user action may enqueue ≤ 50 generation jobs (for example "generate all scenes"); more needs the owner. |
 
 ### 15.3 Routing
 
@@ -584,9 +612,9 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | BR-1410 | Legal documents (Terms, Privacy, Community Guidelines) are versioned `MAJOR.MINOR`. An acceptance record stores `{user_id, doc_type, version, locale, ts, platform, ip_hash}`. |
 | BR-1411 | A MAJOR change requires blocking re-acceptance at next app open or login, before any purchase, reward or unlock. A MINOR change shows an in-app notice only. |
 | BR-1412 | Users who decline re-acceptance may only export data or delete their account. |
-| BR-1420 | Max **5** active device sessions per account. Login on a 6th device prompts the user to sign one out (the oldest is suggested). |
-| BR-1421 | Max **2** concurrent streams per account (heartbeat every 30 s, lease TTL 60 s). A 3rd stream gets `409 STREAM_LIMIT` with an option to stop the others. |
-| BR-1430 | **Deletion**: `pending_deletion` immediately (sessions revoked); restorable by logging in within 30 days; at day 30, hard delete of PII, profile, history, unlocks and wallet (forfeited); payment and ledger records pseudonymized (tombstone ID) and retained per NFR-RET. Required by [S1][S6]. |
+| BR-1420 | Signed-in devices per account: `max_devices` of the plan (default **5**). Login on one more device prompts the user to sign one out (the oldest is suggested). |
+| BR-1421 | Concurrent streams per account: `max_streams` of the plan (Free 1, see BR-601; heartbeat every 30 s, lease TTL 60 s). One more gets `409 STREAM_LIMIT` with an option to stop the others. |
+| BR-1430 | **Deletion**: `pending_deletion` immediately (sessions revoked); restorable by logging in within 30 days; at day 30, hard delete of PII, profile, history, unlocks and wallet (forfeited); payment and ledger records pseudonymized (tombstone ID) and retained per NFR-RET. Rewarded unlocks and counters keep only the tombstone id, so deleting and registering again with a new account does not change the old day. Required by [S1][S6]. |
 | BR-1431 | Deletion is allowed with an active store subscription. The flow shows store cancellation steps. Later store events attach to the tombstone and never recreate the account. |
 | BR-1432 | **Data export**: at most 1 request per 7 days; delivered ≤ 30 days (target 72 h); link TTL 7 days; re-authentication required to download. |
 
@@ -600,23 +628,28 @@ Apple `RESCIND_CONSENT` [S2] (a guardian withdrew consent for a child): the acco
 | BR-1503 | ≤ 3 non-transactional pushes per user per day, and ≤ 1 promotion per day. |
 | BR-1504 | Every marketing email or push has an unsubscribe/settings link. Opt-out is effective ≤ 24 h. |
 | BR-1505 | Content is localized to the UI language. Push payloads contain no PII or tokens. |
-| BR-1506 | Campaigns targeting > 10,000 users need a super admin and are audited. |
+| BR-1506 | Campaigns targeting > 10,000 users need the owner and are audited. |
 
 ## 19. Configuration registry (defaults)
 
-All keys are changeable only by super admin unless noted. Every change is audited (BR-850).
+All keys are changeable only by the owner unless noted. Every change is audited (BR-850). Code: `packages/contracts/src/settings.ts`. Limits of rewarded unlocks are versioned rows (`rewarded_unlock_policies`) and benefits are columns of the plan, not settings.
 
 | Key | Default | Range / notes |
 |---|---|---|
 | `access.free_episode_count_default` | 10 | 0-10000 |
 | `access.premium_only_free_count_default` | 3 | 0-10000 |
 | `access.episode_price_default_coins` | 50 | 1-5000 |
-| `series.ads_per_unlock` (default) | 3 | 1-10 |
-| `ads.ad_unlocks_per_day` | 5 | 0-50 |
+| `rewarded_unlock_policies.daily_limit` | 15 | 0-100, per country and platform. Owner only (BR-217) |
+| `rewarded_unlock_policies.duration` | PERIOD 48 h | **FOUNDER** (BR-218) |
+| `platform.time_zone` | UTC | **FOUNDER** |
+| `rewards.unlock.reset_time_zone` | empty = platform zone | Asia/Bishkek is offered (BR-216) |
+| `ads.coin_rewards.enabled` | false | Takes slots of the daily limit (BR-517) |
 | `access.auto_unlock_daily_max` | 20 | 0-100 |
 | `economy.bonus_expiry_days.*` | 30 | 7-365 |
-| `economy.coin_packs` | BR-405 (**FOUNDER**) | Finance + super admin |
-| `economy.web_purchase_daily_max` | 5 purchases / USD 200 | Finance may change |
+| `economy.coin_packs` | BR-405 (**FOUNDER**) | Owner only |
+| `economy.web_purchase_daily_max` | 5 purchases / USD 200 | Owner only |
+| `payments.checkout_ttl_min` | 30 | 5-1440 |
+| `payments.gateway.retry_days` | [1, 3, 6] | BR-626 |
 | `rewards.daily.schedule` | [5,5,10,10,15,15,30] | 7 integers ≥ 0 |
 | `rewards.daily_earn_cap` | 300 | 0-10000 |
 | `rewards.claim_min_interval_h` | 12 | 1-23 |
@@ -624,27 +657,29 @@ All keys are changeable only by super admin unless noted. Every change is audite
 | `referral.referrer_reward` / `referee_reward` | 100 / 50 | ≥ 0 |
 | `referral.monthly_cap` / `lifetime_cap` | 10 / 50 | ≥ 0 |
 | `ads.rewarded.reward_amount` | 10 | 1-1000, per-country override |
-| `ads.rewarded.hourly_cap` / `daily_cap` / `cooldown_s` | 6 / 20 / 30 | |
+| `ads.rewarded.hourly_cap` / `daily_cap` / `cooldown_s` | 6 / 20 / 30 | Coin ads only |
 | `ads.rewarded.device_daily_cap` | 30 | |
 | `ads.rewarded.session_ttl_min` | 60 | 10-120 |
 | `ads.rewarded.allow_premium` | false | |
-| `ads.web_rewarded.enabled` | false | Web caps 2/h, 5/day |
+| `ads.web_rewarded.enabled` | false | Needs a network with verifiable callback (BR-520) |
 | `ads.interstitial.every_n_boundaries` / `min_gap_min` | 3 / 5 | Minors: gap 10 |
-| `premium.web_grace_days` / `web_hold_until_day` | 7 / 30 | |
+| `subscription_plans.grace_days` / `premium.web_hold_until_day` | 7 / 30 | The grace period belongs to the plan |
 | `premium.family_sharing` | false | **FOUNDER** |
 | `guest.session_ttl_days` | 90 | |
 | `guest.max_rating` | 16+ | |
 | `guest.wallet_enabled` | false | GUEST-006 |
 | `account.min_age` | 13 | Per country |
-| `account.max_devices` / `max_streams` | 5 / 2 | |
-| `admin.four_eyes.coin_grant_threshold` | 5000 | |
+| `subscription_plans.max_devices` / `max_streams` | 5 / 1-4 | Per plan (BR-601) |
+| `analytics.valid_view` | 10 s, 30 %, 30 min | BR-765 |
+| `auth.reauth_max_age_min` / `auth.reauth_report_max_age_min` | 5 / 30 | BR-858 |
+| `admin.four_eyes.coin_grant_threshold` | 5000 | 0-5000, can only be lowered |
 | `admin.four_eyes.refund_threshold_usd` | 100 | |
 | `rec.weights` | BR-903 | Sum = 1.0 |
 | `rec.exploration_every_n` | 10 | |
 | `ai.budget.platform_monthly_usd` | 0 | **FOUNDER** sets |
 | `ai.job_approval_threshold_usd` | 5 | |
 | `ai.reservation_factor` | 1.2 | 1.0-2.0 |
-| `ai.job_cost_cap_factor` | 2.0 | 1.0-5.0 |
+| `ai.job_cost_cap_factor` | 2.0 | 1.0-2.0 |
 | `ai.retries.cheap` / `ai.retries.expensive` | 3 / 2 | ≤ 5 / ≤ 3 |
 | `ai.fallback.max_cost_factor` | 1.5 | |
 | `ai.circuit.fail_ratio` / `window_calls` / `open_min` | 0.5 / 20 / 5 | |
@@ -661,7 +696,7 @@ Each vector is Given / When / Then. Each maps to at least one automated test in 
 |---|---|---|---|---|
 | TV-01 | BR-101/102/203 | Series free count 10; guest | Guest opens Ep 10, then Ep 11 | Ep 10 `ALLOW(FREE)` + token. Ep 11 `LOCKED{requires_account:true}` and no token issued |
 | TV-02 | BR-104 | Free count 10; Ep 5 override LOCKED | Viewer with no grants opens Ep 5 | `LOCKED`, offers include `COINS(50)` |
-| TV-03 | BR-106 | Free count 10; user U has `max_position = 30 s` on Ep 9, none on Ep 10 | Admin sets free count to 8 | U: Ep 9 `ALLOW(UNLOCK)` (unlock source POLICY_GRANDFATHER, 0 coins). Ep 10 `LOCKED`. User V (no progress): Ep 9 `LOCKED` |
+| TV-03 | BR-106 | Free count 10; user U has `max_position = 30 s` on Ep 9, none on Ep 10 | Admin sets free count to 8 | U: Ep 9 `ALLOW(GRANTED_UNLOCK)` (unlock source POLICY_GRANDFATHER, 0 coins). Ep 10 `LOCKED`. User V (no progress): Ep 9 `LOCKED` |
 | TV-04 | BR-310/312/352 | Lots: B1 bonus 20 (exp D+2), B2 bonus 30 (exp D+10), P1 purchased 100 (created D-5), P2 purchased 50 (created D-1); balance 200 | Unlock price 60 | Consumes B1 20, B2 30, P1 10. 3 ledger rows with one operation_id; balances 200→180→150→140. P1.remaining = 90 |
 | TV-05 | BR-322 | Bonus lot of 40 expires at T; no other coins; price 40 | Unlock at T-1 ms; separately, unlock at T | First succeeds. Second returns `402 INSUFFICIENT_COINS`, and the expiry job writes `EXPIRY -40` |
 | TV-06 | BR-357/205 | Balance 50; price 50 | Two concurrent unlocks of Ep 12 with different keys | Exactly one debit of 50. The other returns `ALREADY_ENTITLED, debited 0`. Final balance 0; one unlock row |
@@ -669,7 +704,7 @@ Each vector is Given / When / Then. Each maps to at least one automated test in 
 | TV-08 | BR-354 | Unlock succeeded with key K | Same request replayed with K; then K with a different episode | First replay: identical response, ledger row count unchanged. Second: `409 IDEMPOTENCY_CONFLICT` |
 | TV-09 | BR-505/508 | Valid SSV callback `transaction_id = X` | Delivered 5 times | One `BONUS_CREDIT +10`; five HTTP 200 responses; session CREDITED |
 | TV-10 | BR-503 | Callback with `custom_data` = an unknown session ID | Received | No credit; HTTP 200; logged REJECTED(unknown_session) |
-| TV-11 | BR-510 | 6 rewarded sessions credited in the last 60 min | User requests a new session | `429 AD_CAP_HOURLY {retry_after}` |
+| TV-11 | BR-510 | Coin ads are on; 6 coin sessions credited in the last 60 min | User requests a new session | `429 AD_CAP_HOURLY {retry_after}` |
 | TV-12 | BR-452/454/455 | `reward_timezone = Asia/Tashkent` (UTC+5); claimed at 2026-12-16 23:30 local (18:30Z), streak 3 | Claim at 2026-12-17 08:00 local; again at 11:30 local | 08:00 → `409` (opens 11:30 local = 06:30Z). 11:30 → success, streak 4, +10 coins |
 | TV-13 | BR-455 | Last claim on reward day D-2 | Claim on D | streak = 1, +5 |
 | TV-14 | BR-701 | Lot P1 (550 purchased, remaining 100), bonus lot 30, lot P2 purchased 1150 | Apple REFUND for P1 | Clawback 550 = 100 (P1) + 30 (bonus) + 420 (P2). P2 remaining 730; debt 0 |
@@ -682,7 +717,7 @@ Each vector is Given / When / Then. Each maps to at least one automated test in 
 | TV-21 | BR-752/762 | Guest progress Ep 3: pos 40 s (`client_ts` 10:00). Account progress Ep 3: pos 100 s (`client_ts` 09:00), completed false | Merge | pos 40 s, `max_position` 100 s, completed false; guest session MERGED |
 | TV-22 | BR-753 | Guest session G already merged into account A | Account B logs in on the device | No merge offer; API merge attempt → `409 MERGE_NOT_AVAILABLE` |
 | TV-23 | BR-801/803/805 | Apple Sandbox transaction for the 550 pack | Processed in production by an allow-listed tester | TEST lot 550 (VYT). Finance revenue report for the day unchanged (0) |
-| TV-24 | BR-853/854 | Finance admin F1 | Grants 6,000 coins to user U; F1 tries to approve | Request PENDING_APPROVAL; F1 approval → `403 SELF_APPROVAL_FORBIDDEN`; F2 approval → credited BONUS 6,000 with audit rows |
+| TV-24 | BR-853/854/859 | Finance manager F1, owner O | F1 grants 6,000 coins to user U; F1, then finance manager F2, then O try to approve. Later O grants 6,000 coins to U, and then to O | Request PENDING_APPROVAL; F1 → `403 SELF_APPROVAL_FORBIDDEN`; F2 → `403 FORBIDDEN`; O → credited BONUS 6,000 with audit rows. The grant of O runs at once with `is_owner_decision`. The grant to O itself → `403 SELF_TARGET_FORBIDDEN` |
 | TV-25 | BR-906 | Scored list top 6: S1e1, S1e2, S2e1, S1e3, S3e1, S4e1, all genre Drama except S4 Comedy | Re-rank | Greedy output: S1e1, S2e1, S1e2, S4e1, S3e1 (genre constraint relaxed: no candidate satisfied both), S1e3 (genre relaxed again). No adjacent same series; ≤ 2 per series in every 5-window |
 | TV-26 | BR-1201/1203 | Platform budget 0 | Submit video job, estimate USD 2 | `BUDGET_NOT_SET`; nothing submitted |
 | TV-27 | BR-1203 | Platform budget 100, spent 95 | Job estimate USD 5 (reserve 6) | `BUDGET_EXCEEDED{scope: platform}` |
@@ -693,4 +728,19 @@ Each vector is Given / When / Then. Each maps to at least one automated test in 
 | TV-32 | BR-1001 | Episode with all gates except G6 | Admin clicks Publish | `409 GATE_NOT_PASSED{G6}`; still unpublished |
 | TV-33 | BR-260 | User U unlocked Ep 30 for 50 coins (30 bonus + 20 purchased), watched 40 %; user V unlocked and watched 95 % | Ep 30 set REMOVED | U refunded 30 bonus (new expiry ≥ now + 7 d) + 20 purchased; V gets nothing |
 | TV-34 | BR-1401 | Age gate entry gives age 12 | Submit | Registration refused; no DOB persisted; gate blocked 24 h on the device |
-| TV-35 | BR-214 | Ep 12 ads_per_unlock 3 | 3 ad sessions credited at t, t+10 min, t+50 min | Unlock created at the 3rd (within 60 min of the first). If the 3rd lands at t+61 min: no unlock, progress reset |
+| TV-35 | BR-214/216 | Limit 15, fresh account | 1st verified ad for Ep 12 | UNLOCKED, counter 0 → 1, "14 remaining", `access_expires_at` = now + 48 h, playback token issued |
+| TV-36 | BR-216 | 14 unlocks used today | 15th and then 16th verified ad | 15th: UNLOCKED, 14 → 15, 0 remaining. 16th: refused at the start with `429 REWARD_LIMIT_REACHED`; a proof that still arrives ends REJECTED / LIMIT_REACHED |
+| TV-37 | BR-216 | 15 used; reset zone Asia/Bishkek | Request at 23:59:59 and at 00:00:00 Bishkek time (17:59:59Z, 18:00:00Z) | First refused, second starts with 15 remaining |
+| TV-38 | BR-216 | 15 used | Owner changes the zone to UTC and back; the user logs out, reinstalls, uses a second device and another IP | Still 0 remaining until the window that was open ends |
+| TV-39 | BR-216/505 | 40 attempts with valid proofs for 40 episodes | 40 connections complete them at the same moment | Exactly 15 UNLOCKED with slots 1-15, 25 LIMIT_REACHED. Proven in SQL: `apps/backend/prisma/sql/reward-limit.proof.mjs` |
+| TV-40 | BR-505 | One attempt | The same callback arrives 40 times at once | 1 UNLOCKED, 39 ALREADY_DONE, counter +1 |
+| TV-41 | BR-219 | Ep 12 unlocked by an ad 10 h ago (48 h) | User opens Ep 12, then asks for an ad for it | `ALLOW(AD_UNLOCK, until)`; `409 ALREADY_ENTITLED`, counter unchanged |
+| TV-42 | BR-254 | Ep 12 unlocked by an ad 48 h and 1 s ago | User opens Ep 12 | `LOCKED`; the ad offer is available again |
+| TV-43 | BR-214/503 | Attempt in AD_SHOWN | The client reports `EARNED`; no callback arrives for 60 min | VERIFICATION_PENDING, then EXPIRED. Never unlocked, counter unchanged |
+| TV-44 | BR-503/520 | Web, only Yandex configured | User opens a locked episode | No REWARDED_AD offer |
+| TV-45 | BR-113/214 | Film F with ad unlock | One verified ad | Scope FILM: the whole film is open for 48 h, counter +1 |
+| TV-46 | BR-517 | Coin ads on; 10 unlocks and 5 coin ads today | One more ad of either kind | `429 REWARD_LIMIT_REACHED` |
+| TV-47 | BR-601/1421 | Standard plan, 2 streams | Third stream; STANDARD title; PREMIUM_ONLY title | `409 STREAM_LIMIT`; `ALLOW(PREMIUM)`; `LOCKED_PREMIUM` with `fromTier = PREMIUM` |
+| TV-48 | BR-416 | Order 350.00 KGS | Signed callback says paid, the API of the provider says 3.50 KGS | No credit, alert, session stays open for review |
+| TV-49 | BR-890 | Payments net USD 100; ads finalized USD 20; ads reported, not finalized USD 30 | Owner overview | Net revenue 120 confirmed; 30 as a separate estimate; no 150 anywhere |
+| TV-50 | BR-892 | Payout report misses one payment and has another fee | Import | Payout saved; two reconciliation items; no payment or wallet changed |

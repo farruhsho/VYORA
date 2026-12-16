@@ -99,14 +99,42 @@ test('the permission matrix is complete and safe', () => {
     const spec = c.permissionSpec(key);
     assert.ok(key.length <= 96 && spec.domain.length <= 32, key);
     const holders = c.ROLE_KEYS.filter((role) => c.DEFAULT_ROLE_PERMISSIONS[role].includes(key));
-    assert.ok(holders.includes('super_admin'), key);
-    if (spec.superAdminOnly) assert.deepEqual(holders, ['super_admin'], key);
+    assert.ok(holders.includes('owner'), key);
+    if (spec.ownerOnly) assert.deepEqual(holders, ['owner'], key);
   }
   for (const role of c.ROLE_KEYS) {
     const keys = c.DEFAULT_ROLE_PERMISSIONS[role];
     assert.equal(new Set(keys).size, keys.length, role);
     for (const key of keys) assert.ok(c.PermissionKeySchema.safeParse(key).success, `${role}: ${key}`);
   }
+});
+
+test('brief 6: money settings belong to the owner, with re-authentication and an audit record', () => {
+  const owner = [
+    'economy.config.edit',
+    'economy.price.edit',
+    'economy.reward_limit.edit',
+    'platform.payment_provider.manage',
+    'platform.ads.edit',
+    'finance.report.read',
+    'finance.report.export',
+    'finance.approval.decide',
+  ];
+  for (const key of owner) {
+    const spec = c.permissionSpec(key);
+    assert.ok(spec.ownerOnly && spec.sensitive, key);
+  }
+  each((route) => {
+    if (typeof route.auth !== 'object') return [];
+    const names = [route.auth.permission].flat();
+    if (!names.every((name) => owner.includes(name))) return [];
+    // Full reports: a longer re-authentication window, and every look is recorded. Configuration may be read without.
+    const needsReauth = route.method !== 'GET' || names.includes('finance.report.read');
+    return [
+      needsReauth && !route.reauth && 'owner action without re-authentication',
+      needsReauth && !route.audited && 'owner action without audit record',
+    ];
+  });
 });
 
 test('permission scope: own, any, denied', () => {
@@ -129,7 +157,8 @@ test('settings: every default is inside its bounds, and bad values are refused',
   assert.throws(() => c.parseSetting('access.episode_price_default_coins', 0));
   assert.throws(() => c.parseSetting('loc.auto_publish', true));
   assert.throws(() => c.parseSetting('rec.weights', { ...c.SETTINGS['rec.weights'].default, cont: 0.9 }));
-  assert.equal(c.settingPermission('economy.coin_packs'), 'economy.purchase_config.edit');
+  assert.equal(c.settingPermission('economy.coin_packs'), 'economy.price.edit');
+  assert.equal(c.settingPermission('rewards.unlock.reset_time_zone'), 'economy.reward_limit.edit');
 });
 
 test('client events: bad entries are reported one by one, server events are refused', () => {

@@ -1,8 +1,9 @@
 /**
- * Coin store, premium plans, checkout, store purchases, subscriptions, purchase history.
+ * Coin store, plans, checkout, store purchases, subscriptions, purchase history.
  * Schemas for routes/monetization.routes.ts. Name prefixes: Product*, Plan*, Checkout*, Purchase*, Subscription*, Premium*. Conventions: README.md.
  *
- * Apps sell through Apple and Google only, the web through the payment provider (BR-400). Coins and Premium appear after
+ * Apps sell through Apple and Google, the web through the payment providers that are configured for the country: Stripe or
+ * the hosted page of a bank (BR-400, BR-417). Card data never reaches this API. Coins and plans appear after
  * the server verified the purchase itself (BR-401); what a client reports only starts that check. The platform of a call
  * is the X-Client-Platform header, the region is decided by the server.
  */
@@ -19,11 +20,16 @@ import {
 } from './common';
 import {
   BillingStoreSchema,
+  CheckoutStatusSchema,
   EntitlementSourceSchema,
   EntitlementStateSchema,
   PaymentKindSchema,
+  PaymentMethodKindSchema,
   PaymentStatusSchema,
+  PlanAdExperienceSchema,
+  PlanContentAccessSchema,
   PlanPeriodSchema,
+  PlanTierSchema,
   RefundStatusSchema,
 } from './generated/enums';
 import { WalletSchema } from './wallet';
@@ -60,7 +66,13 @@ export const ProductOfferSchema = z.discriminatedUnion('store', [
     basePlanId: z.string().nullable(),
     offerId: z.string().nullable(),
   }),
-  z.object({ store: z.literal('STRIPE'), price: MoneySchema, taxInclusive: z.boolean() }),
+  z.object({
+    store: z.literal('WEB'),
+    price: MoneySchema,
+    /** Crossed-out earlier price of a discount. */
+    compareAt: MoneySchema.nullable(),
+    taxInclusive: z.boolean(),
+  }),
 ]);
 export type ProductOffer = z.infer<typeof ProductOfferSchema>;
 
@@ -74,6 +86,26 @@ export const ProductAccountBindingSchema = z.discriminatedUnion('store', [
 ]);
 export type ProductAccountBinding = z.infer<typeof ProductAccountBindingSchema>;
 
+/** One way to pay on the web, best first. `key` goes back with the checkout. */
+export const ProductPaymentOptionSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  /** Logos to show, for example VISA, MASTERCARD, ELCARD. */
+  methods: z.array(PaymentMethodKindSchema),
+  /** False = cannot be used for a plan that renews. */
+  supportsRenewal: z.boolean(),
+  /** Sandbox: pays with test cards and credits test coins only. */
+  isTestMode: z.boolean(),
+});
+export type ProductPaymentOption = z.infer<typeof ProductPaymentOptionSchema>;
+
+/**
+ * Price, period, date of the first charge and how to cancel, shown before a plan that renews is bought. `version` goes
+ * back with the checkout as the consent (BR-626).
+ */
+export const ProductRenewalTermsSchema = z.object({ version: z.string(), text: z.string() });
+export type ProductRenewalTerms = z.infer<typeof ProductRenewalTermsSchema>;
+
 /** Unticked checkbox for EU web customers (BR-410). `version` goes back with the checkout. */
 export const ProductWithdrawalTextSchema = z.object({ version: z.string(), text: z.string() });
 export type ProductWithdrawalText = z.infer<typeof ProductWithdrawalTextSchema>;
@@ -82,6 +114,8 @@ const STORE_SHAPE = {
   availability: ProductAvailabilitySchema,
   /** Null on the web and for guests. */
   accountBinding: ProductAccountBindingSchema.nullable(),
+  /** Web only; empty in apps. */
+  paymentOptions: z.array(ProductPaymentOptionSchema),
   /** Null = no acknowledgement is needed. */
   withdrawalText: ProductWithdrawalTextSchema.nullable(),
 } as const;
@@ -104,19 +138,26 @@ export type ProductCoinPackList = z.infer<typeof ProductCoinPackListSchema>;
 // ---- plans -------------------------------------------------------------------------------------
 
 export const PlanBenefitsSchema = z.object({
-  /** Every eligible episode without coins. */
-  unlimitedEligibleAccess: z.boolean(),
-  adFree: z.boolean(),
-  premiumSeries: z.boolean(),
+  /** FREE_ONLY, the SELECTED titles of the plan, STANDARD (all but premium-only titles) or ALL (BR-601). */
+  contentAccess: PlanContentAccessSchema,
+  adExperience: PlanAdExperienceSchema,
   earlyAccess: z.boolean(),
   maxQualityHeight: z.int(),
+  /** Streams at the same time. */
+  maxStreams: z.int().min(1),
+  maxDevices: z.int().min(1),
+  /** The plan includes downloads. Offer them only where the app has the feature. */
+  downloadsAllowed: z.boolean(),
 });
 export type PlanBenefits = z.infer<typeof PlanBenefitsSchema>;
 
 export const PlanSchema = z.object({
   id: IdSchema,
+  tier: PlanTierSchema,
   name: z.string(),
   description: z.string().nullable(),
+  /** Additional benefits in words, one line each. */
+  extraBenefits: z.array(z.string()),
   period: PlanPeriodSchema,
   /** Length of a CUSTOM period or a pass. */
   periodDays: z.int().min(1).nullable(),
@@ -124,14 +165,21 @@ export const PlanSchema = z.object({
   isAutoRenewing: z.boolean(),
   /** On the web 0 when the account had its trial (BR-607). In apps the store decides who gets one. */
   trialDays: z.int().min(0),
+  /** Days of access while a failed renewal is tried again. */
+  graceDays: z.int().min(0),
   benefits: PlanBenefitsSchema,
   /** Coins per paid period (BR-601). */
   monthlyBonusCoins: CoinsSchema,
-  offer: ProductOfferSchema,
+  /** Null for the FREE plan, which everybody has. */
+  offer: ProductOfferSchema.nullable(),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 
-export const PlanListSchema = z.object({ ...STORE_SHAPE, items: z.array(PlanSchema) });
+export const PlanListSchema = z.object({
+  ...STORE_SHAPE,
+  renewalTerms: ProductRenewalTermsSchema.nullable(),
+  items: z.array(PlanSchema),
+});
 export type PlanList = z.infer<typeof PlanListSchema>;
 
 // ---- premium state -----------------------------------------------------------------------------
@@ -141,6 +189,7 @@ export const PremiumEntitlementSchema = z.object({
   source: EntitlementSourceSchema,
   /** Access only in ACTIVE and GRACE (BR-603). Cancelled = ACTIVE with `autoRenew` false. */
   state: EntitlementStateSchema,
+  tier: PlanTierSchema,
   planName: z.string().nullable(),
   /** Where it was bought; null for promotions and gifts from support. */
   store: BillingStoreSchema.nullable(),
@@ -151,7 +200,7 @@ export const PremiumEntitlementSchema = z.object({
   graceEndsAt: IsoDateTimeSchema.nullable(),
   pausedUntil: IsoDateTimeSchema.nullable(),
   accessUntil: IsoDateTimeSchema.nullable(),
-  /** Set for subscriptions; STRIPE ones are managed with the /subscriptions/web routes. */
+  /** Set for subscriptions; those bought on the web are managed with the /subscriptions/web routes. */
   subscriptionId: IdSchema.nullable(),
   /** Plan that starts at `periodEnd` after a downgrade (BR-613). */
   nextPlanName: z.string().nullable(),
@@ -167,8 +216,10 @@ export type PremiumEntitlement = z.infer<typeof PremiumEntitlementSchema>;
 export const PremiumOverviewSchema = z.object({
   isActive: z.boolean(),
   accessUntil: IsoDateTimeSchema.nullable(),
-  /** Union of the active plans; null without Premium. */
-  benefits: PlanBenefitsSchema.nullable(),
+  /** The best active plan; FREE without one. */
+  tier: PlanTierSchema,
+  /** What applies now: the union of the active plans, or the benefits of the FREE plan. */
+  benefits: PlanBenefitsSchema,
   items: z.array(PremiumEntitlementSchema),
 });
 export type PremiumOverview = z.infer<typeof PremiumOverviewSchema>;
@@ -211,9 +262,11 @@ export type PurchaseRefundResult = z.infer<typeof PurchaseRefundResultSchema>;
 // ---- web checkout ------------------------------------------------------------------------------
 
 const WEB_CHECKOUT_SHAPE = {
+  /** `key` of a payment option. Absent = the first one. */
+  paymentOption: z.string().min(1).max(48).optional(),
   /** `version` of the ticked withdrawal text. Missing although needed: WITHDRAWAL_ACK_REQUIRED. */
   withdrawalTextVersion: z.string().min(1).max(16).optional(),
-  /** Page to return to, with `?payment={id}` added. */
+  /** Page to return to, with `?checkout={id}` added. */
   returnPath: InternalPathSchema.optional(),
 } as const;
 
@@ -223,21 +276,37 @@ export type CheckoutCoinPackRequest = z.infer<typeof CheckoutCoinPackRequestSche
 export const CheckoutSubscriptionRequestSchema = z.strictObject({
   planId: IdSchema,
   ...WEB_CHECKOUT_SHAPE,
+  /** `version` of the accepted renewal terms. Missing for a plan that renews: RENEWAL_CONSENT_REQUIRED. */
+  renewalTermsVersion: z.string().min(1).max(16).optional(),
   /** "Buy anyway" in the double-billing warning. Without it a second renewing subscription answers CONFLICT (BR-611). */
   acceptDoubleBilling: z.boolean().default(false),
 });
 export type CheckoutSubscriptionRequest = z.infer<typeof CheckoutSubscriptionRequestSchema>;
 
 /**
- * Page of the payment provider; DASTOVIA never sees card data. Coming back proves nothing: poll `monetization.getPayment`
- * until COMPLETED.
+ * Page of the payment provider; DASTOVIA never sees card data. Coming back proves nothing: poll `monetization.getCheckout`
+ * until it is COMPLETED.
  */
 export const CheckoutSessionSchema = z.object({
-  paymentId: IdSchema,
+  id: IdSchema,
   url: UrlSchema,
+  /** Null = open `url`. Some banks expect a form: POST these hidden fields to `url`. */
+  formFields: z.record(z.string(), z.string()).nullable(),
   expiresAt: IsoDateTimeSchema,
 });
 export type CheckoutSession = z.infer<typeof CheckoutSessionSchema>;
+
+/** COMPLETED only after the server verified the payment at the provider (BR-401). */
+export const CheckoutStateSchema = z.object({
+  id: IdSchema,
+  status: CheckoutStatusSchema,
+  /** Set when COMPLETED. */
+  payment: PurchaseSchema.nullable(),
+  /** Reason in a form that can be shown: `DECLINED`, `THREE_DS_FAILED`, `TIMEOUT`, `PROVIDER_ERROR`. */
+  failureCode: z.enum(['DECLINED', 'THREE_DS_FAILED', 'TIMEOUT', 'PROVIDER_ERROR']).nullable(),
+  expiresAt: IsoDateTimeSchema,
+});
+export type CheckoutState = z.infer<typeof CheckoutStateSchema>;
 
 // ---- store purchases ---------------------------------------------------------------------------
 
@@ -281,7 +350,7 @@ export const PurchaseRestoreRequestSchema = z.discriminatedUnion('store', [
     signedTransactions: z.array(signedTransaction).max(100),
   }),
   z.strictObject({ store: z.literal('GOOGLE'), purchases: z.array(googlePurchase).max(100) }),
-  z.strictObject({ store: z.literal('STRIPE') }),
+  z.strictObject({ store: z.literal('WEB') }),
 ]);
 export type PurchaseRestoreRequest = z.infer<typeof PurchaseRestoreRequestSchema>;
 

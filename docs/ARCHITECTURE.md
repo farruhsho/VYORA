@@ -1,6 +1,6 @@
 # DASTOVIA architecture
 
-Status: design baseline, 2026-12-16. Owner: Chief Software Architect. Engineers build from this file and [DATABASE.md](DATABASE.md) in parallel, so names and signatures here are binding. Change them here first. The product is DASTOVIA (D-016); code identifiers here are spelled as they are in the repository, and the planned rename pass converts both together.
+Status: design baseline, 2026-12-16, amended on 2026-12-17 for founder brief 6 (rewarded unlocks, films, plans, owner, payment providers, settlements). Owner: Chief Software Architect. Engineers build from this file and [DATABASE.md](DATABASE.md) in parallel, so names and signatures here are binding. Change them here first. The product is DASTOVIA (D-016); code identifiers are neutral (`@platform/*`, `app_*`, `App*`, D-019).
 
 Authorities, not repeated here: scope in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), rules (`BR-*`) in [BUSINESS_RULES.md](BUSINESS_RULES.md), user rules (`UR-*`) in [design/USER_FLOWS.md](design/USER_FLOWS.md), settled decisions (`D-*`) in [DECISIONS.md](DECISIONS.md), API contract in [`packages/contracts`](../packages/contracts/README.md), tables in `apps/backend/prisma/schema.prisma` and `prisma/sql/*.sql`. Permissions, settings, error codes and events live in `permissions.ts`, `settings.ts`, `errors.ts` and `events.ts` of the contracts package.
 
@@ -14,11 +14,12 @@ Contents: [1 Context](#1-context-and-containers) · [2 Process roles](#2-process
 flowchart LR
   viewer([Viewer or guest]) --> P
   creator([Creator, reviewer]) --> P
-  staff([Staff and super admin]) --> P
+  staff([Owner and staff]) --> P
   P[DASTOVIA platform]
   P <--> stores[Apple App Store, Google Play]
-  P <--> psp[Stripe]
-  P <--> ads[AdMob, Google Ad Manager]
+  P <--> psp[Payment gateways of banks, Stripe]
+  P <--> ads[AdMob, Google Ad Manager, other ad networks]
+  P <-- files --- bank[Settlement reports, bank statements]
   P <--> ai[AI providers and local engines]
   P <--> social[Instagram, YouTube, TikTok]
   P --> mail[SMTP, FCM, APNs]
@@ -98,7 +99,7 @@ apps/backend/src/
 ### 3.2 Rules
 
 1. A module imports only modules with a **lower layer number**. That makes cycles impossible. A lint rule on import paths enforces the table below.
-2. Each table has **one writer**, its owner. Other modules call the owner's service, also for reading. Every module from layer 2 up may import `analytics`. Read-only exceptions: `analytics`, `finance` and `admin` may read any table; `access` reads `promotions` and `promotion_targets`.
+2. Each table has **one writer**, its owner. Other modules call the owner's service, also for reading. Every module from layer 2 up may import `analytics`. Read-only exceptions: `analytics`, `finance` and `admin` may read any table; `access` reads `promotions`, `promotion_targets`, `rewarded_unlocks` and `plan_content_items`.
 3. When a lower module needs a higher one, it declares a registry or port and the higher module registers itself at start (section 4.10).
 4. Services take `tx: Tx` when they must join the caller's transaction. Nothing calls the network inside a transaction.
 5. Reactions in another module go through domain events (section 6), never through a direct call upward.
@@ -107,42 +108,44 @@ apps/backend/src/
 
 | L | Module | Responsibility | May import | Binds contract routes of | Owns tables |
 |---|---|---|---|---|---|
-| 0 | `kernel` | Section 4 | - | - | `audit_logs` `platform_settings` `feature_flags` `security_events` `dead_letter_jobs` `metric_samples` `email_outbox` `dev_mailbox` |
+| 0 | `kernel` | Section 4 | - | - | `audit_logs` `platform_settings` `feature_flags` `security_events` `dead_letter_jobs` `metric_samples` `email_outbox` `dev_mailbox` `integration_credentials` |
 | 1 | `approvals` | Four-eyes requests and their execution | kernel | admin (approvals) | `approvals` |
 | 1 | `auth` | Accounts, sessions, guests, MFA, OAuth, devices, roles | kernel | auth, users (sessions, password, email change, linked accounts) | `users` `oauth_accounts` `roles` `permissions` `role_permissions` `user_role_assignments` `devices` `device_account_links` `sessions` `refresh_tokens` `guest_sessions` `email_tokens` `mfa_recovery_codes` |
 | 1 | `webhooks` | Raw intake, deduplication, dispatch | kernel | webhooks | `webhook_events` `webhook_event_states` |
-| 1 | `analytics` | Event ingestion, rollups, dashboards | kernel | analytics | `analytics_events` `analytics_daily_metrics` `series_stats_daily` |
+| 1 | `analytics` | Event ingestion, rollups, dashboards | kernel | analytics | `analytics_events` `analytics_daily_metrics` `series_stats_daily` `episode_stats_daily` |
 | 2 | `users` | Profile, preferences, consent, legal, export, deletion | auth | users (rest), admin (data requests, legal documents, testers) | `profiles` `consent_records` `legal_documents` `legal_acceptances` `data_requests` `tester_allowlist` |
 | 2 | `media` | Uploads, scanning, encodes, tracks, render jobs, technical QC | webhooks | media (except asset rights) | `media_assets` `episode_assets` `video_assets` `video_renditions` `audio_tracks` `subtitle_tracks` `render_jobs` `qc_reports` `upload_scans` |
-| 3 | `catalog` | Series, seasons, episodes, taxonomy, publication state, search | media | admin (series, episodes, genres, collections, home rails) | `languages` `genres` `genre_translations` `series_genres` `collections` `collection_translations` `collection_items` `series` `series_translations` `series_country_ratings` `seasons` `episodes` `episode_translations` |
+| 3 | `catalog` | Series and films, seasons, episodes, taxonomy, bundles, publication state, search | media | admin (series, episodes, genres, collections, bundles, home rails) | `languages` `genres` `genre_translations` `series_genres` `collections` `collection_translations` `collection_items` `series` `series_translations` `series_country_ratings` `seasons` `episodes` `episode_translations` `content_bundles` `content_bundle_translations` `content_bundle_items` |
 | 3 | `security` | Risk scoring, security center, scan release, webhook and dead-letter replay, system health | auth, media, webhooks | security | `risk_flags` |
 | 3 | `rights` | Rights records, voice consents, likeness releases | media | moderation (rights records), media (asset rights) | `copyright_records` `voice_consents` `likeness_releases` |
-| 3 | `ai` | AI gateway (section 12) | media, approvals, webhooks | ai | `ai_providers` `provider_credentials` `ai_models` `ai_model_prices` `ai_model_circuits` `ai_configurations` `ai_configuration_fallbacks` `prompt_templates` `prompt_template_versions` `ai_budgets` `ai_budget_reservations` `generation_jobs` `generation_attempts` `generation_cost_lines` `generation_results` |
+| 3 | `ai` | AI gateway (section 12) | media, approvals, webhooks | ai | `ai_providers` `provider_credentials` `ai_models` `ai_model_prices` `ai_model_circuits` `ai_configurations` `ai_configuration_fallbacks` `prompt_templates` `prompt_template_versions` `ai_budgets` `ai_budget_reservations` `generation_jobs` `generation_attempts` `generation_cost_lines` `generation_results` `ai_safety_terms` |
 | 4 | `access` | Access resolver, unlock rows, grants, entitlement state | auth, users, catalog, approvals | playback (`getEpisodeAccess`), admin (series and episode access fields, grants) | `episode_unlocks` `guest_grants` `access_grants` `entitlements` `entitlement_events` |
 | 4 | `engagement` | Likes, favorites, follows, comments, shares | auth, users, catalog | engagement | `favorites` `likes` `follows` `comments` |
 | 4 | `studio-core` | Projects, members, stage engine, gates, rights checklist, comments | users, catalog, rights, media, ai | studio (projects, gates, comments), admin (rights checklist) | `production_projects` `project_members` `production_stage_runs` `gate_approvals` `rights_checklists` `studio_comments` |
 | 4 | `seo` | Page metadata, index gate, redirects, editorial pages | catalog, ai | seo | `seo_pages` `slug_redirects` `editorial_pages` `editorial_page_translations` `search_performance_daily` |
 | 5 | `wallet` | Coins: lots, ledger, unlock purchase, debt | users, access, catalog, approvals | wallet (balance, ledger, unlocked lists), finance (wallet overrides) | `coin_wallets` `coin_lots` `coin_operations` `coin_transactions` `wallet_debt_ledger` |
 | 5 | `characters` | Character Bible, identity lock, references, voices, checks | studio-core, ai, media, rights | characters | `characters` `character_relationships` `character_references` `character_provider_assets` `character_identity_versions` `character_outfits` `character_identity_checks` `voice_profiles` `character_voice_assignments` |
-| 5 | `moderation` | Reports, cases, copyright, strikes, appeals, support tickets | auth, users, catalog, engagement, rights, security, media | moderation (rest), engagement (reports, tickets), admin (tickets) | `reports` `moderation_cases` `moderation_actions` `moderation_appeals` `copyright_notices` `copyright_strikes` `support_tickets` |
+| 5 | `moderation` | Reports, cases, copyright, strikes, appeals, support tickets | auth, users, catalog, engagement, rights, security, media | moderation (rest), engagement (reports, tickets), admin (tickets) | `reports` `moderation_cases` `moderation_actions` `moderation_appeals` `copyright_notices` `copyright_strikes` `support_tickets` `support_ticket_messages` |
 | 5 | `notifications` | Inbox, push, campaigns. Reacts to events; no module calls it | users, engagement, catalog, webhooks, approvals | notifications | `notifications` `notification_deliveries` `push_tokens` `notification_preferences` `notification_campaigns` |
 | 6 | `playback` | Tokens, stream leases, progress with auto-unlock, history, the unlock endpoint | auth, users, access, wallet, catalog, media | playback (rest), wallet (`unlockEpisode`) | `playback_sessions` `watch_progress` `watch_history` |
 | 6 | `rewards` | Daily bonus, tasks, referrals, promotions | wallet, access, users, catalog, security, approvals | wallet (rewards, tasks, promos, referrals), admin (promotions, codes, tasks, rewards, referrals) | `promotions` `promotion_targets` `promo_codes` `promo_redemptions` `promo_redemption_attempts` `referrals` `daily_check_ins` `tasks` `task_translations` `task_completions` `rewards` |
-| 6 | `billing` | Products, checkout, store purchases, subscriptions, refunds | wallet, access, users, security, webhooks, approvals | monetization, finance (refunds), admin (products, plans) | `subscription_plans` `subscription_plan_translations` `products` `product_store_skus` `price_points` `payments` `refunds` `subscriptions` `fx_rates` |
+| 6 | `billing` | Products, plans, payment providers and routes, checkout, store purchases, renewals, subscriptions, refunds | wallet, access, users, catalog, security, webhooks, approvals | monetization, finance (refunds), admin (products, plans, payment providers) | `subscription_plans` `subscription_plan_translations` `plan_content_items` `products` `product_store_skus` `price_points` `payment_providers` `payment_routes` `checkout_sessions` `payments` `payment_events` `saved_payment_methods` `refunds` `subscriptions` `fx_rates` |
 | 6 | `quality` | Quality director, reviews, benchmarks, recommendations | studio-core, ai, media, characters | quality, ai (benchmarks) | `quality_reviews` `quality_review_scores` `benchmark_suites` `benchmark_prompts` `benchmark_runs` `benchmark_results` `model_recommendations` |
 | 6 | `branding` | Brand kits and production brand assets | studio-core, ai, media, characters, rights | branding | `brand_kits` `brand_kit_versions` `brand_assets` |
 | 7 | `discovery` | Feed, home, series page and episode list with lock state | users, access, engagement, catalog, playback, wallet | catalog, admin (ranking) | `ranking_configs` `feed_feedback` `user_genre_affinities` |
-| 7 | `ads` | Placements, ad sessions, verification, ad unlocks | rewards, wallet, access, users, security, webhooks, catalog | wallet (rewarded ads), admin (ads) | `ad_placements` `ad_policy_rules` `ad_sessions` `ad_unlock_progress` `advertising_events` `ad_revenue_daily` |
+| 7 | `ads` | Ad providers, placements, ad sessions, verification, **rewarded unlocks, their limits and counter** | rewards, wallet, access, users, security, webhooks, catalog | wallet (rewarded ads), admin (ads, reward policies), finance (rewarded unlocks) | `ad_providers` `ad_placements` `ad_policy_rules` `ad_sessions` `rewarded_unlock_policies` `daily_reward_counters` `rewarded_unlocks` `advertising_events` `ad_revenue_daily` |
 | 7 | `studio` | Story Bible, scripts, scenes, shots, assembly, publication | studio-core, characters, quality, ai, media, rights, catalog | studio (rest), admin (publishing queue, publish, schedule) | `story_bibles` `story_bible_versions` `episode_summaries` `locations` `location_references` `scripts` `script_versions` `scenes` `scene_characters` `scene_references` `dialogue_lines` `shots` `shot_references` `storyboards` `storyboard_frames` |
 | 8 | `localization` | Translation, dubbing, subtitles, lip sync, language approval | studio, studio-core, characters, ai, media, catalog, approvals, rights | localization | `localization_jobs` `translations` `glossary_terms` `localization_auto_publish_policies` |
 | 8 | `marketing` | Campaigns, posts, links, attribution, experiments | studio, studio-core, branding, characters, ai, media, catalog | marketing | `social_accounts` `marketing_campaigns` `marketing_automation_grants` `marketing_posts` `marketing_post_variants` `marketing_links` `attribution_touches` `attribution_conversions` `social_metrics_daily` `experiments` `experiment_variants` `experiment_results` |
-| 8 | `finance` | Revenue reports, expenses, reconciliation | wallet, billing, ads, ai, approvals | finance | `expense_records` `reconciliation_runs` `reconciliation_items` |
-| 9 | `admin` | Composition: users, staff, roles, settings, flags, integrations, audit viewer, exports, removal impact | any | admin (rest) | - |
+| 8 | `finance` | Revenue reports, owner overview, imports, settlements, bank lines, cash flow, tax estimate, expenses, reconciliation | wallet, billing, ads, ai, approvals, media | finance (rest) | `expense_records` `reconciliation_runs` `reconciliation_items` `finance_imports` `provider_settlements` `provider_settlement_lines` `bank_statement_lines` `tax_rates` |
+| 9 | `admin` | Composition: users, staff, roles, settings, flags, integrations, audit viewer, exports, report schedules, removal impact | any | admin (rest) | `staff_exports` `report_schedules` |
 
 A route is bound exactly once, by the module that writes its data. The contract domain is an API grouping, not an owner: the brackets say which part of a shared domain each module binds.
 
 Placements that are easy to get wrong:
 - **Access configuration** (free count, tier, overrides, premium flag) is changed only through `access`, because grandfathering (BR-106) must happen in the same transaction. `CatalogService.updateSeries` and `updateEpisode` refuse those fields.
+- **Films** are series rows with `content_type = FILM`, one season and one episode (BR-113). There is no film module and no second path through player, access or unlocks. Only texts and layout differ.
+- **Rewarded unlocks** are written by `ads` and read by `access`. `episode_unlocks` holds permanent unlocks only. Nothing except `app_complete_rewarded_unlock()` may open access for an ad (section 9.4).
 - **Entitlements** belong to `access`, not `billing`. `billing` translates provider states into entitlement transitions and calls `access`.
 - **Publishing** always goes through `CatalogService.transitionEpisode`, which runs the registered publication checks and `QcService.publicationBlockers`. If one of the two required checks (`gates`, `production`) is not registered, it refuses.
 - **`unlockEpisode`** is bound by `playback`, because its response carries a playback grant. `playback` calls `WalletService.unlockEpisode` and then issues the grant. `wallet` never knows about playback.
@@ -247,7 +250,7 @@ Global guards run in this order for every route. A handler with neither `@Route`
 | 1 | `ActorGuard` | Resolves bearer token, cookies or guest token. A bad credential on a `public` route gives an anonymous actor | `TOKEN_EXPIRED`, `UNAUTHORIZED` |
 | 2 | `RateLimitGuard` | Global per-IP limit, then `RATE_LIMITS[route.rateLimit]` | `RATE_LIMITED` |
 | 3 | `CsrfGuard` | Unsafe method with cookie credentials: `Origin` in `CORS_ORIGINS`, and `X-CSRF-Token` equal to the `app_csrf` cookie and valid for this session. Skipped for bearer credentials and webhooks | `CSRF_INVALID` |
-| 4 | `AccessPolicyGuard` | `route.auth`, account status (`allowRestricted`), staff session age, MFA, permission, `reauth`, `legalGate` | `UNAUTHORIZED`, `ACCOUNT_SUSPENDED`, `STAFF_SESSION_EXPIRED`, `MFA_ENROLLMENT_REQUIRED`, `FORBIDDEN`, `REAUTH_REQUIRED`, `LEGAL_ACCEPTANCE_REQUIRED` |
+| 4 | `AccessPolicyGuard` | `route.auth`, account status (`allowRestricted`), staff session age, MFA, permission, `reauth` (`true`: at most `auth.reauth_max_age_min`, 5 min; `'report'`: `auth.reauth_report_max_age_min`, 30 min), `legalGate` | `UNAUTHORIZED`, `ACCOUNT_SUSPENDED`, `STAFF_SESSION_EXPIRED`, `MFA_ENROLLMENT_REQUIRED`, `FORBIDDEN`, `REAUTH_REQUIRED`, `LEGAL_ACCEPTANCE_REQUIRED` |
 
 `legalGate` calls the port `LegalStatePort.hasPending(userId): Promise<boolean>`, provided by `users`. Sensitive permissions (`permissions.is_sensitive`) also need an MFA confirmation from the last 15 minutes.
 
@@ -268,6 +271,8 @@ export function requireScope(actor: UserActor, name: PermissionName, isOwner: bo
 | Coin movement | `coin_operations (user_id, operation_type, idempotency_key)` |
 | AI job | `generation_jobs.idempotency_key` = `{userId}:{key}:{index}`. The column is globally unique, so the user prefix is required |
 | Render job | `render_jobs.idempotency_key` = `{kind}:{targetId}:{inputHash}` |
+| Rewarded unlock | `rewarded_unlocks (user_id, idempotency_key)`; the completion itself is idempotent by row |
+| Checkout | `checkout_sessions (user_id, idempotency_key)`. The merchant reference sent to the provider is unique, so a repeated request cannot make a second order |
 | Stripe call | The same key goes to Stripe as its [idempotency key](https://docs.stripe.com/api/idempotent_requests) |
 | Four-eyes request | Inside `approvals.payload`; the executor reuses it, so approving two copies of one request credits once |
 | Provider event | `webhook_events (source, provider_key, provider_event_id)` |
@@ -443,19 +448,31 @@ export interface SafeRequestOptions { method?: string; headers?: Record<string, 
 }
 ```
 
+**Integration credentials.** `IntegrationVault` in the kernel owns `integration_credentials`: one sealed row per field (`name`) of a payment provider, store, ad network or other service, found by `integration_key` (a key of `ADMIN_INTEGRATIONS`, or `gateway-{payment_providers.key}`), AAD `integration:{key}:{name}`. The admin integration routes write it (permission per key: `integrationPermission()` in the contracts), adapters read it, no route returns a value. The AI gateway keeps its own `provider_credentials`.
+
+```ts
+@Injectable() export class IntegrationVault {
+  get(key: string): Promise<Readonly<Record<string, string>> | null>;                          // null = AWAITING_CONFIGURATION; cached 60 s
+  set(tx: Tx, key: string, fields: Record<string, string>, reason: OverrideReason): Promise<void>; // new version, old one revoked, audited without values
+  revoke(tx: Tx, key: string, reason: OverrideReason): Promise<void>;
+}
+```
+
+The values in the environment (section 22.1) are only the fallback for a first start without a database row.
+
 ### 4.10 Registries: how a lower module reaches a higher one
 
 The lower module declares the registry; higher modules call `register` in `onModuleInit`. Registries are plain in-memory lists and are sealed when the application has started.
 
 | Registry (owner) | Contribution | Registered by |
 |---|---|---|
-| `ApprovalExecutors` (approvals) | `{ action: ApprovalAction; execute(tx: Tx, approval: ApprovedCommand): Promise<{ resultRef: string }> }` | wallet, access, billing, admin (super admin role, protections), localization, notifications |
+| `ApprovalExecutors` (approvals) | `{ action: ApprovalAction; execute(tx: Tx, approval: ApprovedCommand): Promise<{ resultRef: string }> }` | wallet, access, billing, finance, admin (owner role, protections), localization, notifications |
 | `GuestMergeContributors` (auth) | `{ key: string; preview(guestSessionId): Promise<number>; merge(tx: Tx, guestSessionId: string, userId: string): Promise<void> }` | users, access, engagement, playback, discovery |
 | `UserDataContributors` (users) | `{ key: string; export(userId): AsyncIterable<ExportFile>; erase(tx: Tx, userId: string): Promise<void> }` | every module with personal data |
 | `WebhookHandlers` (webhooks) | Section 11.3 | billing, ads, media, ai, notifications |
 | `PublicationChecks` (catalog) | `{ key: string; check(tx: Tx, episodeId: string): Promise<PublicationBlocker[]> }` | studio-core (`gates`: G5 to G8), studio (`production`: G1 to G4 of the episode's own characters and scenes) |
 | `ArtifactDependants` (studio-core) | `{ key: string; markStale(tx: Tx, changed: ArtifactRef): Promise<ArtifactRef[]> }` | studio, localization, branding, marketing |
-| `AdOfferPolicy` (access) | `{ offer(viewer: ViewerContext, episode: EpisodeAccessFacts): Promise<{ required: number; credited: number } \| null> }` | ads |
+| `AdOfferPolicy` (access) | `{ offer(viewer: ViewerContext, episode: EpisodeAccessFacts): Promise<RewardedAdOffer \| null> }`, where `RewardedAdOffer` is the `REWARDED_AD` member of the contract's `AccessOffer`. `null`: not offered here at all. `blockedBy`: offered, but the person's limit is used up | ads |
 | `StageHandlers` (studio-core) | Section 13.2 | studio, characters, localization, quality, branding, marketing |
 | `AiAdapters` (ai) | Section 12.2 | ai itself |
 | `PROJECT_SCOPE` (kernel port) | `{ requireMember(actor: UserActor, projectId: string, permission: PermissionName): Promise<void>; memberProjectIds(userId: string): Promise<string[]> }` | studio-core |
@@ -467,9 +484,11 @@ Only these classes are exported from their modules. Argument and result types no
 ```ts
 // L1 approvals ------------------------------------------------------------------------------------
 export interface ApprovalRequest { action: ApprovalAction; payload: Prisma.InputJsonObject; requiredPermission: PermissionName; targetUserId?: string; reason: OverrideReason }
-export interface ApprovedCommand { id: string; action: ApprovalAction; payload: Prisma.JsonObject; requestedById: string; decidedById: string }
+export interface ApprovedCommand { id: string; action: ApprovalAction; payload: Prisma.JsonObject; requestedById: string; decidedById: string; isOwnerDecision: boolean }
 export class ApprovalsService {
   request(tx: Tx, req: ApprovalRequest): Promise<{ approvalId: string; expiresAt: Date }>;   // SELF_TARGET_FORBIDDEN when the target is the requester
+  /** An owner who asks is also the decider: creates and executes at once, `is_owner_decision = true` (BR-859). Never for the owner's own account. */
+  requestOrDecide(tx: Tx, req: ApprovalRequest): Promise<{ status: 'PENDING' | 'EXECUTED'; approvalId: string; resultRef: string | null }>;
   /** Locks the row, checks the second person, runs the executor in the same transaction, audits. */
   decide(approvalId: string, decision: 'APPROVE' | 'REJECT', note: string | null): Promise<{ status: ApprovalStatus; resultRef: string | null }>;
 }
@@ -491,8 +510,8 @@ export class DevicesService {
 }
 export class RolesService {
   permissionsOf(userId: string): Promise<{ roles: string[]; permissions: PermissionKey[] }>;
-  assign(tx: Tx, userId: string, roleKey: string): Promise<void>;                             // the caller routes super_admin through approvals
-  revoke(tx: Tx, userId: string, roleKey: string): Promise<void>;                             // LAST_SUPER_ADMIN
+  assign(tx: Tx, userId: string, roleKey: string): Promise<void>;                             // the caller routes `owner` through approvals; OWNER_PROTECTED (BR-860)
+  revoke(tx: Tx, userId: string, roleKey: string): Promise<void>;                             // LAST_OWNER, OWNER_PROTECTED
 }
 
 // L1 analytics, L2 users -------------------------------------------------------------------------
@@ -596,14 +615,15 @@ Declared by the owner in `<module>.types.ts` and exported. Other DTOs stay insid
 export interface EpisodeAccessFacts {
   episodeId: string; seriesId: string; kind: EpisodeKind; sequenceIndex: number | null;
   status: EpisodeStatus; publishAt: Date | null; publishedAt: Date | null; isDeleted: boolean; videoAssetId: string | null; durationMs: number | null;
-  seriesStatus: SeriesStatus; accessTier: SeriesAccessTier; freeEpisodeCount: number; accessOverride: AccessOverride; adsPerUnlock: number;
+  seriesStatus: SeriesStatus; accessTier: SeriesAccessTier; freeEpisodeCount: number; accessOverride: AccessOverride;
+  contentType: ContentType; seasonId: string; adUnlockScope: UnlockScope; bundleIds: readonly string[];   // active bundles with ad unlock
   price: number; coinUnlockEnabled: boolean; adUnlockEnabled: boolean; premiumEligible: boolean; earlyAccessUntil: Date | null;
   rating: ContentRating; countryRatings: Readonly<Record<string, ContentRating>>;
   geo: { mode: GeoAvailabilityMode; countries: readonly string[] };                           // episode rule, else series rule
 }
 export interface AccessFieldChange {
   seriesId: string; episodeId: string | null;                                                 // null: the whole series
-  set: { accessTier?: SeriesAccessTier; freeEpisodeCount?: number; accessOverride?: AccessOverride; adsPerUnlock?: number; coinPrice?: number | null; coinUnlockEnabled?: boolean; adUnlockEnabled?: boolean; premiumEligible?: boolean; earlyAccessUntil?: Date | null };
+  set: { accessTier?: SeriesAccessTier; freeEpisodeCount?: number; accessOverride?: AccessOverride; adUnlockScope?: UnlockScope; coinPrice?: number | null; coinUnlockEnabled?: boolean; adUnlockEnabled?: boolean; premiumEligible?: boolean; earlyAccessUntil?: Date | null };
 }
 export interface PublicationBlocker { gate: ProductionGate | null; code: string; message: string; subjectId: string | null }
 
@@ -611,16 +631,18 @@ export interface PublicationBlocker { gate: ProductionGate | null; code: string;
 export interface NewUnlock {
   userId: string; episodeId: string; seriesId: string; source: UnlockSource; isTest: boolean;
   coinsSpent: number; priceSnapshot: number | null; operationId: string | null;               // COINS
-  adUnlockProgressId: string | null; promoRedemptionId: string | null; grantedById: string | null;  // REWARDED_AD, PROMO, ADMIN
+  promoRedemptionId: string | null; grantedById: string | null;                                // PROMO, ADMIN. Rewarded ads do not use this table
 }
 export interface EntitlementTransition {
   userId: string; source: EntitlementSource; subscriptionId: string | null; planId: string | null; paymentId: string | null; promotionId: string | null;
   to: EntitlementState; startsAt: Date; periodEnd: Date; graceEndsAt: Date | null; accessUntil: Date | null; autoRenew: boolean;
-  benefits: { unlimitedEligibleAccess: boolean; adFree: boolean; premiumSeries: boolean; earlyAccess: boolean; maxQualityHeight: 720 | 1080 };
+  benefits: PlanBenefits;                                                                      // snapshot of the plan, stored on the row
   event: BillingEventType; webhookEventId: string | null; actor: { type: ActorType; id: string | null }; isTest: boolean;
   // nothing changed compared with the stored row: no update and no history row, so a repeated event is harmless
 }
-export interface EffectivePremium { accessUntil: Date; benefits: EntitlementTransition['benefits']; entitlementIds: string[] }
+export interface PlanBenefits { tier: PlanTier; contentAccess: PlanContentAccess; adExperience: PlanAdExperience; earlyAccess: boolean; maxQualityHeight: 720 | 1080; maxStreams: number; maxDevices: number; downloadsAllowed: boolean }
+/** `benefits` is the union of all live rows, or the FREE plan when `accessUntil` is null. Content is decided per row, because SELECTED differs by plan. */
+export interface EffectivePlan { accessUntil: Date | null; benefits: PlanBenefits; entitlements: { id: string; planId: string | null; contentAccess: PlanContentAccess }[] }
 
 // wallet
 export interface ClawbackCommand {
@@ -664,10 +686,11 @@ Producers publish in their own transaction. A payload carries ids and facts the 
 | `episode.published`, `episode.unpublished` | catalog | `episodeId, seriesId` | notifications (followers), seo, marketing |
 | `episode.removed` | catalog | `episodeId, seriesId` | wallet (BR-260 refunds), seo |
 | `episode.completed` | playback | `userId, guestSessionId, episodeId, seriesId` | rewards (tasks), discovery |
-| `episode.unlocked` | access (`UnlocksService.create`) | `userId, episodeId, source` | rewards, analytics |
+| `episode.unlocked` | access (`UnlocksService.create`), ads (`RewardedUnlocksService.complete`) | `userId, episodeId, source, scope` | rewards, analytics |
 | `wallet.credited`, `wallet.debt-changed` | wallet | `userId, operationId, amount` | notifications |
 | `wallet.frozen` | wallet | `userId, reason` | finance, security |
-| `payment.completed`, `payment.refunded` | billing | `paymentId, userId, isTest` | notifications, marketing, finance |
+| `payment.completed`, `payment.refunded`, `payment.disputed` | billing | `paymentId, userId, isTest` | notifications, marketing, finance |
+| `settlement.imported` | finance | `settlementId, providerKey` | notifications (owner, finance) |
 | `entitlement.changed` | access | `userId, entitlementId, from, to` | notifications, analytics |
 | `upload.ready`, `upload.rejected` | media | `assetId, reason` | studio, notifications |
 | `render.finished` | media | `renderJobId, status, stageRunId, localizationJobId` | studio-core (resume), localization |
@@ -728,7 +751,7 @@ export class UnlocksService {
 }
 export class EntitlementsService {
   apply(tx: Tx, e: EntitlementTransition): Promise<{ entitlementId: string; state: EntitlementState }>;     // section 11
-  effective(userId: string, at: Date, tx?: Tx): Promise<EffectivePremium | null>;                            // union of live rows, BR-610
+  effective(userId: string, at: Date, tx?: Tx): Promise<EffectivePlan>;                                      // union of live rows, else the FREE plan, BR-610
   grantComp(tx: Tx, cmd: CompPremiumCommand): Promise<{ entitlementId: string }>;
 }
 ```
@@ -745,22 +768,25 @@ export class EntitlementsService {
 | 6 | Before `early_access_until` | user with admin grant, early promo window or premium with early access | ALLOW that source |
 | 7 | Before `early_access_until` | everyone else | LOCKED_PREMIUM `EARLY_RELEASE`, `opensAt`, offer PREMIUM; the other offers open at `opensAt` |
 | 8 | `t = FREE` | any | ALLOW `FREE` |
-| 9 | Grandfather row in `guest_grants` | guest | ALLOW `UNLOCK` |
+| 9 | Grandfather row in `guest_grants` | guest | ALLOW `GRANTED_UNLOCK` |
 | 10 | Anything else | guest, anonymous | LOCKED or LOCKED_PREMIUM by `t`, `requiresAccount = true`, offers as information only (BR-203) |
 | 11 | Live `access_grants` row for the episode or series | user | ALLOW `ADMIN_GRANT` |
 | 12 | Active `FREE_WINDOW` promotion for the episode or series | user | ALLOW `PROMO` |
-| 13 | Live entitlement with unlimited access, and the series is premium eligible | user | ALLOW `PREMIUM` |
-| 14 | `episode_unlocks` row with `revoked_at IS NULL` | user | ALLOW `UNLOCK` |
-| 15 | `t = PREMIUM_ONLY` | user | LOCKED_PREMIUM `PREMIUM_ONLY`, offer PREMIUM |
-| 16 | `t = LOCKED` | user | LOCKED, offers COINS, REWARDED_AD, PREMIUM as enabled |
+| 13 | Live entitlement whose plan covers the title, and the series is premium eligible. ALL covers everything; STANDARD everything except `t = PREMIUM_ONLY`; SELECTED a match in `plan_content_items` (title, genre, collection) | user | ALLOW `PREMIUM`, `until` |
+| 14 | `episode_unlocks` row with `revoked_at IS NULL` | user | ALLOW `COIN_UNLOCK` (source COINS) or `GRANTED_UNLOCK` (other sources) |
+| 15 | `rewarded_unlocks` row `UNLOCKED`, `access_expires_at` null or later than now, whose scope covers the episode | user | ALLOW `AD_UNLOCK`, `until` |
+| 16 | `t = PREMIUM_ONLY` | user | LOCKED_PREMIUM `PREMIUM_ONLY`, offer PREMIUM with the lowest tier that opens it |
+| 17 | `t = LOCKED` | user | LOCKED, offers COINS, REWARDED_AD, PREMIUM as enabled |
 
 Details that decide correctness:
 
 - **Unknown country** passes only `WORLDWIDE` content. Rights are contractual, so list modes fail closed.
 - **A live entitlement** means state `ACTIVE` or `GRACE`, and `access_until > now`. The time check matters because the expiry job runs later than the instant of expiry.
 - **A revoked unlock** can never be bought again: `(user_id, episode_id)` is unique and revocation is final. The resolver then omits COINS and REWARDED_AD, and a purchase attempt gets `UNLOCK_METHOD_UNAVAILABLE`.
-- **Quality.** `maxHeight` is the entitlement's `max_quality_height` for premium viewers on any source, else 720 (PLAY-008). `until` in an ALLOW is the end of the promotion or Premium period.
-- **Cost.** One cached facts lookup plus one SQL statement that reads grants, windows, entitlements and unlocks for all requested episodes. Target: 10 ms or less for a feed page.
+- **Scope of an ad unlock.** EPISODE: the same episode. FILM: the title. SEASON: the season, also episodes published later while it lasts. BUNDLE: a title in `covered_series_ids`, the snapshot of the start, so editing a bundle changes no running unlock.
+- **Time-limited grants.** The token of 10.1 expires at the earlier of 10 minutes and `until`.
+- **Quality.** `maxHeight` is `max_quality_height` of the effective plan, also for other sources; the FREE plan gives 720 (PLAY-008). `until` in an ALLOW is the end of the promotion, plan period or rewarded unlock.
+- **Cost.** One cached facts lookup plus one SQL statement that reads grants, windows, entitlements, unlocks and rewarded unlocks for all requested episodes. The quota of a rewarded offer is one more call of `app_reward_quota()` per request, not per episode. Target: 10 ms or less for a feed page.
 - Staff preview does not call the resolver (BR-206). It needs `content.preview`, issues a token with `is_staff_preview`, and is audited.
 
 ## 9. Wallet
@@ -857,7 +883,56 @@ clawback(tx, cmd):                                                  -- BR-701
 - Bucket rules: pack coins, pack bonuses and plan coins go to PURCHASED; everything earned or granted goes to BONUS with an expiry; sandbox and test accounts go to TEST (BR-303, BR-801).
 - Staff grants above `admin.four_eyes.coin_grant_threshold` become an approval. The database independently refuses a grant above 5,000 without `approval_id`.
 - Expired lots stay in the cached balance until the expiry job runs. `balance()` therefore computes `spendable` from lots, never from the cached columns.
-- Ad and promo unlocks move no coins but still use `unlocks.create`, so two sources can never produce two rows.
+- Promo and staff unlocks move no coins but still use `unlocks.create`, so two sources can never produce two rows. Rewarded ads use 9.4.
+
+### 9.4 Rewarded unlock (BR-214 to BR-219)
+
+Module `ads`. The limit is held in the database, so a bug in this code can refuse an unlock but never give a sixteenth one.
+
+```ts
+export class RewardedUnlocksService {
+  /** POST /ads/rewarded/sessions with purpose CONTENT_UNLOCK. Creates the attempt and the ad session, or refuses before the ad. */
+  start(user: UserActor, cmd: StartRewardedUnlock): Promise<AdSessionCreated>;
+  /** What the ad SDK said. Moves the attempt, never opens anything. */
+  report(user: UserActor, adSessionId: string, event: AdSessionReportRequest): Promise<AdSession>;
+  /** Called by the webhook handler and by `ads.verify` with the proof of the network. */
+  complete(proof: VerifiedAdEvent): Promise<{ outcome: 'UNLOCKED' | 'ALREADY_DONE' | 'ALREADY_UNLOCKED' | 'LIMIT_REACHED' | 'OFFER_ENDED' | 'REJECTED' }>;
+  quota(userId: string, at: Date, tx?: Tx): Promise<AccessRewardQuota>;
+  reverse(tx: Tx, unlockId: string, cmd: { approvalId: string | null; reason: OverrideReason }): Promise<void>;
+}
+export class RewardPoliciesService {
+  resolve(countryCode: string | null, platform: ClientPlatform, at: Date): Promise<RewardPolicyView>;   // most exact live version, BR-217
+  publish(tx: Tx, next: NewRewardPolicy, reason: OverrideReason): Promise<RewardPolicyView>;            // retires the old version
+}
+export interface StartRewardedUnlock { episodeId: string; bundleId: string | null; platform: ClientPlatform; deviceId: string; countryCode: string | null; idempotency: IdempotencyContext }
+export interface VerifiedAdEvent { network: AdNetwork; providerEventId: string; adSessionId: string; userId: string; adUnit: string; occurredAt: Date; isTest: boolean }
+```
+
+```text
+start(cmd):
+  flag rewarded_unlocks on; provider of this platform ACTIVE, can prove views, content_unlock_approved   else 403 AD_NOT_ELIGIBLE
+  inTransaction:
+    1  app_lock_reward_counter(user)                                  -- always the first lock
+    2  d = access.resolve(tx);  ALLOW -> 409 ALREADY_ENTITLED { until };  no REWARDED_AD offer -> UNLOCK_METHOD_UNAVAILABLE
+    3  policy: enabled, scope allowed, account age, verified e-mail, risk score
+    4  q = app_reward_quota(user, now, zone)
+       used + in_flight >= daily_limit, week, title, cooldown         -> 429 REWARD_LIMIT_REACHED or AD_COOLDOWN, analytics event reward_limit_reached
+    5  INSERT rewarded_unlocks PENDING with a copy of the policy values; INSERT ad_sessions; link both
+complete(proof):                                                      -- after the signature check, outside the request
+  inTransaction:
+    1  app_lock_reward_counter(user); lock ad session, attempt; lock the wallet row FOR UPDATE
+    2  session of another user, other ad unit, expired, or provider event used -> REJECTED / EXPIRED, security event
+    3  attempt -> VERIFIED
+    4  access.resolve(tx) ALLOW -> REJECTED / ALREADY_ENTITLED, no slot     -- the wallet lock makes a parallel coin unlock wait
+    5  app_complete_rewarded_unlock(id, now, zone)                    -- takes the slot and sets UNLOCKED, or says why not
+    6  LIMIT_REACHED, OFFER_ENDED, ALREADY_UNLOCKED -> attempt REJECTED with that code
+    7  UNLOCKED: event episode.unlocked and an advertising_events row
+```
+
+- **Clock.** `now` is read after the lock. The slot belongs to the day of that moment, not to the day the ad started.
+- **In flight.** An attempt whose ad was shown counts against the limit until it ends, so nobody watches a sixteenth ad in vain. An attempt that only requested an ad does not count.
+- **Web.** The same code. The option is hidden until a web network with a signed callback is ACTIVE (BR-520).
+- **Verified** on PostgreSQL 17 with 40 connections (`prisma/sql/reward-limit.proof.mjs`): five rounds of 40 simultaneous proofs gave exactly 15 unlocks each, slots 1 to 15 once; one attempt completed 40 times used one slot; a forged sixteenth row, a decrease and a delete of the counter are refused by the database.
 
 ## 10. Playback and tokens
 
@@ -878,7 +953,7 @@ export class ProgressService {
 
 ### 10.1 Token
 
-A JWT signed with HS256 and `PLAYBACK_TOKEN_SECRET`, separate from the session secret. It lives 10 minutes (PLAY-001), and the database refuses a longer life.
+A JWT signed with HS256 and `PLAYBACK_TOKEN_SECRET`, separate from the session secret. It lives 10 minutes (PLAY-001) or until the grant ends, whichever is first, and the database refuses a longer life.
 
 ```ts
 export interface PlaybackClaims {
@@ -911,7 +986,7 @@ Every URI inside a playlist is relative, so it inherits the token. Nothing has t
 |---|---|
 | Renewal | Same session row, new `jti`, new expiry, after a fresh resolver run |
 | hls.js | A custom loader replaces the token segment in later requests, so playback does not pause |
-| Native players | If an episode outlives the token, the client reloads the source at the current position. Episodes last 1 to 3 minutes, so this is rare |
+| Native players | If an episode outlives the token, the client reloads the source at the current position. Series episodes last 1 to 3 minutes, so this is rare there. In a film it happens every 10 minutes: the mobile player renews one minute ahead and swaps the source at the next segment boundary |
 | Entitlement ends or the episode is unpublished | No new token. Running tokens end within 10 minutes. This window is accepted: segments are not checked against the database |
 | Takedown with legal urgency | `media.purge` deletes the objects and purges the CDN path, which ends running playback too |
 | Cloudflare Stream driver | `StreamService` returns Stream's own signed URL instead. The resolver and sessions stay the same |
@@ -926,7 +1001,7 @@ heartbeat(actor, sid):
     end other open sessions of the same device                           -- the feed moved on
     if s has no live lease:
        others = live sessions of this owner on other devices
-       if others >= account.max_streams: throw STREAM_LIMIT
+       if others >= effective plan.max_streams: throw STREAM_LIMIT      -- guests: FREE plan
     s.last_heartbeat_at = now; s.lease_expires_at = now + 60 s
 ```
 
@@ -936,18 +1011,38 @@ Issuing a grant sets `lease_expires_at = issued_at`, so a preloaded next episode
 
 One upsert per episode and owner: a later `clientTs` wins, `completed` never reverts, a position past the known duration is refused, and `watchedMs` is capped by the wall clock since the previous report. The whole batch is one transaction, and repeating it changes nothing. A completion publishes `episode.completed` and then tries the auto-unlock (9.2). Clients record a position every 10 s but send one batch per 30 s, and at pause, end and background; sending every 10 s would alone exceed the request budget of NFR-PERF-13 (DATABASE.md §5). Progress writes never wait for analytics.
 
+**Valid views** (BR-765). `ProgressService` adds up `watched_ms` per playback session in `watch_history`, caps it by the wall clock, and sets `valid_view_at` once when the session passes the threshold and the viewer has no valid view of this episode in the window. A rule that marks the session fills `suspicion_reason` instead. Rollups count both, separately, with the access source of the session.
+
 ## 11. Billing, entitlements and webhooks
 
-### 11.1 Store adapters
+### 11.1 Payment adapters
+
+One interface family for every provider. `store` says who owns the purchase: `APP_STORE` and `GOOGLE_PLAY` sell inside the app, `STRIPE` and `GATEWAY` use a page of the provider. A bank gateway is one adapter class per provider API (`payment_providers.adapter_key`) and one row per contract (`key`).
 
 ```ts
-export type IntegrationStatus = 'READY' | 'AWAITING_CONFIGURATION';
-export interface StoreAdapter {                           // StripeAdapter, AppleAdapter, GooglePlayAdapter
-  readonly store: BillingStore;
-  status(): IntegrationStatus;
-  fetchPurchase(ref: StorePurchaseRef): Promise<PurchaseTruth>;            // server to server
+export interface PaymentAdapter {
+  readonly adapterKey: string; readonly store: BillingStore;
+  status(provider: PaymentProviderView): Promise<IntegrationStatus>;       // enum of the schema; AWAITING_CONFIGURATION without credentials
+  testConnection(provider: PaymentProviderView): Promise<{ ok: boolean; message: string }>;   // reads only, never charges
+  fetchPurchase(ref: StorePurchaseRef): Promise<PurchaseTruth>;            // server to server; the only source of "paid"
+}
+export interface StoreAdapter extends PaymentAdapter {                    // AppleAdapter, GooglePlayAdapter
   fetchSubscription(ref: StorePurchaseRef): Promise<SubscriptionTruth>;
   acknowledge(ref: StorePurchaseRef): Promise<void>;                       // Google Play, within 3 days; a no-op elsewhere
+}
+export interface HostedCheckoutAdapter extends PaymentAdapter {           // StripeAdapter, FreedomPayAdapter, later others
+  readonly capabilities: { threeDs: boolean; authCapture: boolean; refunds: boolean; partialRefunds: boolean; savedMethod: boolean; settlementFile: boolean };
+  createCheckout(order: CheckoutOrder): Promise<{ providerSessionId: string | null; url: string; formFields: Record<string, string> | null; expiresAt: Date }>;
+  verifyCallback(req: RawCallback): Promise<{ merchantReference: string; providerEventId: string }>;   // WEBHOOK_SIGNATURE_INVALID
+  callbackReply(result: 'OK' | 'RETRY'): { status: number; contentType: string; body: string };        // some gateways want signed XML
+  capture?(ref: StorePurchaseRef, amount: Money): Promise<PurchaseTruth>;
+  refund?(cmd: { ref: StorePurchaseRef; amount: Money; refundReference: string }): Promise<RefundTruth>; // absent: a person asks the bank, refund method MANUAL
+  chargeSavedMethod?(cmd: SavedMethodCharge): Promise<PurchaseTruth>;      // renewals, BR-626
+  parseSettlement?(file: Buffer): Promise<ParsedSettlement>;
+}
+export interface PaymentProvidersService {
+  /** Active providers for this person, in order: payment_routes by country, else ZZ, platform and product type; currency of the price; capabilities. */
+  optionsFor(ctx: { countryCode: string | null; platform: ClientPlatform; productType: ProductType; currency: string }): Promise<PaymentOption[]>;
 }
 export interface StorePurchaseRef { transactionId: string; productId: string | null; environment: StoreEnvironment }
 
@@ -958,7 +1053,11 @@ export class BillingService {
 }
 ```
 
-`applyPurchase` in one transaction: insert `payments` (unique provider and transaction) → `wallet.credit` with `payment:{id}` → `payment.completed`. The mobile client may report a purchase before the webhook arrives. Both paths call the same method, and the second one finds the payment and returns `duplicate: true`.
+**Hosted checkout.** `createCheckout` first writes `checkout_sessions` (order, amount, consents, merchant reference), then calls the provider outside the transaction, then stores the session id. The result comes by callback, by the return of the buyer (`getCheckout` triggers one check) or by the polling job. All three call `confirmCheckout(merchantReference)`: fetch the state from the provider, compare amount, currency and reference with the order, then `applyPurchase`. A difference credits nothing, raises `PAYMENT_PROVIDER_ERROR` and keeps the session open for review.
+
+**Facts of a payment** are appended to `payment_events` (authorized, captured, settled, refunded, disputed …) with the amount and the time of the provider. The columns of `payments` are the current state built from them.
+
+`applyPurchase` in one transaction: insert `payments` (unique provider, provider key and transaction) → `payment_events` → `wallet.credit` with `payment:{id}` → `payment.completed`. The mobile client may report a purchase before the webhook arrives. Both paths call the same method, and the second one finds the payment and returns `duplicate: true`.
 
 **Binding to an account.** Apple's `appAccountToken`, Google's `obfuscatedExternalAccountId` and Stripe's `client_reference_id` carry `users.billing_uuid`, never the user id. A purchase bound to another account is stored with `bound_user_mismatch` and is not credited silently.
 
@@ -969,12 +1068,14 @@ export class BillingService {
 | Provider state | Entitlement state | Plays premium |
 |---|---|---|
 | Active or trial | `ACTIVE` | yes |
-| Payment failed, store grace or web grace | `GRACE` | yes |
+| Payment failed, store grace or `grace_days` of the plan | `GRACE` | yes |
 | Payment failed, on hold | `ON_HOLD` | no |
 | Paused (Google Play) | `PAUSED` | no |
 | Cancelled, period not over | `ACTIVE`, `auto_renew = false` | until `access_until` |
 | Period over | `EXPIRED` | no |
 | Refunded, charged back or revoked | `REFUNDED`, `REVOKED` | no |
+
+**Renewals on a bank gateway** (BR-626). There is no subscription at the bank. `billing.renew` takes due rows (`next_charge_at`), charges the saved method with key `renewal:{subscriptionId}:{periodStart}`, and applies the same `SubscriptionTruth`. A failed charge moves to GRACE and retries after `payments.gateway.retry_days`. An unknown answer (timeout) is never retried as a new charge: `billing.sync` asks for the state of that reference first.
 
 **Order of events does not matter.** Providers deliver late, twice and out of order. No handler applies the event's content. Each one fetches the current provider state and writes it under the row lock, so the last write is the newest truth.
 
@@ -999,15 +1100,48 @@ export interface VerifiedWebhook { providerKey: string; providerEventId: string;
 | Source | Verification | Event id | Truth |
 |---|---|---|---|
 | Stripe | `Stripe-Signature`, HMAC-SHA256 over `{t}.{raw}`, 5 min tolerance ([docs](https://docs.stripe.com/webhooks)) | `event.id` | API read of the object |
+| Bank gateway, `POST /webhooks/payments/:providerKey` | The scheme of the gateway over the raw body, in its adapter. A weak scheme (MD5) is accepted only because the next column decides | transaction id and status | Status API of the gateway, compared with our order |
 | Google Play RTDN | Pub/Sub push: Google-signed OIDC JWT; check audience, issuer and service account e-mail | Pub/Sub `messageId` | `purchases.subscriptionsv2.get`, `purchases.products.get` |
 | App Store v2 | JWS certificate chain with Apple's server library | `notificationUUID` | App Store Server API |
 | AdMob SSV | ECDSA P-256 over the raw query before `&signature=`, keys cached up to 24 h ([docs](https://developers.google.com/admob/android/ssv)) | `transaction_id` | The signed callback itself |
-| Ad Manager web | The format is not public. `AWAITING_CONFIGURATION` | - | - |
+| AppLixir web | Signed callback per its documentation, with account. `AWAITING_CONFIGURATION` | transaction id | The signed callback itself |
+| Ad Manager web | The format is **UNVERIFIED** until a real callback was captured with an account. `AWAITING_CONFIGURATION` | - | - |
+| Yandex web | Browser event only, no server proof: never opens content (BR-503) | - | - |
 | Cloudflare Stream | `Webhook-Signature`, HMAC-SHA256 over `time.raw` | hash of the body | Stream API read |
 | AI providers | Per adapter. Without a signature the callback is only a hint that triggers a poll, and is not stored | adapter | Adapter `poll` |
 | E-mail provider | Per provider, when one is chosen | provider id | The signed event |
 
-Webhooks can be lost, so `billing.reconcile` compares with provider lists every day: Stripe events, Google voided purchases, Apple notification history. Sources and limits are in [research/infrastructure.md](research/infrastructure.md).
+Webhooks can be lost, so `billing.reconcile` compares with provider lists every day: Stripe events, Google voided purchases, Apple notification history. Sources and limits are in [research/infrastructure.md](research/infrastructure.md), [research/payments-kyrgyzstan-2026-12.md](research/payments-kyrgyzstan-2026-12.md) and [research/ads-providers-2026-12.md](research/ads-providers-2026-12.md).
+
+### 11.4 Finance: from captured to money on the account
+
+```mermaid
+flowchart LR
+  P[payments: captured] --> S[provider_settlements and lines]
+  S -->|matched by transaction id| P
+  S --> B[bank_statement_lines]
+  A[ad_revenue_daily: estimated, then confirmed] --> S
+  E[expense_records] --> B
+  B --> C[Cash flow]
+  S -. difference .-> R[reconciliation_items]
+  B -. unexplained .-> R
+```
+
+```ts
+export class FinanceImportsService {
+  /** Parses a file that passed the upload scan. All rows or none. The same file hash is refused twice. */
+  import(user: UserActor, cmd: { kind: FinanceImportKind; assetId: string; providerKey: string | null; mapping: ColumnMapping | null }): Promise<{ importId: string }>;
+}
+export class SettlementsService {
+  expectDue(now: Date): Promise<number>;                                  // EXPECTED rows and SETTLEMENT_OVERDUE by settlement_days
+  match(tx: Tx, settlementId: string): Promise<{ matched: number; items: number }>;
+}
+export class OwnerReportsService {                                        // permission finance.report.read, reauth 'report', audited
+  overview(range: DateRange): Promise<OwnerOverview>; cashFlow(range: DateRange): Promise<CashFlow>;
+}
+```
+
+Every figure carries its basis. `confirmed` and `estimated` are separate objects in the response types, so a client cannot add them by mistake (BR-890). `REVENUE`, `AD_REVENUE`, `CASH_FLOW`, `PROFITABILITY` and `OWNER_SUMMARY` exports need `finance.report.export`; the operational ones need `finance.operations.export`. XLSX and PDF are written by the job `admin.export`.
 
 ## 12. AI gateway
 
@@ -1361,7 +1495,7 @@ The 12 marketing roles of brief 5 are not 12 services. Each is a prompt template
 | Rule | Enforced by |
 |---|---|
 | Nothing is posted without M4 on the exact content hash, or a live automation grant | Trigger on `marketing_post_variants` |
-| Automation is per account, limited in posts per day and in days | `marketing_automation_grants`, super admin with re-authentication |
+| Automation is per account, limited in posts per day and in days | `marketing_automation_grants`, owner with re-authentication |
 | Posting uses official APIs only. Without credentials the result is a downloadable package and `markPostPublished` | Adapter state `AWAITING_CONFIGURATION` |
 | A post is sent once | `marketing.publish` claims the variant (`SCHEDULED → PUBLISHING`); an unclear answer waits for a person and is not repeated |
 | No ad buying | There is no route or adapter for it. Spend is recorded from invoices (UR-13) |
@@ -1394,7 +1528,11 @@ Priority is 0 (first) to 9 on our scale. *Dedupe* names the deterministic id or 
 | `notifications.fan-out` | scheduler | 1 | 5 | 5 min | 3 | `{sourceId}:{page}` |
 | `wallet.removal-refund` | scheduler | 1 | 2 | 5 min | 8, exp. from 30 s | `{episodeId}:{page}` |
 | `billing.sync` | scheduler | 3 | 1 | 60 s | 8, exp. from 30 s | short, `{store}:{transactionId}` |
-| `ads.verify` | scheduler | 3 | 2 | 60 s | 5, exp. from 10 s | `{adSessionId}` |
+| `billing.checkout-poll` | scheduler | 3 | 1 | 60 s | 5, exp. from 30 s | short, `{checkoutSessionId}` |
+| `billing.renew` | scheduler | 2 | 1 | 2 min | **0**, the next cron run checks the state first | singleton, `{subscriptionId}` |
+| `ads.verify` | scheduler | 3 | 1 | 60 s | 5, exp. from 10 s | `{adSessionId}` |
+| `finance.import` | scheduler | 1 | 5 | 10 min | 3 | `{importId}` |
+| `admin.export` | scheduler | 1 | 5 | 15 min | 3 | `{exportId}` |
 | `catalog.publish-due` | scheduler | 1 | 0 | 2 min | 5 | cron |
 | `search.reindex` | scheduler | 2 | 6 | 60 s | 5 | short, `{seriesId}` |
 | `seo.refresh` | scheduler | 2 | 6 | 60 s | 5 | short, `{entityType}:{key}` |
@@ -1415,10 +1553,10 @@ Cron, started by `scheduler`, UTC. Each task is a queue of the same name with th
 
 | When | Task |
 |---|---|
-| Every minute | `catalog.publish-due`, `notifications.schedule-due`, `marketing.schedule-due` |
-| Every 5 min | `wallet.expire-lots`, `access.expire-entitlements`, `rights.expire`, `ai.sweep` (lost polls, expired reservations), `media.sweep` (abandoned uploads, dead workers) |
-| Hourly | `wallet.reconcile`, `ai.model-stats`, `analytics.rollup`, `discovery.counters` |
-| Daily | `wallet.reconcile-full`, `audit.verify-chain`, `billing.reconcile`, `ai.costs-reconcile`, `ads.revenue-import`, `retention.purge`, `rights.warn`, `users.delete-due`, `seo.performance-import` |
+| Every minute | `catalog.publish-due`, `notifications.schedule-due`, `marketing.schedule-due`, `billing.checkout-due` (open sessions, with growing distance) |
+| Every 5 min | `wallet.expire-lots`, `access.expire-entitlements`, `ads.expire-attempts` (attempts without proof; the end of an unlock needs no job), `rights.expire`, `ai.sweep` (lost polls, expired reservations), `media.sweep` (abandoned uploads, dead workers) |
+| Hourly | `billing.renew-due`, `admin.report-schedules`, `wallet.reconcile`, `ai.model-stats`, `analytics.rollup` (title and episode statistics), `discovery.counters` |
+| Daily | `wallet.reconcile-full`, `audit.verify-chain`, `billing.reconcile`, `ai.costs-reconcile`, `ads.revenue-import` (estimates of yesterday, confirmation of finalized days), `ads.counter-check` (`app_reward_counter_breaks`), `finance.settlements-due`, `retention.purge`, `rights.warn`, `users.delete-due`, `seo.performance-import` |
 
 **Dead letters.** Every queue points to `system.dead-letter`. Its handler writes a `dead_letter_jobs` row with the original queue and payload, and raises an alert. Nothing is replayed automatically. A person replays or discards it with a reason.
 
@@ -1438,9 +1576,9 @@ Chapters are those of [OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0
 | V3 Web frontend | CSP with nonces and no inline script, HSTS, `frame-ancestors 'none'`, `SameSite=Lax` httpOnly cookies, session-bound CSRF token. User text is rendered as text | web, kernel |
 | V4 API | One route table, deny by default, body limit 1 MB, unknown fields refused, CORS allow-list | kernel |
 | V5 File handling | Section 20.4 | media |
-| V6 Authentication | Argon2id, at least 19 MiB, 2 iterations, parallelism 1 ([OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)). Delay after 5 failures per account and IP, counted in PostgreSQL. Same message and timing for unknown accounts. TOTP required for staff; seeds encrypted; codes single-use | auth |
-| V7 Sessions | Access token 15 min. Opaque refresh token, stored hashed, rotated on each use. Session list, revocation, 5 devices. Staff sessions are shorter (ROLE-003) | auth |
-| V8 Authorization | Permission keys with `own` and `any` scope; ownership checked in the service; access resolver; four-eyes; no self-dealing | kernel, approvals, access |
+| V6 Authentication | Argon2id, at least 19 MiB, 2 iterations, parallelism 1 ([OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)). Delay after 5 failures per account and IP, counted in PostgreSQL. Same message and timing for unknown accounts. TOTP required for staff; seeds encrypted; codes single-use. A fresh confirmation for money settings (5 min) and for the full financial reports (30 min) | auth |
+| V7 Sessions | Access token 15 min. Opaque refresh token, stored hashed, rotated on each use. Session list, revocation, device limit of the plan. Staff sessions are shorter (ROLE-003) | auth |
+| V8 Authorization | Permission keys with `own` and `any` scope; owner-only keys that no other role can receive; ownership checked in the service; access resolver; four-eyes, or a flagged owner decision; no self-dealing | kernel, approvals, access |
 | V9 Tokens | Access and playback tokens have separate secrets, a fixed algorithm, `aud`, `exp` and `jti` | auth, playback |
 | V10 OAuth | Google and Apple ID tokens: signature, issuer, audience, nonce. Accounts link only to a verified e-mail and after sign-in | auth |
 | V11 Cryptography | AES-256-GCM with AAD and key version. Random tokens have 256 bits. Constant-time comparison | kernel |
@@ -1455,7 +1593,7 @@ Chapters are those of [OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0
 
 ### 20.2 Rate limits
 
-Classes and numbers are `RATE_LIMITS` in `packages/contracts/src/route.ts`. The key is the actor or the hashed IP, as the class says. The store is per process until `CACHE_DRIVER=redis`, so with N `api` processes the real limit is up to N times higher. The edge adds its own limit per IP. Limits with money or account value are domain rules, counted in PostgreSQL under a lock: sign-in delay, promo code attempts, ad caps, daily earn cap, AI quotas.
+Classes and numbers are `RATE_LIMITS` in `packages/contracts/src/route.ts`. The key is the actor or the hashed IP, as the class says. The store is per process until `CACHE_DRIVER=redis`, so with N `api` processes the real limit is up to N times higher. The edge adds its own limit per IP. Limits with money or account value are domain rules, counted in PostgreSQL under a lock: sign-in delay, promo code attempts, the daily limit of rewarded unlocks, ad caps, daily earn cap, AI quotas.
 
 ### 20.3 SSRF guard
 
@@ -1479,9 +1617,10 @@ Uploads and provider output go to `quarantine` and stay unusable until `READY`. 
 |---|---|---|
 | Application keys | Environment of the process, from the host's secret store | Restart; `*_PREVIOUS` accepted during the change |
 | Provider credentials | `provider_credentials`, sealed | New row, old one revoked. `key_version` selects the master key |
+| Payment, store and ad network credentials | `integration_credentials`, sealed (4.9) | New version, old one revoked |
 | Social account tokens | `social_accounts`, sealed the same way | On refresh |
 | TOTP seeds | `users`, sealed | On enrolment |
-| Store and webhook secrets | Environment | Two values during a change |
+| Webhook secrets of other services | Environment | Two values during a change |
 
 The integration page shows status and a masked hint. No route returns a secret.
 
@@ -1491,9 +1630,11 @@ The integration page shows status and a masked hint. No route returns a secret.
 |---|---|
 | Shared playback link | Token is bound to one session and episode and lives 10 min; stream lease limits use; no DRM at launch, so a paying user can still extract segments (accepted) |
 | Two parallel unlocks or claims | Wallet row lock, unique keys, deferred reconciliation triggers |
-| Forged webhook | Signature before storage; provider API is the truth |
-| Forged ad view | Reward only after a signed server callback. Web ads have no such callback yet, so they stay off |
-| Staff member enriches an account | Approval by a second person, self-target refusal, amount CHECK, hash-chained audit |
+| Forged webhook or payment callback | Signature before storage; the API of the provider is the truth; amount, currency and reference must equal our order |
+| Forged ad view | Unlock only after a signed server callback. A web network without one can never be activated for unlocks |
+| More than 15 unlocks by parallel devices, replay, clock or time zone tricks | Lock per account, conditional update, CHECK, and one unique slot per unlock. Server time only (9.4) |
+| Compromised staff account reaches money settings | Owner-only keys, fresh re-authentication, alert to all owners, owner accounts changeable only by an owner (BR-860) |
+| Staff member enriches an account | Approval by the owner, self-target refusal, amount CHECK, hash-chained audit |
 | Compromised `worker-ai` | Own database role without rights on wallet, payment and session tables; egress only to configured hosts |
 | Prompt injection from scripts or comments | Section 12.5 |
 | Feeding the audit log out of order | Global lock, hash chain, daily verification |
@@ -1525,7 +1666,7 @@ Names of metrics are listed in [research/infrastructure.md §9](research/infrast
 | `NODE_ENV` | development | test | staging | production |
 | Database | Embedded PG 17, port 54329 | `dastovia_<package>_test` per package | Own instance | Managed PG 17 with PITR |
 | Storage | Disk | Temporary directory | R2 test bucket | R2 |
-| Payments, stores | Off or sandbox | Fakes in the test process | Sandbox | Live, with founder approval |
+| Payments, stores, ads | Off or sandbox | Fakes in the test process | Sandbox | Live, with owner approval. Status SANDBOX and test ad units are refused |
 | AI | Local engines, mock if enabled | `dev-mock` | Budget 0 | Budget set by the founder |
 | Processes | `all` | in process | four roles | four roles, `api` twice |
 
@@ -1547,7 +1688,7 @@ Defined and validated in `apps/backend/src/config/env.ts`. *New* ones are added 
 | Cloudflare Stream | `CLOUDFLARE_ACCOUNT_ID` `CLOUDFLARE_STREAM_API_TOKEN` `CLOUDFLARE_STREAM_SIGNING_KEY_ID` `CLOUDFLARE_STREAM_SIGNING_KEY_PEM` `CLOUDFLARE_STREAM_WEBHOOK_SECRET` |
 | Media tools | `FFMPEG_PATH` `FFPROBE_PATH` · new: `MALWARE_SCANNER` (`none`, `clamd`) `CLAMD_HOST` `CLAMD_PORT` |
 | E-mail | `EMAIL_DRIVER` `EMAIL_FROM` `SMTP_URL` |
-| Stripe | `STRIPE_SECRET_KEY` `STRIPE_WEBHOOK_SECRET` |
+| Stripe | `STRIPE_SECRET_KEY` `STRIPE_WEBHOOK_SECRET` (fallback; the panel stores them sealed, 4.9). Bank gateways have no variables |
 | Google Play | `GOOGLE_PLAY_PACKAGE_NAME` `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` `GOOGLE_PLAY_RTDN_AUDIENCE` · new: `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT` |
 | App Store | `APPLE_BUNDLE_ID` `APPLE_APP_APPLE_ID` `APPLE_ISSUER_ID` `APPLE_KEY_ID` `APPLE_PRIVATE_KEY_PEM` `APPLE_ENVIRONMENT` |
 | Ads | `ADS_SSV_ENABLED` |
@@ -1565,7 +1706,8 @@ A missing optional group makes its adapter report `AWAITING_CONFIGURATION`. `GET
 | API | `createClient(routes)` from contracts. Server components for public pages, client components for personal state | Dart models generated from the contract's JSON Schema; one `ApiClient` with the same error codes |
 | Session | httpOnly cookies and CSRF header, through one origin (`/api` is proxied) | Tokens in Keychain or Keystore |
 | Player | hls.js, native HLS on Safari; at most 3 instances | `video_player`; at most 3 controllers |
-| Money | Stripe Checkout | StoreKit and Play Billing only. No link to web payments unless the store rules and the founder allow it |
+| Money | Hosted page of the provider the API offers (`paymentOptions`); redirect or form post, then `getCheckout` until it is final | StoreKit and Play Billing only. No link to web payments unless the store rules and the owner allow it |
+| Rewarded ads | SDK of the active web provider; hidden when there is none | AdMob with the `ssv` values of the session; the result comes from `getAdSession`, never from the SDK event |
 | Guards | `proxy.ts` only checks that a cookie exists. **The API decides** | Same: guards are for navigation, not security |
 | Offline | - | Progress queue, sent in batches |
 
@@ -1573,10 +1715,10 @@ Both clients show only what the server returned: locked state, offers, price, ba
 
 ## 24. Testing seams
 
-- Integration tests use real PostgreSQL with migrations and both integrity SQL files. Mocked Prisma is not accepted for wallet, access, billing, gates or AI cost.
+- Integration tests use real PostgreSQL with migrations and all three integrity SQL files. Mocked Prisma is not accepted for wallet, access, billing, gates or AI cost.
 - `FixedClock`, `MemoryCache`, `LocalStorage` in a temporary directory and an in-process job runner (`JobsTestHarness.drain()`) come from the kernel test module.
-- External systems are replaced **at the adapter interface** by fakes in test code: `StoreAdapter`, `AiAdapter`, `SocialPublisher`, `WebhookHandler` fixtures with real signature algorithms and test keys. Runtime code has one mock only: `dev-mock` for AI.
-- Required concurrency tests: unlock, daily claim, ad credit, promo limit, budget reservation, stream limit, gate decision against an edit, webhook delivered twice, purchase reported by client and webhook together.
+- External systems are replaced **at the adapter interface** by fakes in test code: `PaymentAdapter`, `AiAdapter`, `SocialPublisher`, `WebhookHandler` fixtures with real signature algorithms and test keys. Runtime code has one mock only: `dev-mock` for AI.
+- Required concurrency tests: unlock, **rewarded unlock (TV-35 to TV-46, through the service and with the same signed callback format as the network)**, rewarded unlock against a coin unlock of the same episode, checkout confirmed by callback and poll together, daily claim, ad credit, promo limit, budget reservation, stream limit, gate decision against an edit, webhook delivered twice, purchase reported by client and webhook together.
 - Start-up tests: every contract route is bound once; the module graph follows section 3.3; every queue has a handler in one role; every `audited` route writes an entry.
 - The vectors `TV-*` in BUSINESS_RULES are test cases, one to one.
 
@@ -1608,9 +1750,10 @@ The existing scaffold, contract or SQL differs from this design in these places.
 | 4 | `config/env.ts` | Section 22.1. Playback token default 600 instead of 300; guest lifetime only from `guest.session_ttl_days` |
 | 5 | `PrismaService` | Retries, audit flush, replica client |
 | 6 | Event bus | Remove `EventEmitterModule` and `@nestjs/schedule`; pg-boss does both |
-| 7 | Schema comment on `CoinOperation` | It says the row is written last. It must be first (9.2) |
-| 8 | `settings.ts` | Upper bounds above what the database allows: `ai.job_cost_cap_factor` (CHECK: 2) and `admin.four_eyes.coin_grant_threshold` (CHECK: 5,000) |
-| 9 | Schema gaps against the contract | No table for: ticket messages, staff exports, report schedules, AI safety terms. Add them or remove the routes |
-| 10 | Schema index | `playback_sessions` needs an index on `guest_session_id` (DATABASE.md §4.3): the stream limit for guests has none |
+| 7 | Schema comment on `CoinOperation` | **Done 2026-12-17.** The comment says the row is written first (9.2) |
+| 8 | `settings.ts` | **Done 2026-12-17.** Upper bounds equal the CHECKs: `ai.job_cost_cap_factor` 2, `admin.four_eyes.coin_grant_threshold` 5,000 |
+| 9 | Schema gaps against the contract | **Done 2026-12-17.** Tables `support_ticket_messages`, `staff_exports`, `report_schedules`, `ai_safety_terms` |
+| 10 | Schema index | **Done 2026-12-17.** `playback_sessions (guest_session_id)` |
 | 11 | Packages to add | TOTP, App Store server library, OpenTelemetry SDK, Sentry, ClamAV client. `undici` for the pinned connection |
-| 12 | BR-404, BR-1430, AIE-006 texts | Store binding uses `billing_uuid`. Deletion anonymizes the user and closes the wallet, because ledger rows cannot be deleted. Jobs run on pg-boss, not BullMQ |
+| 12 | BR-404, BR-1430, AIE-006 texts | **Done 2026-12-17.** Store binding uses `billing_uuid`; deletion anonymizes the user and closes the wallet; jobs run on pg-boss |
+| 13 | `config/env.ts`, seed | Roles `owner` and `tech_admin` instead of `super_admin`; the plans of BR-601 without prices; `ad_providers` and `payment_providers` rows in AWAITING_CONFIGURATION; time zone from the founder |

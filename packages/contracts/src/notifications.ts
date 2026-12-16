@@ -125,7 +125,7 @@ export type PushToken = z.infer<typeof PushTokenSchema>;
 
 // ---- campaigns (A29) ---------------------------------------------------------------------------
 
-/** Campaigns above this number of recipients need a super admin (BR-1506). */
+/** Campaigns above this number of recipients need the owner (BR-1506). */
 export const NOTIFICATION_CAMPAIGN_APPROVAL_THRESHOLD = 10_000;
 
 /** SECURITY and TRANSACTIONAL messages are triggered by events only, never by a campaign. */
