@@ -29,8 +29,8 @@ _Last updated: 2026-12-16 (session 1, orchestrator)._
   - `docs/PRODUCT_REQUIREMENTS.md`, `docs/BUSINESS_RULES.md`
   - `docs/design/{BRAND,NAMING,NAVIGATION,SCREENS,COMPONENTS,USER_FLOWS}.md`, `docs/design/logo/*.svg`, `packages/design-tokens/**`
   - Architecture: `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/sql/001_integrity.sql`, `packages/contracts/**`, `docs/{ARCHITECTURE,DATABASE,IMPLEMENTATION_PLAN}.md`. Two adversarial reviewers check it, and the architect applies the fixes.
-  - **If this session was lost**, check which of these files exist. Rerun only the missing parts (the prompts are in the workflow script, summarized in `docs/MASTER_PLAN.md`).
-- **Claude Design** (founder request, 2026-12-16): the workflow script is ready at the session scratchpad. It starts when the brand and screen-spec files exist. It produces the "VYORA Design System" artifact and 8 design canvases (viewer app ×2, web, Studio ×2, Admin ×3). Links get recorded here when published.
+  - **If this session was lost**, check which of these files exist. Rerun only the missing parts (the scripts are in `.claude/workflows/` and can be rerun by name).
+- **Claude Design** (founder request, 2026-12-16): script `.claude/workflows/vyora-claude-design.js`. It starts when the brand and screen-spec files exist. It produces the "VYORA Design System" artifact and 8 design canvases (viewer app ×2, web, Studio ×2, Admin ×3). Links get recorded here when published.
 
 ## Not started
 
