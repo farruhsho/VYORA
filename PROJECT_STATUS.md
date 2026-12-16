@@ -8,6 +8,13 @@ _Last updated: 2026-12-16 (session 1, orchestrator)._
 
 ## Done
 
+- **M2 foundation, part 1** (commit `ac70551`):
+  - npm workspaces.
+  - `apps/backend` NestJS 11 core: validated env config, Prisma service, error envelope filter, zod validation pipe, request id, pino logging with secret redaction, helmet, CORS, throttling, Swagger at `/api/docs`, health `/api/v1/health/{live,ready}`.
+  - `apps/web` Next.js 16.5 + Tailwind 4.3 scaffold. Read `apps/web/AGENTS.md`: Next 16.5 has breaking changes, and its docs are in `node_modules/next/dist/docs/`.
+  - `scripts/dev-db.mjs` starts a local Postgres 17 (verified; databases `vyora_dev` and `vyora_test` on port 54329).
+  - GitHub Actions CI, including a macOS iOS build job.
+
 - **M0: Inspection.**
   - The repo was an untouched `flutter create` template; it now lives in `apps/mobile`.
   - Toolchain found: Node 24, npm 11, Flutter 3.38.7 / Dart 3.10.7, Android SDK 36, FFmpeg, Python 3.13 and git.
@@ -23,7 +30,7 @@ _Last updated: 2026-12-16 (session 1, orchestrator)._
   - `docs/design/{BRAND,NAMING,NAVIGATION,SCREENS,COMPONENTS,USER_FLOWS}.md`, `docs/design/logo/*.svg`, `packages/design-tokens/**`
   - Architecture: `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/sql/001_integrity.sql`, `packages/contracts/**`, `docs/{ARCHITECTURE,DATABASE,IMPLEMENTATION_PLAN}.md`. Two adversarial reviewers check it, and the architect applies the fixes.
   - **If this session was lost**, check which of these files exist. Rerun only the missing parts (the prompts are in the workflow script, summarized in `docs/MASTER_PLAN.md`).
-- **Foundation scaffold** (orchestrator): root workspace, NestJS backend skeleton, Next.js web skeleton, dev Postgres script.
+- **Claude Design** (founder request, 2026-12-16): the workflow script is ready at the session scratchpad. It starts when the brand and screen-spec files exist. It produces the "VYORA Design System" artifact and 8 design canvases (viewer app ×2, web, Studio ×2, Admin ×3). Links get recorded here when published.
 
 ## Not started
 
