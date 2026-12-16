@@ -10,6 +10,7 @@ export const meta = {
 }
 
 const REPO = (args && args.repo) || 'C:/project/vyora'
+const CHOICE = (args && args.choice) || 'no choice yet: refine the top-ranked direction and mark it as a recommendation'
 const CTX = `You are part of the AI Brand Identity & Design Agency of VYORA ("Stories Without Limits"), an international AI-powered vertical short-drama platform: cinematic 9:16 episodic dramas for phones, an AI film studio, 15 languages. The bar is a premium international film studio. Founder brief: docs/FOUNDER_BRIEF_5_QUALITY_BRANDING_MARKETING.md (section "CREATE A COMPLETE CORPORATE BRAND IDENTITY"). Existing work: docs/design/BRAND.md (direction "The Vertical Cut", palette, type), docs/design/logo/*.svg, packages/design-tokens/tokens.json, docs/design/NAMING.md. The name VYORA is provisional.
 REPOSITORY (the only place you write): ${REPO} , a git worktree on Windows 11. Never write to C:/project/vyora outside it. No git commands that change state, no "npm install" at the repo root. The machine has 16 GB RAM and little is free: run one browser at a time and close it.
 Craft rules: logos are genuine, editable, hand-constructed vectors on a stated grid. No raster images traced or embedded, no gradients needed for the mark to work, no AI-generated text. Wordmarks come from OFL-licensed fonts converted to outlines and then customised (cut, joined, respaced), with a live-text source file beside them. The mark must survive at 16 px and in one colour. Never imitate an existing company's mark (TikTok, ReelShort, Netflix, Vimeo, Viki, YouTube, Viu and other V-marks in particular). Never claim a mark is legally unique: only a formal trademark search can say that.
@@ -83,9 +84,10 @@ phase('Brand book')
 const book = await agent(`${CTX}
 
 YOUR TASK: You are the creative director. The judges ranked the directions: ${JSON.stringify(ranking)}. Verdicts: ${JSON.stringify(verdicts).slice(0, 30000)}
-1. Refine the top-ranked direction in brand/final/ (you own brand/final/ and docs/brand/): fix every valid problem the judges named, graft the runner-up ideas that help, and re-export the full set (SVG, PDF, PNG, transparent PNG, ICO, app-icon sizes, animated logo, intro, outro, social avatars and cover templates for Instagram, YouTube, TikTok, Facebook, X and Telegram at their current sizes).
+THE FOUNDER HAS CHOSEN: ${CHOICE}. This is final, whatever the ranking says.
+1. Refine the chosen direction in brand/final/ (you own brand/final/ and docs/brand/): fix every valid problem the judges named, graft the runner-up ideas that help, and re-export the full set (SVG, PDF, PNG, transparent PNG, ICO, app-icon sizes, animated logo, intro, outro, social avatars and cover templates for Instagram, YouTube, TikTok, Facebook, X and Telegram at their current sizes).
 2. Write docs/brand/BRAND_BOOK.md with every chapter the brief lists (concept, mission, positioning, personality, logo construction, safe area, minimum sizes, incorrect usage, primary and secondary colours with codes, typography, heading hierarchy, graphic elements, iconography, photography style, motion design, UI visual language, social media guidelines). Stay consistent with docs/design/BRAND.md and tokens.json. If the winner needs token changes, list the exact changes under "Token changes" instead of editing the tokens package.
-3. Write docs/brand/DIRECTIONS.md: the five directions side by side for the founder's decision, with board paths, scores, honest weaknesses, your recommendation and what still needs a lawyer (trademark search). The founder makes the final choice: mark the result "recommended, awaiting founder approval".
+3. Write docs/brand/DIRECTIONS.md: the five directions side by side as the record of the decision, with board paths, scores, honest weaknesses, the founder's choice and date (2026-12-16), and what still needs a lawyer (trademark search). Mark the refined final files "direction chosen by the founder; refined version awaiting founder approval".
 Look at every final asset before you finish.`, { label: 'brand:book', phase: 'Brand book', schema: SUMMARY })
 
 return { tools, directions, ranking, verdicts, book }
