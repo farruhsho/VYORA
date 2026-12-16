@@ -18,3 +18,5 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
   - `apps/backend/.env` was generated locally with random secrets and is gitignored.
 - Founder asked that the design be made in **Claude Design** (now Claude's Design System and Design canvas artifact types). Prepared workflow `vyora-claude-design`.
 - Founder asked to push progress to git for cross-session and cross-account continuity. The remote `github.com/farruhsho/vyora` doesn't exist yet. Everything is committed locally.
+- Founder added two briefs (saved verbatim as `docs/FOUNDER_BRIEF_2_VIDEO_TOOLS.md` and `docs/FOUNDER_BRIEF_3_SECURITY_SCALE_SEO_GROWTH.md`). They're tracked as milestones M9 and M10 in `docs/TASKS.md`.
+- Hardware for the video and AI tests: NVIDIA RTX 4070 Laptop GPU (8 GB VRAM, driver 592), 16 GB RAM, i7-13650HX. No Docker and no WSL distro, so tools are isolated in per-tool venvs and folders under `C:/project/vyora-lab/` (outside the repo).

@@ -52,3 +52,17 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 
 ## M8: Delivery
 - [ ] Docs from the brief section 21 list, `.env.example`, Docker files, CI, deployment guide, store release checklists
+
+## M9: Video tools lab (brief 2)
+- [ ] Verify the 9 named repos: existence, source, activity, issues, license, install and run in isolation, real test MP4 checked with ffprobe
+- [ ] Find and test stronger alternatives: AI editing, photo-to-video, local AI video generation (GPU 8 GB), TTS/STT/lip-sync, visual timeline editor, Claude Code control (CLI/MCP)
+- [ ] Standard test: 5 photos + 3 clips + script + audio + subtitles, rendered as a 30–45 s 1080×1920 ad with music, voice-over, subtitles and transitions
+- [ ] Write `docs/video/{VERIFIED_VIDEO_REPOSITORIES,VIDEO_TOOLS_TEST_RESULTS,VIDEO_TOOLS_LICENSE_AUDIT,VIDEO_STUDIO_INTEGRATION_PLAN,VIDEO_STUDIO_IMPLEMENTATION_STATUS}.md`
+- [ ] Build the VYORA Video Agent (CLI + MCP for Claude Code, a backend render worker, a web timeline editor), with free local tools first and paid providers as options
+
+## M10: Security, scale, SEO, growth (brief 3)
+- [ ] Amend the architecture: MFA, device/session management, SSRF guard, upload validation and scanning, bot/abuse detection, reconciliation, fraud signals, AI quotas and spending limits, worker isolation, dead-letter queues
+- [ ] SEO: SSR public pages, slugs, sitemaps, robots.txt, canonical URLs, OG tags, JSON-LD, hreflang, noindex rules, quality gate for machine-translated pages
+- [ ] Marketing module: account directory, calendar, campaigns, drafts, approvals, media library, UTM attribution, reports. Publishing only through official APIs and only with approval
+- [ ] Load tests with honest measured capacity (k6/autocannon), plus a capacity and cost model for 10k, 100k and 1M concurrent viewers
+- [ ] Write the docs: SECURITY_ARCHITECTURE, THREAT_MODEL, SECURITY_AUDIT, INCIDENT_RESPONSE, SECURITY_TEST_RESULTS, SCALABILITY_ARCHITECTURE, PERFORMANCE_BENCHMARKS, CAPACITY_PLANNING, INFRASTRUCTURE_COST_MODEL, SEO_STRATEGY, SEO_IMPLEMENTATION, INTERNATIONAL_SEO, SEO_DASHBOARD, MARKETING_STRATEGY, SOCIAL_MEDIA_PLAYBOOK, CONTENT_CALENDAR, GROWTH_ANALYTICS, BUSINESS_DASHBOARD

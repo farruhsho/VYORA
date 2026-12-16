@@ -1,6 +1,9 @@
 # VYORA — instructions for every Claude session
 
-VYORA is an AI-powered vertical short-drama platform: a web app, Android and iOS apps, one backend, Creator Studio and Super Admin. The founder's full brief is in [docs/FOUNDER_BRIEF.md](docs/FOUNDER_BRIEF.md). It is the source of truth for scope.
+VYORA is an AI-powered vertical short-drama platform: a web app, Android and iOS apps, one backend, Creator Studio and Super Admin. The founder's briefs are the source of truth for scope. Read the parts relevant to your task:
+1. [docs/FOUNDER_BRIEF.md](docs/FOUNDER_BRIEF.md): the master product brief.
+2. [docs/FOUNDER_BRIEF_2_VIDEO_TOOLS.md](docs/FOUNDER_BRIEF_2_VIDEO_TOOLS.md) (in Russian): verify open-source video tools by actually running them, then build the VYORA Video Agent and the Video Studio.
+3. [docs/FOUNDER_BRIEF_3_SECURITY_SCALE_SEO_GROWTH.md](docs/FOUNDER_BRIEF_3_SECURITY_SCALE_SEO_GROWTH.md): security (OWASP), million-user scalability with proof, SEO, the marketing and growth engine, and business intelligence.
 
 ## Resume protocol: do this first in any new session or account
 
