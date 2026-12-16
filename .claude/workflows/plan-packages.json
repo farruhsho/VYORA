@@ -1,0 +1,572 @@
+[
+ {
+  "id": "W1-1",
+  "title": "Media: from upload to a protected HLS stream",
+  "wave": 1,
+  "priority": "P1",
+  "area": "backend",
+  "owns": [
+   "apps/backend/src/modules/media/**",
+   "apps/backend/src/modules/rights/**"
+  ],
+  "dependsOn": [],
+  "objective": "A file uploaded in parts is scanned, checked, encoded to one video ladder with separate audio and subtitle renditions, and served only through a signed path token. Local disk and R2 share one code path. Every asset gets a rights record at upload."
+ },
+ {
+  "id": "W1-2",
+  "title": "Catalog, publication and the gates an uploaded episode needs",
+  "wave": 1,
+  "priority": "P1",
+  "area": "backend",
+  "owns": [
+   "apps/backend/src/modules/catalog/**",
+   "apps/backend/src/modules/studio-core/**",
+   "apps/backend/src/modules/studio/**"
+  ],
+  "dependsOn": [
+   "W1-1"
+  ],
+  "objective": "Staff create series and films with texts, genres, collections and home rails, and take an uploaded episode through quality check, rights checklist and final approval to published or scheduled. Nothing can be published around the gates."
+ },
+ {
+  "id": "W1-3",
+  "title": "Access decision, playback and progress",
+  "wave": 1,
+  "priority": "P1",
+  "area": "backend",
+  "owns": [
+   "apps/backend/src/modules/access/**",
+   "apps/backend/src/modules/playback/**"
+  ],
+  "dependsOn": [
+   "W1-1",
+   "W1-2"
+  ],
+  "objective": "One resolver answers for every title, person and country whether it plays, why, and which offers open it. A playback token exists only after ALLOW. Progress, history and stream limits follow the person across devices."
+ },
+ {
+  "id": "W1-4",
+  "title": "Discovery, search, favourites and the content importer",
+  "wave": 1,
+  "priority": "P1",
+  "area": "backend",
+  "owns": [
+   "apps/backend/src/modules/discovery/**",
+   "apps/backend/src/modules/engagement/**",
+   "apps/backend/src/cli/content/**"
+  ],
+  "dependsOn": [
+   "W1-1",
+   "W1-2",
+   "W1-3"
+  ],
+  "objective": "Feed, home, series pages, genres, search and favourites answer with the lock state of the person who asks. One importer puts a folder of finished episodes on the platform through the real upload path. A demo catalogue of photoreal material, marked is_test, makes every later screen visible."
+ },
+ {
+  "id": "W1-5",
+  "title": "Web viewer: from the first visit to the last second",
+  "wave": 1,
+  "priority": "P1",
+  "area": "web",
+  "owns": [
+   "apps/web/**"
+  ],
+  "dependsOn": [
+   "W1-1",
+   "W1-2",
+   "W1-3",
+   "W1-4"
+  ],
+  "objective": "A stranger opens the site on a phone or a computer, finds a series, watches it in the language he wants, signs up, and continues on another device. Every screen of this journey is real, in Russian and English."
+ },
+ {
+  "id": "W1-6",
+  "title": "Android viewer: the same journey in the app",
+  "wave": 1,
+  "priority": "P1",
+  "area": "mobile",
+  "owns": [
+   "apps/mobile/**"
+  ],
+  "dependsOn": [
+   "W1-1",
+   "W1-2",
+   "W1-3",
+   "W1-4"
+  ],
+  "objective": "The journey of W1-5 in the Flutter app: feed, series, player, search, library, sign-up and settings, with at most three players alive and progress that survives the loss of the network."
+ },
+ {
+  "id": "W2-1",
+  "title": "Wallet, ledger and coin unlock",
+  "wave": 2,
+  "priority": "P2",
+  "area": "backend",
+  "owns": [
+   "apps/backend/src/modules/wallet/**",
+   "apps/backend/src/modules/playback/**"
+  ],
+  "dependsOn": [
+   "W1-2",
+   "W1-3"
+  ],
+  "objective": "Coins arrive, are spent and are taken back only through one locked, append-only ledger. An episode opened with coins is debited once, whatever arrives at the same moment."
+ },
+ {
+  "id": "W2-2",
+  "title": "Rewarded ads: one verified ad, one unlock, fifteen a day",
+  "wave": 2,
+  "priority": "P2",
+  "area": "backend",
+  "owns": [
+   "apps/backend/src/modules/ads/**",
+   "apps/backend/src/modules/security/**"
+  ],
+  "dependsOn": [
+   "W1-3",
+   "W2-1"
+  ],
+  "objective": "A verified rewarded ad opens one episode or film, and the sixteenth of the day is impossible for any number of devices, requests or replays. The owner sets limit, duration, countries and rules. AdMob is the first network."
+ },
+ {
+  "id": "W2-3",
+  "title": "Billing: coin packs, plans, Freedom Pay, renewals, refunds",
+  "wave": 2,
+  "priority": "P2",
+  "area": "backend",
+  "owns": [
+   "apps/backend/src/modules/billing/**"
+  ],
+  "dependsOn": [
+   "W1-3",
+   "W2-1",
+   "W2-2"
+  ],
+  "objective": "Coins and plans are bought on a page of the bank, and only an answer of the bank itself, compared with our order, counts as paid. Renewal, cancellation and refund change access and coins exactly once. The code is complete and waits for a merchant contract."
+ },
+ {
+  "id": "W2-4",
+  "title": "Web: locked episode, wallet, shop and plans",
+  "wave": 2,
+  "priority": "P2",
+  "area": "web",
+  "owns": [
+   "apps/web/src/app/[locale]/**",
+   "apps/web/src/features/{access,wallet,store,premium,feed,player,series,account}/**",
+   "apps/web/src/components/**",
+   "apps/web/src/config/**",
+   "apps/web/src/i18n/*.{ts,tsx}",
+   "apps/web/src/i18n/messages/index.ts",
+   "apps/web/src/i18n/messages/ar/**",
+   "apps/web/src/i18n/messages/{en,ru}/{access,account,auth,common,errors,nav,player,staff,store,viewer}.json",
+   "apps/web/e2e/monetization.spec.ts"
+  ],
+  "dependsOn": [
+   "W1-5",
+   "W2-1",
+   "W2-2",
+   "W2-3"
+  ],
+  "objective": "A locked episode on the web offers exactly what the server allows: coins or a plan. The viewer sees price, balance, history and receipts, pays on the page of the bank and lands back on his episode."
+ },
+ {
+  "id": "W2-5",
+  "title": "Owner control: prices, limits, plans, providers, switches",
+  "wave": 2,
+  "priority": "P2",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/admin/**",
+   "apps/web/src/app/(staff)/admin/**",
+   "apps/web/src/features/{economy,settings,integrations,audit}/**",
+   "apps/web/src/i18n/messages/{en,ru}/economy.json"
+  ],
+  "dependsOn": [
+   "W1-2",
+   "W2-1",
+   "W2-2",
+   "W2-3"
+  ],
+  "objective": "The owner changes the daily ad limit, unlock duration, coin packs, plans, payment routes, ad rules and switches in the panel, with a fresh confirmation and a record of before and after. Nobody else can."
+ },
+ {
+  "id": "W2-6",
+  "title": "Android: rewarded ad, coins and plans in the app",
+  "wave": 2,
+  "priority": "P2",
+  "area": "mobile",
+  "owns": [
+   "apps/mobile/**"
+  ],
+  "dependsOn": [
+   "W1-6",
+   "W2-1",
+   "W2-2",
+   "W2-3"
+  ],
+  "objective": "In the app a locked episode opens with one rewarded ad, or with coins the person already has. The app waits for the word of the server, never for that of the ad SDK, and shows what is left today."
+ },
+ {
+  "id": "W3-1",
+  "title": "Finance: money in, money out, money on the account",
+  "wave": 3,
+  "priority": "P3",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/finance/**",
+   "apps/web/src/app/(staff)/admin/(finance)/**",
+   "apps/web/src/features/finance/**",
+   "apps/web/src/i18n/messages/{en,ru}/finance.json"
+  ],
+  "dependsOn": [
+   "W2-2",
+   "W2-3",
+   "W2-5"
+  ],
+  "objective": "The owner sees what was captured, what the bank and the networks paid out, what reached the account and what it cost to get there. Confirmed and estimated money are never added together. Every difference between two sources becomes an item that a person closes."
+ },
+ {
+  "id": "W3-2",
+  "title": "Owner dashboard, analytics and exports",
+  "wave": 3,
+  "priority": "P3",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/analytics/**",
+   "apps/backend/src/modules/admin/exports/**",
+   "apps/web/src/app/(staff)/admin/page.tsx",
+   "apps/web/src/app/(staff)/admin/(insights)/**",
+   "apps/web/src/features/insights/**",
+   "apps/web/src/i18n/messages/{en,ru}/insights.json"
+  ],
+  "dependsOn": [
+   "W1-4",
+   "W2-2",
+   "W2-3",
+   "W3-1"
+  ],
+  "objective": "One page answers the questions of the owner: how many people came, stayed, watched, unlocked and paid today, and what that earned and cost. Each report opens from there and downloads as CSV, XLSX or PDF."
+ },
+ {
+  "id": "W3-3",
+  "title": "People, roles, corrections and the role matrix",
+  "wave": 3,
+  "priority": "P3",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/admin/people/**",
+   "apps/backend/src/modules/wallet/admin/**",
+   "apps/backend/src/modules/access/admin/**",
+   "apps/backend/test/access/**",
+   "apps/web/src/app/(staff)/admin/(people)/**",
+   "apps/web/src/features/people/**",
+   "apps/web/src/i18n/messages/{en,ru}/people.json"
+  ],
+  "dependsOn": [
+   "W2-1",
+   "W2-5"
+  ],
+  "objective": "Support finds a person, sees wallet, unlocks, plan and sessions, and corrects a mistake with a reason. Large corrections need a second person or the owner. One test proves for every bound staff route which role may use it."
+ },
+ {
+  "id": "W3-4",
+  "title": "Security center and system health",
+  "wave": 3,
+  "priority": "P3",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/security/**",
+   "apps/web/src/app/(staff)/admin/(system)/**",
+   "apps/web/src/features/system/**",
+   "apps/web/src/i18n/messages/{en,ru}/system.json"
+  ],
+  "dependsOn": [
+   "W2-2"
+  ],
+  "objective": "The owner sees refused callbacks, suspicious accounts, staff sign-ins, broken queues and unprocessed provider events, and can act: hold rewards, end staff sessions, replay one event or one failed job."
+ },
+ {
+  "id": "W3-5",
+  "title": "Content desk: upload, rights, gates and removal in the panel",
+  "wave": 3,
+  "priority": "P3",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/rights/records/**",
+   "apps/backend/src/modules/admin/removal/**",
+   "apps/web/src/app/(staff)/admin/(content)/**",
+   "apps/web/src/features/content/**",
+   "apps/web/src/components/**",
+   "apps/web/src/config/**",
+   "apps/web/src/i18n/messages/index.ts",
+   "apps/web/src/i18n/messages/{en,ru}/{content,common,nav,staff}.json"
+  ],
+  "dependsOn": [
+   "W1-2",
+   "W1-4",
+   "W2-1"
+  ],
+  "objective": "A content manager puts a finished series online without a command line: upload, tracks, texts, rights, quality report, approval, date. Removing a title shows first who loses access and gives their coins back."
+ },
+ {
+  "id": "W3-6",
+  "title": "Support, reports, moderation and copyright notices",
+  "wave": 3,
+  "priority": "P3",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/moderation/**",
+   "apps/backend/src/modules/billing/refund-requests/**",
+   "apps/web/src/app/(staff)/admin/(trust)/**",
+   "apps/web/src/app/[locale]/(help)/**",
+   "apps/web/src/features/{trust,support}/**",
+   "apps/web/src/i18n/messages/{en,ru}/{trust,support}.json"
+  ],
+  "dependsOn": [
+   "W2-3"
+  ],
+  "objective": "A viewer reports a problem, asks for help or a refund, and follows the answer. A rights holder sends a notice without an account. Staff work through one queue with deadlines, and each decision has a reason and can be reversed."
+ },
+ {
+  "id": "W4-1",
+  "title": "AI gateway: one door, budgets, retries, cost of every attempt",
+  "wave": 4,
+  "priority": "P4",
+  "area": "backend",
+  "owns": [
+   "apps/backend/src/modules/ai/**"
+  ],
+  "dependsOn": [
+   "W1-1",
+   "W2-5"
+  ],
+  "objective": "Every AI request goes through one service that estimates, reserves a budget, sends once, survives a crash, and writes what each attempt cost. Local ComfyUI works at cost 0. A provider without a key says so."
+ },
+ {
+  "id": "W4-2",
+  "title": "Story: idea, bible, screenplay, scenes",
+  "wave": 4,
+  "priority": "P4",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/studio-core/**",
+   "apps/backend/src/modules/studio/story/**",
+   "apps/web/src/app/(staff)/studio/*.tsx",
+   "apps/web/src/app/(staff)/studio/(story)/**",
+   "apps/web/src/features/{studio,story}/**",
+   "apps/web/src/components/**",
+   "apps/web/src/config/**",
+   "apps/web/src/i18n/messages/index.ts",
+   "apps/web/src/i18n/messages/{en,ru}/{story,common,nav,staff}.json"
+  ],
+  "dependsOn": [
+   "W1-2",
+   "W4-1"
+  ],
+  "objective": "A producer turns an idea into a series: concept, story bible, outline, screenplay per episode, scenes with lines. AI proposes, people edit and approve. A change marks everything that depends on it as stale and regenerates nothing by itself."
+ },
+ {
+  "id": "W4-3",
+  "title": "Characters: one face for the whole series, one voice, a written consent",
+  "wave": 4,
+  "priority": "P4",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/characters/**",
+   "apps/backend/src/modules/rights/voice-consents/**",
+   "apps/web/src/app/(staff)/studio/(cast)/**",
+   "apps/web/src/features/cast/**",
+   "apps/web/src/i18n/messages/{en,ru}/cast.json"
+  ],
+  "dependsOn": [
+   "W4-1",
+   "W4-2"
+  ],
+  "objective": "A character gets a profile, references, outfits and a voice. Approved and locked, it looks and sounds the same in every scene, and a changed face is a new version that shows which scenes it touches."
+ },
+ {
+  "id": "W4-4",
+  "title": "Picture: storyboard, shots, takes and the quality board",
+  "wave": 4,
+  "priority": "P4",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/studio/shots/**",
+   "apps/backend/src/modules/quality/review/**",
+   "apps/web/src/app/(staff)/studio/(picture)/**",
+   "apps/web/src/features/picture/**",
+   "apps/web/src/i18n/messages/{en,ru}/picture.json"
+  ],
+  "dependsOn": [
+   "W4-1",
+   "W4-2",
+   "W4-3"
+  ],
+  "objective": "A scene becomes shots with camera, light, motion and prompt. Takes are generated as drafts, judged by rubric and person, and the chosen take goes into the episode. Finished clips from outside can be uploaded as takes."
+ },
+ {
+  "id": "W4-5",
+  "title": "Sound, cut, render, quality check, publish",
+  "wave": 4,
+  "priority": "P4",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/studio/{sound,timeline,publication}/**",
+   "apps/backend/src/modules/quality/qc/**",
+   "apps/web/src/app/(staff)/studio/(cut)/**",
+   "apps/web/src/features/cut/**",
+   "apps/web/src/i18n/messages/{en,ru}/cut.json"
+  ],
+  "dependsOn": [
+   "W1-1",
+   "W1-2",
+   "W4-3",
+   "W4-4"
+  ],
+  "objective": "The chosen takes, voices, music and effects become one finished episode in 9:16, checked by measurement and by a person, and go live through the same gates as an uploaded one."
+ },
+ {
+  "id": "W4-6",
+  "title": "Languages, subtitles, and the control room of AI",
+  "wave": 4,
+  "priority": "P4",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/localization/**",
+   "apps/web/src/app/(staff)/studio/(language)/**",
+   "apps/web/src/app/(staff)/admin/(ai)/**",
+   "apps/web/src/features/{localization,ai}/**",
+   "apps/web/src/i18n/messages/{en,ru}/{localization,ai}.json"
+  ],
+  "dependsOn": [
+   "W1-1",
+   "W4-1",
+   "W4-2",
+   "W4-5"
+  ],
+  "objective": "A published episode gets another language without touching its video: translation with a glossary, voices, mix, subtitles, check, approval of a person. The second half shows which model works for which task, what it costs and which jobs wait."
+ },
+ {
+  "id": "W5-1",
+  "title": "Brand kits, posters, thumbnails and trailers",
+  "wave": 5,
+  "priority": "P5",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/branding/**",
+   "apps/web/src/app/(staff)/studio/(brand)/**",
+   "apps/web/src/app/(staff)/admin/(brand)/**",
+   "apps/web/src/features/branding/**",
+   "apps/web/src/i18n/messages/{en,ru}/branding.json"
+  ],
+  "dependsOn": [
+   "W1-1",
+   "W4-1",
+   "W4-3",
+   "W4-5"
+  ],
+  "objective": "Each series gets its own identity: colours, type, logo, poster, covers and a trailer cut from its episodes, in all export sizes and languages. Letters are set by our renderer, never by an image model."
+ },
+ {
+  "id": "W5-2",
+  "title": "Marketing: campaign, calendar, links that show where viewers came from",
+  "wave": 5,
+  "priority": "P5",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/marketing/**",
+   "apps/web/src/app/(staff)/studio/(campaign)/**",
+   "apps/web/src/app/(staff)/admin/(marketing)/**",
+   "apps/web/src/app/go/**",
+   "apps/web/src/features/marketing/**",
+   "apps/web/src/i18n/messages/{en,ru}/marketing.json",
+   "docs/MARKETING.md"
+  ],
+  "dependsOn": [
+   "W3-2",
+   "W4-1",
+   "W5-1"
+  ],
+  "objective": "A campaign for a series is planned, written, cut, approved and put on a calendar. A person downloads the package and posts it. Short links show which post brought viewers, sign-ups and payments."
+ },
+ {
+  "id": "W5-3",
+  "title": "Landing page, public pages and SEO",
+  "wave": 5,
+  "priority": "P5",
+  "area": "web",
+  "owns": [
+   "apps/backend/src/modules/seo/**",
+   "apps/web/src/app/[locale]/**",
+   "apps/web/src/app/{robots,sitemap,manifest}.ts",
+   "apps/web/src/app/(staff)/admin/(seo)/**",
+   "apps/web/src/features/{landing,seo,discover,series}/**",
+   "apps/web/src/lib/seo/**",
+   "docs/SEO.md",
+   "apps/web/src/components/**",
+   "apps/web/src/config/**",
+   "apps/web/src/i18n/messages/index.ts",
+   "apps/web/src/i18n/messages/ky/**",
+   "apps/web/src/i18n/messages/{en,ru}/{landing,seo,common,nav,staff,viewer}.json"
+  ],
+  "dependsOn": [
+   "W1-5",
+   "W2-4"
+  ],
+  "objective": "A search engine and a person who follows a link see a fast public page for each series, episode and genre, in the right language. The landing page shows the product as it is. Kyrgyz becomes the third language of the interface."
+ },
+ {
+  "id": "W5-4",
+  "title": "Android release candidate",
+  "wave": 5,
+  "priority": "P6",
+  "area": "mobile",
+  "owns": [
+   "apps/mobile/**"
+  ],
+  "dependsOn": [
+   "W1-6",
+   "W2-6",
+   "W3-6"
+  ],
+  "objective": "The app is ready to be handed to testers: help and tickets, all settings, Kyrgyz, links that open the right episode, a signed build made by a person, and proof on a small and a large screen."
+ },
+ {
+  "id": "W5-5",
+  "title": "Operations: images, deployment, backup that was restored, alarms",
+  "wave": 5,
+  "priority": "P6",
+  "area": "infra",
+  "owns": [
+   "infra/**",
+   "scripts/ops/**",
+   "docs/DEPLOYMENT.md",
+   "docs/RUNBOOK.md"
+  ],
+  "dependsOn": [],
+  "objective": "One person can put the platform on a server, see that it is healthy, and bring it back from a backup. The way back was really tried and timed."
+ },
+ {
+  "id": "W5-6",
+  "title": "Proof: security tests, load, full journeys, the release gate",
+  "wave": 5,
+  "priority": "P6",
+  "area": "infra",
+  "owns": [
+   "apps/backend/test/security/**",
+   "apps/backend/test/load/**",
+   "apps/web/e2e/journeys/**",
+   "scripts/gate/**",
+   "docs/THREAT_MODEL.md",
+   "docs/SECURITY_REPORT.md",
+   "docs/LOAD_REPORT.md",
+   "docs/RELEASE_GATE.md"
+  ],
+  "dependsOn": [
+   "W3-3",
+   "W3-4",
+   "W5-5"
+  ],
+  "objective": "Somebody who did not write the code attacks it, loads it and walks every journey. The release gate gets a link to evidence for each line, or the word open with the reason."
+ }
+]

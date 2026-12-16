@@ -1,0 +1,4 @@
+{
+  "@@locale": "en_GB",
+  "mergeFavorites": "{count, plural, one{{count} favourite} other{{count} favourites}}"
+}

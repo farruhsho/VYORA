@@ -1,0 +1,79 @@
+import { COOKIES, HEADERS } from '@platform/contracts/dist/common';
+import { usersRoutes } from '@platform/contracts/dist/routes/users.routes';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTranslator } from '@/i18n/translator';
+import { resolveMessages } from '@/i18n/resolve';
+import { onSessionEnd } from '@/lib/session/events';
+import { apiError, json, stubApi } from '../../../test/network';
+import { apiFor } from './client';
+import { ApiError, describeError, fieldErrors, isTransient } from './errors';
+
+const api = apiFor({ users: usersRoutes });
+const revoke = (sessionId: string) => api.users.revokeSession({ params: { sessionId } });
+
+/** An API whose access cookie has run out. `refresh` answers the attempt to get a new one. */
+function expiredSession(refresh: () => Response) {
+  let valid = false;
+  return stubApi(({ route }) => {
+    if (!route.endsWith('/auth/refresh')) return valid ? json(null, 204) : apiError('TOKEN_EXPIRED', 401);
+    const response = refresh();
+    valid = response.ok;
+    return response;
+  });
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  document.cookie = `${COOKIES.csrfToken}=csrf%3D1; Path=/`;
+});
+
+describe('browser client', () => {
+  it('refreshes once for several calls and repeats each of them', async () => {
+    const calls = expiredSession(() => json({}));
+    await Promise.all([revoke('a'), revoke('b'), revoke('c')]);
+    expect(calls.filter(({ route }) => route.endsWith('/auth/refresh'))).toHaveLength(1);
+    expect(calls).toHaveLength(7);
+    expect(calls.at(-1)!.headers.get(HEADERS.csrfToken)).toBe('csrf=1');
+    expect(calls.at(-1)!.headers.get(HEADERS.clientPlatform)).toBe('WEB');
+  });
+  it('ends the session when the refresh token is refused, and only then', async () => {
+    const ended = vi.fn();
+    const stop = onSessionEnd(ended);
+    expiredSession(() => apiError('SERVICE_UNAVAILABLE', 503));
+    await expect(revoke('a')).rejects.toThrow(ApiError);
+    expect(ended).not.toHaveBeenCalled();
+    expiredSession(() => apiError('REFRESH_TOKEN_INVALID', 401));
+    await expect(revoke('a')).rejects.toThrow(ApiError);
+    expect(ended).toHaveBeenCalledTimes(1);
+    stop();
+  });
+});
+
+describe('error texts', () => {
+  const t = createTranslator('en-US', resolveMessages('en-US', ['errors', 'common']));
+  const error = (init: Partial<ConstructorParameters<typeof ApiError>[0]>) =>
+    new ApiError({ status: 400, code: 'NOT_FOUND', message: 'developer text', routeId: 'x', ...init });
+
+  it('never shows the developer text', () => {
+    expect(describeError(t, error({})).message).toBe(t('errors.NOT_FOUND'));
+    const unknown = describeError(t, error({ code: 'BRAND_NEW', requestId: 'r-9' }));
+    expect(unknown).toEqual({ message: t('errors.UNKNOWN'), reference: 'Reference r-9' });
+    expect(describeError(t, new TypeError('boom')).message).toBe(t('errors.UNKNOWN'));
+  });
+  it('says how long to wait', () => {
+    expect(
+      describeError(t, error({ code: 'RATE_LIMITED', status: 429, retryAfterSeconds: 120 })).message,
+    ).toMatch(/in 2 minutes/);
+  });
+  it('maps validation details to fields', () => {
+    const details = [{ path: 'address.city', code: 'too_small', message: 'x' }];
+    expect(fieldErrors(error({ code: 'VALIDATION_FAILED', details }))).toEqual({
+      'address.city': 'too_small',
+    });
+  });
+  it('repeats only what can succeed', () => {
+    expect(isTransient(error({ status: 503 }))).toBe(true);
+    expect(isTransient(error({ status: 0, code: 'NETWORK_ERROR' }))).toBe(true);
+    expect(isTransient(error({ status: 409 }))).toBe(false);
+  });
+});

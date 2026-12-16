@@ -6,9 +6,14 @@
     "dev": "next dev --port 3000",
     "build": "next build",
     "start": "next start --port 3000",
-    "lint": "eslint",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "i18n:report": "node scripts/i18n-report.mjs",
+    "kit:media": "node scripts/kit-media.mjs",
+    "build:kit": "node scripts/kit.mjs build",
+    "start:kit": "node scripts/kit.mjs start"
   },
   "dependencies": {
     "@platform/contracts": "0.1.0",

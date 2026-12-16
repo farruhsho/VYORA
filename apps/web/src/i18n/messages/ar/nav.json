@@ -1,0 +1,21 @@
+{
+  "main": "القائمة الرئيسية",
+  "sections": "الأقسام",
+  "account": "الحساب",
+  "forYou": "لك",
+  "discover": "استكشف",
+  "rewards": "المكافآت",
+  "myList": "قائمتي",
+  "profile": "الملف الشخصي",
+  "search": "بحث",
+  "notifications": "الإشعارات",
+  "premium": "بريميوم",
+  "premiumPitch": "كل الحلقات بلا إعلانات",
+  "signIn": "تسجيل الدخول",
+  "signOut": "تسجيل الخروج",
+  "settings": "الإعدادات",
+  "security": "الدخول والأجهزة",
+  "openMenu": "فتح القائمة",
+  "home": "{brand}، الصفحة الرئيسية",
+  "support": "المساعدة"
+}

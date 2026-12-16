@@ -1,0 +1,116 @@
+'use client';
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { hasPermission, type PermissionName } from '@platform/contracts/dist/permissions';
+import { authRoutes } from '@platform/contracts/dist/routes/auth.routes';
+import { usersRoutes } from '@platform/contracts/dist/routes/users.routes';
+import type { Me } from '@platform/contracts';
+import { createContext, use, useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { useToast } from '@/components/ui/Toast';
+import { isAccountPath, isStaffPath } from '@/config/areas';
+import { splitLocale } from '@/i18n/locales';
+import { useI18n } from '@/i18n/provider';
+import { apiFor } from '@/lib/api/client';
+import { ApiError, describeError } from '@/lib/api/errors';
+import { onSessionEnd } from './events';
+
+const api = apiFor({ auth: authRoutes, users: usersRoutes });
+
+type Person = { kind: 'user'; me: Me } | { kind: 'guest' };
+
+export interface Session {
+  /** `loading` until the server confirmed the account or opened a guest session. */
+  status: 'loading' | 'user' | 'guest' | 'error';
+  me: Me | null;
+  /** True once calls of guests and accounts can be made. Pass it to `enabled` of a query. */
+  ready: boolean;
+  /** Hides a control. The API refuses the action on its own. */
+  can: (permission: PermissionName | readonly PermissionName[]) => boolean;
+  signOut: () => Promise<void>;
+}
+
+const SessionContext = createContext<Session | null>(null);
+export const SESSION_KEY = ['session'] as const;
+
+export interface SessionProviderProps {
+  hasSession: boolean;
+  hasGuest: boolean;
+  /** Viewer pages open a guest session (GUEST-001). Studio and Admin never do. */
+  allowGuest: boolean;
+  /** Known from the server render of a guarded page. */
+  initialMe?: Me;
+  children: ReactNode;
+}
+
+export function SessionProvider({
+  hasSession,
+  hasGuest,
+  allowGuest,
+  initialMe,
+  children,
+}: SessionProviderProps) {
+  const { t, locale, path } = useI18n();
+  const toast = useToast();
+  const client = useQueryClient();
+
+  const query = useQuery<Person>({
+    queryKey: SESSION_KEY,
+    staleTime: 5 * 60_000,
+    initialData: initialMe ? { kind: 'user', me: initialMe } : undefined,
+    queryFn: async ({ signal }) => {
+      if (hasSession) {
+        try {
+          return { kind: 'user', me: await api.users.getMe(undefined, { signal }) };
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.status !== 401) throw error;
+        }
+      }
+      if (allowGuest && !hasGuest) {
+        await api.auth.createGuestSession({
+          body: { uiLocale: locale.code, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+        });
+      }
+      return { kind: 'guest' };
+    },
+  });
+
+  useEffect(
+    () =>
+      onSessionEnd((reason) => {
+        client.setQueryData<Person>(SESSION_KEY, { kind: 'guest' });
+        const { pathname, search } = window.location;
+        if (isStaffPath(pathname) || isAccountPath(splitLocale(pathname).path)) {
+          window.location.assign(`${path('/login')}?next=${encodeURIComponent(pathname + search)}`);
+        } else {
+          toast.show({ message: describeError(t, reason).message });
+        }
+      }),
+    [client, path, t, toast],
+  );
+
+  const signOut = useCallback(async () => {
+    await api.auth.logout();
+    // A full load drops every cached answer of the old session.
+    window.location.assign(path('/'));
+  }, [path]);
+
+  const person = query.data;
+  const value = useMemo<Session>(() => {
+    const me = person?.kind === 'user' ? person.me : null;
+    return {
+      status: person ? person.kind : query.isError ? 'error' : 'loading',
+      me,
+      ready: person !== undefined,
+      can: (permission) => me !== null && hasPermission(me.permissions, permission),
+      signOut,
+    };
+  }, [person, query.isError, signOut]);
+
+  return <SessionContext value={value}>{children}</SessionContext>;
+}
+
+export function useSession(): Session {
+  const value = use(SessionContext);
+  if (!value) throw new Error('useSession needs a SessionProvider');
+  return value;
+}

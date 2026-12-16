@@ -1,0 +1,17 @@
+{
+  "securityTitle": "Вход и устройства",
+  "devicesTitle": "Где вы вошли",
+  "devicesBody": "Одновременно не больше {limit, number} устройств.",
+  "thisDevice": "Это устройство",
+  "unknownDevice": "Неизвестное устройство",
+  "lastSeen": "В сети {time}",
+  "since": "Вход {date}",
+  "signOutDevice": "Выйти",
+  "signOutDeviceOf": "Выйти на устройстве: {device}",
+  "confirmTitle": "Выйти на устройстве «{device}»?",
+  "confirmBody": "Тому, кто им пользуется, придётся войти снова.",
+  "deviceSignedOut": "Выход выполнен: {device}",
+  "platformWeb": "Веб",
+  "platformAndroid": "Android",
+  "platformIos": "iPhone или iPad"
+}

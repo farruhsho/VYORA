@@ -1,0 +1,96 @@
+import type { Me } from '@platform/contracts';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiError, json, stubApi } from '../../../test/network';
+import { renderApp } from '../../../test/render';
+import { announceSessionEnd } from './events';
+import { PermissionGate, StaffGate } from './gates';
+import { SessionProvider, useSession, type SessionProviderProps } from './provider';
+import * as server from './server';
+
+vi.mock('next/headers', () => ({
+  cookies: async () => new Map([['app_locale', { value: 'en' }]]),
+  headers: async () => new Headers({ 'x-app-path': '/admin/audit' }),
+}));
+vi.mock('./server', async (original) => ({
+  ...(await original<typeof server>()),
+  readSession: vi.fn(),
+  currentPath: async () => '/admin/audit',
+}));
+
+const person = (permissions: string[], mfa = { required: true, enabled: true, verifiedThisSession: true }) =>
+  ({ id: 'u', permissions, mfa }) as unknown as Me;
+
+function Probe() {
+  const { status, ready, can } = useSession();
+  return <p data-testid="probe">{`${status} ${ready} ${can('audit.read')}`}</p>;
+}
+const start = (props: Partial<SessionProviderProps>) =>
+  renderApp(
+    <SessionProvider hasSession={false} hasGuest={false} allowGuest {...props}>
+      <Probe />
+    </SessionProvider>,
+  );
+const probe = (text: string) => waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent(text));
+
+describe('SessionProvider', () => {
+  it('opens one guest session in the language of the page', async () => {
+    const calls = stubApi(() => json({}));
+    start({});
+    await probe('guest true false');
+    expect(calls.map(({ route }) => route)).toEqual(['POST /api/v1/guest-sessions']);
+    expect(calls[0]!.body).toMatchObject({ uiLocale: 'en-US' });
+  });
+  it('never opens a guest session in the staff areas', async () => {
+    const calls = stubApi(() => undefined);
+    start({ allowGuest: false });
+    await probe('guest true false');
+    expect(calls).toHaveLength(0);
+  });
+  it('is not ready while the API is down: nobody is taken for a guest', async () => {
+    stubApi(() => apiError('SERVICE_UNAVAILABLE', 503));
+    start({ hasSession: true });
+    await probe('error false false');
+  });
+  it('knows the permissions, and forgets them when the session ends', async () => {
+    const calls = stubApi(() => undefined);
+    start({ initialMe: person(['audit.read']), hasSession: true });
+    await probe('user true true');
+    expect(calls).toHaveLength(0);
+    act(() => announceSessionEnd(new Error('ended')));
+    await probe('guest true false');
+    expect(screen.getByTestId('app-toast')).toBeVisible();
+  });
+});
+
+describe('staff gates', () => {
+  const as = (session: server.ServerSession) => vi.mocked(server.readSession).mockResolvedValue(session);
+  const staff = () => StaffGate({ children: 'the screen' });
+  beforeEach(() => vi.mocked(server.readSession).mockReset());
+
+  it('sends a visitor to the sign-in page and back', async () => {
+    as({ status: 'anonymous' });
+    await expect(staff()).rejects.toThrow('NEXT_REDIRECT /en/login?next=%2Fadmin%2Faudit');
+  });
+  it('hides the area from a viewer', async () => {
+    as({ status: 'user', me: person([], { required: false, enabled: false, verifiedThisSession: false }) });
+    await expect(staff()).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+  it('wants the second factor of this session', async () => {
+    as({
+      status: 'user',
+      me: person(['audit.read'], { required: true, enabled: true, verifiedThisSession: false }),
+    });
+    expect(await staff()).not.toBe('the screen');
+    as({ status: 'user', me: person(['audit.read']) });
+    expect(await staff()).toBe('the screen');
+  });
+  it('names the missing permission instead of the page', async () => {
+    const page = () => PermissionGate({ permission: 'audit.read', children: 'the log' });
+    as({ status: 'user', me: person(['content.preview']) });
+    render(<>{await page()}</>);
+    expect(screen.getByText(/Missing permission: audit\.read/)).toBeVisible();
+    as({ status: 'user', me: person(['audit.read']) });
+    expect(await page()).toBe('the log');
+  });
+});

@@ -22,7 +22,7 @@ RULES
 - Every input is validated with the contract schema; every admin route has a permission guard and an audit record; no secret, hash or other user's personal data leaves the API or the logs.
 - Match the existing code style. Comments only where the reason is not obvious. No dead code, no TODO left without a note in openIssues.
 - Tests prove behaviour. Backend integration tests run on real PostgreSQL (port 54329, dev database server is already running) in your own database named app_<package>_test. Never weaken or delete a test to make it pass.
-- The machine has 16 GB RAM with a GPU job beside you: at most 2 jest or vitest workers, one build at a time, stop every server you start, and never kill processes you did not start.
+- The machine has 16 GB RAM with a GPU job and several engineers beside you. Start EVERY heavy command (tsc of a whole app, jest, vitest, nest build, next build, playwright, flutter analyze/test/build, long ffmpeg) through the shared queue: "node ${REPO}/scripts/heavy.mjs <command>". It waits for one of two places and for free memory, so give it a long timeout or run it in the background. At most 2 jest or vitest workers, test only your own files until the end, stop every server you start, and never kill processes you did not start.
 ${NOTES}`
 
 const RESULT = {

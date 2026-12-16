@@ -1,0 +1,605 @@
+{
+  "@@locale": "en",
+  "actionRetry": "Try again",
+  "actionClose": "Close",
+  "actionCancel": "Cancel",
+  "actionBack": "Back",
+  "actionMore": "More",
+  "actionNotNow": "Not now",
+  "actionUndo": "Undo",
+  "actionSeeAll": "See all",
+  "actionLoadMore": "Load more",
+  "actionDismiss": "Dismiss",
+  "actionSave": "Save",
+  "actionDone": "Done",
+  "loading": "Loading",
+  "tabForYou": "For You",
+  "tabDiscover": "Discover",
+  "tabRewards": "Rewards",
+  "tabMyList": "My List",
+  "tabProfile": "Profile",
+  "tabHasNews": "{label}, something new",
+  "@tabHasNews": {
+    "description": "Read aloud for a tab with a dot.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "languageTitle": "Language",
+  "languageAppSection": "App language",
+  "languageAppHint": "Menus, messages and emails use this language. Audio and subtitles are chosen separately.",
+  "languageSaved": "Saved",
+  "languageSavedOnDevice": "Saved on this device. We'll update the rest when you're online.",
+  "offlineTitle": "You're offline",
+  "offlineBody": "Check your connection and try again.",
+  "offlineBanner": "You're offline. What you do now is saved and sent later.",
+  "errorPageTitle": "We couldn't load this page",
+  "errorPageBody": "Try again in a moment.",
+  "errorWidget": "This part couldn't be shown",
+  "errorReference": "Reference: {id}",
+  "@errorReference": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "notFoundTitle": "This page isn't available",
+  "notFoundBody": "The link may be old, or the content was removed.",
+  "notFoundAction": "Go to the start page",
+  "updateTitle": "Update the app to continue",
+  "updateBody": "This version no longer works. Your progress and purchases are kept.",
+  "updateAction": "Open the store",
+  "regionTitle": "{brand} isn't available here yet",
+  "@regionTitle": {
+    "description": "brand is the name of the product.",
+    "placeholders": {
+      "brand": {
+        "type": "String"
+      }
+    }
+  },
+  "regionBody": "We can't offer videos in your current location.",
+  "startFailedTitle": "The app couldn't start",
+  "startFailedBody": "Try again. If this keeps happening, install the latest version.",
+  "playerPlay": "Play",
+  "playerPause": "Pause",
+  "playerSoundOff": "Turn sound off",
+  "playerSoundOn": "Turn sound on",
+  "playerTapForSound": "Tap for sound",
+  "playerPosition": "Position",
+  "playerPositionValue": "{position} of {duration}",
+  "@playerPositionValue": {
+    "placeholders": {
+      "position": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNextVideo": "Next video",
+  "playerPreviousVideo": "Previous video",
+  "playerNextEpisode": "Next episode",
+  "playerNextIn": "{seconds, plural, one{Next episode in {seconds} second} other{Next episode in {seconds} seconds}}",
+  "@playerNextIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "playerErrorNetwork": "We couldn't load this episode. Check your connection and try again.",
+  "playerErrorDevice": "This episode can't play on this device.",
+  "playerErrorGone": "This episode isn't available.",
+  "playerStreamLimitTitle": "Too many devices are playing",
+  "playerStreamLimitBody": "{limit, plural, one{Your account can play on {limit} device at a time.} other{Your account can play on {limit} devices at a time.}}",
+  "@playerStreamLimitBody": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "playerStopOthers": "Stop other streams",
+  "playerLike": "Like",
+  "playerSave": "Save",
+  "playerShare": "Share",
+  "playerEpisodes": "Episodes",
+  "playerFollow": "Follow",
+  "playerFollowing": "Following",
+  "playerSubtitles": "Subtitles",
+  "playerSubtitlesOff": "Off",
+  "playerAudio": "Audio language",
+  "playerSpeed": "Speed",
+  "playerReport": "Report",
+  "countLikes": "{count, plural, one{{formatted} like} other{{formatted} likes}}",
+  "@countLikes": {
+    "description": "Read aloud; formatted is count with separators.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "formatted": {
+        "type": "String"
+      }
+    }
+  },
+  "trackOriginal": "Original",
+  "trackAiVoice": "AI voice",
+  "trackAutoTranslated": "Auto-translated",
+  "aiGenerated": "AI-generated",
+  "badgeNew": "New",
+  "badgeHot": "Hot",
+  "badgeFree": "Free",
+  "badgePremium": "Premium",
+  "@badgePremium": {
+    "description": "Name of the plan: keep it."
+  },
+  "episodeNumber": "Episode {number}",
+  "@episodeNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "episodeShort": "Ep {number}",
+  "@episodeShort": {
+    "description": "Short form for small tiles and cards.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "episodeCount": "{count, plural, one{{count} episode} other{{count} episodes}}",
+  "@episodeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "episodeRange": "{from}-{to}",
+  "@episodeRange": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "accessUnlocked": "Unlocked",
+  "accessLocked": "Locked",
+  "accessLockedPrice": "Locked, {price}",
+  "@accessLockedPrice": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "accessFrom": "From {date}",
+  "@accessFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "statePlaying": "Playing",
+  "stateWatched": "Watched",
+  "continueLeft": "Ep {number} · {time} left",
+  "@continueLeft": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "continueNext": "Next: Ep {number}",
+  "@continueNext": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "continueRemove": "Remove from Continue watching",
+  "continueOpenSeries": "Go to series",
+  "coinsAmount": "{count, plural, one{{formatted} coin} other{{formatted} coins}}",
+  "@coinsAmount": {
+    "description": "formatted is count with separators.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "formatted": {
+        "type": "String"
+      }
+    }
+  },
+  "coinsPlus": "+{coins}",
+  "@coinsPlus": {
+    "placeholders": {
+      "coins": {
+        "type": "String"
+      }
+    }
+  },
+  "balanceLabel": "Balance: {coins}",
+  "@balanceLabel": {
+    "placeholders": {
+      "coins": {
+        "type": "String"
+      }
+    }
+  },
+  "balanceSplit": "Purchased {purchased} · Bonus {bonus}",
+  "@balanceSplit": {
+    "placeholders": {
+      "purchased": {
+        "type": "String"
+      },
+      "bonus": {
+        "type": "String"
+      }
+    }
+  },
+  "balanceExpiring": "{coins} expire on {date}",
+  "@balanceExpiring": {
+    "placeholders": {
+      "coins": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "balanceDebt": "Coin debt: {coins}. New coins repay it first.",
+  "@balanceDebt": {
+    "placeholders": {
+      "coins": {
+        "type": "String"
+      }
+    }
+  },
+  "balanceUnderReview": "Wallet under review",
+  "balanceUpdated": "Updated {time}",
+  "@balanceUpdated": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "lockedTitle": "Episode {number} is locked",
+  "@lockedTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "lockedFilmTitle": "This film is locked",
+  "lockedHave": "You have {balance}. This episode needs {price}.",
+  "@lockedHave": {
+    "description": "balance and price are coinsAmount texts such as \"60 coins\".",
+    "placeholders": {
+      "balance": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "lockedGuest": "Create a free account to unlock it with an ad or coins.",
+  "lockedPremiumOnly": "This series is for members with a plan.",
+  "lockedEarly": "Early access for members. Coins and ads open it from {date}.",
+  "@lockedEarly": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "lockedWalletReview": "Your wallet is under review. Free and Premium episodes still play.",
+  "lockedPriceChanged": "The price changed to {price}.",
+  "@lockedPriceChanged": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "lockedRegion": "Not available in your region.",
+  "lockedRating": "Not available for this account.",
+  "lockedAccount": "This account can't watch right now.",
+  "unlockForCoins": "Unlock for {price}",
+  "@unlockForCoins": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "unlockGetCoins": "Get coins",
+  "unlockWatchAd": "Watch an ad to unlock",
+  "unlockAdLeft": "{left} of {limit} ad unlocks left today",
+  "@unlockAdLeft": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "unlockAdHours": "{hours, plural, one{One ad opens it for {hours} hour} other{One ad opens it for {hours} hours}}",
+  "@unlockAdHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "unlockAdForever": "One ad opens it for good",
+  "@unlockAdForever": {
+    "description": "\"it\" is the locked episode or film."
+  },
+  "unlockPlans": "See plans",
+  "unlockApprox": "About {amount}",
+  "@unlockApprox": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "adBlockedDay": "You've used today's ad unlocks. Back tomorrow.",
+  "adBlockedLimit": "You've reached the ad limit for now. Coins and plans still work.",
+  "adBlockedMinutes": "{minutes, plural, one{Come back in {minutes} minute} other{Come back in {minutes} minutes}}",
+  "@adBlockedMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "adBlockedRunning": "Finish your current ad first.",
+  "adBlockedConsent": "Choose your ad settings first.",
+  "adBlockedNow": "Ads aren't available right now.",
+  "accountCreate": "Create a free account",
+  "accountSignIn": "Sign in",
+  "mergeTitle": "Keep your progress from this device?",
+  "mergeKeep": "Keep my progress",
+  "mergeFresh": "Start fresh",
+  "mergeEpisodes": "{count, plural, one{{count} episode of progress} other{{count} episodes of progress}}",
+  "@mergeEpisodes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mergeFavorites": "{count, plural, one{{count} favorite} other{{count} favorites}}",
+  "@mergeFavorites": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mergeLikes": "{count, plural, one{{count} like} other{{count} likes}}",
+  "@mergeLikes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rewardDay": "Day {day}",
+  "@rewardDay": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "rewardClaim": "Claim",
+  "rewardClaimed": "Claimed",
+  "rewardToday": "Today",
+  "rewardMissed": "Not collected",
+  "@rewardMissed": {
+    "description": "State of a day of the daily bonus that passed. Neutral, no blame."
+  },
+  "rewardGo": "Go",
+  "rewardExpired": "Expired",
+  "progressOf": "{current} of {target}",
+  "@progressOf": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "ledgerBalanceAfter": "Balance {balance}",
+  "@ledgerBalanceAfter": {
+    "placeholders": {
+      "balance": {
+        "type": "String"
+      }
+    }
+  },
+  "ledgerReference": "Reference {id}",
+  "@ledgerReference": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "unread": "Unread",
+  "planSelected": "Selected",
+  "premiumActive": "Active",
+  "premiumGrace": "Payment problem",
+  "premiumOnHold": "On hold",
+  "premiumPaused": "Paused",
+  "premiumExpired": "Ended",
+  "premiumPending": "Waiting for payment",
+  "premiumRenews": "Renews on {date}",
+  "@premiumRenews": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "premiumUntil": "Until {date}",
+  "@premiumUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "fieldRequired": "Required",
+  "fieldsNeedAttention": "{count, plural, one{{count} field needs attention} other{{count} fields need attention}}",
+  "@fieldsNeedAttention": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fieldCounter": "{current} of {max} characters",
+  "@fieldCounter": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "passwordShow": "Show password",
+  "passwordHide": "Hide password",
+  "searchClear": "Clear search",
+  "searchRecent": "Recent",
+  "moveUp": "Move {name} up",
+  "@moveUp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "moveDown": "Move {name} down",
+  "@moveDown": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeItem": "Remove {name}",
+  "@removeItem": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "birthMonth": "Month of birth",
+  "birthYear": "Year of birth",
+  "stepOf": "Step {current} of {total}",
+  "@stepOf": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "errNetwork": "We can't reach the server. Check your connection and try again.",
+  "errServer": "Something went wrong on our side. Try again in a moment.",
+  "errTooMany": "Too many attempts. Wait a moment and try again.",
+  "errTooManyMinutes": "{minutes, plural, one{Too many attempts. Try again in {minutes} minute.} other{Too many attempts. Try again in {minutes} minutes.}}",
+  "@errTooManyMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "errNotReady": "This isn't available yet.",
+  "errFields": "Check the highlighted fields.",
+  "errSignInAgain": "Sign in again to continue.",
+  "errSignedOutSecurity": "You were signed out for your security. Sign in again.",
+  "errForbidden": "This account can't do that.",
+  "errNotFound": "We couldn't find this. It may have been removed.",
+  "errChanged": "This changed in the meantime. Refresh and try again.",
+  "errTooLarge": "The file is too large.",
+  "errFileType": "This file can't be used. Choose another one.",
+  "errCredentials": "Email or password is incorrect.",
+  "errConfirmIdentity": "Confirm it's you to continue.",
+  "errCode": "That code isn't valid. Enter the latest one from your app.",
+  "errStepExpired": "That step took too long. Sign in again.",
+  "errProviderRefused": "The sign-in service didn't confirm this account.",
+  "errProviderPasswordFirst": "An account with this email exists. Sign in with your password, then link the service.",
+  "errProviderTaken": "This sign-in is linked to another account.",
+  "errLastSignIn": "Add another way to sign in before you remove this one.",
+  "errLinkExpired": "This link has expired. Request a new one.",
+  "errRegistration": "We can't create an account right now.",
+  "errPassword": "Choose a different password. This one is easy to guess.",
+  "errEmailFirst": "Confirm your email first.",
+  "errSuspended": "This account is suspended.",
+  "errDeletionPlanned": "This account is scheduled for deletion. Restore it to continue.",
+  "errTerms": "Accept the updated terms to continue.",
+  "errAdult": "This needs an adult account.",
+  "errLanguage": "This language isn't available yet.",
+  "errExportSoon": "You can request one export every 7 days.",
+  "errLocked": "This episode is locked.",
+  "errPriceChanged": "The price changed. Check it and confirm again.",
+  "errCoins": "You don't have enough coins.",
+  "errUnlockWay": "This episode can't be unlocked this way.",
+  "errClaimEarly": "The next bonus isn't open yet.",
+  "errClaimedDevice": "Today's bonus was already claimed on this device.",
+  "errEarnCap": "You've reached today's earning limit. Come back tomorrow.",
+  "errTimeZone": "The time zone was changed recently. Try again later.",
+  "errTaskOpen": "This task isn't finished yet.",
+  "errTaskClosed": "This reward can no longer be claimed.",
+  "errRewards": "Rewards aren't available right now.",
+  "errPromoInvalid": "This code isn't valid.",
+  "errPromoUsed": "You already used this code.",
+  "errPromoEligible": "This code isn't available for your account.",
+  "errPromoEnded": "This promotion has ended.",
+  "errReferral": "This invitation code can't be used on your account.",
+  "errAlreadyOpen": "You already have access.",
+  "errProduct": "This product isn't available.",
+  "errPurchase": "We couldn't confirm the purchase. Restore purchases or contact support.",
+  "errPurchaseLimit": "You've reached today's purchase limit.",
+  "errPurchasesBlocked": "Purchases are blocked on this account. Contact support.",
+  "errConsentNeeded": "Confirm the notice to continue.",
+  "errSubscriptionTaken": "This subscription belongs to another account.",
+  "errRefund": "This purchase can't be refunded automatically. Contact support.",
+  "errReportLimit": "You sent many reports today. Try again tomorrow."
+}

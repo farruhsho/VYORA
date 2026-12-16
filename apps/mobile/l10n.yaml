@@ -1,0 +1,9 @@
+arb-dir: lib/l10n/arb
+template-arb-file: app_en.arb
+output-dir: lib/l10n/generated
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false
+format: true
+# Languages that fall back to English for a message: see lib/l10n/README.md.
+untranslated-messages-file: build/untranslated.json

@@ -1,26 +1,165 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+@import '@platform/design-tokens/theme.css';
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* `media:` applies inside a surface that lies over video, whatever the theme of the page is. */
+@custom-variant media (&:where([data-surface='media'], [data-surface='media'] *));
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@theme {
+  --animate-sheet-up: app-sheet-up var(--vy-duration-moderate) var(--ease-enter) both;
+  --animate-sheet-side: app-sheet-side var(--vy-duration-moderate) var(--ease-enter) both;
+  --animate-like: app-like 240ms var(--ease-cinematic) both;
+  --animate-ken-burns: app-ken-burns 24s var(--ease-cinematic) both;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  @keyframes app-sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes app-sheet-side {
+    from {
+      transform: translateX(calc(var(--app-dir) * 100%));
+    }
+  }
+  @keyframes app-like {
+    50% {
+      transform: scale(1.15);
+    }
+  }
+  @keyframes app-ken-burns {
+    from {
+      transform: scale(1.06);
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  :root {
+    /* 1 in left-to-right, -1 in right-to-left: for transforms, which have no logical form. */
+    --app-dir: 1;
+    color-scheme: dark;
+  }
+  [dir='rtl'] {
+    --app-dir: -1;
+  }
+  [data-theme='light'] {
+    color-scheme: light;
+  }
+
+  /*
+   * Chinese, Japanese and Korean use the fonts of the operating system. The web font rules alone are 170 KB of compressed
+   * CSS for all six families, sent to every visitor. Titles prefer a real serif and never SimSun.
+   */
+  [lang|='zh'] {
+    --vy-font-display:
+      'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei',
+      serif;
+  }
+  [lang|='ja'] {
+    --vy-font-display: 'Noto Serif JP', 'Noto Serif CJK JP', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  }
+  [lang|='ko'] {
+    --vy-font-display:
+      'Noto Serif KR', 'Noto Serif CJK KR', 'AppleMyungjo', 'Noto Sans KR', 'Malgun Gothic', serif;
+  }
+
+  html {
+    background: var(--vy-bg-base);
+    scrollbar-color: var(--vy-border-strong) transparent;
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply type-body-md;
+    color: var(--vy-text-primary);
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Elements that switch language inside a page pick up the fonts of their own script. */
+  [lang] {
+    font-family: var(--vy-font-sans);
+  }
+  button:not(:disabled),
+  [role='option'],
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: var(--vy-button-focus-ring-width) solid var(--vy-border-focus);
+    outline-offset: var(--vy-button-focus-ring-offset);
+  }
+  /* Programmatic focus targets: headings and the main landmark. */
+  [tabindex='-1']:focus-visible {
+    outline: none;
+  }
+  ::selection {
+    background: var(--vy-accent-default);
+    color: var(--vy-text-on-accent);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  dialog {
+    color: inherit;
+    max-width: none;
+    max-height: none;
+  }
+  dialog::backdrop {
+    background: var(--vy-overlay-scrim);
+    animation: vy-fade-in var(--vy-duration-fade) both;
+  }
+  html:has(dialog[open]) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}
+
+/* Directional icons (arrows, chevrons) turn around in right-to-left. Media icons never do (BRAND 7). */
+@utility flip-rtl {
+  [dir='rtl'] & {
+    transform: scaleX(-1);
+  }
+}
+/* A longer soft edge than a two-stop gradient, so the text sits on film and not on a box. */
+@utility scrim-bottom {
+  background: linear-gradient(
+    to top,
+    var(--vy-overlay-media-bottom) 0%,
+    color-mix(in srgb, var(--vy-overlay-media-bottom) 74%, transparent) 30%,
+    color-mix(in srgb, var(--vy-overlay-media-bottom) 28%, transparent) 65%,
+    transparent 100%
+  );
+}
+@utility scrim-top {
+  background: linear-gradient(to bottom, var(--vy-overlay-media-top), transparent);
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+/* Grows the touch area to 44px without changing the look of a small control. */
+@utility hit-area {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, var(--vy-size-touch-target));
+    height: max(100%, var(--vy-size-touch-target));
+    translate: -50% -50%;
+  }
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
 }

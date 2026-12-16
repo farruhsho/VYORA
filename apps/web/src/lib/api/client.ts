@@ -1,0 +1,76 @@
+/**
+ * Browser client of our API. Everything goes to `/api` on our own origin (app/api/[...path]/route.ts), so the session
+ * cookies are first-party and no token is ever visible to a script.
+ *
+ *   import { walletRoutes } from '@platform/contracts/dist/routes/wallet.routes';
+ *   const api = apiFor({ wallet: walletRoutes });
+ *   await api.wallet.getWallet();
+ *
+ * Import the route file of one domain. The package root pulls all 800 routes into the bundle; ESLint refuses it.
+ */
+import {
+  createClient,
+  type ApiClient,
+  type ClientOptions,
+  type RouteRegistry,
+} from '@platform/contracts/dist/client';
+import { COOKIES, HEADERS } from '@platform/contracts/dist/common';
+import { authRoutes } from '@platform/contracts/dist/routes/auth.routes';
+import { announceSessionEnd } from '@/lib/session/events';
+
+export function readCookie(name: string): string | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const entry = document.cookie.split('; ').find((part) => part.startsWith(`${name}=`));
+  return entry ? decodeURIComponent(entry.slice(name.length + 1)) : undefined;
+}
+
+const options: ClientOptions = {
+  baseUrl: '',
+  credentials: 'same-origin',
+  headers: () => ({
+    [HEADERS.clientPlatform]: 'WEB',
+    'Accept-Language': document.documentElement.lang || undefined,
+  }),
+  csrfToken: () => readCookie(COOKIES.csrfToken),
+  validateResponses: process.env.NODE_ENV === 'development',
+};
+
+/** The refresh call itself, without a retry. */
+const authApi = createClient({ auth: authRoutes }, options);
+
+let running: Promise<boolean> | undefined;
+const LOCK = 'app-session-refresh';
+const REFRESHED_AT = 'app_session_refreshed_at';
+
+/**
+ * Rotates the session once for all clients of this tab, and one tab at a time. A refresh token works once, and using it
+ * twice ends the session (AUTH-004), so a second tab waits and then uses the cookies the first one received.
+ */
+export function refreshSession(): Promise<boolean> {
+  running ??= rotate().finally(() => {
+    running = undefined;
+  });
+  return running;
+}
+
+async function rotate(): Promise<boolean> {
+  const startedAt = Date.now();
+  const attempt = async (): Promise<boolean> => {
+    if (Number(localStorage.getItem(REFRESHED_AT) ?? 0) >= startedAt) return true;
+    try {
+      await authApi.auth.refresh({ body: {} });
+      localStorage.setItem(REFRESHED_AT, String(Date.now()));
+      return true;
+    } catch (error) {
+      // Offline or an API restart: the session may still be fine, so only a clear answer ends it.
+      if (error instanceof Error && 'status' in error && error.status === 401) announceSessionEnd(error);
+      return false;
+    }
+  };
+  return navigator.locks ? navigator.locks.request(LOCK, attempt) : attempt();
+}
+
+/** Typed client for the domains you pass. Create it once at module level. */
+export function apiFor<T extends RouteRegistry<T>>(registry: T): ApiClient<T> {
+  return createClient(registry, { ...options, refreshSession });
+}

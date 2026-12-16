@@ -1,0 +1,16 @@
+{
+  "landingTitle": "Short dramas made for your phone",
+  "landingDescription": "Cinematic vertical series in short episodes, in {n, plural, one {# language} other {# languages}}. Start with the free ones.",
+  "landingLead": "Cinematic stories in short vertical episodes.",
+  "landingFree": "{n, plural, =0 {New series are on the way.} one {The first episode is free.} other {The first # episodes are free.}}",
+  "landingLanguages": "Watch in your language",
+  "audioCount": "{n, plural, one {Audio: # series} other {Audio: # series}}",
+  "subtitleCount": "{n, plural, one {Subtitles: # series} other {Subtitles: # series}}",
+  "startWatching": "Start watching",
+  "catalogEmptyTitle": "The first series is on its way",
+  "catalogEmptyBody": "Nothing is published yet. Come back soon.",
+  "catalogErrorBody": "The catalog didn't load. Your connection may be slow, or we're having trouble.",
+  "discoverTitle": "Discover",
+  "discoverDescription": "New and trending vertical dramas, picked for you.",
+  "seriesBy": "{title}, {meta}"
+}

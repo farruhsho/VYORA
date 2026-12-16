@@ -1,0 +1,17 @@
+{
+  "securityTitle": "Sign-in and devices",
+  "devicesTitle": "Where you're signed in",
+  "devicesBody": "Up to {limit, number} devices at the same time.",
+  "thisDevice": "This device",
+  "unknownDevice": "Unknown device",
+  "lastSeen": "Active {time}",
+  "since": "Signed in {date}",
+  "signOutDevice": "Sign out",
+  "signOutDeviceOf": "Sign out of {device}",
+  "confirmTitle": "Sign out of {device}?",
+  "confirmBody": "Someone using that device will have to sign in again.",
+  "deviceSignedOut": "Signed out of {device}",
+  "platformWeb": "Web",
+  "platformAndroid": "Android",
+  "platformIos": "iPhone or iPad"
+}

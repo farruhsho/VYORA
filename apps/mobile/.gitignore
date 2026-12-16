@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Generated from lib/l10n/arb by `flutter pub get`
+/lib/l10n/generated/
+
+# The repository ignores folders named "storage" (uploads of the backend); this one is code.
+!/lib/core/storage/
