@@ -1,0 +1,322 @@
+/**
+ * Coin store, premium plans, checkout, store purchases, subscriptions, purchase history.
+ * Schemas for routes/monetization.routes.ts. Name prefixes: Product*, Plan*, Checkout*, Purchase*, Subscription*, Premium*. Conventions: README.md.
+ *
+ * Apps sell through Apple and Google only, the web through the payment provider (BR-400). Coins and Premium appear after
+ * the server verified the purchase itself (BR-401); what a client reports only starts that check. The platform of a call
+ * is the X-Client-Platform header, the region is decided by the server.
+ */
+import { z } from 'zod';
+import {
+  CoinsSchema,
+  IdSchema,
+  InternalPathSchema,
+  IsoDateTimeSchema,
+  MoneySchema,
+  UrlSchema,
+  pageOf,
+  text,
+} from './common';
+import {
+  BillingStoreSchema,
+  EntitlementSourceSchema,
+  EntitlementStateSchema,
+  PaymentKindSchema,
+  PaymentStatusSchema,
+  PlanPeriodSchema,
+  RefundStatusSchema,
+} from './generated/enums';
+import { WalletSchema } from './wallet';
+
+// ---- products ----------------------------------------------------------------------------------
+
+/**
+ * Can this person buy here now? Everything but AVAILABLE comes with an empty list.
+ *   AWAITING_CONFIGURATION  the store or the payment provider is not connected yet
+ *   SWITCHED_OFF            payment kill switch
+ *   NOT_IN_REGION           "Coins aren't available in your region yet"
+ *   ADULT_REQUIRED          web purchases need an adult account (BR-409)
+ *   WALLET_FROZEN           the wallet is under review (coin packs only)
+ *   BLOCKED                 web purchases are blocked on this account (BR-713, BR-720)
+ */
+export const ProductAvailabilitySchema = z.enum([
+  'AVAILABLE',
+  'AWAITING_CONFIGURATION',
+  'SWITCHED_OFF',
+  'NOT_IN_REGION',
+  'ADULT_REQUIRED',
+  'WALLET_FROZEN',
+  'BLOCKED',
+]);
+export type ProductAvailability = z.infer<typeof ProductAvailabilitySchema>;
+
+/** How to buy on the caller's platform. In apps the price text comes from the store itself (BR-411). */
+export const ProductOfferSchema = z.discriminatedUnion('store', [
+  z.object({ store: z.literal('APPLE'), storeProductId: z.string() }),
+  z.object({
+    store: z.literal('GOOGLE'),
+    storeProductId: z.string(),
+    /** Subscriptions only. */
+    basePlanId: z.string().nullable(),
+    offerId: z.string().nullable(),
+  }),
+  z.object({ store: z.literal('STRIPE'), price: MoneySchema, taxInclusive: z.boolean() }),
+]);
+export type ProductOffer = z.infer<typeof ProductOfferSchema>;
+
+/**
+ * Ids the app attaches to a store purchase, so that it is credited to the right account even when the app dies in between
+ * (BR-404). They identify the caller only to VYORA and hold no personal data.
+ */
+export const ProductAccountBindingSchema = z.discriminatedUnion('store', [
+  z.object({ store: z.literal('APPLE'), appAccountToken: IdSchema }),
+  z.object({ store: z.literal('GOOGLE'), obfuscatedAccountId: z.string().max(64) }),
+]);
+export type ProductAccountBinding = z.infer<typeof ProductAccountBindingSchema>;
+
+/** Unticked checkbox for EU web customers (BR-410). `version` goes back with the checkout. */
+export const ProductWithdrawalTextSchema = z.object({ version: z.string(), text: z.string() });
+export type ProductWithdrawalText = z.infer<typeof ProductWithdrawalTextSchema>;
+
+const STORE_SHAPE = {
+  availability: ProductAvailabilitySchema,
+  /** Null on the web and for guests. */
+  accountBinding: ProductAccountBindingSchema.nullable(),
+  /** Null = no acknowledgement is needed. */
+  withdrawalText: ProductWithdrawalTextSchema.nullable(),
+} as const;
+
+export const ProductCoinPackSchema = z.object({
+  id: IdSchema,
+  /** Everything that is credited, always as purchased coins (BR-303). */
+  coins: z.int().min(1),
+  /** Part of `coins` shown as "+50 bonus"; 0 = no such label. */
+  bonusCoins: CoinsSchema,
+  /** Listed only while the account is eligible (BR-408). */
+  isFirstPurchaseOffer: z.boolean(),
+  offer: ProductOfferSchema,
+});
+export type ProductCoinPack = z.infer<typeof ProductCoinPackSchema>;
+
+export const ProductCoinPackListSchema = z.object({ ...STORE_SHAPE, items: z.array(ProductCoinPackSchema) });
+export type ProductCoinPackList = z.infer<typeof ProductCoinPackListSchema>;
+
+// ---- plans -------------------------------------------------------------------------------------
+
+export const PlanBenefitsSchema = z.object({
+  /** Every eligible episode without coins. */
+  unlimitedEligibleAccess: z.boolean(),
+  adFree: z.boolean(),
+  premiumSeries: z.boolean(),
+  earlyAccess: z.boolean(),
+  maxQualityHeight: z.int(),
+});
+export type PlanBenefits = z.infer<typeof PlanBenefitsSchema>;
+
+export const PlanSchema = z.object({
+  id: IdSchema,
+  name: z.string(),
+  description: z.string().nullable(),
+  period: PlanPeriodSchema,
+  /** Length of a CUSTOM period or a pass. */
+  periodDays: z.int().min(1).nullable(),
+  /** False = a pass that ends by itself. */
+  isAutoRenewing: z.boolean(),
+  /** On the web 0 when the account had its trial (BR-607). In apps the store decides who gets one. */
+  trialDays: z.int().min(0),
+  benefits: PlanBenefitsSchema,
+  /** Coins per paid period (BR-601). */
+  monthlyBonusCoins: CoinsSchema,
+  offer: ProductOfferSchema,
+});
+export type Plan = z.infer<typeof PlanSchema>;
+
+export const PlanListSchema = z.object({ ...STORE_SHAPE, items: z.array(PlanSchema) });
+export type PlanList = z.infer<typeof PlanListSchema>;
+
+// ---- premium state -----------------------------------------------------------------------------
+
+export const PremiumEntitlementSchema = z.object({
+  id: IdSchema,
+  source: EntitlementSourceSchema,
+  /** Access only in ACTIVE and GRACE (BR-603). Cancelled = ACTIVE with `autoRenew` false. */
+  state: EntitlementStateSchema,
+  planName: z.string().nullable(),
+  /** Where it was bought; null for promotions and gifts from support. */
+  store: BillingStoreSchema.nullable(),
+  autoRenew: z.boolean(),
+  isTrial: z.boolean(),
+  startsAt: IsoDateTimeSchema,
+  periodEnd: IsoDateTimeSchema,
+  graceEndsAt: IsoDateTimeSchema.nullable(),
+  pausedUntil: IsoDateTimeSchema.nullable(),
+  accessUntil: IsoDateTimeSchema.nullable(),
+  /** Set for subscriptions; STRIPE ones are managed with the /subscriptions/web routes. */
+  subscriptionId: IdSchema.nullable(),
+  /** Plan that starts at `periodEnd` after a downgrade (BR-613). */
+  nextPlanName: z.string().nullable(),
+  /** Subscription page of the store; null = manage it on the web or in the StoreKit sheet. */
+  manageUrl: UrlSchema.nullable(),
+});
+export type PremiumEntitlement = z.infer<typeof PremiumEntitlementSchema>;
+
+/**
+ * All sources together (BR-610). Before any purchase the client warns when an item with `autoRenew` is ACTIVE or in GRACE
+ * and names its store (BR-611).
+ */
+export const PremiumOverviewSchema = z.object({
+  isActive: z.boolean(),
+  accessUntil: IsoDateTimeSchema.nullable(),
+  /** Union of the active plans; null without Premium. */
+  benefits: PlanBenefitsSchema.nullable(),
+  items: z.array(PremiumEntitlementSchema),
+});
+export type PremiumOverview = z.infer<typeof PremiumOverviewSchema>;
+
+// ---- payments ----------------------------------------------------------------------------------
+
+/** A payment as its owner sees it. Store fees and net amounts are never sent to viewers. */
+export const PurchaseSchema = z.object({
+  id: IdSchema,
+  store: BillingStoreSchema,
+  kind: PaymentKindSchema,
+  /** PENDING until the provider confirmed the money (BR-407); coins and Premium come with COMPLETED. */
+  status: PaymentStatusSchema,
+  coins: CoinsSchema,
+  planName: z.string().nullable(),
+  gross: MoneySchema,
+  /** Included in `gross`. */
+  tax: MoneySchema,
+  /** Sandbox purchase: credits test coins only. */
+  isTest: z.boolean(),
+  purchasedAt: IsoDateTimeSchema,
+  refundStatus: RefundStatusSchema.nullable(),
+  /** End of the automatic web refund (BR-723); null when it is not or no longer possible. */
+  refundableUntil: IsoDateTimeSchema.nullable(),
+  /** Refund page of Apple or Google, who decide about their own sales (BR-724). */
+  storeRefundUrl: UrlSchema.nullable(),
+});
+export type Purchase = z.infer<typeof PurchaseSchema>;
+
+export const PurchasePageSchema = pageOf(PurchaseSchema);
+export type PurchasePage = z.infer<typeof PurchasePageSchema>;
+
+/** Full lot only, therefore no amount. */
+export const PurchaseRefundRequestSchema = z.strictObject({ reason: text(1, 1000).optional() });
+export type PurchaseRefundRequest = z.infer<typeof PurchaseRefundRequestSchema>;
+
+export const PurchaseRefundResultSchema = z.object({ payment: PurchaseSchema, wallet: WalletSchema });
+export type PurchaseRefundResult = z.infer<typeof PurchaseRefundResultSchema>;
+
+// ---- web checkout ------------------------------------------------------------------------------
+
+const WEB_CHECKOUT_SHAPE = {
+  /** `version` of the ticked withdrawal text. Missing although needed: WITHDRAWAL_ACK_REQUIRED. */
+  withdrawalTextVersion: z.string().min(1).max(16).optional(),
+  /** Page to return to, with `?payment={id}` added. */
+  returnPath: InternalPathSchema.optional(),
+} as const;
+
+export const CheckoutCoinPackRequestSchema = z.strictObject({ productId: IdSchema, ...WEB_CHECKOUT_SHAPE });
+export type CheckoutCoinPackRequest = z.infer<typeof CheckoutCoinPackRequestSchema>;
+
+export const CheckoutSubscriptionRequestSchema = z.strictObject({
+  planId: IdSchema,
+  ...WEB_CHECKOUT_SHAPE,
+  /** "Buy anyway" in the double-billing warning. Without it a second renewing subscription answers CONFLICT (BR-611). */
+  acceptDoubleBilling: z.boolean().default(false),
+});
+export type CheckoutSubscriptionRequest = z.infer<typeof CheckoutSubscriptionRequestSchema>;
+
+/**
+ * Page of the payment provider; VYORA never sees card data. Coming back proves nothing: poll `monetization.getPayment`
+ * until COMPLETED.
+ */
+export const CheckoutSessionSchema = z.object({
+  paymentId: IdSchema,
+  url: UrlSchema,
+  expiresAt: IsoDateTimeSchema,
+});
+export type CheckoutSession = z.infer<typeof CheckoutSessionSchema>;
+
+// ---- store purchases ---------------------------------------------------------------------------
+
+/** JWS of a StoreKit 2 transaction, exactly as the device received it. */
+const signedTransaction = z
+  .string()
+  .max(20_000)
+  .regex(/^[\w-]+\.[\w-]+\.[\w-]+$/);
+
+const googlePurchase = z.strictObject({
+  storeProductId: z.string().min(1).max(200),
+  purchaseToken: z.string().min(1).max(512),
+});
+
+export const PurchaseAppleRequestSchema = z.strictObject({ signedTransaction });
+export type PurchaseAppleRequest = z.infer<typeof PurchaseAppleRequestSchema>;
+
+export const PurchaseGoogleRequestSchema = googlePurchase;
+export type PurchaseGoogleRequest = z.infer<typeof PurchaseGoogleRequestSchema>;
+
+/**
+ * COMPLETED               verified and credited, now or by an earlier call for the same transaction (BR-403)
+ * PENDING                 the store has not got the money yet; a notification finishes it later (BR-407, BR-602)
+ * CREDITED_OTHER_ACCOUNT  the purchase belongs to another VYORA account and went there (BR-404)
+ * The app finishes an Apple transaction on every answer but PENDING. Google purchases are acknowledged or consumed by the
+ * server (BR-406).
+ */
+export const PurchaseVerificationSchema = z.object({
+  status: z.enum(['COMPLETED', 'PENDING', 'CREDITED_OTHER_ACCOUNT']),
+  /** Null for CREDITED_OTHER_ACCOUNT. */
+  payment: PurchaseSchema.nullable(),
+  wallet: WalletSchema,
+  premium: PremiumOverviewSchema,
+});
+export type PurchaseVerification = z.infer<typeof PurchaseVerificationSchema>;
+
+/** What the store on this device still knows. On the web the server asks the payment provider itself. */
+export const PurchaseRestoreRequestSchema = z.discriminatedUnion('store', [
+  z.strictObject({
+    store: z.literal('APPLE'),
+    signedTransactions: z.array(signedTransaction).max(100),
+  }),
+  z.strictObject({ store: z.literal('GOOGLE'), purchases: z.array(googlePurchase).max(100) }),
+  z.strictObject({ store: z.literal('STRIPE') }),
+]);
+export type PurchaseRestoreRequest = z.infer<typeof PurchaseRestoreRequestSchema>;
+
+export const PurchaseRestoreResultSchema = z.object({
+  restoredCount: z.int().min(0),
+  /** A subscription moved here from another account (BR-624). */
+  wasTransferred: z.boolean(),
+  wallet: WalletSchema,
+  premium: PremiumOverviewSchema,
+});
+export type PurchaseRestoreResult = z.infer<typeof PurchaseRestoreResultSchema>;
+
+// ---- web subscriptions -------------------------------------------------------------------------
+
+export const SubscriptionPlanChangeQuerySchema = z.object({ planId: IdSchema });
+export type SubscriptionPlanChangeQuery = z.infer<typeof SubscriptionPlanChangeQuerySchema>;
+
+/** What a change costs, shown before the person confirms (BR-613). */
+export const SubscriptionPlanChangePreviewSchema = z.object({
+  /** UPGRADE: now, for the prorated difference. DOWNGRADE: at the end of the period, nothing due. */
+  direction: z.enum(['UPGRADE', 'DOWNGRADE']),
+  effectiveAt: IsoDateTimeSchema,
+  dueNow: MoneySchema,
+  renewalPrice: MoneySchema,
+  /** Proration was computed for this instant. Send it with the change, so the amount is the one shown. */
+  quotedAt: IsoDateTimeSchema,
+});
+export type SubscriptionPlanChangePreview = z.infer<typeof SubscriptionPlanChangePreviewSchema>;
+
+export const SubscriptionPlanChangeRequestSchema = z.strictObject({
+  planId: IdSchema,
+  quotedAt: IsoDateTimeSchema,
+});
+export type SubscriptionPlanChangeRequest = z.infer<typeof SubscriptionPlanChangeRequestSchema>;
+
+/** Page of the payment provider to change the card and see invoices. */
+export const SubscriptionPortalSchema = z.object({ url: UrlSchema });
+export type SubscriptionPortal = z.infer<typeof SubscriptionPortalSchema>;

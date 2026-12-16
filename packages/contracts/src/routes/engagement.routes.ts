@@ -1,0 +1,200 @@
+/** Routes of the engagement domain. Schemas: ../engagement.ts. */
+import { z } from 'zod';
+import { CatalogLocaleQuerySchema } from '../catalog';
+import { LanguageCodeSchema, NoContentSchema, SlugSchema, idParams, pageQuery } from '../common';
+import {
+  EngagementHelpArticleSchema,
+  EngagementHelpPageSchema,
+  EngagementHelpQuerySchema,
+  FavoriteListQuerySchema,
+  FavoritePageSchema,
+  FavoriteStateSchema,
+  FollowPageSchema,
+  FollowRequestSchema,
+  FollowStateSchema,
+  LikeStateSchema,
+  ReportPageSchema,
+  ReportRequestSchema,
+  ReportSchema,
+  TicketAttachmentQuerySchema,
+  TicketAttachmentSchema,
+  TicketDetailSchema,
+  TicketMessageSchema,
+  TicketPageSchema,
+  TicketReplyRequestSchema,
+  TicketRequestSchema,
+  TicketSchema,
+} from '../engagement';
+import { defineRoutes } from '../route';
+
+const localizedPage = pageQuery({ locale: LanguageCodeSchema.optional() });
+
+export const engagementRoutes = defineRoutes('engagement', {
+  // ---- likes, favorites, follows ----
+  likeEpisode: {
+    method: 'PUT',
+    path: '/episodes/:episodeId/like',
+    auth: 'guest',
+    description: 'Like an episode (SOC-001)',
+    params: idParams('episodeId'),
+    response: LikeStateSchema,
+  },
+  unlikeEpisode: {
+    method: 'DELETE',
+    path: '/episodes/:episodeId/like',
+    auth: 'guest',
+    description: 'Take the like back',
+    params: idParams('episodeId'),
+    response: LikeStateSchema,
+  },
+  listFavorites: {
+    method: 'GET',
+    path: '/me/favorites',
+    auth: 'guest',
+    description: 'Saved series with their watching progress (V20)',
+    query: FavoriteListQuerySchema,
+    response: FavoritePageSchema,
+  },
+  addFavorite: {
+    method: 'PUT',
+    path: '/me/favorites/:seriesId',
+    auth: 'guest',
+    description: 'Save a series; also the Undo of a removal',
+    params: idParams('seriesId'),
+    response: FavoriteStateSchema,
+  },
+  removeFavorite: {
+    method: 'DELETE',
+    path: '/me/favorites/:seriesId',
+    auth: 'guest',
+    description: 'Remove a saved series',
+    params: idParams('seriesId'),
+    response: FavoriteStateSchema,
+  },
+  listFollows: {
+    method: 'GET',
+    path: '/me/follows',
+    auth: 'user',
+    description: 'Followed series and their alert switch (V20, SOC-002)',
+    query: localizedPage,
+    response: FollowPageSchema,
+  },
+  followSeries: {
+    method: 'PUT',
+    path: '/me/follows/:seriesId',
+    auth: 'user',
+    description: 'Follow a series, or change its new-episode alert',
+    params: idParams('seriesId'),
+    body: FollowRequestSchema,
+    response: FollowStateSchema,
+  },
+  unfollowSeries: {
+    method: 'DELETE',
+    path: '/me/follows/:seriesId',
+    auth: 'user',
+    description: 'Stop following a series',
+    params: idParams('seriesId'),
+    response: NoContentSchema,
+    status: 204,
+  },
+
+  // ---- content reports ----
+  createReport: {
+    method: 'POST',
+    path: '/reports',
+    auth: 'guest',
+    description: 'Report a series, episode, comment or person (SOC-004, BR-1310, BR-1315)',
+    body: ReportRequestSchema,
+    response: ReportSchema,
+    status: 201,
+    rateLimit: 'form',
+    errors: ['REPORT_LIMIT'],
+  },
+  listReports: {
+    method: 'GET',
+    path: '/me/reports',
+    auth: 'guest',
+    description: 'Own reports and what came of them (BR-1311)',
+    query: localizedPage,
+    response: ReportPageSchema,
+  },
+
+  // ---- help center ----
+  listHelpArticles: {
+    method: 'GET',
+    path: '/support/articles',
+    auth: 'public',
+    description: 'Search or browse the help center (V28)',
+    query: EngagementHelpQuerySchema,
+    response: EngagementHelpPageSchema,
+  },
+  getHelpArticle: {
+    method: 'GET',
+    path: '/support/articles/:slug',
+    auth: 'public',
+    description: 'One help article',
+    params: z.object({ slug: SlugSchema }),
+    query: CatalogLocaleQuerySchema,
+    response: EngagementHelpArticleSchema,
+  },
+
+  // ---- support tickets ----
+  uploadTicketAttachment: {
+    method: 'POST',
+    path: '/support/ticket-attachments',
+    auth: 'guest',
+    description:
+      'Upload a screenshot for a ticket or reply: PNG, JPEG or WebP, 10 MB at most, scanned before use',
+    query: TicketAttachmentQuerySchema,
+    rawBody: true,
+    response: TicketAttachmentSchema,
+    status: 201,
+    rateLimit: 'form',
+    allowRestricted: true,
+    errors: ['PAYLOAD_TOO_LARGE', 'UNSUPPORTED_MEDIA_TYPE', 'UPLOAD_REJECTED'],
+  },
+  createTicket: {
+    method: 'POST',
+    path: '/support/tickets',
+    auth: 'public',
+    description:
+      'Write to support, with or without an account (PROF-005). Without one the answer comes by email',
+    body: TicketRequestSchema,
+    response: TicketSchema,
+    status: 201,
+    rateLimit: 'form',
+    allowRestricted: true,
+  },
+  listTickets: {
+    method: 'GET',
+    path: '/support/tickets',
+    auth: 'user',
+    description: 'Own tickets, last changed first',
+    query: pageQuery({}),
+    response: TicketPageSchema,
+    allowRestricted: true,
+  },
+  getTicket: {
+    method: 'GET',
+    path: '/support/tickets/:ticketId',
+    auth: 'user',
+    description: 'One own ticket with its messages',
+    params: idParams('ticketId'),
+    response: TicketDetailSchema,
+    allowRestricted: true,
+  },
+  replyToTicket: {
+    method: 'POST',
+    path: '/support/tickets/:ticketId/messages',
+    auth: 'user',
+    description:
+      'Answer in a ticket. A resolved one opens again; a closed one needs a new ticket (INVALID_STATE)',
+    params: idParams('ticketId'),
+    body: TicketReplyRequestSchema,
+    response: TicketMessageSchema,
+    status: 201,
+    rateLimit: 'form',
+    allowRestricted: true,
+    errors: ['INVALID_STATE'],
+  },
+});
