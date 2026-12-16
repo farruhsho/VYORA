@@ -15,4 +15,4 @@ _Last updated: 2026-12-16 (session 1)._
 6. **Run the adversarial review workflow** (security, financial integrity, correctness), then fix.
 7. **E2E**: Playwright journeys from brief section 19, browser UI verification and Flutter tests.
 8. **Write the delivery docs** (brief section 21 list) and `.env.example`. Write CI (GitHub Actions).
-9. **Push to GitHub** after each milestone, once the remote exists.
+9. **Push to GitHub** (`origin` = https://github.com/farruhsho/VYORA.git) after each milestone.

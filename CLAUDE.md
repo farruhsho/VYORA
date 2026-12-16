@@ -16,7 +16,7 @@ After every meaningful milestone (and before a context limit, or before ending a
 
 - Update `PROJECT_STATUS.md` (state), `NEXT_STEPS.md` (exact next actions), `docs/TASKS.md` (milestone checklist) and `docs/DEVELOPMENT_LOG.md` (dated entry: what changed, files touched, test results).
 - Record new decisions in `docs/DECISIONS.md`, risks in `docs/RISKS.md` and defects in `docs/KNOWN_ISSUES.md`.
-- Commit and push (`git push origin main`), so another session or account can continue.
+- Commit and push to `https://github.com/farruhsho/VYORA.git` (`git push origin main`), so another session or account can continue. To start on another machine: `git clone https://github.com/farruhsho/VYORA.git`, then follow this file.
 
 ## Repository map
 

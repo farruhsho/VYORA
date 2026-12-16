@@ -40,7 +40,7 @@ Backend modules, web UI, Flutter UI, AI gateway adapters, monetization, studio p
 
 | Item | Needed for | Status |
 |---|---|---|
-| GitHub remote `farruhsho/vyora` | Pushing progress for other sessions | **The founder needs to create an empty private repo** (no `gh` CLI here) |
+| GitHub remote `https://github.com/farruhsho/VYORA.git` | Pushing progress for other sessions | Done: `main` pushed 2026-12-16 |
 | Anthropic API key | Screenplay generation (Claude) | Awaiting founder; paid usage needs authorization |
 | Video/voice/lip-sync provider keys (Runway, Kling, Veo, Luma, Seedance, ElevenLabs, Sync) | AI production | Awaiting founder; paid |
 | Stripe, Google Play Console, App Store Connect, RevenueCat (optional) | Payments | Awaiting founder |
