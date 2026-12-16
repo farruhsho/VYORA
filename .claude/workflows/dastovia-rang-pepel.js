@@ -29,7 +29,7 @@ THE FOUNDER'S WORDS about our first preview: "no plot, they just stand there, th
 4. Film sound: a score that follows the scene, effects placed on the action, silence on purpose. No beeps, no cheap synthetic loop.
 5. The same face, clothes and voice from shot to shot.
 6. SEVERAL FREE GENERATORS, not one: use the best local generator for each kind of shot (action, close-up, talking face, establishing shot), and SEVERAL DUBS, because the app is for the whole planet.
-THE FOUNDER'S PRODUCTION RULES: (a) every image prompt carries the character block from series.json WORD FOR WORD for each hero in the frame; (b) a video prompt describes only action, physics, facial expression and camera, never looks; (c) the script is built from 5-second scenes, because the generators make 5-second clips (a cut may trim a clip, never stretch it). One hero's face per frame where possible.
+THE FOUNDER'S PRODUCTION RULES: (a) every image prompt carries the character block from series.json WORD FOR WORD for each hero in the frame; (b) a video prompt describes only action, physics, facial expression and camera, never looks; (c) the script is built from 5-second scenes. Measured tonight: our generator keeps a face for about 73 frames (3 s), so a 5-second scene is cut from two generated clips (action, then a new angle, a reaction or the listener), each with its own first frame; a cut may trim a clip, never stretch it. One hero's face per frame where possible.
 EMOTION: The episode must be FULL OF EMOTION: shame, anger held back, shock, awe, goosebumps, admiration on the faces of those who laughed. The reaction shots are as important as the magic.
 LAB (outside git, write here): ${LAB}. Research goes to ${LAB}/results/, series to ${ROOT}/<series-slug>/. Know-how already there: ${KIT}/STACK.md, ${KIT}/README.md, ${KIT}/scripts/*.py (ComfyUI client, FLUX.2 klein stills with references, Wan clips), ${KIT}/workflows/*.json, ${LAB}/outputs/kit/jobs.jsonl (real timings), ${LAB}/results/research-*.md.
 MACHINE: Windows 11, RTX 4070 Laptop 8 GB VRAM, 16 GB RAM, about 17 GB free disk: delete model files under ${LAB} that RECIPE.md rejects before downloading anything. Keep 8 GB free; delete raw frames after a take is judged. One GPU job at a time; leave no server or job running when you return. Engineers use CPU and RAM beside you.
@@ -75,11 +75,26 @@ const castP = gpu(-1, () => agent(`${CTX}
 
 YOUR TASK (GPU): Lock the cast of the series in ${CASTDIR}. For Aren, Mira and Gast use the block and portraitPrompt from series.json unchanged. Make 6 or more portraits per hero, LOOK at them, choose the most charismatic face that matches the block (the scars, the mole, the streak) and looks like a real film actor. From it make the reference set with the same face: front, three-quarter, profile, full body in wardrobe, anger, fear, contempt, awe, and for Aren the white light on the face. Measure face similarity inside each set and between heroes. Also one empty master shot of the Hall of Ranks with the crystal and one without it. Write ${CASTDIR}/cast.json and a contact sheet. No hero may resemble a known actor.`, { label: 'cast', phase: 'Pre-production', schema: REPORT }))
 
+const lipP = gpu(-0.5, () => agent(`${CTX}
+
+YOUR TASK (GPU, at most 45 minutes): Make the talking close-ups believable; RECIPE.md section 5 names what is weak (soft face, open mouth in pauses, sync not proven). Use a Russian line and a close-up of one of our new heroes from ${CASTDIR} (make the clip by the recipe). Compare: LatentSync 1.5 as it is; LatentSync with only the mouth region blended back into the sharp original and the original mouth kept in pauses; MuseTalk 1.5 (weights may lie in ${LAB}/models-series/musetalk; list the licence of its face parser); a commercially usable face restorer on top if one exists. Judge on frame strips at full size and with a real sync measure (SyncNet confidence, or visemes of b, p, m against word timings), not by loudness. Write the winner as one command into RECIPE.md section 5 and a script in ${LAB}/tools-series/. If nothing is good enough, say so and give staging rules that hide it.`, { label: 'lipsync', phase: 'Pre-production', schema: REPORT }))
+
+let firstShootDone
+const firstShoot = new Promise((r) => { firstShootDone = r })
+const gen2P = agent(`${CTX}
+
+YOUR TASK (no GPU work): Prepare a second free video generator for the key shots. Candidate: Wan 2.2 I2V A14B (Apache-2.0) as GGUF (Q3 or Q4, high and low noise) with a 4-step distillation LoRA, which the founder's own setup also uses. Check the licences, the file sources, that it can run with 8 GB VRAM and 16 GB RAM without swapping the machine to death (other jobs share it), and the disk: first delete ${LAB}/comfyui/models/diffusion_models/z_image_turbo_int8_convrot.safetensors (our own download, replaced by FLUX.2 klein), keep 8 GB free after the download. Download with resume (${LAB}/tools-series/hfget.py), verify the sizes or hashes, write a ComfyUI workflow and a script beside wan_batch.py, not started. If it cannot fit, say so and name the best alternative with a worldwide commercial licence.`, { label: 'gen2:prepare', phase: 'Pre-production', schema: REPORT })
+  .then((ready) => firstShoot.then(() => ready))
+  .then((ready) => ready && gpu(0.6, () => agent(`${CTX}
+
+YOUR TASK (GPU, at most 40 minutes): Test the second generator against the recipe on two shots of episode 1 that came out weakest (${SERIES}/e01/takes.md). Same first frame, side by side, time, RAM, face, motion. If it wins for some kind of shot, add it to RECIPE.md with exact settings and improve those shots of episode 1 in ${SERIES}/e01/selects/ (keep the old take). If it swaps the machine or is not better, say so and delete its weights.
+PREPARATION: ${JSON.stringify(ready)}`, { label: 'gen2:test', phase: 'Shoot', schema: REPORT })))
+
 phase('Scripts')
-const RULES = `12-13 scenes of 5 seconds per episode (about 60 s), one clear action per scene, 1-3 people, medium and close framing, at least 3 clearly different settings or light states, 8-12 lines of at most 9 words, at least 5 with the mouth visible. Reaction shots of awe get their own scenes. No readable text inside the picture. keyframePrompt is built like scenes s01-s06 of series.json: frame, then the character block word for word, then place, then style. motionPrompt only movement and camera.`
+const RULES = `12 scenes of 5 seconds per episode (about 60 s, 22-26 clips), one clear action per clip, two clips per scene (fields id s01a, s01b and so on, seconds adding up to about 5), 1-3 people, medium and close framing, at least 3 clearly different settings or light states, 8-12 lines of at most 9 words, at least 5 with the mouth visible, each under 4 s of speech, the pause and part of the line laid over the listener's face. Reaction shots of awe get their own scenes. No readable text inside the picture. keyframePrompt is built like scenes s01-s06 of series.json: frame, then the character block word for word, then place, then style. motionPrompt only movement and camera.`
 const draft = await agent(`${CTX}
 
-YOUR TASK: Showrunner. Write the shooting scripts of episodes 1 to ${COUNT}. Scenes 1-6 of episode 1 are given in series.json: keep their events, lines and prompts; change a word only where RECIPE.md proves that the generator cannot do it, and note it. Read ${LAB}/results/rank-playbook.md, rank-methods.md and RECIPE.md first. ${RULES}
+YOUR TASK: Showrunner. Write the shooting scripts of episodes 1 to ${COUNT}. Scenes 1-6 of episode 1 are given in series.json: keep their events, lines and prompts and add the second clip of each scene; change a word only where RECIPE.md proves that the generator cannot do it (the crystal throws light and sparks rather than glass: add shards in the edit), and note it. Read ${LAB}/results/rank-playbook.md, rank-methods.md and RECIPE.md first. ${RULES}
 Natural spoken Russian with subtext; every hero speaks in an own way; throw out phrases that sound translated. Each episode opens on a hook in 2 seconds, has one wave of goosebumps and admiration, and stops at the hook from the bible. Save ${SERIES}/e0N/script.md (Russian) and ${SERIES}/e0N/shots.json.`, { label: 'showrunner', phase: 'Scripts', schema: EPISODES })
 const notes = (await parallel([
   'a 24-year-old viewer who watches 50 vertical dramas a week: where do you swipe away, what is unclear, which moment gives goosebumps and which is silly',
@@ -94,6 +109,7 @@ YOUR TASK: Showrunner, final draft. Apply every note that makes the episodes bet
 NOTES: ${JSON.stringify(notes)}
 DRAFT: ${JSON.stringify(draft)}`, { label: 'final-draft', phase: 'Scripts', schema: EPISODES })) || draft
 const cast = await castP
+await lipP
 
 const results = await parallel(final.episodes.slice(0, COUNT).map((script, i) => async () => {
   const DIR = `${SERIES}/e0${i + 1}`
@@ -114,6 +130,8 @@ Keyframes first (mid-action, not posing; measure faces against ${CASTDIR}), then
 Deliver ${DIR}/selects/<shot>.mp4 and ${DIR}/takes.md. If time is short (deadline ${DEADLINE}, ${COUNT} episodes share this GPU, episode 1 matters most), finish the hook, the reversal and the cliffhanger first.
 SCRIPT: ${JSON.stringify(script)}
 PREP: ${JSON.stringify(prep)}`, { label: label('shoot'), phase: 'Shoot', schema: REPORT }))
+
+  if (i === 0) firstShootDone()
 
   const EDIT = `MOTION KIT: if ${LAB}/toolkit/motion-kit/README.md exists, use it for captions, the title sting, the rank graphics and the closing card, and follow ${LAB}/toolkit/motion-kit/EDITING.md. Hook within 2 seconds, cut on movement and looks, J and L cuts, no shot longer than it earns. One film grade with fine grain. RANK GRAPHICS are our signature: designed, animated, tracked to the scene, with light on the faces and sound (the Ash mark, the empty reading, the marks that die, the rank that has no name). Elegant Russian captions in the safe area with an open-licence Cyrillic font, plus SRT. Mix: dialogue in front, music ducked under speech and rising between lines, effects on the action, a beat of silence before the reversal, -14 LUFS, -1 dBTP. End on the cliffhanger, then a 1.5 s card: DASTOVIA, the series title, "Серия ${i + 1}". 1080x1920, 24 fps, H.264 high quality, and a version without captions. LOOK at a contact sheet and at frame strips of every cut; transcribe the sound.`
   let cut = `${DIR}/cuts/cut1.mp4`
@@ -156,4 +174,5 @@ SCRIPT: ${JSON.stringify(script)}`, { label: label('dub'), phase: 'Dubbing', sch
   return { episode: i + 1, titleRu: script.titleRu, dir: DIR, cut, dub, firstScores: reviews.map((r) => r.score), final: last }
 }))
 
-return { cast, episodes: results }
+firstShootDone()
+return { cast, lipsync: await lipP, secondGenerator: await gen2P, episodes: results }
