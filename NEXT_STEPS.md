@@ -9,10 +9,17 @@ _Last updated: 2026-12-16 (session 1)._
    - `apps/web`: Next.js 16 + Tailwind 4 skeleton that consumes `@vyora/design-tokens` and `@vyora/contracts`.
    - `scripts/dev-db.mjs`: starts embedded Postgres 17 on port 54329 with data in `.dev/pg`. Create databases `vyora_dev` and `vyora_test`.
    - Install all dependencies up front, so the parallel agents don't run `npm install` concurrently.
-3. **Review the architecture output**: build `packages/contracts`, then run `prisma migrate dev --name init` and append `prisma/sql/001_integrity.sql` to the init migration. Apply and seed the reference data (languages, roles, permissions, default business settings).
-4. **Launch the implementation workflow** from `docs/IMPLEMENTATION_PLAN.md`. Each work package owns its files exclusively. Backend modules, web areas and the Flutter app run in parallel.
-5. **Integrate**: wire the modules into `app.module.ts`, then build, lint, typecheck and test. Fix.
-6. **Run the adversarial review workflow** (security, financial integrity, correctness), then fix.
-7. **E2E**: Playwright journeys from brief section 19, browser UI verification and Flutter tests.
-8. **Write the delivery docs** (brief section 21 list) and `.env.example`. Write CI (GitHub Actions).
-9. **Push to GitHub** (`origin` = https://github.com/farruhsho/VYORA.git) after each milestone.
+3. **Architecture amendment for brief 3**: after the discovery workflow, run one architect pass (plus a review) to add:
+   - security: MFA (TOTP), device and session management, SSRF guard, upload validation and scanning hook, bot/abuse signals, payment reconciliation, fraud flags
+   - AI quotas and spending limits, worker isolation, dead-letter queues
+   - SEO: slugs, localized SEO metadata, sitemap/hreflang model, translation quality gate for indexing
+   - marketing: social accounts, campaigns, content calendar, posts, approvals, media library, UTM links, attribution, marketing spend
+   - concurrent-viewer and growth metrics
+   It also adds the brief 3 docs list to `docs/IMPLEMENTATION_PLAN.md`.
+4. **Review the architecture output**: build `packages/contracts`, then run `prisma migrate dev --name init` and append `prisma/sql/001_integrity.sql` to the init migration. Apply and seed the reference data (languages, roles, permissions, default business settings).
+5. **Launch the implementation workflow** from `docs/IMPLEMENTATION_PLAN.md`. Each work package owns its files exclusively. Backend modules, web areas and the Flutter app run in parallel.
+6. **Integrate**: wire the modules into `app.module.ts`, then build, lint, typecheck and test. Fix.
+7. **Run the adversarial review workflow** (security, financial integrity, correctness), then fix.
+8. **E2E + load tests**: Playwright journeys from brief section 19, browser UI verification and Flutter tests.
+9. **Write the delivery docs** (brief section 21 list) and `.env.example`. Write CI (GitHub Actions).
+10. **Push to GitHub** (`origin` = https://github.com/farruhsho/VYORA.git) after each milestone.

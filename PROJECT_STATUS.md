@@ -32,6 +32,16 @@ _Last updated: 2026-12-16 (session 1, orchestrator)._
   - **If this session was lost**, check which of these files exist. Rerun only the missing parts (the scripts are in `.claude/workflows/` and can be rerun by name).
 - **Claude Design** (founder request, 2026-12-16): script `.claude/workflows/vyora-claude-design.js`. It starts when the brand and screen-spec files exist. It produces the "VYORA Design System" artifact and 8 design canvases (viewer app ×2, web, Studio ×2, Admin ×3). Links get recorded here when published.
 
+- **Workflow `vyora-video-lab`** (run id `wf_a3a9739f-972`, brief 2). It works through these stages:
+  - Verify the 9 founder-named repos.
+  - Research 5 areas of alternatives.
+  - Run real isolated installs and renders on the standard test kit in `C:/project/vyora-lab/` (at most 3 CPU tests at a time, 1 GPU job).
+  - Write `docs/video/*.md` (5 documents).
+  - Build the VYORA Video Agent: `packages/video-engine`, `tools/video-agent` (CLI + MCP) and `.mcp.json`.
+  - Run an adversarial audit of all claims.
+  - Helpers and test kit: `tools/video-lab/`.
+- **Brief 3 (security, scale, SEO, growth)**: gets folded into the architecture through an amendment pass after `vyora-discovery` finishes (see `NEXT_STEPS.md`).
+
 ## Not started
 
 Backend modules, web UI, Flutter UI, AI gateway adapters, monetization, studio pipeline, localization, admin, tests, CI and deployment docs. See `docs/TASKS.md`.
