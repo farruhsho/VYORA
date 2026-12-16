@@ -1,6 +1,6 @@
 export const meta = {
-  name: 'vyora-build',
-  description: 'VYORA: build one wave of work packages from docs/IMPLEMENTATION_PLAN.md - implement, adversarially review, fix (args.packages, args.wave, args.repo)',
+  name: 'dastovia-build',
+  description: 'DASTOVIA: build one wave of work packages from docs/IMPLEMENTATION_PLAN.md - implement, adversarially review, fix (args.packages, args.wave, args.repo)',
   phases: [
     { title: 'Implement', detail: 'one engineer per work package, exclusive file ownership' },
     { title: 'Review', detail: 'one adversarial reviewer per package, then the fixes' },
@@ -12,7 +12,7 @@ const PACKAGES = args.packages || []
 const PARALLEL = args.parallel || 4
 const NOTES = args.notes || ''
 
-const CTX = `You are a senior engineer on VYORA, an international AI-powered vertical short-drama platform (NestJS 11 + Prisma 6.19 + PostgreSQL 17 backend, Next.js 16.5 web for viewer, studio and admin, Flutter 3.38 app). REPOSITORY (the only place you write): ${REPO} , a git worktree on Windows 11; never write to C:/project/vyora outside it. Today is 2026-12-16.
+const CTX = `You are a senior engineer on DASTOVIA, an international AI-powered vertical short-drama platform (NestJS 11 + Prisma 6.19 + PostgreSQL 17 backend, Next.js 16.5 web for viewer, studio and admin, Flutter 3.38 app). REPOSITORY (the only place you write): ${REPO} , a git worktree on Windows 11; never write to C:/project/vyora outside it. Today is 2026-12-17.
 Sources of truth, in this order: packages/contracts/src (API contract), apps/backend/prisma/schema.prisma + prisma/sql/*.sql, docs/BUSINESS_RULES.md (BR-xxx), docs/ARCHITECTURE.md, docs/IMPLEMENTATION_PLAN.md (your package is there with its acceptance criteria), docs/design/{SCREENS,NAVIGATION,COMPONENTS,USER_FLOWS,BRAND}.md. Read by headings and line ranges, not end to end.
 RULES
 - Write only inside your owned paths. If you need a change elsewhere (contract, schema, another module, shared wiring), do not make it: work around it if you safely can and report it in changeRequests with the exact change.
@@ -21,7 +21,7 @@ RULES
 - Money, coins, rewards, entitlements and purchases: server-side only, one DB transaction, row locks, idempotency keys, append-only ledger. The client never decides access.
 - Every input is validated with the contract schema; every admin route has a permission guard and an audit record; no secret, hash or other user's personal data leaves the API or the logs.
 - Match the existing code style. Comments only where the reason is not obvious. No dead code, no TODO left without a note in openIssues.
-- Tests prove behaviour. Backend integration tests run on real PostgreSQL (port 54329, dev database server is already running) in your own database named vyora_<package>_test. Never weaken or delete a test to make it pass.
+- Tests prove behaviour. Backend integration tests run on real PostgreSQL (port 54329, dev database server is already running) in your own database named app_<package>_test. Never weaken or delete a test to make it pass.
 - The machine has 16 GB RAM with a GPU job beside you: at most 2 jest or vitest workers, one build at a time, stop every server you start, and never kill processes you did not start.
 ${NOTES}`
 

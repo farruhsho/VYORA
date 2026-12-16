@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="DASTOVIA">
+  <title>DASTOVIA</title>
+  <!-- Drawn for 16 px: edges sit on whole pixels, the door is two pixels wide at the floor. -->
+  <rect width="32" height="32" rx="6" fill="#F3ECDF"/>
+  <g fill="#100E0C">
+    <path id="D" d="M4 6L16 6C23.500 6 28 11.500 28 19C28 26.500 23.500 32 16 32L16 29C20.500 28 23 24.500 23 19C23 14.500 21.500 11.200 18.500 9.500C14.500 14.500 12.200 22 12 32L4 32Z"/>
+  </g>
+</svg>

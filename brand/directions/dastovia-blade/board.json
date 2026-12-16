@@ -1,0 +1,27 @@
+{
+  "title": "Blade: one cut, eight letters",
+  "note": "Eight blocks of stone, one line of light. It enters through the cut in the D, gives the first A its bar, crosses the centre of the O and ends in the last A.",
+  "appName": "DASTOVIA",
+  "dark": "#100E0C",
+  "light": "#F3ECDF",
+  "symbol": { "dark": "svg/symbol-transparent-on-dark.svg", "light": "svg/symbol-transparent-on-light.svg", "mono": "svg/symbol-mono-black.svg" },
+  "main": { "dark": "svg/main-transparent-on-dark.svg", "light": "svg/main-transparent-on-light.svg", "mono": "svg/main-mono-black.svg" },
+  "appIcon": "svg/app-icon.svg",
+  "favicon": "svg/favicon.svg",
+  "lockups": [
+    { "label": "Symbol: the cut D", "src": "svg/symbol-transparent-on-light.svg", "on": "light" },
+    { "label": "Wordmark", "src": "svg/wordmark-transparent-on-dark.svg", "on": "dark" },
+    { "label": "Horizontal", "src": "svg/horizontal-transparent-on-dark.svg", "on": "#5A0F1C" },
+    { "label": "Vertical", "src": "svg/vertical-transparent-on-light.svg", "on": "light" },
+    { "label": "Small wordmark, actual pixels: 200, 160, 120, 96, 72 wide", "src": "source/sizes-on-dark.svg", "on": "dark" },
+    { "label": "The same on light", "src": "source/sizes-on-light.svg", "on": "light" }
+  ],
+  "palette": [
+    { "name": "Nero", "hex": "#100E0C" },
+    { "name": "Travertine", "hex": "#F3ECDF" },
+    { "name": "Velvet", "hex": "#5A0F1C" },
+    { "name": "Lamp", "hex": "#F59E1F" },
+    { "name": "Basalt", "hex": "#26211D" },
+    { "name": "Ash", "hex": "#A79E90" }
+  ]
+}

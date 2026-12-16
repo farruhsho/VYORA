@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-80 -80 336 320" role="img" aria-label="DASTOVIA">
+  <title>DASTOVIA symbol: two stones, one light, dark version</title>
+  <!-- Background included; the margin is the clear space. -->
+  <rect x="-80" y="-80" width="336" height="320" fill="#100E0C"/>
+  <g fill="#F3ECDF">
+    <path id="D" d="M84 0L0 0L0 2.5C7 12 10 40 10 80C10 120 7 148 0 157.5L0 160L84 160C58.819 141.115 44 111.476 44 80C44 48.524 58.819 18.885 84 0ZM94 160L96 160C140.183 160 176 124.183 176 80C176 35.817 140.183 0 96 0L94 0C119.181 18.885 134 48.524 134 80C134 111.476 119.181 141.115 94 160Z"/>
+  </g>
+</svg>

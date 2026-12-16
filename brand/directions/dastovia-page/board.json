@@ -1,0 +1,25 @@
+{
+  "title": "Page: the open door",
+  "note": "Dastan: an epic told night after night. The D is a block of stone with one cut, a doorway of exactly 9:16, and the light falls out across the floor.",
+  "appName": "DASTOVIA",
+  "dark": "#100E0C",
+  "light": "#F3ECDF",
+  "symbol": { "dark": "svg/symbol-transparent-on-dark.svg", "light": "svg/symbol-transparent-on-light.svg", "mono": "svg/symbol-mono-black.svg" },
+  "main": { "dark": "svg/main-transparent-on-dark.svg", "light": "svg/main-transparent-on-light.svg", "mono": "svg/main-mono-black.svg" },
+  "appIcon": "svg/app-icon.svg",
+  "favicon": "svg/favicon.svg",
+  "lockups": [
+    { "label": "Wordmark", "src": "svg/wordmark-transparent-on-light.svg", "on": "light" },
+    { "label": "Symbol: the doorway", "src": "svg/symbol-transparent-on-dark.svg", "on": "#5A0F1C" },
+    { "label": "Horizontal: tile and name", "src": "svg/horizontal-transparent-on-dark.svg", "on": "dark" },
+    { "label": "Vertical", "src": "svg/vertical-transparent-on-light.svg", "on": "light" },
+    { "label": "Horizontal with tagline", "src": "svg/horizontal-tagline-transparent-on-dark.svg", "on": "#5A0F1C" },
+    { "label": "App icon, light", "src": "svg/app-icon-light.svg", "on": "#8A909C" },
+    { "label": "Small cut of the wordmark", "src": "svg/wordmark-small-transparent-on-light.svg", "on": "light" },
+    { "label": "Small cut, true pixels: 140, 96, 72 wide", "src": "source/board-true-pixels.svg", "on": "dark" }
+  ],
+  "palette": [
+    { "name": "Nero", "hex": "#100E0C" }, { "name": "Travertine", "hex": "#F3ECDF" }, { "name": "Velvet", "hex": "#5A0F1C" },
+    { "name": "Lamp", "hex": "#F59E1F" }, { "name": "Basalt", "hex": "#26211D" }, { "name": "Ash", "hex": "#A79E90" }
+  ]
+}

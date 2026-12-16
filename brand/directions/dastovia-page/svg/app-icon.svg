@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="DASTOVIA">
+  <title>DASTOVIA app icon</title>
+  <!-- Full-bleed and square: iOS and Google Play round the corners themselves. -->
+  <rect x="0" y="0" width="1024" height="1024" fill="#100E0C"/>
+  <g fill="#F3ECDF">
+    <path id="D" d="M141.65 272L522.35 272A376 376 0 0 1 898.35 648A376 376 0 0 1 522.35 1024L484.75 1024L484.75 1010.817A376 376 0 0 0 762.05 648A376 376 0 0 0 600.055 338.843A1162.338 1162.338 0 0 0 376.65 1024L141.65 1024L141.65 1005.2C185.642 967.6 202.75 836 202.75 648C202.75 460 185.642 328.4 141.65 290.8Z"/>
+  </g>
+</svg>

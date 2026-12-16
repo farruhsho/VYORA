@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="DASTOVIA">
+  <title>DASTOVIA</title>
+  <rect width="32" height="32" rx="6" fill="#F3ECDF"/>
+  <g fill="#100E0C">
+    <path id="D" d="M16 4L4 4L4 28L16 28C22.627 28 28 22.627 28 16C28 9.373 22.627 4 16 4ZM20 16C20 19.662 18.11 23.065 15 25C11.89 23.065 10 19.662 10 16C10 12.338 11.89 8.935 15 7C18.11 8.935 20 12.338 20 16Z"/>
+  </g>
+</svg>
