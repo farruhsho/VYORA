@@ -1,0 +1,43 @@
+# VYORA — instructions for every Claude session
+
+VYORA is an AI-powered vertical short-drama platform: a web app, Android and iOS apps, one backend, Creator Studio and Super Admin. The founder's full brief is in [docs/FOUNDER_BRIEF.md](docs/FOUNDER_BRIEF.md). It is the source of truth for scope.
+
+## Resume protocol: do this first in any new session or account
+
+1. Read [PROJECT_STATUS.md](PROJECT_STATUS.md): current milestone, what is done, what is in flight.
+2. Read [NEXT_STEPS.md](NEXT_STEPS.md): the exact next actions, in order.
+3. Skim the latest entries of [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) and [docs/DECISIONS.md](docs/DECISIONS.md). Do not re-decide settled decisions without a recorded reason.
+4. Run `git log --oneline -20` and `git status` to see what changed since the status file was written.
+5. Continue from NEXT_STEPS.md. Do not redo research that already exists in `docs/research/`.
+
+## Keep the record current: required
+
+After every meaningful milestone (and before a context limit, or before ending a session):
+
+- Update `PROJECT_STATUS.md` (state), `NEXT_STEPS.md` (exact next actions), `docs/TASKS.md` (milestone checklist) and `docs/DEVELOPMENT_LOG.md` (dated entry: what changed, files touched, test results).
+- Record new decisions in `docs/DECISIONS.md`, risks in `docs/RISKS.md` and defects in `docs/KNOWN_ISSUES.md`.
+- Commit and push (`git push origin main`), so another session or account can continue.
+
+## Repository map
+
+| Path | What |
+|---|---|
+| `apps/backend` | NestJS 11 + Prisma 6.19 + PostgreSQL 17 API (modular monolith, pg-boss jobs) |
+| `apps/web` | Next.js 16 app: viewer at `/`, Creator Studio at `/studio`, Super Admin at `/admin` |
+| `apps/mobile` | Flutter 3.38 app (Android + iOS), Riverpod + go_router |
+| `packages/contracts` | Shared zod schemas, TS types and the REST route table (`src/routes.ts`) |
+| `packages/design-tokens` | Brand tokens: CSS, Tailwind theme, TS and Dart outputs |
+| `docs/` | Brief, research, PRD, business rules, architecture, database, design and progress docs |
+
+## Engineering rules (from the founder brief)
+
+- Never fake functionality. That means no fake payments, AI generation, analytics, ad rewards or uploads. Missing credentials mean the integration is built and marked "awaiting configuration". Development mocks are allowed only when isolated from production and flagged `is_test`.
+- Never spend money or start paid generation, cloud resources or publishing without explicit founder authorization.
+- All wallet and balance changes happen server-side, in DB transactions, with idempotency keys and an append-only ledger.
+- API keys never reach a frontend. Provider credentials are encrypted at rest.
+- Only the orchestrator edits the shared wiring files (`apps/backend/src/app.module.ts`, `main.ts`, root `package.json`), so parallel agents don't conflict.
+- Definition of done: code exists, it's integrated, validated and error-handled, tests pass and docs are updated. A screen without a backend is not done.
+
+## Local development (Windows, no Docker needed)
+
+The setup commands are in `NEXT_STEPS.md` and `docs/DEPLOYMENT.md` once written. Postgres runs locally through the `embedded-postgres` npm package (real Postgres 17 binaries).
