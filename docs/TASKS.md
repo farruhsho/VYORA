@@ -66,3 +66,10 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 - [ ] Marketing module: account directory, calendar, campaigns, drafts, approvals, media library, UTM attribution, reports. Publishing only through official APIs and only with approval
 - [ ] Load tests with honest measured capacity (k6/autocannon), plus a capacity and cost model for 10k, 100k and 1M concurrent viewers
 - [ ] Write the docs: SECURITY_ARCHITECTURE, THREAT_MODEL, SECURITY_AUDIT, INCIDENT_RESPONSE, SECURITY_TEST_RESULTS, SCALABILITY_ARCHITECTURE, PERFORMANCE_BENCHMARKS, CAPACITY_PLANNING, INFRASTRUCTURE_COST_MODEL, SEO_STRATEGY, SEO_IMPLEMENTATION, INTERNATIONAL_SEO, SEO_DASHBOARD, MARKETING_STRATEGY, SOCIAL_MEDIA_PLAYBOOK, CONTENT_CALENDAR, GROWTH_ANALYTICS, BUSINESS_DASHBOARD
+
+## M11: Character identity engine (brief 4)
+- [ ] Research: identity-consistency techniques (reference adapters, per-character LoRA, reference-to-video), face-similarity models with commercial-safe licenses, and character design for vertical dramas
+- [ ] Local cinematic stack on the RTX 4070 (8 GB): photoreal stills, reference sheets, image-to-video
+- [ ] Acceptance test series: 2 adult leads + 2 adult supporting characters, several scenes varying angle, expression, clothing, lighting and location; measured similarity against the canonical references, with deviations documented
+- [ ] Persistent Character Identity System and Character Bible: schema, versioning, approve/reject/lock, a continuity state per scene, QC with human review, regeneration on defects
+- [ ] Character Library in Studio: gallery, compare, lock, version history, scene history, voice identity

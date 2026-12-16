@@ -4,6 +4,9 @@ VYORA is an AI-powered vertical short-drama platform: a web app, Android and iOS
 1. [docs/FOUNDER_BRIEF.md](docs/FOUNDER_BRIEF.md): the master product brief.
 2. [docs/FOUNDER_BRIEF_2_VIDEO_TOOLS.md](docs/FOUNDER_BRIEF_2_VIDEO_TOOLS.md) (in Russian): verify open-source video tools by actually running them, then build the VYORA Video Agent and the Video Studio.
 3. [docs/FOUNDER_BRIEF_3_SECURITY_SCALE_SEO_GROWTH.md](docs/FOUNDER_BRIEF_3_SECURITY_SCALE_SEO_GROWTH.md): security (OWASP), million-user scalability with proof, SEO, the marketing and growth engine, and business intelligence.
+4. [docs/FOUNDER_BRIEF_4_CHARACTER_IDENTITY.md](docs/FOUNDER_BRIEF_4_CHARACTER_IDENTITY.md): an engine for beautiful, cinematic original adult characters with a persistent identity lock, a Character Bible, references, consistency QC and voice identity.
+
+**Founder feedback (2026-12-16):** the output must be **cinematic and photoreal**, never flat or illustrative. The synthetic flat test images were rejected as a quality reference. All test kits and demos use photoreal, cinematic footage.
 
 ## Resume protocol: do this first in any new session or account
 
