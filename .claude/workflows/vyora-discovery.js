@@ -18,7 +18,7 @@ Team rules that apply to you:
 - Do not clone or execute third-party code, do not install anything, do not sign up for anything, do not spend money.
 - Write ONLY the files assigned to you below (other agents are writing other files in this repo at the same time; the orchestrator is scaffolding apps/ and the root package.json in parallel - do not touch those).
 - Be thorough but compact: dense tables and bullet lists, no filler prose.
-- For web research use WebSearch and WebFetch (if they are deferred, load them with ToolSearch query "select:WebSearch,WebFetch"). For GitHub repos use the GitHub REST API via WebFetch (e.g. https://api.github.com/repos/OWNER/REPO, /license, /languages, /commits?per_page=5, and raw README/package files via https://raw.githubusercontent.com/...).`
+- For web research use WebSearch and WebFetch (if they are deferred, load them with ToolSearch query "select:WebSearch,WebFetch"). For GitHub repos use the GitHub REST API via WebFetch (e.g. https://api.github.com/repos/OWNER/REPO, /license, /languages, /commits?per_page=5, and raw README/package files via https://raw.githubusercontent.com/...).\nRESUME RULE (saves tokens on reruns): before working, check whether YOUR assigned output files already exist and are complete (not truncated, and they cover the whole task). If they do, do NOT redo the work: read them and return the structured result from them. If they're partial, finish only what is missing.`
 
 const SUMMARY = {
   type: 'object',

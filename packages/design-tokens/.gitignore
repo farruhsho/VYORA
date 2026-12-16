@@ -1,0 +1,3 @@
+# Generated outputs are committed on purpose (Flutter and docs read them without a Node build).
+# The root .gitignore excludes dist/; re-include it for this package only.
+!dist/

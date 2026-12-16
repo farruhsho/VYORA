@@ -10,7 +10,7 @@ VYORA is an AI-powered vertical short-drama platform: a web app, Android and iOS
 
 ## Resume protocol: do this first in any new session or account
 
-1. Read [PROJECT_STATUS.md](PROJECT_STATUS.md): current milestone, what is done, what is in flight.
+1. Read [HANDOFF.md](HANDOFF.md) (written when session 1 hit its usage limit), then [PROJECT_STATUS.md](PROJECT_STATUS.md): current milestone, what is done, what is in flight.
 2. Read [NEXT_STEPS.md](NEXT_STEPS.md): the exact next actions, in order.
 3. Skim the latest entries of [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) and [docs/DECISIONS.md](docs/DECISIONS.md). Do not re-decide settled decisions without a recorded reason.
 4. Run `git log --oneline -20` and `git status` to see what changed since the status file was written.

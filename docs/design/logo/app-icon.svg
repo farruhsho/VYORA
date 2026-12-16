@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="vyora-app-icon-title">
+  <title id="vyora-app-icon-title">VYORA app icon</title>
+  <!-- Master app icon, 1024x1024, full-bleed and square. Do not bake in rounded corners: iOS and Android apply their own masks.
+       Symbol: 540 px wide, top edge at y=362. Every point sits inside the Android adaptive-icon safe zone
+       (66/108 of the canvas: a circle about 626 px in diameter, centred on the canvas).
+       Background: Ink 950 with one soft "projector" glow (the only gradient in the identity). Symbol: flat Lumen 500. -->
+  <defs>
+    <radialGradient id="vy-glow" cx="512" cy="430" r="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1F242D"/>
+      <stop offset="1" stop-color="#0A0C10"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#vy-glow)"/>
+  <path fill="#F59E1F" d="M259.28 362L386.72 362Q404 362 412.64 376.96L476.36 487.33Q485 502.3 485 519.58L485 765.61Q485 782.89 476.36 767.92L250.64 376.96Q242 362 259.28 362Z"/>
+  <path fill="#F59E1F" d="M773.36 376.96L547.64 767.92Q539 782.89 539 765.61L539 519.58Q539 502.3 547.64 487.33L611.36 376.96Q620 362 637.28 362L764.72 362Q782 362 773.36 376.96Z"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="120" height="100" role="img" aria-labelledby="vyora-symbol-title">
+  <title id="vyora-symbol-title">VYORA symbol</title>
+  <!-- "The Vertical Cut": a play triangle turned to point down (vertical feed), split by a seam (the cut / the 9:16 axis).
+       Fill Lumen 500 #F59E1F for dark backgrounds. On light backgrounds use Lumen 700 #AD6505 or Ink 950 #0A0C10. -->
+  <path fill="#F59E1F" d="M13.2 11L36.8 11Q40 11 41.6 13.77L53.4 34.21Q55 36.98 55 40.18L55 85.74Q55 88.94 53.4 86.17L11.6 13.77Q10 11 13.2 11Z"/>
+  <path fill="#F59E1F" d="M108.4 13.77L66.6 86.17Q65 88.94 65 85.74L65 40.18Q65 36.98 66.6 34.21L78.4 13.77Q80 11 83.2 11L106.8 11Q110 11 108.4 13.77Z"/>
+</svg>
