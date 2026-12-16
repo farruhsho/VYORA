@@ -32,15 +32,15 @@ _Last updated: 2026-12-16 (session 1, orchestrator)._
   - **If this session was lost**, check which of these files exist. Rerun only the missing parts (the scripts are in `.claude/workflows/` and can be rerun by name).
 - **Claude Design** (founder request, 2026-12-16): script `.claude/workflows/vyora-claude-design.js`. It starts when the brand and screen-spec files exist. It produces the "VYORA Design System" artifact and 8 design canvases (viewer app ×2, web, Studio ×2, Admin ×3). Links get recorded here when published.
 
-- **Workflow `vyora-video-lab`** (run id `wf_a3a9739f-972`, brief 2). It works through these stages:
-  - Verify the 9 founder-named repos.
-  - Research 5 areas of alternatives.
-  - Run real isolated installs and renders on the standard test kit in `C:/project/vyora-lab/` (at most 3 CPU tests at a time, 1 GPU job).
-  - Write `docs/video/*.md` (5 documents).
-  - Build the VYORA Video Agent: `packages/video-engine`, `tools/video-agent` (CLI + MCP) and `.mcp.json`.
-  - Run an adversarial audit of all claims.
-  - Helpers and test kit: `tools/video-lab/`.
-- **Brief 3 (security, scale, SEO, growth)**: gets folded into the architecture through an amendment pass after `vyora-discovery` finishes (see `NEXT_STEPS.md`).
+- **Workflow `vyora-media-lab`** (run id `wf_b7ef3ad2-6d8`, briefs 2 and 4). It replaces the first video-lab run, which was stopped before any test because the founder rejected the flat synthetic inputs. One shared GPU queue runs:
+  - Verify the 9 named repos, plus 7 research areas.
+  - Build the **cinematic kit** in `C:/project/vyora-lab/kit-cinematic`: a shared local ComfyUI stack, an original adult test-series cast, canonical reference sheets, photoreal stills and image-to-video clips.
+  - **Character identity tests**, scored with commercial-safe face similarity (OpenCV YuNet + SFace).
+  - Real tests of the named repos and the best alternatives on the cinematic kit.
+  - Write `docs/video/*` (5 docs) and `docs/characters/*` (3 docs).
+  - Build `packages/video-engine` + `tools/video-agent` (CLI/MCP) + `.mcp.json`, and `services/character-engine` (Python/FastAPI).
+  - Run an adversarial audit.
+- **Briefs 3 and 4 in the core architecture**: an amendment pass after `vyora-discovery` finishes adds security, scale, SEO, marketing and the character identity/bible tables (see `NEXT_STEPS.md`).
 
 ## Not started
 
