@@ -73,3 +73,12 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 - [ ] Acceptance test series: 2 adult leads + 2 adult supporting characters, several scenes varying angle, expression, clothing, lighting and location; measured similarity against the canonical references, with deviations documented
 - [ ] Persistent Character Identity System and Character Bible: schema, versioning, approve/reject/lock, a continuity state per scene, QC with human review, regeneration on defects
 - [ ] Character Library in Studio: gallery, compare, lock, version history, scene history, voice identity
+
+## M12: Quality, branding and marketing department (brief 5)
+- [ ] Model registry refresh: every video, image, voice and music model the brief names plus newcomers, with sources and dates
+- [ ] Automated model evaluation system (identical prompts and reference assets), dated benchmark report, per-task recommendation
+- [ ] Cinematic Quality Director: multi-stage quality pipeline (draft, director review, premium generation, technical QA, mastering), regeneration per shot only
+- [ ] Corporate identity: five creative directions as editable vector logos, brand book, animated logo, intro/outro, SVG/PDF/PNG exports, similarity checks
+- [ ] Film branding system: logo, posters, character posters, thumbnails, title cards, press kit per production, with stored asset metadata
+- [ ] Marketing department: 12 agent roles, the 13-step campaign pipeline, platform packages (Instagram, YouTube, TikTok), experiments, marketing analytics
+- [ ] Marketing acceptance test: the 17 deliverables for one finished film, with honest "awaiting configuration" for paid providers and unconnected accounts
