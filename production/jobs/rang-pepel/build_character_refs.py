@@ -7,7 +7,10 @@ the series "РАНГ: ПЕПЕЛ", and checks it.
 
 Standard library only. Reads (never writes) the lab: cast/cast.json, props.json, e0N/shots.json, and the repository
 docs/series/rang-pepel/series.json. Identity lock texts ("blocks") are copied from those files word for word; the script
-fails if a block in one file differs from the same block in another. A reference whose canonical file already exists is
+fails if a block in one file differs from the same block in another. One exception (D-034, 2026-12-18): an episode whose
+shoot has started keeps the passports it was shot with, so in its shots.json only the jorn and ida blocks may differ from
+today's text, and such a difference is printed as a NOTE; any other difference there (a hero, the shepherd, an age) is
+still a failure. A reference whose canonical file already exists is
 not a task: re-run this script after picks and the done references drop out.
 Nothing here starts a generation; the tasks run later with production/dp.py (see README.md)."""
 import argparse, hashlib, json, os, sys
@@ -65,19 +68,22 @@ def pinned_key():
 
 
 SHOT_DIRS = ("keys", "clips", "lips", "selects", "finished")
+SHOT_MAY_DIFFER = ("jorn", "ida")   # the only passports D-034 changed after e01 was shot
 
 
 def shoot_started(e):
     """An episode whose shoot has begun (keys, clips, lips, selects or finished holds a file) is a record of what was shot.
-    Its shots.json keeps the passports it was shot with: reported, not compared (D-034, 2026-12-18: e01 was shot before
-    Jorn's passport was corrected to his locked picture)."""
+    Its shots.json keeps the passports it was shot with: a jorn or ida block that differs from today's text is a NOTE
+    (D-034, 2026-12-18: e01 was shot before Jorn's passport was corrected to his locked picture and before the Gold rank
+    insignia joined Jorn's and Ida's passports); any other difference is still a failure."""
     d = f"{EP}/{e}"
     return any(os.path.isdir(f"{d}/{k}") and os.listdir(f"{d}/{k}") for k in SHOT_DIRS)
 
 
 def load_locks():
     """Every identity lock text, word for word, with cross-file equality checks.
-    Returns (locks, cast.json, notes); notes name the passports a shot episode keeps that differ from today's text."""
+    Returns (locks, cast.json, notes); notes name the jorn and ida passports a shot episode keeps that differ from today's
+    text (SHOT_MAY_DIFFER); any other difference fails."""
     series = rd(f"{REPO}/docs/series/rang-pepel/series.json")
     cast = rd(f"{CAST}/cast.json")
     props = rd(f"{EP}/props.json")
@@ -104,7 +110,10 @@ def load_locks():
             if c["id"] in L:
                 if L[c["id"]]["block"] != blk:
                     assert shot, f"{c['id']}: block in {e}/shots.json differs"
-                    notes.append(f"{e} is shot: {e}/shots.json keeps the {c['id']} passport it was shot with (not compared)")
+                    assert c["id"] in SHOT_MAY_DIFFER, (f"{c['id']}: block in {e}/shots.json differs; a shot episode may keep an older "
+                                                        f"passport only for {', '.join(SHOT_MAY_DIFFER)} (D-034)")
+                    notes.append(f"{e} is shot: {e}/shots.json keeps the {c['id']} passport it was shot with (allowed for "
+                                 f"{', '.join(SHOT_MAY_DIFFER)} only, D-034)")
                 assert L[c["id"]]["age"] == c["age"], f"{c['id']}: age in {e}/shots.json differs"
             else:
                 L[c["id"]] = dict(id=c["id"], name_ru=c["nameRu"], age=c["age"], block=blk, marks=None, side=None, wardrobe=None)

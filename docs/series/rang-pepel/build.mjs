@@ -30,18 +30,19 @@ const CAST = [
 // Supporting cast (CHARACTER_BIBLE.md sections 2, 5 and 6). Their passports are as binding as the heroes' blocks and are the
 // same text, word for word, as C:/project/vyora-lab/episodes/rang-pepel/props.json, scripts/common.py and every shots.json
 // not yet shot (production/jobs/rang-pepel/build_character_refs.py compares them). 2026-12-18, D-034: Jorn's passport follows
-// his locked front.png; Jorn and Ida wear the Gold rank insignia on the sleeve, picture right in both portraits, so "right"
-// in the block (cast.json left_right_rule: FLUX reads left and right of a block as sides of the picture).
+// his locked front.png; Jorn and Ida wear the Gold rank insignia on the sleeve, picture right in both portraits = their own
+// left, so "left sleeve" in the block: garments follow the person's own side, as Mira's "brooch on the left side of the chest"
+// sits on the picture right of her locked front.png. Face marks keep the picture-side rule (cast.json left_right_rule).
 const SUPPORTING = [
   {
     id: 'jorn', nameRu: 'Йорн Хельд', age: 38, rank: 'Золото, лучший боец города',
     role: 'Хвастается в серии 1. В серии 2 его посылают убить Арена, и Арен его щадит. В серии 3 просит прощения. Густой хриплый бас, простая уличная речь.',
-    block: 'Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper',
+    block: 'Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the left sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper',
   },
   {
     id: 'ida', nameRu: 'Ида Вельм', age: 61, rank: 'Золото, глава знатного дома',
     role: 'Смеётся за веером в серии 1, кричит «Вор!» в серии 2 и первой встаёт, когда Арен щадит Йорна. Сухой старческий голос с трещиной.',
-    block: 'Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold',
+    block: 'Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the left sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold',
   },
   {
     id: 'shepherd', nameRu: 'Старый пастух', age: 78, rank: 'Без ранга',

@@ -16,7 +16,7 @@ Written 2026-12-17 for founder brief 7 ("Advanced character production") and bri
 | Licences | `LAB/LICENSES.md` | every stage appends |
 | Jobs that make the missing references | `production/jobs/rang-pepel/character-refs.json` (built by `build_character_refs.py`) | this document |
 
-`build_character_refs.py` checks on every run that each passport is identical in `series.json`, `cast.json`, every `shots.json` and `props.json`. On 2026-12-17 it passed for all six characters. Since 2026-12-18 (D-034) an episode whose shoot has started (`keys`, `clips`, `lips`, `selects` or `finished` holds a file) keeps the passports it was shot with: the check prints a note for it and does not compare it. Episode 1 keeps Jorn's and Ida's text of 2026-12-17.
+`build_character_refs.py` checks on every run that each passport is identical in `series.json`, `cast.json`, every `shots.json` and `props.json`. On 2026-12-17 it passed for all six characters. Since 2026-12-18 (D-034) an episode whose shoot has started (`keys`, `clips`, `lips`, `selects` or `finished` holds a file) keeps the passports it was shot with: in its `shots.json` only Jorn's and Ida's blocks may differ from today's text, and the check prints a NOTE for them; any other difference there (a hero, the shepherd, an age) still fails. Episode 1 keeps Jorn's and Ida's text of 2026-12-17.
 
 ## 2. Cast at a glance and age check
 
@@ -39,7 +39,8 @@ Minor roles without references: the guard of e03 ("a 40-year-old man with a broa
 
 ## 3. Rules for every character
 
-1. **Picture sides, not anatomy.** FLUX draws "left" and "right" of a passport as sides of the PICTURE, and the locked references follow that (`cast.json` left_right_rule). So, in the anatomy of the person: Aren's streak and scar are on his own right side, Mira's mole is under her own left eye and Gast's scar is in his own left eyebrow. Prompts keep the picture wording; never write anatomical sides into a prompt. **Never mirror a frame or a clip.**
+1. **Face marks: picture sides, not anatomy.** FLUX draws "left" and "right" of a face mark in a passport as sides of the PICTURE, and the locked references follow that (`cast.json` left_right_rule). So, in the anatomy of the person: Aren's streak and scar are on his own right side, Mira's mole is under her own left eye and Gast's scar is in his own left eyebrow. Prompts keep the picture wording for face marks; never write anatomical sides for them into a prompt. **Never mirror a frame or a clip.**
+   **Garments: the person's own side (brooch precedent).** `cast.json` left_right_rule speaks of every "left" and "right" of a block, but it holds for face marks only: Mira's passport says "a silver leaf brooch on the left side of the chest" and her locked `front.png` shows it on the picture right, her own left; so what is worn follows the person's own side, and the Gold rank insignia on the picture-right sleeve of Jorn's and Ida's portraits is "on the left sleeve" in their passports (D-034, 2026-12-18).
 2. **Reference order.** Image 1 is always `<id>/front.png`; image 2 is the view or emotion closest to the shot (`full_body.png` for wide shots, `three_quarter.png` or `profile.png` when Aren's scar cheek is large); image 3 is the place (`cast.json` how_to_shoot_a_frame).
 3. **Prompt.** The passport goes in word for word, plus the marks sentence of the character. A shot prompt never paraphrases a passport.
 4. **Looks.** Aren looks towards the right edge of the picture; Gast, Jorn, Ida, and Mira when she answers Aren, look towards the left edge (e01-e03 scripts, "Взгляды").
@@ -116,7 +117,7 @@ Mira Lann, a 28-year-old woman, oval face with soft full cheeks and a strong chi
 | Expression sheet | partly | `anger.png` 0.719, `fear.png` 0.712, `contempt.png` 0.671, `awe.png` 0.767, `tears.png`; missing: warm scolding tenderness (e02 s12a) and the sheet. Jobs `mira-tender`, `sheet/mira` |
 | Hair reference | missing | job `mira-hair_back` (how the curls are pinned, the two loose strands) |
 | Wardrobe reference | partly | front: `full_body.png`; back view missing: job `mira-wardrobe_back` |
-| Accessories | partly | mark: `hand_mark.png` (fist with one silver leaf). Brooch: `LAB/props/brooch.png` is used by e03 shots s02a, s12a, s12b and does not exist; design conflict, open decision 1; job `mira-brooch`. Bare fist of the memory: `cast/mira/hand_fist.png` is used by e03 s05a and s11b and does not exist: job `mira-hand_fist` |
+| Accessories | partly | mark: `hand_mark.png` (fist with one silver leaf). Brooch: decided (D-034, 2026-12-18): four leaves as in `front.png`, open decision 1. `LAB/props/brooch.png`, used by e03 shots s02a, s12a, s12b, does not exist yet: it is a crop of `front.png` (`props.json` "brooch"), not a generation; the gate `rang-pepel/cast/decision/1` is to be rejected, so job `mira-brooch` never runs. Bare fist of the memory: `cast/mira/hand_fist.png` is used by e03 s05a and s11b and does not exist: job `mira-hand_fist` |
 | Skin and fabric details | missing | job `mira-detail_skin_fabric` (mole, skin, a loose curl, velvet pile) |
 | Voice identity | exists | section 4.4 |
 | Body proportions | words only | no build words in the passport; full-body prompt "natural adult proportions, the head is one eighth of the height" |
@@ -133,7 +134,7 @@ Mira Lann, a 28-year-old woman, oval face with soft full cheeks and a strong chi
 - [ ] One mole, picture-right in front view; no extra moles or freckles.
 - [ ] Amber-brown eyes, not glowing; with tears, both eyes alike.
 - [ ] Exactly two loose strands; curls never straightened.
-- [ ] The brooch present when the chest is in frame, always the same design (open decision 1).
+- [ ] The brooch present when the chest is in frame, always the same design: four veined silver leaves with small clear stones, as `front.png` (open decision 1, D-034).
 - [ ] Hands: the leaf mark only on the back of the right hand; fingers counted. In the e03 memory: bare hand, no mark, no passport, no face.
 - [ ] Velvet reads as velvet (pile, sheen), not satin or plastic; coat colour emerald, not teal or black.
 - [ ] Clip: lip sync on her spoken lines, no mouth chewing on short lines, no flicker of the mark.
@@ -205,7 +206,7 @@ Design prompts (what made the anchor) are in `voices.json` "design_prompt"; the 
 
 ## 5. Supporting characters (front portrait only today)
 
-Both were made on 2026-12-17 by the e01 shoot from the `props.json` prompt word for word, no reference, seed 3 of 4 (`LAB/e01/takes.md`; tries in `cast/jorn/_tries`, `cast/ida/_tries`). No casting reason was recorded. Their faces are already in chosen e01 keyframes (Jorn: s02a finished, s02b, s08a, s10c keys; Ida: s06a, s10a keys), so `front.png` is locked by continuity: it must not be replaced.
+Both were made on 2026-12-17 by the e01 shoot from the prompts recorded in `cast/jorn/front.json` and `cast/ida/front.json` (the portrait prompts of that day, word for word; no reference, seed 3 of 4; `LAB/e01/takes.md`; tries in `cast/jorn/_tries`, `cast/ida/_tries`). `props.json` "jorn/front" and "ida/front" now hold the D-034 text of 2026-12-18 (sections 5.1 and 5.2), not the prompts the portraits were made from. No casting reason was recorded. Their faces are already in chosen e01 keyframes (Jorn: s02a finished, s02b, s08a, s10c keys; Ida: s06a, s10a keys), so `front.png` is locked by continuity: it must not be replaced.
 
 ### 5.1 Йорн Хельд (Jorn Held), 38
 
@@ -214,10 +215,10 @@ Both were made on 2026-12-17 by the e01 shoot from the `props.json` prompt word 
 **Identity lock text (word for word):**
 
 ```text
-Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper
+Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the left sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper
 ```
 
-**Corrected on 2026-12-18 to the locked picture (D-034):** two long thin beard braids instead of one short braid, the ear notch removed, pale grey-green eyes instead of bright green; the Gold rank insignia on the sleeve added. The badge is on the picture-right sleeve (his own left), so the block says "right sleeve" (rule 1 of section 3). Episode 1 was shot with the old text and keeps it.
+**Corrected on 2026-12-18 to the locked picture (D-034):** two long thin beard braids instead of one short braid, the ear notch removed, pale grey-green eyes instead of bright green; the Gold rank insignia on the sleeve added. The badge is on the picture-right sleeve (his own left), so the block says "left sleeve": garments follow the person's own side, as Mira's brooch does (rule 1 of section 3). Episode 1 was shot with the old text and keeps it.
 
 **What the locked picture shows (`cast/jorn/front.png`, 74bf0a61795f5e4c…, checked at full size):** shaved head, ruddy freckled skin, full copper-red beard that is NOT tied into one braid; two long thin braids hang at the sides of the beard; no ear notch visible on either ear; eyes pale grey-green; crimson leather coat with bronze shoulder plates and a wide brown belt; a glowing gold shield-shaped badge on the left sleeve (picture right) and no mark on a hand. The chosen e01 key s02b_s3 carries the same braid and the same sleeve badge. See open decisions 2 and 3.
 
@@ -246,10 +247,10 @@ Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a 
 **Identity lock text (word for word):**
 
 ```text
-Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold
+Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the left sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold
 ```
 
-**Changed on 2026-12-18 (D-034):** the Gold rank insignia on the sleeve added, picture right as in `front.png`, so "right sleeve" in the block (rule 1 of section 3). Episode 1 keeps the old text.
+**Changed on 2026-12-18 (D-034):** the Gold rank insignia on the sleeve added, picture right as in `front.png` (her own left), so "left sleeve" in the block: garments follow the person's own side, as Mira's brooch does (rule 1 of section 3). Episode 1 keeps the old text.
 
 **What the locked picture shows (`cast/ida/front.png`, 03e4ca37ab5f7763…):** matches the passport (white bun, two black pins with round black ends, plum silk robe with a black sash, fine wrinkles), except that the shield mark is a gold badge on the left sleeve (picture right) instead of the back of the right hand. The chosen e01 key s06a_s2 carries the same badge and her signature accessory, an open black lacquer fan.
 
@@ -280,7 +281,7 @@ Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, l
 ## 7. Open decisions for the founder (or the director the founder names)
 
 1. **Mira's brooch: four leaves or one?** The locked `front.png` and `cast.json` have four leaves with small stones; the e03 script asks for ONE leaf with the veins of her hand mark, and to fix the portrait before shooting Mira, or else to crop the brooch as it is and use it in every frame. Changing it now means re-editing every Mira reference with the brooch; keeping four leaves costs nothing. The job `mira-brooch` makes one-leaf candidates and waits for the gate task `rang-pepel/cast/decision/1` in `production/jobs/rang-pepel/character-refs.json`: approve the gate for one leaf; reject it if four leaves stay (the job then never runs) and crop `front.png`. **Decided 2026-12-18 (D-034): four leaves stay.** The e03 script and shots now describe the brooch as in the portrait (four veined silver leaves with small clear stones at the centre); the gate is still to be rejected by a person (`dp.py reject`), so `mira-brooch` never runs.
-2. **Jorn's and Ida's sleeve badges.** Both locked portraits, and the chosen e01 keyframes, show a glowing gold shield badge on the left sleeve; the passports put the mark on the back of the right hand. Recommendation: read the badge as the Gold rank insignia on the sleeve, keep it for continuity, and keep the hand mark as written (jobs `jorn-hand_mark`, `ida-hand_mark`). The marks dying in e01 s10c must then also dim the badge, or the badge must be kept out of that frame. **Decided 2026-12-18 (D-034):** the badge is the Gold rank insignia and stays; both passports now carry "a glowing golden shield-shaped Gold rank insignia on the right sleeve" (picture right); the hand marks stay as written.
+2. **Jorn's and Ida's sleeve badges.** Both locked portraits, and the chosen e01 keyframes, show a glowing gold shield badge on the left sleeve; the passports put the mark on the back of the right hand. Recommendation: read the badge as the Gold rank insignia on the sleeve, keep it for continuity, and keep the hand mark as written (jobs `jorn-hand_mark`, `ida-hand_mark`). The marks dying in e01 s10c must then also dim the badge, or the badge must be kept out of that frame. **Decided 2026-12-18 (D-034):** the badge is the Gold rank insignia and stays; both passports now carry "a glowing golden shield-shaped Gold rank insignia on the left sleeve" (their own left, the picture right of both portraits: garments follow the person's own side, rule 1 of section 3); the hand marks stay as written.
 3. **Jorn: passport vs picture.** The passport says one short beard braid, a notch in the left ear and bright green eyes; the locked picture has two long braids at the sides of the beard, no visible notch and pale grey-green eyes. Clips are already shot from the picture. Recommendation: keep the picture and correct the passport text (in `props.json`, the scripts and the shoot's generator) in one recorded change, so prompts stop asking for what the picture does not have. **Decided and applied 2026-12-18 (D-034)** in every copy except episode 1, which is shot.
 4. **Voice ages.** The designed voice ids say Mira 30 (design prompt 32) for a 28-year-old, Jorn 45 for a 38-year-old, Ida 65 for a 61-year-old. They are locked and in use; no change proposed, recorded so nobody "fixes" them silently.
 5. **Gast's scar colour.** It is pinkish in `front.png`; prompts ask for pale. No change proposed.
@@ -289,7 +290,7 @@ Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, l
 ## 8. Lock rules and change control
 
 - A locked reference (`cast/<id>/<view>.png`, listed in `cast.json` with its sha256) is never overwritten. `production/jobs/rang-pepel/pick.py` refuses to replace one without `--replace "reason"` and logs the old sha256. A replacement needs the founder's written approval, recorded in `docs/DECISIONS.md`.
-- The passport, marks sentence and side rule above never change silently; a change is one recorded edit applied everywhere at once (`series.json` + `build.mjs`, `cast.json`, `props.json`, `LAB/scripts/common.py` with `e0N.py`, the jobs in `character-refs.json` (rebuild them), this document, every `shots.json` and `script.md` of an episode not yet shot). An episode whose shoot has started keeps the text it was shot with. `build_character_refs.py` fails when the copies differ.
+- The passport, marks sentence and side rule above never change silently; a change is one recorded edit applied everywhere at once (`series.json` + `build.mjs`, `cast.json`, `props.json`, `LAB/scripts/common.py` with `e0N.py`, the jobs in `character-refs.json` (rebuild them), this document, every `shots.json` and `script.md` of an episode not yet shot). An episode whose shoot has started keeps the text it was shot with. `build_character_refs.py` fails when the copies differ; the one exception is Jorn's and Ida's blocks in the `shots.json` of a shot episode, which it prints as a NOTE (D-034, section 1).
 - New references join the lock only after a human pick; the cast owner then adds them to `cast.json` (its generator `make_cast_json.py` lists views by name and needs the new names).
 - Wardrobe changes are new references (like `wardrobe_cloak`), never edits of the old ones.
 - Injuries and visible changes that the story makes (Aren's mark glowing, marks dying, sweat, tears, ash) are scene states, written in the shot prompt; they never enter a reference.
@@ -306,10 +307,11 @@ Between heroes: Aren-Mira mean 0.308 (max 0.443), Aren-Gast 0.396 (max 0.58), Mi
 
 ## 10. Making what is missing
 
-`production/jobs/rang-pepel/character-refs.json` has 46 tasks:
+`production/jobs/rang-pepel/character-refs.json` has 47 tasks:
 
 - 1 CPU step that puts the reference pictures into ComfyUI's input folder.
-- 40 image tasks. Each makes 4 candidates with FLUX.2 klein 4B fp8 through ComfyUI. They use profile local-free, `needs.model` pinned to `local-oss.flux2@klein-4b-fp8`, budget 0 and the GPU.
+- 1 founder decision gate, `rang-pepel/cast/decision/1` (Mira's brooch, open decision 1). Under D-034 four leaves stay, so a person rejects this gate (`python production/dp.py reject production/jobs/rang-pepel/character-refs.json rang-pepel/cast/decision/1 --by "<name>" --reason "D-034: four leaves stay"`, as in the jobs README) and the job `mira-brooch`, which depends on it, never runs; the brooch is cropped from `front.png` instead.
+- 40 image tasks (39 edits and the shepherd's casting). Each makes 4 candidates with FLUX.2 klein 4B fp8 through ComfyUI. They use profile local-free, `needs.model` pinned to `local-oss.flux2@klein-4b-fp8`, budget 0 and the GPU. `mira-brooch` is one of the 40 and is not to run (above), so 39 are meant to run.
 - 5 reference-sheet tasks (CPU).
 
 The tasks run after the series shoot releases the GPU. Every pick is a person's choice, recorded in `LAB/cast/_review/picks.jsonl` (`pick.py` creates it at the first pick; it does not exist before). How to run, pick, approve, reject and lock: `production/jobs/rang-pepel/README.md`.

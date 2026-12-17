@@ -70,7 +70,7 @@ python -I production/jobs/rang-pepel/build_character_refs.py
 python -I production/jobs/rang-pepel/build_character_refs.py --check
 ```
 
-**Read open decisions 1 to 3 in the Bible before running the Mira brooch task or the Jorn and Ida tasks.** The brooch candidates are only for a one-leaf decision. The runner enforces decision 1: `mira-brooch` depends on the gate task `rang-pepel/cast/decision/1` (`decision_gate.py` writes the question to `cast/_review/decision-1.json` and the run stops there for a human). Approve the gate only if the founder chose one leaf; reject it if four leaves stay, and the brooch job never runs (crop `front.png` by hand instead). The brooch prompt carries no face passport: it is a macro of the brooch alone. The Jorn and Ida prompts keep their clothes "exactly as in image 1", sleeve badge included, until decision 2 is made.
+**Decisions 1 to 3 of the Bible are made (D-034, 2026-12-18): four leaves stay, the Gold rank insignia stays on the left sleeve of Jorn and Ida, Jorn's passport follows his picture.** The brooch candidates were only for a one-leaf decision. The runner enforces decision 1: `mira-brooch` depends on the gate task `rang-pepel/cast/decision/1` (`decision_gate.py` writes the question to `cast/_review/decision-1.json` and the run stops there for a human). Under D-034 the gate is rejected when the run reaches it (the runner only accepts a decision on a task that is waiting for a person), and the brooch job never runs; `props/brooch.png` is a crop of `front.png`. The brooch prompt carries no face passport: it is a macro of the brooch alone. The Jorn and Ida prompts keep their clothes "exactly as in image 1", the insignia included.
 
 ## Files
 

@@ -78,13 +78,13 @@ Studio character reference portrait of Severin Gast, a 52-year-old man, long nar
 Паспорт (вставлять без изменений):
 
 ```text
-Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper
+Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the left sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper
 ```
 
 Промпт портрета (`props.json`, `jorn/front`):
 
 ```text
-Studio character reference portrait of Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper. Front view, head and shoulders, neutral expression, mouth closed, plain seamless background, soft even light, photorealistic, 85mm lens, no text.
+Studio character reference portrait of Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the left sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper. Front view, head and shoulders, neutral expression, mouth closed, plain seamless background, soft even light, photorealistic, 85mm lens, no text.
 ```
 
 ### Ида Вельм, 61. Ранг: Золото, глава знатного дома
@@ -94,13 +94,13 @@ Studio character reference portrait of Jorn Held, a 38-year-old man, huge and br
 Паспорт (вставлять без изменений):
 
 ```text
-Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold
+Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the left sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold
 ```
 
 Промпт портрета (`props.json`, `ida/front`):
 
 ```text
-Studio character reference portrait of Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold. Front view, head and shoulders, neutral expression, mouth closed, plain seamless background, soft even light, photorealistic, 85mm lens, no text.
+Studio character reference portrait of Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the left sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold. Front view, head and shoulders, neutral expression, mouth closed, plain seamless background, soft even light, photorealistic, 85mm lens, no text.
 ```
 
 ### Старый пастух, 78. Ранг: Без ранга
