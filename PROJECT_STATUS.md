@@ -20,8 +20,10 @@ _Last updated: 2026-12-18 05:40 (integrator of wave 1)._
 
 - **Integrator leftovers of wave 1:** `scripts/check-routes.mjs` (plan section 2), `analytics.rollup` per title (S-7), handlers of `rights.expire` and `rights.warn`, VERSION_CONFLICT. Open defects: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) K-010 to K-016.
 - **Series «РАНГ: ПЕПЕЛ», episodes 1 to 3**: shoot, edit, critics, reshoot and dubs run as workflow `dastovia-rang-pepel-shoot` (run `wf_96a4983f-c51`, GPU), with output in `C:/project/vyora-lab/episodes/rang-pepel/`.
-- **Continuity of episodes 2 and 3** (D-034): workflow `dastovia-continuity-e02-e03` (run `wf_f9a3fd5f-f0e`). Its files in `docs/series/rang-pepel/` and `production/jobs/rang-pepel/` are uncommitted and belong to that run; check its edits (build_character_refs.py --check, lint_shots.py on e02 and e03) before relying on them.
-- **Brief 7 after the series:** the 40 character-reference jobs and benchmark arm A wait for the GPU. A free local text model and the open-model arm B-local wait for disk space.
+  - Pre-production of episode 1 is finished (voices, 7 score cues, effects, temp mix).
+  - No shot is filmed yet.
+- **Continuity of episodes 2 and 3** (D-034): applied and verified in commit `f072404` (Jorn's passport follows his picture, Gold rank insignia, four-leaf brooch, closed lips before lip sync, supporting cast with ages, qc.py for Jorn and Ida; e01 untouched; lab files keep `.bak-2026-12-18` copies). Follow-ups of the review done and verified: the insignia is on the left sleeve (garments follow the person's own side, as Mira's brooch), the e03 s12b brooch line, the Bible text, and a stricter check (a shot episode may keep an older passport only for Jorn and Ida).
+- **Brief 7 after the series:** the 40 character-reference jobs and benchmark arm A wait for the GPU. A free local text model (llama.cpp + Qwen3.5 9B or 4B GGUF) and the open-model arm B-local wait for disk space: C: has about 10 to 12 GB free while the shoot writes.
 
 **If this account stops too:** relaunch the scripts from `.claude/workflows/` with the arguments kept in `.dev/resume/` and a resume note. Every agent first checks what already exists. What blocks work now: [docs/BLOCKERS.md](docs/BLOCKERS.md).
 
