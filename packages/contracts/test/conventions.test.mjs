@@ -137,6 +137,49 @@ test('brief 6: money settings belong to the owner, with re-authentication and an
   });
 });
 
+test('a route behind an owner-only permission needs a fresh sign-in, also when another permission opens it too', () => {
+  // They only stop something or change nothing.
+  const harmless = [
+    'localization.revokeAutoPublishPolicy',
+    'admin.cancelApproval',
+    'admin.deleteReportSchedule',
+    'admin.removeTester',
+    'admin.testIntegration',
+  ];
+  each((route) => {
+    if (typeof route.auth !== 'object' || route.method === 'GET') return [];
+    if (harmless.includes(route.id) || route.id === 'admin.createExportDownload') return [];
+    const ownerOnly = [route.auth.permission].flat().filter((name) => c.permissionSpec(name).ownerOnly);
+    return ownerOnly.length > 0 && route.reauth !== true && `re-authenticate for ${ownerOnly.join(', ')}`;
+  });
+});
+
+test('a report leaves the platform only after a re-authentication', () => {
+  const { createExport, createExportDownload, createReportSchedule, updateReportSchedule } = c.routes.admin;
+  assert.equal(createExportDownload.reauth, 'report');
+  for (const route of [createExport, createReportSchedule, updateReportSchedule])
+    assert.equal(route.reauth, true);
+});
+
+test('BR-853: every action has a fixed permission to decide it, which only the owner holds by default', () => {
+  assert.deepEqual(Object.keys(c.APPROVAL_PERMISSIONS).sort(), [...c.ApprovalActionSchema.options].sort());
+  for (const [action, permission] of Object.entries(c.APPROVAL_PERMISSIONS)) {
+    assert.ok(c.permissionSpec(permission).fourEyes, action);
+    const deciders = c.ROLE_KEYS.filter((role) => c.DEFAULT_ROLE_PERMISSIONS[role].includes(permission));
+    assert.deepEqual(deciders, ['owner'], action);
+  }
+});
+
+test('routes that are not built yet are listed once and exist', () => {
+  const known = new Set(routeList.map((route) => route.id));
+  const listed = Object.values(c.UNBOUND_ROUTES).flat();
+  assert.deepEqual(
+    listed.filter((id) => !known.has(id)),
+    [],
+  );
+  assert.equal(new Set(listed).size, listed.length);
+});
+
 test('permission scope: own, any, denied', () => {
   const { creator, content_manager: manager, moderator } = c.DEFAULT_ROLE_PERMISSIONS;
   assert.equal(c.permissionScope(creator, 'content.edit'), 'own');
@@ -186,7 +229,10 @@ test('shared schemas: query parsing, redirects and time zones', () => {
   }
   assert.equal(c.InternalPathSchema.safeParse('/series/x-ab12cd/ep/12?t=1').success, true);
   assert.equal(c.TimeZoneSchema.safeParse('Asia/Tashkent').success, true);
-  assert.equal(c.TimeZoneSchema.safeParse('Mars/Base').success, false);
+  assert.equal(c.TimeZoneSchema.safeParse('UTC').success, true);
+  for (const bad of ['Mars/Base', 'EST', 'CET', 'GMT+3', 'Asia/']) {
+    assert.equal(c.TimeZoneSchema.safeParse(bad).success, false, bad);
+  }
   for (const { code } of c.LAUNCH_LOCALES) assert.ok(c.LanguageCodeSchema.safeParse(code).success, code);
   assert.deepEqual(c.parseSort('-createdAt'), { field: 'createdAt', direction: 'desc' });
 });

@@ -396,6 +396,9 @@ export const RewardFailureCodeSchema = z.enum([
   'ALREADY_ENTITLED',
   'CONTENT_UNAVAILABLE',
   'PROVIDER_INVALIDATED',
+  'WEEKLY_LIMIT_REACHED',
+  'TITLE_LIMIT_REACHED',
+  'COOLDOWN',
 ]);
 export type RewardFailureCode = z.infer<typeof RewardFailureCodeSchema>;
 
@@ -591,6 +594,7 @@ export const WebhookSourceSchema = z.enum([
   'CLOUDFLARE_STREAM',
   'AI_PROVIDER',
   'EMAIL_PROVIDER',
+  'APPLIXIR_SSV',
 ]);
 export type WebhookSource = z.infer<typeof WebhookSourceSchema>;
 
@@ -869,6 +873,7 @@ export const ApprovalActionSchema = z.enum([
   'NOTIFICATION_CAMPAIGN',
   'SUBSCRIPTION_TRANSFER',
   'FINANCE_ADJUSTMENT',
+  'ACCESS_GRANT',
 ]);
 export type ApprovalAction = z.infer<typeof ApprovalActionSchema>;
 
@@ -882,6 +887,12 @@ export const ApprovalStatusSchema = z.enum([
   'CANCELLED',
 ]);
 export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
+
+export const FiscalReceiptKindSchema = z.enum(['SALE', 'REFUND']);
+export type FiscalReceiptKind = z.infer<typeof FiscalReceiptKindSchema>;
+
+export const FiscalReceiptStatusSchema = z.enum(['PENDING', 'ISSUED', 'FAILED']);
+export type FiscalReceiptStatus = z.infer<typeof FiscalReceiptStatusSchema>;
 
 export const ReconciliationKindSchema = z.enum([
   'WALLET_HOURLY',

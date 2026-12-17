@@ -126,7 +126,9 @@ import {
   AdminSetCollectionSeriesRequestSchema,
   AdminSetHomeRailsRequestSchema,
   AdminSetPaymentRoutesRequestSchema,
+  AdminSetEpisodesAccessRequestSchema,
   AdminSetRewardPolicyRequestSchema,
+  AdminSetSeriesPricesRequestSchema,
   AdminSetStoreSkusRequestSchema,
   AdminSetUserRolesRequestSchema,
   AdminSettingListQuerySchema,
@@ -590,12 +592,23 @@ export const adminRoutes = defineRoutes('admin', {
   bulkUpdateSeries: {
     method: 'POST',
     path: '/admin/series/bulk',
-    auth: { permission: ['content.edit', 'content.publish', 'content.unpublish', 'economy.config.edit'] },
-    description: 'Publish, unpublish, tag or price several series, with a preview',
+    auth: { permission: ['content.edit', 'content.publish', 'content.unpublish'] },
+    description: 'Publish, unpublish or tag several series, with a preview',
     body: AdminBulkSeriesRequestSchema,
     response: AdminBulkResultSchema,
     rateLimit: 'heavy',
     audited: true,
+  },
+  setSeriesPrices: {
+    method: 'POST',
+    path: '/admin/series/bulk-price',
+    auth: ECONOMY,
+    description: 'Set the default episode price of several series, with a preview (BR-109)',
+    body: AdminSetSeriesPricesRequestSchema,
+    response: AdminBulkResultSchema,
+    rateLimit: 'heavy',
+    audited: true,
+    reauth: true,
   },
 
   // ---- episodes (A06). Files, tracks, manifests and previews: media domain ----
@@ -718,12 +731,23 @@ export const adminRoutes = defineRoutes('admin', {
   bulkUpdateEpisodes: {
     method: 'POST',
     path: '/admin/episodes/bulk',
-    auth: { permission: ['content.edit', 'content.unpublish', 'economy.config.edit'] },
-    description: 'Submit, unpublish or set access of several episodes, with a preview',
+    auth: { permission: ['content.edit', 'content.unpublish'] },
+    description: 'Submit or unpublish several episodes, with a preview',
     body: AdminBulkEpisodesRequestSchema,
     response: AdminBulkResultSchema,
     rateLimit: 'heavy',
     audited: true,
+  },
+  setEpisodesAccess: {
+    method: 'POST',
+    path: '/admin/episodes/bulk-access',
+    auth: ECONOMY,
+    description: 'Set access, price or early release of several episodes, with a preview (J-42)',
+    body: AdminSetEpisodesAccessRequestSchema,
+    response: AdminBulkResultSchema,
+    rateLimit: 'heavy',
+    audited: true,
+    reauth: true,
   },
 
   // ---- publishing queue (A34) ----
@@ -1313,6 +1337,7 @@ export const adminRoutes = defineRoutes('admin', {
     idempotent: true,
     rateLimit: 'money',
     audited: true,
+    reauth: true,
     errors: ['SELF_TARGET_FORBIDDEN', 'INVALID_STATE', 'WALLET_FROZEN'],
   },
   listReferrals: {
@@ -1334,6 +1359,7 @@ export const adminRoutes = defineRoutes('admin', {
     idempotent: true,
     rateLimit: 'money',
     audited: true,
+    reauth: true,
     errors: ['SELF_TARGET_FORBIDDEN', 'INVALID_STATE', 'WALLET_FROZEN'],
   },
 
@@ -1536,6 +1562,7 @@ export const adminRoutes = defineRoutes('admin', {
     response: AdminRankingConfigSchema,
     status: 201,
     audited: true,
+    reauth: true,
   },
   activateRankingConfig: {
     method: 'POST',
@@ -1545,6 +1572,7 @@ export const adminRoutes = defineRoutes('admin', {
     params: idParams('rankingConfigId'),
     response: AdminRankingConfigSchema,
     audited: true,
+    reauth: true,
   },
 
   // ---- testers (A32). Test accounts: listUsers with `isTestAccount=true` ----
@@ -1565,6 +1593,7 @@ export const adminRoutes = defineRoutes('admin', {
     response: AdminTesterSchema,
     status: 201,
     audited: true,
+    reauth: true,
     errors: ['UNIQUE_CONSTRAINT'],
   },
   removeTester: {
@@ -1652,6 +1681,7 @@ export const adminRoutes = defineRoutes('admin', {
     params: idParams('exportId'),
     response: AdminExportDownloadSchema,
     audited: true,
+    reauth: 'report',
     errors: ['INVALID_STATE', 'GONE'],
   },
   listReportSchedules: {
@@ -1672,6 +1702,7 @@ export const adminRoutes = defineRoutes('admin', {
     response: AdminReportScheduleSchema,
     status: 201,
     audited: true,
+    reauth: true,
     errors: ['FORBIDDEN'],
   },
   updateReportSchedule: {
@@ -1683,6 +1714,7 @@ export const adminRoutes = defineRoutes('admin', {
     body: AdminUpdateReportScheduleRequestSchema,
     response: AdminReportScheduleSchema,
     audited: true,
+    reauth: true,
     errors: ['FORBIDDEN'],
   },
   deleteReportSchedule: {

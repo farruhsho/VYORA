@@ -33,10 +33,13 @@ CREATE OR REPLACE FUNCTION app_lock_reward_counter(p_user_id uuid) RETURNS void 
 $$;
 
 -- Read side for the offer and for the start of an attempt. `in_flight` = shown or verified ads that may still take a
--- slot: an attempt may start only while used + in_flight < limit, so nobody watches an ad for nothing.
-CREATE OR REPLACE FUNCTION app_reward_quota(p_user_id uuid, p_at timestamptz, p_time_zone text)
-RETURNS TABLE (used integer, in_flight integer, used_this_week integer, reward_day date, resets_at timestamptz,
-               last_unlocked_at timestamptz) LANGUAGE sql STABLE AS $$
+-- slot: an attempt may start only while used + in_flight < limit, also for the week and the title, so nobody watches an
+-- ad for nothing. An attempt that only starts (PENDING, AD_REQUESTED) is not counted: there is one per account at most,
+-- and a new one replaces it. `used_for_title` = unlocks of the day that cover the given titles, the highest of them.
+DROP FUNCTION IF EXISTS app_reward_quota(uuid, timestamptz, text);
+CREATE OR REPLACE FUNCTION app_reward_quota(p_user_id uuid, p_at timestamptz, p_time_zone text, p_series_ids uuid[] DEFAULT '{}')
+RETURNS TABLE (used integer, in_flight integer, used_this_week integer, used_for_title integer, reward_day date,
+               resets_at timestamptz, week_resets_at timestamptz, last_unlocked_at timestamptz) LANGUAGE sql STABLE AS $$
   WITH w AS (SELECT * FROM app_reward_window(p_at, p_time_zone)),
   open_window AS (
     SELECT c.* FROM daily_reward_counters c
@@ -49,8 +52,14 @@ RETURNS TABLE (used integer, in_flight integer, used_this_week integer, reward_d
          (SELECT coalesce(sum(c.used), 0)::integer FROM daily_reward_counters c
            WHERE c.user_id = p_user_id AND c.reward_day >= date_trunc('week', w.reward_day::timestamp)::date
              AND c.reward_day < date_trunc('week', w.reward_day::timestamp)::date + 7),
+         (SELECT coalesce(max(x.n), 0)::integer FROM (
+            SELECT count(r.id) AS n FROM unnest(p_series_ids) AS t(series_id)
+              LEFT JOIN rewarded_unlocks r ON r.user_id = p_user_id AND (r.series_id = t.series_id OR t.series_id = ANY (r.covered_series_ids))
+                   AND r.counter_id = coalesce((SELECT o.id FROM open_window o), (SELECT d.id FROM today d))
+             GROUP BY t.series_id) AS x),
          coalesce((SELECT o.reward_day FROM open_window o), w.reward_day),
          coalesce((SELECT o.window_end FROM open_window o), w.window_end),
+         (date_trunc('week', w.reward_day::timestamp) + interval '7 days') AT TIME ZONE p_time_zone,
          (SELECT max(r.unlocked_at) FROM rewarded_unlocks r WHERE r.user_id = p_user_id)
     FROM w
 $$;
@@ -100,8 +109,10 @@ END $$;
 
 -- VERIFIED -> UNLOCKED: takes the slot and opens the access in one step. Safe to repeat and to run concurrently.
 -- outcome: UNLOCKED | ALREADY_DONE (this attempt was completed before) | ALREADY_UNLOCKED (another valid unlock of the
--- same target; no slot is used) | LIMIT_REACHED | OFFER_ENDED. The last three leave the row VERIFIED; the caller moves it
--- to REJECTED with the failure code. The limit is the one the attempt started with.
+-- same target; no slot is used) | LIMIT_REACHED (day) | WEEKLY_LIMIT_REACHED | TITLE_LIMIT_REACHED | COOLDOWN (the attempt
+-- started before the pause after the last unlock was over) | OFFER_ENDED. All but the first two leave the row VERIFIED; the
+-- caller moves it to REJECTED with the failure code. All limits are those the attempt started with, and all are checked here
+-- under the lock: start() alone cannot hold them, because two devices can start at the same moment.
 CREATE OR REPLACE FUNCTION app_complete_rewarded_unlock(p_unlock_id uuid, p_at timestamptz, p_time_zone text)
 RETURNS TABLE (outcome text, counter_before integer, counter_after integer, daily_limit integer, reward_day date,
                resets_at timestamptz, access_expires_at timestamptz)
@@ -110,8 +121,10 @@ LANGUAGE plpgsql AS $$
 DECLARE
   v_user uuid;
   u rewarded_unlocks%ROWTYPE;
+  q record;
   s record;
   v_until timestamptz;
+  v_refusal text;
 BEGIN
   SELECT r.user_id INTO v_user FROM rewarded_unlocks r WHERE r.id = p_unlock_id;
   IF NOT FOUND THEN
@@ -145,6 +158,21 @@ BEGIN
              END;
   IF v_until <= p_at THEN
     RETURN QUERY SELECT 'OFFER_ENDED'::text, NULL::integer, NULL::integer, u.daily_limit, NULL::date, NULL::timestamptz, NULL::timestamptz;
+    RETURN;
+  END IF;
+
+  SELECT * INTO q FROM app_reward_quota(u.user_id, p_at, p_time_zone,
+    CASE WHEN u.series_id IS NULL THEN u.covered_series_ids ELSE ARRAY[u.series_id] END);
+  v_refusal := CASE WHEN q.used >= u.daily_limit THEN NULL  -- the slot function answers, with the numbers of the day
+                    WHEN q.used_this_week >= u.weekly_limit THEN 'WEEKLY_LIMIT_REACHED'
+                    WHEN q.used_for_title >= u.title_daily_limit THEN 'TITLE_LIMIT_REACHED'
+                    WHEN u.cooldown_seconds > 0 AND u.created_at < q.last_unlocked_at + make_interval(secs => u.cooldown_seconds) THEN 'COOLDOWN'
+               END;
+  IF v_refusal IS NOT NULL THEN
+    RETURN QUERY SELECT v_refusal, q.used, q.used, u.daily_limit, q.reward_day,
+      CASE v_refusal WHEN 'WEEKLY_LIMIT_REACHED' THEN q.week_resets_at
+                     WHEN 'COOLDOWN' THEN q.last_unlocked_at + make_interval(secs => u.cooldown_seconds)
+                     ELSE q.resets_at END, NULL::timestamptz;
     RETURN;
   END IF;
 
@@ -189,23 +217,34 @@ CREATE OR REPLACE FUNCTION app_rewarded_unlocks_guard() RETURNS trigger LANGUAGE
 DECLARE
   c record;
   a record;
+  p record;
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NEW.status <> 'PENDING' THEN
       RAISE EXCEPTION 'rewarded_unlocks: an attempt starts as PENDING' USING ERRCODE = 'VY006';
     END IF;
+    -- A forgotten copy would mean "no limit", so the copy is compared with the policy.
+    SELECT * INTO p FROM rewarded_unlock_policies WHERE id = NEW.policy_id;
+    IF (NEW.daily_limit, NEW.weekly_limit, NEW.title_daily_limit, NEW.cooldown_seconds, NEW.duration_mode, NEW.duration_hours, NEW.fixed_end_at)
+       IS DISTINCT FROM
+       (p.daily_limit, p.weekly_limit, p.title_daily_limit, p.cooldown_seconds, p.duration_mode, p.duration_hours, p.fixed_end_at) THEN
+      RAISE EXCEPTION 'rewarded_unlocks: the rules of the attempt differ from its policy' USING ERRCODE = 'VY006';
+    END IF;
     RETURN NEW;
   END IF;
 
   IF (NEW.id, NEW.user_id, NEW.scope, NEW.series_id, NEW.season_id, NEW.episode_id, NEW.bundle_id, NEW.covered_series_ids,
-      NEW.requested_episode_id, NEW.platform, NEW.network, NEW.policy_id, NEW.daily_limit, NEW.duration_mode, NEW.duration_hours,
-      NEW.fixed_end_at, NEW.country_code, NEW.idempotency_key, NEW.expires_at, NEW.is_test, NEW.created_at)
+      NEW.requested_episode_id, NEW.platform, NEW.network, NEW.policy_id, NEW.daily_limit, NEW.weekly_limit, NEW.title_daily_limit,
+      NEW.cooldown_seconds, NEW.duration_mode, NEW.duration_hours, NEW.fixed_end_at, NEW.country_code, NEW.idempotency_key,
+      NEW.expires_at, NEW.is_test, NEW.created_at)
      IS DISTINCT FROM
      (OLD.id, OLD.user_id, OLD.scope, OLD.series_id, OLD.season_id, OLD.episode_id, OLD.bundle_id, OLD.covered_series_ids,
-      OLD.requested_episode_id, OLD.platform, OLD.network, OLD.policy_id, OLD.daily_limit, OLD.duration_mode, OLD.duration_hours,
-      OLD.fixed_end_at, OLD.country_code, OLD.idempotency_key, OLD.expires_at, OLD.is_test, OLD.created_at)
+      OLD.requested_episode_id, OLD.platform, OLD.network, OLD.policy_id, OLD.daily_limit, OLD.weekly_limit, OLD.title_daily_limit,
+      OLD.cooldown_seconds, OLD.duration_mode, OLD.duration_hours, OLD.fixed_end_at, OLD.country_code, OLD.idempotency_key,
+      OLD.expires_at, OLD.is_test, OLD.created_at)
      OR (OLD.ad_session_id IS NOT NULL AND NEW.ad_session_id IS DISTINCT FROM OLD.ad_session_id)
-     OR (OLD.provider_event_id IS NOT NULL AND NEW.provider_event_id IS DISTINCT FROM OLD.provider_event_id) THEN
+     OR (OLD.provider_event_id IS NOT NULL
+         AND (NEW.provider_event_id, NEW.provider_event_at) IS DISTINCT FROM (OLD.provider_event_id, OLD.provider_event_at)) THEN
     RAISE EXCEPTION 'rewarded_unlocks: the attempt and its evidence are immutable' USING ERRCODE = 'VY001';
   END IF;
 
@@ -216,6 +255,9 @@ BEGIN
     OR (OLD.status = 'VERIFICATION_PENDING' AND NEW.status IN ('VERIFIED', 'FAILED', 'REJECTED', 'EXPIRED'))
     -- the client reported a failure, but the provider proves in time that the ad was watched
     OR (OLD.status = 'FAILED'               AND NEW.status = 'VERIFIED')
+    -- the proof was signed in time and only delivered late, for example after an outage here (BR-507)
+    OR (OLD.status = 'EXPIRED'              AND NEW.status = 'VERIFIED'
+        AND coalesce(NEW.provider_event_at <= OLD.expires_at, false))
     OR (OLD.status = 'VERIFIED'             AND NEW.status IN ('UNLOCKED', 'REJECTED'))
     OR (OLD.status = 'UNLOCKED'             AND NEW.status = 'REVERSED')) THEN
     RAISE EXCEPTION 'rewarded_unlocks: % -> % is not allowed', OLD.status, NEW.status USING ERRCODE = 'VY006';
@@ -315,16 +357,24 @@ DROP TRIGGER IF EXISTS trg_payment_routes_guard ON payment_routes;
 CREATE TRIGGER trg_payment_routes_guard BEFORE INSERT OR UPDATE ON payment_routes
   FOR EACH ROW EXECUTE FUNCTION app_payment_routes_guard();
 
--- What the buyer agreed to pay does not change after the order was made.
+-- What the buyer agreed to, with its consents, does not change after the order was made.
 CREATE OR REPLACE FUNCTION app_checkout_sessions_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF (NEW.id, NEW.user_id, NEW.product_id, NEW.purpose, NEW.provider, NEW.provider_key, NEW.merchant_reference, NEW.amount_minor,
-      NEW.currency, NEW.coins, NEW.is_test, NEW.created_at)
+      NEW.currency, NEW.coins, NEW.is_first_purchase_offer, NEW.recurring_consent_at, NEW.recurring_consent_version,
+      NEW.renewal_amount_minor, NEW.withdrawal_waiver_at, NEW.withdrawal_waiver_version, NEW.replaces_subscription_id, NEW.extra_days,
+      NEW.is_test, NEW.created_at)
      IS DISTINCT FROM
      (OLD.id, OLD.user_id, OLD.product_id, OLD.purpose, OLD.provider, OLD.provider_key, OLD.merchant_reference, OLD.amount_minor,
-      OLD.currency, OLD.coins, OLD.is_test, OLD.created_at)
+      OLD.currency, OLD.coins, OLD.is_first_purchase_offer, OLD.recurring_consent_at, OLD.recurring_consent_version,
+      OLD.renewal_amount_minor, OLD.withdrawal_waiver_at, OLD.withdrawal_waiver_version, OLD.replaces_subscription_id, OLD.extra_days,
+      OLD.is_test, OLD.created_at)
      OR (OLD.payment_id IS NOT NULL AND NEW.payment_id IS DISTINCT FROM OLD.payment_id) THEN
     RAISE EXCEPTION 'checkout_sessions: the order is immutable' USING ERRCODE = 'VY001';
+  END IF;
+  -- FAILED, CANCELLED and EXPIRED may still become COMPLETED: the money arrived after all (BR-416).
+  IF OLD.status = 'COMPLETED' AND NEW.status <> 'COMPLETED' THEN
+    RAISE EXCEPTION 'checkout_sessions: a paid order stays COMPLETED' USING ERRCODE = 'VY006';
   END IF;
   RETURN NEW;
 END $$;
@@ -351,6 +401,9 @@ CREATE TRIGGER trg_bank_statement_lines_guard BEFORE UPDATE ON bank_statement_li
 -- BR-859: requester and decider may be one person only when that person holds the owner role now.
 CREATE OR REPLACE FUNCTION app_approvals_owner_decision() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  IF TG_OP = 'INSERT' AND NEW.status <> 'PENDING' THEN
+    RAISE EXCEPTION 'approvals: a request starts as PENDING' USING ERRCODE = 'VY006';
+  END IF;
   IF NEW.is_owner_decision AND (NEW.decided_by_id IS NULL OR NOT EXISTS (
        SELECT 1 FROM user_role_assignments a JOIN roles r ON r.id = a.role_id
         WHERE a.user_id = NEW.decided_by_id AND r.key = 'owner' AND a.revoked_at IS NULL
@@ -503,6 +556,14 @@ ALTER TABLE checkout_sessions ADD CONSTRAINT ck_checkout_sessions_values CHECK (
   amount_minor > 0 AND app_is_currency(currency) AND (coins IS NULL OR coins > 0) AND expires_at > created_at
   AND (status = 'COMPLETED') = (payment_id IS NOT NULL) AND (status <> 'COMPLETED' OR completed_at IS NOT NULL)
   AND (recurring_consent_at IS NULL) = (recurring_consent_version IS NULL)
+  AND (recurring_consent_at IS NULL) = (renewal_amount_minor IS NULL) AND (renewal_amount_minor IS NULL OR renewal_amount_minor > 0)
+  AND (withdrawal_waiver_at IS NULL) = (withdrawal_waiver_version IS NULL)
+  -- the address of the payment page lives only as long as the order is open
+  AND (status IN ('CREATED', 'REDIRECTED') OR (redirect_url IS NULL AND form_fields IS NULL))
+  AND (form_fields IS NULL OR (redirect_url IS NOT NULL AND jsonb_typeof(form_fields) = 'object'))
+  AND (NOT is_first_purchase_offer OR purpose = 'COIN_PACK')
+  AND extra_days >= 0 AND (extra_days = 0 OR replaces_subscription_id IS NOT NULL)
+  AND (replaces_subscription_id IS NULL OR purpose = 'SUBSCRIPTION_INITIAL')
   AND (country_code IS NULL OR app_is_country(country_code)) AND app_is_hex64(request_hash));
 ALTER TABLE saved_payment_methods DROP CONSTRAINT IF EXISTS ck_saved_payment_methods_values;
 ALTER TABLE saved_payment_methods ADD CONSTRAINT ck_saved_payment_methods_values CHECK (
@@ -511,7 +572,13 @@ ALTER TABLE saved_payment_methods ADD CONSTRAINT ck_saved_payment_methods_values
   AND octet_length(token_iv) = 12 AND octet_length(token_auth_tag) = 16 AND octet_length(token_ciphertext) > 0 AND key_version >= 1);
 ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS ck_subscriptions_gateway;
 ALTER TABLE subscriptions ADD CONSTRAINT ck_subscriptions_gateway CHECK (
-  charge_attempts >= 0 AND (provider = 'GATEWAY' OR (saved_payment_method_id IS NULL AND next_charge_at IS NULL)));
+  charge_attempts >= 0 AND (provider = 'GATEWAY' OR (saved_payment_method_id IS NULL AND next_charge_at IS NULL))
+  -- this server charges the card itself, so the accepted price has to be known while it renews (BR-626)
+  AND (provider <> 'GATEWAY' OR NOT auto_renew
+       OR num_nulls(renewal_amount_minor, renewal_currency, renewal_terms_version) = 0)
+  AND (renewal_amount_minor IS NULL OR renewal_amount_minor > 0) AND (renewal_currency IS NULL OR app_is_currency(renewal_currency))
+  AND (period_value_minor IS NULL OR (period_value_minor >= 0 AND renewal_currency IS NOT NULL))
+  AND (next_plan_id IS NULL OR (next_plan_id <> plan_id AND auto_renew)));
 
 -- 4.4 finance ---------------------------------------------------------------------
 ALTER TABLE finance_imports DROP CONSTRAINT IF EXISTS ck_finance_imports_values;
@@ -566,6 +633,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_ad_sessions_slot ON ad_sessions (counter_id
 -- one provider event, one unlock
 CREATE UNIQUE INDEX IF NOT EXISTS ux_rewarded_unlocks_provider_event ON rewarded_unlocks (network, provider_event_id)
   WHERE provider_event_id IS NOT NULL;
+-- one starting attempt per account: a tap on a second device replaces it (SUPERSEDED), so the quota needs no guess about it
+CREATE UNIQUE INDEX IF NOT EXISTS ux_rewarded_unlocks_starting ON rewarded_unlocks (user_id) WHERE status IN ('PENDING', 'AD_REQUESTED');
 -- one running attempt per target. VERIFIED is left out: the late callback of a failed attempt may arrive while a second
 -- attempt for the same target runs; the first one to complete wins and the other ends as ALREADY_UNLOCKED.
 CREATE UNIQUE INDEX IF NOT EXISTS ux_rewarded_unlocks_open ON rewarded_unlocks (user_id, scope, (coalesce(bundle_id, season_id, episode_id, series_id)))
@@ -578,6 +647,9 @@ CREATE INDEX IF NOT EXISTS ix_daily_reward_counters_full_p ON daily_reward_count
 CREATE UNIQUE INDEX IF NOT EXISTS ux_subscription_plans_free ON subscription_plans (plan_group) WHERE tier = 'FREE' AND is_active;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_integration_credentials_active ON integration_credentials (integration_key, name, is_test_mode)
   WHERE status = 'ACTIVE';
+-- one open order with the first purchase offer. A late payment of an older one is checked again when it is credited (BR-408).
+CREATE UNIQUE INDEX IF NOT EXISTS ux_checkout_sessions_first_offer ON checkout_sessions (user_id)
+  WHERE is_first_purchase_offer AND status IN ('CREATED', 'REDIRECTED');
 CREATE INDEX IF NOT EXISTS ix_checkout_sessions_open_p ON checkout_sessions (expires_at) WHERE status IN ('CREATED', 'REDIRECTED');
 CREATE INDEX IF NOT EXISTS ix_subscriptions_charge_p ON subscriptions (next_charge_at) WHERE next_charge_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_payments_unsettled_p ON payments (captured_at) WHERE settlement_status IN ('PENDING', 'HELD') AND captured_at IS NOT NULL;
@@ -603,4 +675,4 @@ $$;
 -- Production hardening, run by the DBA (see 001 section 9):
 -- REVOKE UPDATE, DELETE, TRUNCATE ON payment_events FROM app_runtime;
 
-COMMENT ON SCHEMA public IS 'prisma schema + prisma/sql/001_integrity.sql + 002_growth_identity.sql + 003_monetization.sql';
+COMMENT ON SCHEMA public IS 'prisma schema + prisma/sql/001_integrity.sql + 002_growth_identity.sql + 003_monetization.sql + 004_money_guards.sql';

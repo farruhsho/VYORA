@@ -28,13 +28,23 @@ if (!existsSync(resolve(dataDir, 'PG_VERSION'))) {
 }
 await server.start();
 
-const admin = new pg.Client({ connectionString: `postgres://${USER}:${PASSWORD}@localhost:${PORT}/postgres` });
+const admin = new pg.Client({
+  connectionString: `postgres://${USER}:${PASSWORD}@localhost:${PORT}/postgres`,
+});
 await admin.connect();
 for (const db of DATABASES) {
-  const { rowCount } = await admin.query('select 1 from pg_database where datname = $1', [db]);
-  if (!rowCount) {
-    await admin.query(`create database ${db}`);
+  const { rows } = await admin.query(
+    'select pg_encoding_to_char(encoding) as encoding from pg_database where datname = $1',
+    [db],
+  );
+  if (rows.length === 0) {
+    // UTF-8 always: the cluster on Windows has the encoding of the system language, which cannot store our 16 languages.
+    await admin.query(`create database ${db} template template0 encoding 'UTF8'`);
     console.log(`[dev-db] created database ${db}`);
+  } else if (rows[0].encoding !== 'UTF8') {
+    console.warn(
+      `[dev-db] ${db} has the encoding ${rows[0].encoding}. Drop it and run npm run db:setup again.`,
+    );
   }
 }
 await admin.end();

@@ -75,9 +75,14 @@ export const usersRoutes = defineRoutes('users', {
     method: 'PUT',
     path: '/me/reward-time-zone',
     auth: 'user',
-    description: 'Change the time zone that defines the reward day (BR-453)',
+    description:
+      'Change the time zone that defines the reward day. It starts at the next midnight there (BR-453)',
     body: z.strictObject({ timeZone: TimeZoneSchema }),
-    response: z.object({ timeZone: TimeZoneSchema, nextChangeAt: IsoDateTimeSchema }),
+    response: z.object({
+      timeZone: TimeZoneSchema,
+      startsAt: IsoDateTimeSchema,
+      nextChangeAt: IsoDateTimeSchema,
+    }),
     errors: ['TZ_CHANGE_LIMIT'],
   },
 

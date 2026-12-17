@@ -1,43 +1,28 @@
-import { HttpStatus } from '@nestjs/common';
+import { ERRORS, type ErrorCode, type ErrorDetails } from '@platform/contracts';
 
 /**
- * Domain error with a stable machine-readable code. Clients localize by `code`.
- * Thrown anywhere; rendered by AllExceptionsFilter as the standard error envelope:
- *   { "error": { "code", "message", "details"?, "requestId" } }
+ * The only error a service throws on purpose. Code, status and message come from the contract, so a free-form code is
+ * not possible. `details` has the shape that the contract declares for the code.
  */
-export class AppError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-    public readonly status: HttpStatus = HttpStatus.BAD_REQUEST,
-    public readonly details?: unknown,
-  ) {
-    super(message);
-    this.name = 'AppError';
-  }
+export class AppError<C extends ErrorCode = ErrorCode> extends Error {
+  readonly code: C;
+  readonly status: number;
+  readonly details: ErrorDetails<C> | undefined;
 
-  static notFound(what: string, details?: unknown): AppError {
-    return new AppError(`${what.toUpperCase()}_NOT_FOUND`, `${what} not found`, HttpStatus.NOT_FOUND, details);
-  }
-  static forbidden(code = 'FORBIDDEN', message = 'You do not have permission to perform this action'): AppError {
-    return new AppError(code, message, HttpStatus.FORBIDDEN);
-  }
-  static unauthorized(code = 'UNAUTHORIZED', message = 'Authentication required'): AppError {
-    return new AppError(code, message, HttpStatus.UNAUTHORIZED);
-  }
-  static conflict(code: string, message: string, details?: unknown): AppError {
-    return new AppError(code, message, HttpStatus.CONFLICT, details);
-  }
-  static validation(details: unknown, message = 'Request validation failed'): AppError {
-    return new AppError('VALIDATION_FAILED', message, HttpStatus.UNPROCESSABLE_ENTITY, details);
-  }
-  /** External integration whose credentials have not been configured yet (decision D-007). */
-  static awaitingConfiguration(integration: string): AppError {
-    return new AppError(
-      'INTEGRATION_AWAITING_CONFIGURATION',
-      `${integration} is not configured yet. An administrator must add credentials before this feature can be used.`,
-      HttpStatus.SERVICE_UNAVAILABLE,
-      { integration },
-    );
+  constructor(
+    code: C,
+    ...[details]: undefined extends ErrorDetails<C> ? [ErrorDetails<C>?] : [ErrorDetails<C>]
+  ) {
+    super(ERRORS[code].message);
+    this.name = 'AppError';
+    this.code = code;
+    this.status = ERRORS[code].status;
+    this.details = details as ErrorDetails<C> | undefined;
   }
 }
+
+export const isAppError = <C extends ErrorCode>(error: unknown, code?: C): error is AppError<C> =>
+  error instanceof AppError && (code === undefined || error.code === code);
+
+export const notFound = (resource?: string): AppError<'NOT_FOUND'> =>
+  new AppError('NOT_FOUND', resource === undefined ? undefined : { resource });

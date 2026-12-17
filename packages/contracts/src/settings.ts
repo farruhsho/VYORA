@@ -7,7 +7,7 @@
  * Runtime values that live in their own table are marked `table`: the registry then only holds the platform default.
  */
 import { z } from 'zod';
-import { CountryCodeSchema, LocalTimeSchema, TimeZoneSchema } from './common';
+import { CountryCodeSchema, IsoDateSchema, LocalTimeSchema, TimeZoneSchema } from './common';
 import { ContentRatingSchema, IdentityCheckMethodSchema } from './generated/enums';
 import type { PermissionName } from './permissions';
 
@@ -101,6 +101,29 @@ export const SETTINGS = {
     'BR-216',
     { founder: true, editableBy: 'economy.reward_limit.edit' },
   ),
+  'rewards.unlock.country_change_min_days': setting(
+    int(1, 365),
+    30,
+    'Days between two changes of the country whose limits apply to a person. Travelling or a VPN changes nothing sooner',
+    'BR-217',
+    { ...assumed, editableBy: 'economy.reward_limit.edit' },
+  ),
+  'ads.days_without_ads': setting(
+    z
+      .array(
+        z.strictObject({
+          date: IsoDateSchema,
+          /** Null = every country. */
+          countryCode: CountryCodeSchema.nullable(),
+          reason: z.string().trim().min(1).max(200),
+        }),
+      )
+      .max(366),
+    [],
+    'Days on which no ad is offered or shown, for example a day of mourning. Local calendar day of the country',
+    'BR-513',
+    { editableBy: 'platform.ads.edit' },
+  ),
   'ads.coin_rewards.enabled': setting(
     z.boolean(),
     false,
@@ -189,7 +212,7 @@ export const SETTINGS = {
   'ads.rewarded.enabled_countries': setting(
     CountryRuleSchema,
     { mode: 'ALL_EXCEPT', countries: [] },
-    'Countries with rewarded ads',
+    'Countries where an ad can pay coins. Unlocks with an ad are switched per country in the reward rules (BR-217)',
     'BR-513',
     adRule,
   ),
@@ -223,7 +246,7 @@ export const SETTINGS = {
   'ads.web_rewarded.enabled': setting(
     z.boolean(),
     false,
-    'Rewarded ads on the web. Works only with an ad provider whose reward the server can verify',
+    'Coin ads on the web. Needs an ad provider whose reward the server can verify. Unlocks: reward rule of the platform WEB',
     'BR-520',
     { editableBy: 'platform.ads.edit' },
   ),
@@ -270,6 +293,20 @@ export const SETTINGS = {
     ...assumed,
     editableBy: 'platform.payment_provider.manage',
   }),
+  'payments.refund.auto_window_days': setting(
+    int(0, 60),
+    14,
+    'Days in which a web purchase is refunded without a person, while no coin is spent. 0 = a person decides every time',
+    'BR-723',
+    { ...assumed, editableBy: 'platform.payment_provider.manage' },
+  ),
+  'payments.refund.auto_window_days_by_country': setting(
+    z.record(CountryCodeSchema, int(0, 60)),
+    {},
+    'Other value for buyers of a country, for example when its law gives more days',
+    'BR-723',
+    { editableBy: 'platform.payment_provider.manage' },
+  ),
   'premium.family_sharing': setting(z.boolean(), false, 'Apple Family Sharing for subscriptions', 'BR-621', {
     founder: true,
   }),
@@ -330,6 +367,42 @@ export const SETTINGS = {
     int(0, 100_000),
     100,
     'Web refund (USD) above which a second approver is needed',
+    'BR-853',
+    assumed,
+  ),
+  // Sums over time, so that nobody goes around the limits with many small actions.
+  'admin.four_eyes.window_days': setting(
+    int(1, 365),
+    30,
+    'Days over which coins, Premium days and access given to one user by all staff are added up',
+    'BR-853',
+    assumed,
+  ),
+  'admin.four_eyes.staff_daily_coins': setting(
+    int(0, 50_000),
+    20_000,
+    'Coins one staff member may give in 24 hours without a second approver',
+    'BR-853',
+    assumed,
+  ),
+  'admin.four_eyes.staff_daily_refund_usd': setting(
+    int(0, 100_000),
+    500,
+    'Web refunds (USD) one staff member may start in 24 hours without a second approver',
+    'BR-853',
+    assumed,
+  ),
+  'admin.four_eyes.comp_premium_days': setting(
+    int(0, 90),
+    90,
+    'Complimentary Premium days for one user without a second approver',
+    'BR-853',
+    assumed,
+  ),
+  'admin.four_eyes.access_grants_per_user': setting(
+    int(0, 100),
+    10,
+    'Opened episodes and series for one user without a second approver',
     'BR-853',
     assumed,
   ),

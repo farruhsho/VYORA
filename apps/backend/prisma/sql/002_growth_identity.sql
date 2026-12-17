@@ -478,7 +478,7 @@ CREATE TRIGGER trg_model_recommendations_evidence BEFORE INSERT OR UPDATE OF ben
 
 -- 5.1 security and operations -------------------------------------------------
 ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_mfa_enrolment;
-ALTER TABLE users ADD CONSTRAINT ck_users_mfa_enrolment CHECK (mfa_key_version >= 1 AND (NOT mfa_enabled OR mfa_enrolled_at IS NOT NULL));
+ALTER TABLE users ADD CONSTRAINT ck_users_mfa_enrolment CHECK (mfa_key_version >= 1);
 
 ALTER TABLE security_events DROP CONSTRAINT IF EXISTS ck_security_events_values;
 ALTER TABLE security_events ADD CONSTRAINT ck_security_events_values CHECK (

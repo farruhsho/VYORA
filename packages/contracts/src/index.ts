@@ -32,3 +32,4 @@ export * from './seo';
 export * from './security';
 export * from './webhooks';
 export * from './routes';
+export * from './route-plan';

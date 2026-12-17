@@ -9,6 +9,8 @@ export interface Engine {
   setAudio(track: Pick<PlaybackAudioTrack, 'languageCode' | 'label'> | undefined): void;
   /** Goes on after the media server refused an old token. */
   resume(): void;
+  /** A new token arrived while the old one still works. Only a player that cannot change the address of a request acts. */
+  renew(): void;
   destroy(): void;
 }
 
@@ -106,12 +108,20 @@ export async function createEngine(options: EngineOptions): Promise<Engine> {
       if (hls.levels.length > 0) hls.startLoad();
       else hls.loadSource(withToken(manifestUrl, token()));
     },
+    // The next request uses the new token, see xhrSetup.
+    renew() {},
     destroy: () => hls.destroy(),
   };
 }
 
 const sameLanguage = (a: string, b: string): boolean =>
   a.toLowerCase().split('-')[0] === b.toLowerCase().split('-')[0];
+
+/**
+ * Seconds of video that a player has asked for before its token ends. A renewal comes 60 s ahead (usePlayback), so a
+ * video that is over by then needs no new source.
+ */
+const ENDS_BEFORE_THE_TOKEN = 45;
 
 interface AudioTrackLike {
   language: string;
@@ -129,39 +139,56 @@ function createNativeEngine({
 }: EngineOptions): Engine {
   if (!video.canPlayType('application/vnd.apple.mpegurl')) {
     onError('UNSUPPORTED');
-    return { setActive() {}, setAudio() {}, resume() {}, destroy() {} };
+    return { setActive() {}, setAudio() {}, resume() {}, renew() {}, destroy() {} };
   }
-  const failed = () => {
-    const code = video.error?.code;
-    onError(code === MediaError.MEDIA_ERR_NETWORK ? 'NETWORK' : code ? 'DECODE' : 'NETWORK');
-  };
   let startAt = startPositionMs / 1000;
-  const seek = () => {
+  let loaded = '';
+  let wantedAudio: Parameters<Engine['setAudio']>[0];
+
+  /** The whole address is read again with the newest token. The person stays where they were. */
+  const load = (play: boolean) => {
+    if (loaded) startAt = video.currentTime || startAt;
+    loaded = token();
+    video.src = withToken(manifestUrl, loaded);
+    if (play) void video.play().catch(() => {});
+  };
+  const applyAudio = () => {
+    const tracks = (video as { audioTracks?: ArrayLike<AudioTrackLike> }).audioTracks;
+    if (!wantedAudio || !tracks) return;
+    for (const candidate of Array.from(tracks)) {
+      candidate.enabled =
+        candidate.label === wantedAudio.label && sameLanguage(candidate.language, wantedAudio.languageCode);
+    }
+  };
+  const started = () => {
     if (startAt > 0) video.currentTime = startAt;
+    applyAudio();
+  };
+  const failed = () => {
+    if (video.error?.code === MediaError.MEDIA_ERR_DECODE) return onError('DECODE');
+    // The element does not say why a request failed. A newer token is the first thing to try, then asking for one.
+    if (token() !== loaded) return load(true);
+    onError(navigator.onLine ? 'TOKEN' : 'NETWORK');
   };
   video.preload = active ? 'auto' : 'metadata';
-  video.src = withToken(manifestUrl, token());
-  video.addEventListener('loadedmetadata', seek);
+  load(false);
+  video.addEventListener('loadedmetadata', started);
   video.addEventListener('error', failed);
   return {
     setActive(on) {
       video.preload = on ? 'auto' : 'metadata';
     },
     setAudio(track) {
-      const tracks = (video as { audioTracks?: ArrayLike<AudioTrackLike> }).audioTracks;
-      if (!track || !tracks) return;
-      for (const candidate of Array.from(tracks)) {
-        candidate.enabled =
-          candidate.label === track.label && sameLanguage(candidate.language, track.languageCode);
-      }
+      wantedAudio = track;
+      applyAudio();
     },
-    resume() {
-      startAt = video.currentTime || startAt;
-      video.src = withToken(manifestUrl, token());
-      void video.play().catch(() => {});
+    resume: () => load(true),
+    renew() {
+      if (video.duration - video.currentTime <= ENDS_BEFORE_THE_TOKEN) return;
+      load(!video.paused);
     },
     destroy() {
-      video.removeEventListener('loadedmetadata', seek);
+      video.removeEventListener('loadedmetadata', started);
       video.removeEventListener('error', failed);
       video.removeAttribute('src');
       video.load();

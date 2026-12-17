@@ -223,7 +223,7 @@ export const monetizationRoutes = defineRoutes('monetization', {
     path: '/subscriptions/web/:subscriptionId/change-plan',
     auth: 'user',
     description:
-      'Upgrade now or downgrade at the period end (BR-613). CONFLICT = the quote is too old, preview again',
+      'Move to another plan at the end of the period (BR-613). CONFLICT = the quote is too old. INVALID_STATE = this change starts now, use the checkout',
     params: idParams('subscriptionId'),
     body: SubscriptionPlanChangeRequestSchema,
     response: PremiumOverviewSchema,
@@ -233,6 +233,7 @@ export const monetizationRoutes = defineRoutes('monetization', {
     errors: [
       'CONFLICT',
       'INVALID_STATE',
+      'RENEWAL_CONSENT_REQUIRED',
       'ADULT_REQUIRED',
       'PRODUCT_NOT_AVAILABLE',
       'PURCHASES_BLOCKED',

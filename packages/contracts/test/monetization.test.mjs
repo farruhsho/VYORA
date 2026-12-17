@@ -89,7 +89,6 @@ test('plans: the free plan cannot be added twice and a custom period needs its d
       downloadsAllowed: false,
       monthlyBonusCoins: 0,
     },
-    contentItems: [],
     isActive: false,
     sortOrder: 20,
     translations: [{ languageCode: 'en', name: 'Standard', description: null }],
@@ -100,6 +99,26 @@ test('plans: the free plan cannot be added twice and a custom period needs its d
   assert.ok(!ok({ tier: 'FREE' }));
   assert.ok(!ok({ period: 'NONE' }));
   assert.ok(!ok({ period: 'CUSTOM' }));
+  // Not in the MVP: nothing checks the titles of such a plan, and a web trial would be free access without a card.
+  assert.ok(!ok({ benefits: { ...plan.benefits, contentAccess: 'SELECTED' } }));
+  assert.ok(!ok({ trialDays: 7 }));
+  assert.ok(!c.AdminUpdatePlanRequestSchema.safeParse({ trialDays: 7 }).success);
+});
+
+test('prices of many titles are set on a route of the owner, not through the bulk edit of the catalog', () => {
+  const series = { seriesIds: [ID], dryRun: true };
+  assert.ok(c.AdminSetSeriesPricesRequestSchema.safeParse({ ...series, coinPriceDefault: 60 }).success);
+  assert.ok(
+    !c.AdminBulkSeriesRequestSchema.safeParse({ ...series, action: 'SET_PRICE', coinPriceDefault: 60 })
+      .success,
+  );
+  const episodes = { episodeIds: [ID], dryRun: true };
+  assert.ok(c.AdminSetEpisodesAccessRequestSchema.safeParse({ ...episodes, coinPrice: 60 }).success);
+  assert.ok(
+    !c.AdminBulkEpisodesRequestSchema.safeParse({ ...episodes, action: 'SET_ACCESS', coinPrice: 60 }).success,
+  );
+  assert.deepEqual(c.routes.admin.setSeriesPrices.auth, { permission: 'economy.config.edit' });
+  assert.deepEqual(c.routes.admin.setEpisodesAccess.auth, { permission: 'economy.config.edit' });
 });
 
 test('integrations: payment and ad secrets need the owner, other services the technical administrator', () => {

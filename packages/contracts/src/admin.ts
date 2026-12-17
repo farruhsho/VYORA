@@ -783,7 +783,7 @@ export const AdminAccessChangeResultSchema = z.object({
 export type AdminAccessChangeResult = z.infer<typeof AdminAccessChangeResultSchema>;
 
 const BULK_SERIES_SHAPE = { seriesIds: z.array(IdSchema).min(1).max(200), dryRun: z.boolean() } as const;
-/** Each action also needs its own permission: publish, unpublish, edit or price. */
+/** Each action also needs its own permission: publish, unpublish or edit. Prices: AdminSetSeriesPricesRequestSchema. */
 export const AdminBulkSeriesRequestSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('PUBLISH'), ...BULK_SERIES_SHAPE }),
   z.strictObject({ action: z.literal('UNPUBLISH'), ...BULK_SERIES_SHAPE, ...OVERRIDE_REASON_SHAPE }),
@@ -792,13 +792,17 @@ export const AdminBulkSeriesRequestSchema = z.discriminatedUnion('action', [
     ...BULK_SERIES_SHAPE,
     genreIds: z.array(IdSchema).min(1).max(5),
   }),
-  z.strictObject({
-    action: z.literal('SET_PRICE'),
-    ...BULK_SERIES_SHAPE,
-    coinPriceDefault: CoinPriceSchema.nullable(),
-  }),
 ]);
 export type AdminBulkSeriesRequest = z.infer<typeof AdminBulkSeriesRequestSchema>;
+
+/** A route of its own, because prices belong to the owner and need a fresh sign-in (BR-858). */
+export const AdminSetSeriesPricesRequestSchema = z.strictObject({
+  ...BULK_SERIES_SHAPE,
+  /** Null = the platform default. */
+  coinPriceDefault: CoinPriceSchema.nullable(),
+  note: NoteSchema,
+});
+export type AdminSetSeriesPricesRequest = z.infer<typeof AdminSetSeriesPricesRequestSchema>;
 
 /** What a permanent removal refunds (BR-260): coin unlocks of viewers who watched less than 90 %. */
 export const AdminRemovalImpactSchema = z.object({
@@ -953,9 +957,16 @@ const BULK_EPISODE_SHAPE = { episodeIds: z.array(IdSchema).min(1).max(200), dryR
 export const AdminBulkEpisodesRequestSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('SUBMIT'), ...BULK_EPISODE_SHAPE }),
   z.strictObject({ action: z.literal('UNPUBLISH'), ...BULK_EPISODE_SHAPE, ...OVERRIDE_REASON_SHAPE }),
-  z.strictObject({ action: z.literal('SET_ACCESS'), ...BULK_EPISODE_SHAPE, ...EPISODE_ACCESS_SHAPE }),
 ]);
 export type AdminBulkEpisodesRequest = z.infer<typeof AdminBulkEpisodesRequestSchema>;
+
+/** Access and price of several episodes: for the owner only, like the prices of series (BR-858). */
+export const AdminSetEpisodesAccessRequestSchema = z.strictObject({
+  ...BULK_EPISODE_SHAPE,
+  ...EPISODE_ACCESS_SHAPE,
+  note: NoteSchema,
+});
+export type AdminSetEpisodesAccessRequest = z.infer<typeof AdminSetEpisodesAccessRequestSchema>;
 
 // ---- publishing queue, gates G6 and G8 (A34) ---------------------------------------------------
 
@@ -1399,6 +1410,11 @@ export const AdminPlanBenefitsSchema = z.strictObject({
 });
 export type AdminPlanBenefits = z.infer<typeof AdminPlanBenefitsSchema>;
 
+/** SELECTED plans wait until after the MVP: nothing checks their titles yet, and the database refuses them (BR-601). */
+const PlanBenefitsEditSchema = AdminPlanBenefitsSchema.extend({
+  contentAccess: PlanContentAccessSchema.exclude(['SELECTED']),
+});
+
 /** A title, genre or collection that a SELECTED plan includes. */
 export const AdminPlanContentItemSchema = z.strictObject({
   kind: z.enum(['SERIES', 'GENRE', 'COLLECTION']),
@@ -1438,13 +1454,12 @@ export type AdminPlan = z.infer<typeof AdminPlanSchema>;
 export const AdminPlanListSchema = z.object({ items: z.array(AdminPlanSchema) });
 
 const PLAN_EDIT_SHAPE = {
-  trialDays: z.int().min(0).max(90),
+  /** No trial on the web (BR-607). The trials of the stores are set up in their own consoles. */
+  trialDays: z.literal(0),
   /** Access after a failed web renewal (BR-623). The stores use their own value. */
   graceDays: z.int().min(0).max(30),
   /** Subscribers keep the benefits of the period they paid for. */
-  benefits: AdminPlanBenefitsSchema,
-  /** SELECTED only. */
-  contentItems: z.array(AdminPlanContentItemSchema).max(1000),
+  benefits: PlanBenefitsEditSchema,
   isActive: z.boolean(),
   sortOrder: z.int().min(0).max(10_000),
   translations: z

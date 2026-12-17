@@ -260,12 +260,25 @@ CREATE TRIGGER trg_gate_approvals_guard_update BEFORE UPDATE ON gate_approvals
 -- Approval decisions are final.
 CREATE OR REPLACE FUNCTION app_approvals_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF (NEW.action, NEW.payload, NEW.payload_hash, NEW.requested_by_id, NEW.created_at)
-     IS DISTINCT FROM (OLD.action, OLD.payload, OLD.payload_hash, OLD.requested_by_id, OLD.created_at) THEN
+  IF (NEW.action, NEW.payload, NEW.payload_hash, NEW.requested_by_id, NEW.target_user_id, NEW.required_permission,
+      NEW.expires_at, NEW.created_at)
+     IS DISTINCT FROM
+     (OLD.action, OLD.payload, OLD.payload_hash, OLD.requested_by_id, OLD.target_user_id, OLD.required_permission,
+      OLD.expires_at, OLD.created_at) THEN
     RAISE EXCEPTION 'approvals: the approved command is immutable' USING ERRCODE = 'VY001';
   END IF;
-  IF OLD.decided_by_id IS NOT NULL AND NEW.decided_by_id IS DISTINCT FROM OLD.decided_by_id THEN
+  IF OLD.decided_by_id IS NOT NULL
+     AND (NEW.decided_by_id, NEW.decided_at, NEW.is_owner_decision) IS DISTINCT FROM (OLD.decided_by_id, OLD.decided_at, OLD.is_owner_decision) THEN
     RAISE EXCEPTION 'approvals: decision is final' USING ERRCODE = 'VY006';
+  END IF;
+  -- FAILED straight from PENDING: the executor refused, its transaction was rolled back and a second one wrote this down.
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+       (OLD.status = 'PENDING'  AND NEW.status IN ('APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'FAILED'))
+    OR (OLD.status = 'APPROVED' AND NEW.status IN ('EXECUTED', 'FAILED'))) THEN
+    RAISE EXCEPTION 'approvals: % -> % is not allowed', OLD.status, NEW.status USING ERRCODE = 'VY006';
+  END IF;
+  IF OLD.status = 'PENDING' AND NEW.status IN ('APPROVED', 'REJECTED') AND NEW.decided_at > OLD.expires_at THEN
+    RAISE EXCEPTION 'approvals: the request expired before it was decided' USING ERRCODE = 'VY006';
   END IF;
   RETURN NEW;
 END $$;
@@ -483,7 +496,8 @@ ALTER TABLE users ADD CONSTRAINT ck_users_deleted_scrubbed CHECK (status <> 'DEL
 ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_referral_code;
 ALTER TABLE users ADD CONSTRAINT ck_users_referral_code CHECK (referral_code IS NULL OR referral_code ~ '^[0-9A-Z]{8,16}$');
 ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_mfa;
-ALTER TABLE users ADD CONSTRAINT ck_users_mfa CHECK (NOT mfa_enabled OR mfa_secret_ciphertext IS NOT NULL);
+-- Enabled without an authenticator: an owner reset it for a staff member, and a one-time recovery code is the second step (BR-860).
+ALTER TABLE users ADD CONSTRAINT ck_users_mfa CHECK (mfa_enrolled_at IS NULL OR (mfa_enabled AND mfa_secret_ciphertext IS NOT NULL));
 ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_play_account;
 ALTER TABLE users ADD CONSTRAINT ck_users_play_account CHECK (play_obfuscated_account_id IS NULL OR app_is_hex64(play_obfuscated_account_id));
 
@@ -686,7 +700,10 @@ ALTER TABLE coin_operations ADD CONSTRAINT ck_coin_operations_staff CHECK (
 ALTER TABLE coin_operations DROP CONSTRAINT IF EXISTS ck_coin_operations_four_eyes;
 ALTER TABLE coin_operations ADD CONSTRAINT ck_coin_operations_four_eyes CHECK (
   (operation_type <> 'LEDGER_REVERSAL' OR approval_id IS NOT NULL)                                        -- BR-359
-  AND (operation_type NOT IN ('ADMIN_GRANT', 'COMPENSATION') OR net_amount <= 5000 OR approval_id IS NOT NULL)); -- BR-853
+  -- the granted coins count, also those that repaid a debt at once                                         -- BR-853
+  AND credited_amount >= 0
+  AND (operation_type NOT IN ('ADMIN_GRANT', 'COMPENSATION')
+       OR (credited_amount > 0 AND net_amount <= credited_amount AND (credited_amount <= 5000 OR approval_id IS NOT NULL))));
 
 ALTER TABLE coin_transactions DROP CONSTRAINT IF EXISTS ck_coin_transactions_arithmetic;
 ALTER TABLE coin_transactions ADD CONSTRAINT ck_coin_transactions_arithmetic CHECK (
@@ -833,7 +850,10 @@ ALTER TABLE payments DROP CONSTRAINT IF EXISTS ck_payments_completed;
 ALTER TABLE payments ADD CONSTRAINT ck_payments_completed CHECK (status IN ('PENDING', 'FAILED', 'CANCELLED') OR verified_at IS NOT NULL);
 
 ALTER TABLE refunds DROP CONSTRAINT IF EXISTS ck_refunds_amounts;
-ALTER TABLE refunds ADD CONSTRAINT ck_refunds_amounts CHECK (amount_minor > 0 AND fee_minor >= 0 AND app_is_currency(currency));
+ALTER TABLE refunds ADD CONSTRAINT ck_refunds_amounts CHECK (
+  amount_minor > 0 AND fee_minor >= 0 AND app_is_currency(currency)
+  AND num_nonnulls(provider_refund_id, refund_reference) >= 1
+  AND CASE WHEN kind IN ('REFUND_REVERSAL', 'DISPUTE_WON') THEN coins_clawed_back <= 0 ELSE coins_clawed_back >= 0 END);
 
 ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS ck_subscriptions_values;
 ALTER TABLE subscriptions ADD CONSTRAINT ck_subscriptions_values CHECK (

@@ -70,11 +70,14 @@ export const IsoDateSchema = z.iso.date();
 /** Wall-clock time in the user's zone, `HH:mm`. */
 export const LocalTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
-/** IANA zone name, for example `Asia/Tashkent`. */
+/**
+ * `UTC` or an IANA name with a slash, for example `Asia/Tashkent`. Short names such as `EST` are refused: PostgreSQL
+ * reads some of them as a fixed offset. Before it stores a name, the server also looks it up in `pg_timezone_names`.
+ */
 export const TimeZoneSchema = z
   .string()
   .max(64)
-  .regex(/^[A-Za-z][A-Za-z0-9_+\-/]*$/)
+  .regex(/^(UTC|[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)+)$/)
   .refine(isKnownTimeZone, { error: 'Unknown time zone' });
 
 function isKnownTimeZone(value: string): boolean {

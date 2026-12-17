@@ -145,9 +145,18 @@ export type RevokeSecuritySessionsRequest = z.infer<typeof RevokeSecuritySession
 export const SecurityRevokedSessionsSchema = z.object({ revokedCount: count });
 export type SecurityRevokedSessions = z.infer<typeof SecurityRevokedSessionsSchema>;
 
-/** Only after support checked who asks. Removes the factor and recovery codes, ends all sessions, tells the user. */
+/**
+ * Only after somebody checked who asks. Ends all sessions and tells the person. A viewer then signs in without a second
+ * factor. An account with a staff role can be reset only by an owner, and keeps two steps: `oneTimeCode` is its only
+ * recovery code. The owner hands it over in person, so a stolen mailbox with a new password is not enough to sign in.
+ */
 export const ResetSecurityMfaRequestSchema = z.strictObject(OVERRIDE_REASON_SHAPE);
 export type ResetSecurityMfaRequest = z.infer<typeof ResetSecurityMfaRequestSchema>;
+export const SecurityMfaResetSchema = SecurityRevokedSessionsSchema.extend({
+  /** Shown once and stored only as a hash. Null for a viewer. */
+  oneTimeCode: z.string().nullable(),
+});
+export type SecurityMfaReset = z.infer<typeof SecurityMfaResetSchema>;
 
 // ---- risk flags --------------------------------------------------------------------------------
 

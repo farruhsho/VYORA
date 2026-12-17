@@ -1,47 +1,44 @@
 import 'reflect-metadata';
+import { startTelemetry } from './kernel/telemetry/telemetry';
+
+// Before every other import of the application: tracing patches `http` and `pg` while they load.
+startTelemetry();
+
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import cookieParser from 'cookie-parser';
-import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { AppConfig } from './config/app-config.service';
+import { configureHttpApp } from './http-app';
+import { MetricsService } from './kernel/metrics/metrics.service';
+import { serveOpenApi } from './openapi/openapi';
 
 async function bootstrap(): Promise<void> {
-  // rawBody is required to verify payment / ad / provider webhook signatures.
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, rawBody: true });
-  const config = app.get(AppConfig);
-  app.useLogger(app.get(Logger));
-
-  app.set('trust proxy', 1);
-  app.disable('x-powered-by');
-  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
-  app.use(cookieParser());
-  app.enableCors({
-    origin: config
-      .get('CORS_ORIGINS')
-      .split(',')
-      .map((o) => o.trim())
-      .filter(Boolean),
-    credentials: true,
-    exposedHeaders: ['X-Request-Id'],
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+    bodyParser: false,
   });
-  app.setGlobalPrefix('api/v1');
-  app.enableShutdownHooks();
+  const config = app.get(AppConfig);
+  const logger = app.get(Logger);
+  app.useLogger(logger);
+  app.flushLogs();
 
-  if (!config.isProduction) {
-    const doc = new DocumentBuilder()
-      .setTitle('DASTOVIA API')
-      .setDescription('DASTOVIA platform API (viewer, studio, admin, webhooks)')
-      .setVersion('0.1.0')
-      .addBearerAuth()
-      .addCookieAuth('app_at')
-      .build();
-    SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, doc));
-  }
+  // Node would end the process. One forgotten promise must not take the requests of everybody else with it.
+  process.on('unhandledRejection', (error) => {
+    logger.error({ err: error }, 'Unhandled rejection');
+    app.get(MetricsService).alert('process.unhandled-rejection');
+  });
+
+  configureHttpApp(app);
+  // SIGTERM: stop accepting, finish running requests and jobs, then close the database (KernelShutdown).
+  app.enableShutdownHooks();
+  if (!config.isProduction && config.role.servesApi) serveOpenApi(app);
 
   await app.listen(config.get('PORT'));
+  logger.log({ port: config.get('PORT'), processRole: config.processRole }, 'The process is ready');
 }
 
-void bootstrap();
+bootstrap().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

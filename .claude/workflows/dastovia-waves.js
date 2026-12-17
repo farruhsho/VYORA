@@ -43,7 +43,7 @@ for (const wave of WAVES) {
   log(`Wave ${wave.n}: ${wave.packages.map((p) => p.id).join(', ')}`)
   const built = await workflow({ scriptPath: `${REPO}/.claude/workflows/dastovia-build.js` }, {
     repo: REPO, packages: wave.packages, parallel: PARALLEL,
-    notes: `- Priority and time: the night ends at ${DEADLINE}. Finish the main path of your package first, completely (code, tests, errors, states), then the rest; list what is missing in notDone.
+    notes: `${args.note ? `- ${args.note}\n` : ''}- Priority and time: the night ends at ${DEADLINE}. Finish the main path of your package first, completely (code, tests, errors, states), then the rest; list what is missing in notDone.
 - Quality of screens: docs/design/QUALITY_BAR.md (if it exists) is binding for web and Flutter. Reviewers use docs/REVIEW_CHECKLISTS.md (if it exists).
 - Left over from earlier steps, take what is in your paths: ${JSON.stringify(carry).slice(0, 5000)}`,
   })

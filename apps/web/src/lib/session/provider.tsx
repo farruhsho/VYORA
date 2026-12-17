@@ -24,6 +24,9 @@ export interface Session {
   me: Me | null;
   /** True once calls of guests and accounts can be made. Pass it to `enabled` of a query. */
   ready: boolean;
+  /** Why there is no session yet. Show it with `retry`: a query that waits for `ready` would load without end. */
+  error: unknown;
+  retry: () => void;
   /** Hides a control. The API refuses the action on its own. */
   can: (permission: PermissionName | readonly PermissionName[]) => boolean;
   signOut: () => Promise<void>;
@@ -95,16 +98,19 @@ export function SessionProvider({
   }, [path]);
 
   const person = query.data;
+  const { refetch, isError, error } = query;
   const value = useMemo<Session>(() => {
     const me = person?.kind === 'user' ? person.me : null;
     return {
-      status: person ? person.kind : query.isError ? 'error' : 'loading',
+      status: person ? person.kind : isError ? 'error' : 'loading',
       me,
       ready: person !== undefined,
+      error: person ? null : error,
+      retry: () => void refetch(),
       can: (permission) => me !== null && hasPermission(me.permissions, permission),
       signOut,
     };
-  }, [person, query.isError, signOut]);
+  }, [person, isError, error, refetch, signOut]);
 
   return <SessionContext value={value}>{children}</SessionContext>;
 }

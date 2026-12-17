@@ -9,14 +9,20 @@
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint \"src/**/*.ts\"",
-    "test": "jest",
-    "test:watch": "jest --watch",
+    "lint": "eslint src test prisma scripts",
+    "test": "jest --maxWorkers=2",
+    "test:watch": "jest --watch --maxWorkers=1",
+    "pretest:e2e": "nest build",
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
-    "db:seed": "ts-node --transpile-only prisma/seed.ts"
+    "db:create": "node scripts/create-db.mjs",
+    "db:seed": "ts-node --transpile-only prisma/seed.ts",
+    "db:verify": "node scripts/verify-migrations.mjs",
+    "jobs:ensure": "ts-node --transpile-only src/cli/jobs-ensure.ts",
+    "db:setup": "npm run db:create && npm run prisma:deploy && npm run jobs:ensure && npm run db:seed",
+    "grant-owner": "ts-node --transpile-only src/cli/grant-owner.ts"
   },
   "prisma": {
     "schema": "prisma/schema.prisma",
@@ -86,15 +92,32 @@
       "json",
       "ts"
     ],
-    "rootDir": "src",
+    "rootDir": ".",
+    "roots": [
+      "<rootDir>/src",
+      "<rootDir>/test"
+    ],
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
-      "^.+\\.(t|j)s$": "ts-jest"
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": "<rootDir>/tsconfig.spec.json"
+        }
+      ]
     },
-    "collectCoverageFrom": [
-      "**/*.(t|j)s"
+    "globalSetup": "<rootDir>/test/harness/global-setup.ts",
+    "globalTeardown": "<rootDir>/test/harness/global-teardown.ts",
+    "setupFiles": [
+      "<rootDir>/test/harness/env.ts"
     ],
-    "coverageDirectory": "../coverage",
+    "testTimeout": 120000,
+    "collectCoverageFrom": [
+      "src/**/*.ts",
+      "!src/**/*.spec.ts",
+      "!src/cli/**"
+    ],
+    "coverageDirectory": "coverage",
     "testEnvironment": "node"
   }
 }

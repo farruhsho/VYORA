@@ -6151,13 +6151,15 @@ final class UsersChangeRewardTimeZoneBody {
 }
 
 final class UsersChangeRewardTimeZoneResponse {
-  const UsersChangeRewardTimeZoneResponse({required this.timeZone, required this.nextChangeAt});
+  const UsersChangeRewardTimeZoneResponse({required this.timeZone, required this.startsAt, required this.nextChangeAt});
 
   final String timeZone;
+  final DateTime startsAt;
   final DateTime nextChangeAt;
 
   factory UsersChangeRewardTimeZoneResponse.fromJson(JsonMap json) => UsersChangeRewardTimeZoneResponse(
     timeZone: readField(json, 'timeZone', asString),
+    startsAt: readField(json, 'startsAt', asDateTime),
     nextChangeAt: readField(json, 'nextChangeAt', asDateTime),
   );
   static UsersChangeRewardTimeZoneResponse decode(Object? value) => UsersChangeRewardTimeZoneResponse.fromJson(asMap(value));

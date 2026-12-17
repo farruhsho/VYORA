@@ -181,7 +181,7 @@ extension type const UsersApi(ApiCaller _caller) {
     body: body.toJson(), cancel: cancel, decode: Preferences.decode,
   );
 
-  /// Change the time zone that defines the reward day (BR-453).
+  /// Change the time zone that defines the reward day. It starts at the next midnight there (BR-453).
   Future<UsersChangeRewardTimeZoneResponse> changeRewardTimeZone({required UsersChangeRewardTimeZoneBody body, CancelSignal? cancel}) => _caller.call(
     const ApiRoute('users.changeRewardTimeZone', 'PUT', '/me/reward-time-zone', RouteAuth.user),
     body: body.toJson(), cancel: cancel, decode: UsersChangeRewardTimeZoneResponse.decode,

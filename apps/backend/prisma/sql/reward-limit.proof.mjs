@@ -1,4 +1,4 @@
-// Proof of the daily limit of rewarded unlocks on a real PostgreSQL, from many connections at once (BR-216).
+// Proof of the limits of rewarded unlocks on a real PostgreSQL, from many connections at once (BR-216, BR-217).
 // Uses only test rows in a scratch database that `npm run db:check -- --keep --db app_<name>_test` has prepared.
 // Usage (repository root): node apps/backend/prisma/sql/reward-limit.proof.mjs --db app_<name>_test
 import assert from 'node:assert/strict';
@@ -35,7 +35,7 @@ await q(
   `insert into languages (code, english_name, native_name, updated_at) values ('en', 'English', 'English', now()) on conflict do nothing`,
 );
 const [policy] = await q(
-  `select id, daily_limit from rewarded_unlock_policies where country_code = 'ZZ' and platform is null and retired_at is null`,
+  `select * from rewarded_unlock_policies where country_code = 'ZZ' and platform is null and retired_at is null`,
 );
 assert.equal(policy.daily_limit, LIMIT, 'the default policy of brief 6 allows 15');
 const series = id();
@@ -72,7 +72,7 @@ const newUser = async () => {
 const verifiedAttempt = async (
   user,
   episode,
-  { limit = LIMIT, event = `evt-${id()}`, at = new Date() } = {},
+  { rules = policy, event = `evt-${id()}`, at = new Date(), eventAt = at, status = 'VERIFIED' } = {},
 ) => {
   const unlock = id();
   const ad = id();
@@ -85,20 +85,43 @@ const verifiedAttempt = async (
   );
   await q(
     `insert into rewarded_unlocks (id, user_id, scope, series_id, episode_id, requested_episode_id, platform, network, policy_id,
-       daily_limit, duration_mode, duration_hours, idempotency_key, created_at, expires_at, is_test)
-     values ($1, $2, 'EPISODE', $3, $4, $4, 'ANDROID', 'ADMOB', $5, $6, 'PERIOD', 48, $9, $7, $8, true)`,
-    [unlock, user, series, episode, policy.id, limit, at, expires, unlock],
+       daily_limit, weekly_limit, title_daily_limit, cooldown_seconds, duration_mode, duration_hours, idempotency_key, created_at,
+       expires_at, is_test)
+     values ($1, $2, 'EPISODE', $3, $4, $4, 'ANDROID', 'ADMOB', $5, $6, $10, $11, $12, 'PERIOD', 48, $9, $7, $8, true)`,
+    [
+      unlock,
+      user,
+      series,
+      episode,
+      rules.id,
+      rules.daily_limit,
+      at,
+      expires,
+      unlock,
+      rules.weekly_limit,
+      rules.title_daily_limit,
+      rules.cooldown_seconds,
+    ],
   );
   await q(
     `update rewarded_unlocks set status = 'AD_REQUESTED', ad_session_id = $2, ad_requested_at = now() where id = $1`,
     [unlock, ad],
   );
-  await q(
-    `update rewarded_unlocks set status = 'VERIFIED', verification_state = 'VERIFIED', verified_at = $2, provider_event_id = $3 where id = $1`,
-    [unlock, at, event],
-  );
+  if (status !== 'VERIFIED')
+    await q('update rewarded_unlocks set status = $2, failure_code = $3 where id = $1', [unlock, ...status]);
+  await q(VERIFY, [unlock, at, event, eventAt]);
   return unlock;
 };
+const VERIFY = `update rewarded_unlocks set status = 'VERIFIED', verification_state = 'VERIFIED', verified_at = $2,
+  provider_event_id = $3, provider_event_at = $4 where id = $1`;
+const policyFor = async (country, rules) =>
+  (
+    await q(
+      `insert into rewarded_unlock_policies (id, country_code, daily_limit, weekly_limit, title_daily_limit, cooldown_seconds, reason_text)
+       values ($1, $2, $3, $4, $5, $6, 'Rules of the proof script') returning *`,
+      [id(), country, rules.day ?? LIMIT, rules.week ?? null, rules.title ?? null, rules.cooldown ?? 0],
+    )
+  )[0];
 const complete = (c, unlock, at = new Date(), zone = 'UTC') =>
   c
     .query('select * from app_complete_rewarded_unlock($1, $2, $3)', [unlock, at, zone])
@@ -282,12 +305,81 @@ try {
     const user = await newUser();
     const unlock = await verifiedAttempt(user, episodes[0], { at: noon });
     await complete(db0, unlock, noon);
+    const [staff, decider, approval] = [await newUser(), await newUser(), id()];
+    const reverse = `update rewarded_unlocks set status = 'REVERSED', reversed_at = now(), reversed_by_id = $2, reverse_reason = 'FRAUD',
+      approval_id = $3 where id = $1`;
     await q(
-      `update rewarded_unlocks set status = 'REVERSED', reversed_at = now(), reversed_by_id = $2, reverse_reason = 'FRAUD', approval_id = $2 where id = $1`,
-      [unlock, id()],
+      `insert into approvals (id, action, payload, payload_hash, required_permission, target_user_id, requested_by_id, request_reason,
+         expires_at, updated_at) values ($1, 'UNLOCK_REVOKE', '{}', repeat('a', 64), 'finance.approval.decide', $2, $3,
+         'Reversal of the proof', now() + interval '1 hour', now())`,
+      [approval, user, staff],
     );
+    await refused(reverse, [unlock, staff, approval], 'VY006'); // nobody has decided yet
+    await q(
+      `update approvals set status = 'APPROVED', decided_by_id = $2, decided_at = now() where id = $1`,
+      [approval, decider],
+    );
+    await q(reverse, [unlock, staff, approval]);
     assert.equal((await counter(user))[0].used, 1);
-    pass('a reversed unlock keeps its slot');
+    pass('a reversal needs an approved request, and the unlock keeps its slot');
+  }
+  // 10. limits of the week and of one title, and the pause: many devices at once get exactly the allowance
+  {
+    const cases = [
+      ['KG', { week: 3 }, 'WEEKLY_LIMIT_REACHED', 3],
+      ['KZ', { title: 2 }, 'TITLE_LIMIT_REACHED', 2],
+      ['UZ', { cooldown: 600 }, 'COOLDOWN', 1],
+    ];
+    for (const [country, wanted, outcome, allowed] of cases) {
+      const rules = await policyFor(country, wanted);
+      const user = await newUser();
+      const attempts = [];
+      for (const e of episodes.slice(0, 12))
+        attempts.push(await verifiedAttempt(user, e, { at: noon, rules }));
+      const results = await Promise.all(attempts.map((u, i) => complete(pool[i], u, noon)));
+      assert.deepEqual(tally(results), { UNLOCKED: allowed, [outcome]: 12 - allowed });
+      assert.equal((await counter(user))[0].used, allowed);
+    }
+    const forgotten = await policyFor('TJ', { week: 3 });
+    await assert.rejects(
+      verifiedAttempt(await newUser(), episodes[0], { rules: { ...forgotten, weekly_limit: null } }),
+      (e) => e.code === 'VY006',
+    );
+    pass(
+      '12 verified ads at once: 3 of 3 a week, 2 of 2 a title, 1 in the pause; an attempt without its limit is refused',
+    );
+  }
+  // 11. a proof that was signed in time but delivered after the end of the attempt still counts; a late ad does not
+  {
+    const user = await newUser();
+    const after = (minutes) => new Date(noon.getTime() + minutes * 60_000);
+    const expired = ['EXPIRED', 'VERIFICATION_TIMEOUT'];
+    const inTime = await verifiedAttempt(user, episodes[0], {
+      at: noon,
+      eventAt: after(29),
+      status: expired,
+    });
+    assert.equal((await complete(db0, inTime, after(90))).outcome, 'UNLOCKED');
+    for (const eventAt of [after(31), null])
+      await assert.rejects(
+        verifiedAttempt(user, episodes[1], { at: noon, eventAt, status: expired }),
+        (e) => e.code === 'VY006',
+      );
+    pass('an expired attempt opens only with an ad that ended in time');
+  }
+  // 12. one starting attempt per account
+  {
+    const user = await newUser();
+    const start = (e) =>
+      q(
+        `insert into rewarded_unlocks (id, user_id, scope, series_id, episode_id, platform, network, policy_id, daily_limit,
+           duration_mode, duration_hours, idempotency_key, expires_at)
+         values ($1::uuid, $2, 'EPISODE', $3, $4, 'ANDROID', 'ADMOB', $5, 15, 'PERIOD', 48, $1::uuid::text, now() + interval '1 hour')`,
+        [id(), user, series, e, policy.id],
+      );
+    await start(episodes[0]);
+    await assert.rejects(start(episodes[1]), (e) => e.code === '23505');
+    pass('a second attempt cannot start before the first one is replaced');
   }
   const breaks = await q(
     `select * from app_reward_counter_breaks('2000-01-01') where user_id in (select user_id from rewarded_unlocks)`,

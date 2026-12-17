@@ -669,6 +669,9 @@ enum RewardFailureCode {
   ALREADY_ENTITLED
   CONTENT_UNAVAILABLE
   PROVIDER_INVALIDATED
+  WEEKLY_LIMIT_REACHED
+  TITLE_LIMIT_REACHED
+  COOLDOWN
 
   @@map("reward_failure_code")
 }
@@ -970,6 +973,7 @@ enum WebhookSource {
   CLOUDFLARE_STREAM
   AI_PROVIDER
   EMAIL_PROVIDER
+  APPLIXIR_SSV
 
   @@map("webhook_source")
 }
@@ -1416,6 +1420,7 @@ enum ApprovalAction {
   NOTIFICATION_CAMPAIGN
   SUBSCRIPTION_TRANSFER
   FINANCE_ADJUSTMENT
+  ACCESS_GRANT
 
   @@map("approval_action")
 }
@@ -1430,6 +1435,21 @@ enum ApprovalStatus {
   CANCELLED
 
   @@map("approval_status")
+}
+
+enum FiscalReceiptKind {
+  SALE
+  REFUND
+
+  @@map("fiscal_receipt_kind")
+}
+
+enum FiscalReceiptStatus {
+  PENDING
+  ISSUED
+  FAILED
+
+  @@map("fiscal_receipt_status")
 }
 
 enum ReconciliationKind {
@@ -2489,8 +2509,16 @@ model User {
   /// IANA zone defining the reward day (BR-452); change max once per 30 days (BR-453).
   rewardTimezone          String?          @map("reward_timezone") @db.VarChar(64)
   rewardTimezoneChangedAt DateTime?        @map("reward_timezone_changed_at") @db.Timestamptz(3)
+  /// Requested zone and the instant it starts to apply: midnight of the new zone, so no day is won by a change (BR-453).
+  rewardTimezoneNext      String?          @map("reward_timezone_next") @db.VarChar(64)
+  rewardTimezoneNextFrom  DateTime?        @map("reward_timezone_next_from") @db.Timestamptz(3)
+  /// Country whose rewarded-unlock policy sets this account's limits. Fixed at the first attempt, so a VPN changes nothing
+  /// (BR-217); changes at most once per `rewards.unlock.country_change_min_days`.
+  rewardCountryCode       String?          @map("reward_country_code") @db.Char(2)
+  rewardCountryChangedAt  DateTime?        @map("reward_country_changed_at") @db.Timestamptz(3)
   /// BR-804: settable only by super admin, irreversible, excluded from BI.
   isTestAccount           Boolean          @default(false) @map("is_test_account")
+  /// True with mfa_enrolled_at NULL: an owner reset it for a staff member, and only a one-time recovery code works (BR-860).
   mfaEnabled              Boolean          @default(false) @map("mfa_enabled")
   /// TOTP secret encrypted with AES-256-GCM (iv|tag|ciphertext). Set while mfa_enabled = false: enrolment not confirmed yet.
   mfaSecretCiphertext     Bytes?           @map("mfa_secret_ciphertext")
@@ -2501,7 +2529,7 @@ model User {
   mfaLastUsedStep         BigInt?          @map("mfa_last_used_step")
   /// Apple appAccountToken (BR-404). Random UUIDv4, never derived from PII.
   billingUuid             String           @unique @default(uuid(4)) @map("billing_uuid") @db.Uuid
-  /// Google obfuscatedAccountId = SHA-256(user id) hex (BR-404).
+  /// Google obfuscatedAccountId = SHA-256(billing_uuid) hex (BR-404). Computed by a trigger (004), never written by code.
   playObfuscatedAccountId String?          @unique @map("play_obfuscated_account_id") @db.Char(64)
   stripeCustomerId        String?          @unique @map("stripe_customer_id") @db.VarChar(64)
   /// BR-478 random base32 referral code.
@@ -2693,8 +2721,9 @@ model UserRoleAssignment {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user User @relation("UserRoleAssignments", fields: [userId], references: [id], onDelete: Cascade)
-  role Role @relation("RoleAssignments", fields: [roleId], references: [id], onDelete: Restrict)
+  user     User      @relation("UserRoleAssignments", fields: [userId], references: [id], onDelete: Cascade)
+  role     Role      @relation("RoleAssignments", fields: [roleId], references: [id], onDelete: Restrict)
+  approval Approval? @relation("ApprovalRoleAssignments", fields: [approvalId], references: [id], onDelete: Restrict)
 
   @@index([userId, revokedAt])
   @@index([roleId])
@@ -2765,6 +2794,8 @@ model Session {
   /// ROLE-003: staff sessions expire after 12 h absolute / 30 min idle.
   isStaffSession    Boolean              @default(false) @map("is_staff_session")
   mfaVerifiedAt     DateTime?            @map("mfa_verified_at") @db.Timestamptz(3)
+  /// Last time this person proved who they are in this session: sign-in, MFA or re-authentication (`reauth` routes).
+  authenticatedAt   DateTime             @default(now()) @map("authenticated_at") @db.Timestamptz(3)
   lastSeenAt        DateTime             @default(now()) @map("last_seen_at") @db.Timestamptz(3)
   absoluteExpiresAt DateTime             @map("absolute_expires_at") @db.Timestamptz(3)
   idleExpiresAt     DateTime?            @map("idle_expires_at") @db.Timestamptz(3)
@@ -2815,6 +2846,8 @@ model GuestSession {
   countryCode      String?            @map("country_code") @db.Char(2)
   uiLocale         String             @default("en-US") @map("ui_locale") @db.VarChar(16)
   contentLanguages String[]           @default([]) @map("content_languages")
+  /// Player and feed preferences before registration, the same shape as the profile (zod PreferencesSchema, partial).
+  preferences      Json?
   mergedIntoUserId String?            @map("merged_into_user_id") @db.Uuid
   mergedAt         DateTime?          @map("merged_at") @db.Timestamptz(3)
   mergeDeclinedAt  DateTime?          @map("merge_declined_at") @db.Timestamptz(3)
@@ -4099,6 +4132,8 @@ model CoinOperation {
   resultCode     String            @map("result_code") @db.VarChar(48)
   response       Json
   netAmount      Int               @map("net_amount")
+  /// Coins granted before a debt was repaid. The four-eyes threshold counts these, not `net_amount` (BR-853).
+  creditedAmount Int               @default(0) @map("credited_amount")
   actorType      ActorType         @map("actor_type")
   actorId        String?           @map("actor_id") @db.Uuid
   reasonCode     AdminReasonCode?  @map("reason_code")
@@ -4109,6 +4144,7 @@ model CoinOperation {
 
   wallet          CoinWallet        @relation("WalletOperations", fields: [walletId], references: [id], onDelete: Restrict)
   user            User              @relation("UserCoinOperations", fields: [userId], references: [id], onDelete: Restrict)
+  approval        Approval?         @relation("ApprovalCoinOperations", fields: [approvalId], references: [id], onDelete: Restrict)
   createdLots     CoinLot[]         @relation("OperationCreatedLots")
   transactions    CoinTransaction[] @relation("OperationTransactions")
   debtEntries     WalletDebtEntry[] @relation("OperationDebtEntries")
@@ -4116,6 +4152,7 @@ model CoinOperation {
   refundClawbacks Refund[]          @relation("RefundClawbackOperation")
 
   @@unique([userId, operationType, idempotencyKey])
+  @@unique([approvalId, userId])
   @@index([walletId, createdAt])
   @@map("coin_operations")
 }
@@ -4268,9 +4305,10 @@ model AccessGrant {
   createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user    User     @relation("UserAccessGrants", fields: [userId], references: [id], onDelete: Cascade)
-  series  Series?  @relation("SeriesAccessGrants", fields: [seriesId], references: [id], onDelete: Restrict)
-  episode Episode? @relation("EpisodeAccessGrants", fields: [episodeId], references: [id], onDelete: Restrict)
+  user     User      @relation("UserAccessGrants", fields: [userId], references: [id], onDelete: Cascade)
+  series   Series?   @relation("SeriesAccessGrants", fields: [seriesId], references: [id], onDelete: Restrict)
+  episode  Episode?  @relation("EpisodeAccessGrants", fields: [episodeId], references: [id], onDelete: Restrict)
+  approval Approval? @relation("ApprovalAccessGrants", fields: [approvalId], references: [id], onDelete: Restrict)
 
   @@index([userId, scope])
   @@index([episodeId])
@@ -4702,10 +4740,15 @@ model RewardedUnlock {
   adSessionId        String?              @unique @map("ad_session_id") @db.Uuid
   /// Event id of the provider, copied from the verified callback.
   providerEventId    String?              @map("provider_event_id") @db.VarChar(128)
+  /// When the ad was finished, as signed by the provider. A proof delivered late still counts if this is in time (BR-507).
+  providerEventAt    DateTime?            @map("provider_event_at") @db.Timestamptz(3)
   verificationState  VerificationState?   @map("verification_state")
   /// Rules at the start of the attempt. They stay valid for it when the owner changes the policy meanwhile.
   policyId           String               @map("policy_id") @db.Uuid
   dailyLimit         Int                  @map("daily_limit")
+  weeklyLimit        Int?                 @map("weekly_limit")
+  titleDailyLimit    Int?                 @map("title_daily_limit")
+  cooldownSeconds    Int                  @default(0) @map("cooldown_seconds")
   durationMode       UnlockDurationMode   @map("duration_mode")
   durationHours      Int?                 @map("duration_hours")
   fixedEndAt         DateTime?            @map("fixed_end_at") @db.Timestamptz(3)
@@ -4744,6 +4787,7 @@ model RewardedUnlock {
   policy    RewardedUnlockPolicy @relation("PolicyRewardedUnlocks", fields: [policyId], references: [id], onDelete: Restrict)
   counter   DailyRewardCounter?  @relation("CounterRewardedUnlocks", fields: [counterId], references: [id], onDelete: Restrict)
   device    Device?              @relation("DeviceRewardedUnlocks", fields: [deviceId], references: [id], onDelete: SetNull)
+  approval  Approval?            @relation("ApprovalRewardedUnlocks", fields: [approvalId], references: [id], onDelete: Restrict)
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt(sort: Desc)])
@@ -4874,6 +4918,7 @@ model SubscriptionPlan {
   contentItems  PlanContentItem[]             @relation("PlanContentItems")
   products      Product[]                     @relation("ProductPlan")
   subscriptions Subscription[]                @relation("PlanSubscriptions")
+  nextOf        Subscription[]                @relation("SubscriptionNextPlan")
   entitlements  Entitlement[]                 @relation("PlanEntitlements")
   promotions    Promotion[]                   @relation("PromotionPlan")
 
@@ -4897,7 +4942,8 @@ model SubscriptionPlanTranslation {
   @@map("subscription_plan_translations")
 }
 
-/// Content of a plan with content_access = SELECTED. Read live, so adding a title reaches current subscribers.
+/// Content of a plan with content_access = SELECTED. Not used in the MVP: the database refuses SELECTED plans (004), because
+/// a change of these rows would take content from people who paid. A versioned list has to come first (BR-601).
 model PlanContentItem {
   id           String   @id @default(uuid(7)) @db.Uuid
   planId       String   @map("plan_id") @db.Uuid
@@ -5057,6 +5103,7 @@ model Payment {
   events          PaymentEvent[]           @relation("PaymentEvents")
   checkout        CheckoutSession?         @relation("CheckoutPayment")
   settlementLines ProviderSettlementLine[] @relation("SettlementLinePayment")
+  fiscalReceipts  FiscalReceipt[]          @relation("PaymentFiscalReceipts")
 
   @@unique([provider, providerKey, providerTransactionId])
   @@index([userId, createdAt])
@@ -5074,7 +5121,10 @@ model Refund {
   paymentId           String          @map("payment_id") @db.Uuid
   provider            BillingStore
   providerKey         String          @default("") @map("provider_key") @db.VarChar(48)
-  providerRefundId    String          @map("provider_refund_id") @db.VarChar(200)
+  /// Id of the provider. NULL until the bank has answered our own refund.
+  providerRefundId    String?         @map("provider_refund_id") @db.VarChar(200)
+  /// Our reference, written before the bank is called and sent with the call. An unknown answer is looked up by it (BR-726).
+  refundReference     String?         @unique @map("refund_reference") @db.VarChar(64)
   kind                RefundKind
   status              RefundStatus    @default(PENDING)
   initiator           RefundInitiator
@@ -5087,6 +5137,8 @@ model Refund {
   usdMicros           BigInt?         @map("usd_micros")
   isTest              Boolean         @default(false) @map("is_test")
   clawbackOperationId String?         @map("clawback_operation_id") @db.Uuid
+  /// Coins of the payment that this row holds back. Negative for a reversal that gave them back (BR-701).
+  coinsClawedBack     Int             @default(0) @map("coins_clawed_back")
   approvalId          String?         @map("approval_id") @db.Uuid
   occurredAt          DateTime        @map("occurred_at") @db.Timestamptz(3)
   createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -5096,11 +5148,41 @@ model Refund {
   clawbackOperation CoinOperation?           @relation("RefundClawbackOperation", fields: [clawbackOperationId], references: [id], onDelete: Restrict)
   debtEntries       WalletDebtEntry[]        @relation("RefundDebtEntries")
   settlementLines   ProviderSettlementLine[] @relation("SettlementLineRefund")
+  approval          Approval?                @relation("ApprovalRefunds", fields: [approvalId], references: [id], onDelete: Restrict)
+  fiscalReceipts    FiscalReceipt[]          @relation("RefundFiscalReceipts")
 
   @@unique([provider, providerKey, providerRefundId])
   @@index([paymentId])
   @@index([occurredAt])
   @@map("refunds")
+}
+
+/// Official receipt of a sale or a refund from the fiscal system of the country (Kyrgyzstan: online cash register). Created
+/// PENDING with the payment, filled by a job, retried until ISSUED. The provider for it is not chosen yet.
+model FiscalReceipt {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  paymentId    String              @map("payment_id") @db.Uuid
+  refundId     String?             @map("refund_id") @db.Uuid
+  kind         FiscalReceiptKind
+  status       FiscalReceiptStatus @default(PENDING)
+  amountMinor  Int                 @map("amount_minor")
+  currency     String              @db.Char(3)
+  number       String?             @db.VarChar(120)
+  /// Public address of the receipt, shown to the buyer.
+  url          String?             @db.VarChar(512)
+  attempts     Int                 @default(0)
+  errorMessage String?             @map("error_message") @db.VarChar(1000)
+  isTest       Boolean             @default(false) @map("is_test")
+  issuedAt     DateTime?           @map("issued_at") @db.Timestamptz(3)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  payment Payment @relation("PaymentFiscalReceipts", fields: [paymentId], references: [id], onDelete: Restrict)
+  refund  Refund? @relation("RefundFiscalReceipts", fields: [refundId], references: [id], onDelete: Restrict)
+
+  @@unique([refundId])
+  @@index([status, createdAt])
+  @@map("fiscal_receipts")
 }
 
 /// Store/PSP subscription mirrored from provider truth (re-fetched after every notification, BR-605).
@@ -5129,6 +5211,16 @@ model Subscription {
   savedPaymentMethodId   String?            @map("saved_payment_method_id") @db.Uuid
   nextChargeAt           DateTime?          @map("next_charge_at") @db.Timestamptz(3)
   chargeAttempts         Int                @default(0) @map("charge_attempts")
+  /// GATEWAY only: the next charge that the buyer accepted, with the version of the text. `billing.renew` charges exactly
+  /// this; a higher price needs a new consent (BR-626).
+  renewalAmountMinor     Int?               @map("renewal_amount_minor")
+  renewalCurrency        String?            @map("renewal_currency") @db.Char(3)
+  renewalTermsVersion    String?            @map("renewal_terms_version") @db.VarChar(16)
+  /// Downgrade that starts with the next period. The renewal fields then already describe the new plan (BR-613).
+  nextPlanId             String?            @map("next_plan_id") @db.Uuid
+  /// What the running period is worth in `renewal_currency`: its price plus the credit brought from an older plan. The
+  /// credit of the next upgrade is computed from it (BR-613).
+  periodValueMinor       Int?               @map("period_value_minor")
   environment            StoreEnvironment
   isTest                 Boolean            @default(false) @map("is_test")
   /// Google linkedPurchaseToken chain: the old row points to its successor.
@@ -5142,11 +5234,13 @@ model Subscription {
 
   user          User                @relation("UserSubscriptions", fields: [userId], references: [id], onDelete: Restrict)
   plan          SubscriptionPlan    @relation("PlanSubscriptions", fields: [planId], references: [id], onDelete: Restrict)
+  nextPlan      SubscriptionPlan?   @relation("SubscriptionNextPlan", fields: [nextPlanId], references: [id], onDelete: Restrict)
   supersededBy  Subscription?       @relation("SubscriptionSupersede", fields: [supersededById], references: [id], onDelete: Restrict)
   supersedes    Subscription?       @relation("SubscriptionSupersede")
   paymentMethod SavedPaymentMethod? @relation("SubscriptionPaymentMethod", fields: [savedPaymentMethodId], references: [id], onDelete: Restrict)
   payments      Payment[]           @relation("SubscriptionPayments")
   entitlements  Entitlement[]       @relation("SubscriptionEntitlements")
+  replacedIn    CheckoutSession[]   @relation("CheckoutReplacesSubscription")
 
   @@unique([provider, providerKey, providerSubscriptionId])
   @@index([userId, status])
@@ -5193,6 +5287,7 @@ model Entitlement {
   plan         SubscriptionPlan?  @relation("PlanEntitlements", fields: [planId], references: [id], onDelete: Restrict)
   promotion    Promotion?         @relation("PromotionEntitlements", fields: [promotionId], references: [id], onDelete: Restrict)
   payment      Payment?           @relation("PaymentEntitlements", fields: [paymentId], references: [id], onDelete: Restrict)
+  approval     Approval?          @relation("ApprovalEntitlements", fields: [approvalId], references: [id], onDelete: Restrict)
   events       EntitlementEvent[] @relation("EntitlementEvents")
 
   @@index([userId, state, accessUntil])
@@ -5317,6 +5412,10 @@ model CheckoutSession {
   providerKey             String             @default("") @map("provider_key") @db.VarChar(48)
   merchantReference       String             @unique @map("merchant_reference") @db.VarChar(64)
   providerSessionId       String?            @map("provider_session_id") @db.VarChar(200)
+  /// Where the buyer goes, so a repeated request answers the same. Cleared when the order is final (BR-416).
+  redirectUrl             String?            @map("redirect_url") @db.VarChar(2048)
+  /// Fields of a form post to the bank page, for gateways without a plain address.
+  formFields              Json?              @map("form_fields")
   status                  CheckoutStatus     @default(CREATED)
   platform                ClientPlatform
   countryCode             String?            @map("country_code") @db.Char(2)
@@ -5324,11 +5423,21 @@ model CheckoutSession {
   currency                String             @db.Char(3)
   /// Coins promised when the order was made.
   coins                   Int?
+  /// The order uses the one-time first purchase offer (BR-408).
+  isFirstPurchaseOffer    Boolean            @default(false) @map("is_first_purchase_offer")
   methodKind              PaymentMethodKind? @map("method_kind")
   threeDsStatus           ThreeDsStatus?     @map("three_ds_status")
   /// Consent to repeated charges, with the version of the text (BR-626).
   recurringConsentAt      DateTime?          @map("recurring_consent_at") @db.Timestamptz(3)
   recurringConsentVersion String?            @map("recurring_consent_version") @db.VarChar(16)
+  /// Price of each renewal that the buyer accepted. Copied to the subscription.
+  renewalAmountMinor      Int?               @map("renewal_amount_minor")
+  /// BR-410: acknowledged that delivery starts at once. Copied to the payment.
+  withdrawalWaiverAt      DateTime?          @map("withdrawal_waiver_at") @db.Timestamptz(3)
+  withdrawalWaiverVersion String?            @map("withdrawal_waiver_version") @db.VarChar(16)
+  /// Upgrade (BR-613): the subscription this order replaces and the days its unused value buys, fixed when the price was shown.
+  replacesSubscriptionId  String?            @map("replaces_subscription_id") @db.Uuid
+  extraDays               Int                @default(0) @map("extra_days")
   idempotencyKey          String             @map("idempotency_key") @db.VarChar(200)
   requestHash             String             @map("request_hash") @db.Char(64)
   paymentId               String?            @unique @map("payment_id") @db.Uuid
@@ -5339,9 +5448,10 @@ model CheckoutSession {
   createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user    User     @relation("UserCheckoutSessions", fields: [userId], references: [id], onDelete: Restrict)
-  product Product  @relation("ProductCheckouts", fields: [productId], references: [id], onDelete: Restrict)
-  payment Payment? @relation("CheckoutPayment", fields: [paymentId], references: [id], onDelete: Restrict)
+  user                 User          @relation("UserCheckoutSessions", fields: [userId], references: [id], onDelete: Restrict)
+  product              Product       @relation("ProductCheckouts", fields: [productId], references: [id], onDelete: Restrict)
+  payment              Payment?      @relation("CheckoutPayment", fields: [paymentId], references: [id], onDelete: Restrict)
+  replacesSubscription Subscription? @relation("CheckoutReplacesSubscription", fields: [replacesSubscriptionId], references: [id], onDelete: Restrict)
 
   @@unique([userId, idempotencyKey])
   @@unique([provider, providerKey, providerSessionId])
@@ -5564,6 +5674,7 @@ model NotificationCampaign {
   updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   notifications Notification[] @relation("CampaignNotifications")
+  approval      Approval?      @relation("ApprovalCampaigns", fields: [approvalId], references: [id], onDelete: Restrict)
 
   @@index([status, scheduledAt])
   @@map("notification_campaigns")
@@ -5952,9 +6063,35 @@ model Approval {
   createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  coinOperations      CoinOperation[]                 @relation("ApprovalCoinOperations")
+  accessGrants        AccessGrant[]                   @relation("ApprovalAccessGrants")
+  rewardedUnlocks     RewardedUnlock[]                @relation("ApprovalRewardedUnlocks")
+  refunds             Refund[]                        @relation("ApprovalRefunds")
+  entitlements        Entitlement[]                   @relation("ApprovalEntitlements")
+  roleAssignments     UserRoleAssignment[]            @relation("ApprovalRoleAssignments")
+  campaigns           NotificationCampaign[]          @relation("ApprovalCampaigns")
+  autoPublishPolicies LocalizationAutoPublishPolicy[] @relation("ApprovalAutoPublishPolicies")
+
   @@index([status, expiresAt])
   @@index([requestedById])
   @@map("approvals")
+}
+
+/// Answers of idempotent staff commands that have no key column of their own (ARCHITECTURE 4.3). Written in the transaction
+/// of the effect: the same key returns the stored answer, another body under the same key is refused. Kept 30 days.
+model StaffOperation {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  actorId        String   @map("actor_id") @db.Uuid
+  /// Id of the route in the contract, for example `finance.refundPayment`.
+  routeId        String   @map("route_id") @db.VarChar(96)
+  idempotencyKey String   @map("idempotency_key") @db.VarChar(200)
+  requestHash    String   @map("request_hash") @db.Char(64)
+  response       Json
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([actorId, routeId, idempotencyKey])
+  @@index([createdAt])
+  @@map("staff_operations")
 }
 
 /// Configuration registry (BUSINESS_RULES section 19). Values validated by contracts PlatformSettingsSchema.
@@ -7711,6 +7848,7 @@ model LocalizationAutoPublishPolicy {
 
   series   Series   @relation("SeriesAutoPublishPolicies", fields: [seriesId], references: [id], onDelete: Cascade)
   language Language @relation("AutoPublishLanguage", fields: [languageCode], references: [code], onDelete: Restrict)
+  approval Approval @relation("ApprovalAutoPublishPolicies", fields: [approvalId], references: [id], onDelete: Restrict)
 
   @@index([seriesId, languageCode, trackType])
   @@map("localization_auto_publish_policies")

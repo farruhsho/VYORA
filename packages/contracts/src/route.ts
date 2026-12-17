@@ -20,16 +20,22 @@ export type RouteAuth =
   'public' | 'guest' | 'user' | { readonly permission: PermissionName | readonly PermissionName[] };
 
 /**
- * Request limits per class (NFR-SEC-08). Every limit is also capped by the global per-IP limit. These are engineering
- * defaults; product limits such as AUTH-002, BR-510 or BR-1315 are enforced by their service on top.
+ * Request limits per class (NFR-SEC-08), counted per route. On top of them one limit over all routes applies: per person
+ * or guest, per address only for callers nobody knows, and not to the class `webhook`. These are engineering defaults;
+ * product limits such as AUTH-002, BR-510 or BR-1315 are enforced by their service.
+ *
+ * A mobile network puts thousands of viewers behind one address. So a class with `keyBy: 'ip'` only stops floods, and the
+ * service behind it limits what counts: wrong passwords per account, mails per recipient.
  */
 export const RATE_LIMITS = {
   /** Reads and ordinary writes. */
   default: { limit: 300, windowSeconds: 60, keyBy: 'actor' },
+  /** New guest sessions: one per device that opens the app for the first time. */
+  guest: { limit: 600, windowSeconds: 900, keyBy: 'ip' },
   /** Sign-in, registration, token and recovery routes. */
-  auth: { limit: 20, windowSeconds: 900, keyBy: 'ip' },
+  auth: { limit: 300, windowSeconds: 900, keyBy: 'ip' },
   /** Routes that send an email or a message to somebody. */
-  outbound: { limit: 5, windowSeconds: 3600, keyBy: 'ip' },
+  outbound: { limit: 60, windowSeconds: 3600, keyBy: 'ip' },
   /** Public forms without an account: reports, tickets, copyright notices. */
   form: { limit: 10, windowSeconds: 3600, keyBy: 'ip' },
   /** Coins, purchases, unlocks and reward claims. */

@@ -17,6 +17,7 @@
  *   L  the key plus `fourEyes`: above the configured limit the service creates an approval request (BR-853)
  */
 import { z } from 'zod';
+import type { ApprovalAction } from './generated/enums';
 
 interface PermissionSpec {
   readonly row: number | null;
@@ -148,7 +149,7 @@ export const PERMISSIONS = {
     description: "View a user's wallet ledger, subscriptions and payments",
   },
   'wallet.coins.adjust': { row: 29, fourEyes: true, description: 'Grant, deduct and reverse coins' },
-  'access.unlock.grant': { row: 29, description: 'Grant episode or series access' },
+  'access.unlock.grant': { row: 29, fourEyes: true, description: 'Grant episode or series access' },
   'access.unlock.revoke': {
     row: 29,
     fourEyes: true,
@@ -397,6 +398,26 @@ interface RoleSpec {
 }
 
 /** Every role is a staff role and requires MFA (ROLE-003). A viewer has no role; premium is an entitlement (ROLE-001). */
+/**
+ * Who decides a request of BR-853. The service that starts the action cannot choose another permission, so a finance
+ * manager never ends up deciding a finance action.
+ */
+export const APPROVAL_PERMISSIONS = {
+  COIN_GRANT: 'finance.approval.decide',
+  BULK_COIN_ACTION: 'finance.approval.decide',
+  LEDGER_REVERSAL: 'finance.approval.decide',
+  UNLOCK_REVOKE: 'finance.approval.decide',
+  ACCESS_GRANT: 'finance.approval.decide',
+  COMP_PREMIUM: 'finance.approval.decide',
+  SUBSCRIPTION_TRANSFER: 'finance.approval.decide',
+  WEB_REFUND: 'finance.approval.decide',
+  FINANCE_ADJUSTMENT: 'finance.approval.decide',
+  ROLE_GRANT_OWNER: 'roles.manage',
+  DISABLE_PROTECTION: 'platform.flags.edit',
+  LOC_AUTO_PUBLISH: 'localization.auto_publish.edit',
+  NOTIFICATION_CAMPAIGN: 'notifications.campaign.manage',
+} as const satisfies Record<ApprovalAction, PermissionKey>;
+
 export const ROLES = {
   /** At least one account holds it (LAST_OWNER). Staff without this role cannot act on an owner's account (BR-860). */
   owner: { name: 'Owner', isSystem: true, description: 'Full control, all money settings and reports' },

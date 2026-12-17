@@ -15,6 +15,8 @@ const LAB = args.lab
 const REPO = args.repo
 const COUNT = args.count || 3
 const DEADLINE = args.deadline || '09:00'
+// Text for the prompts of a resumed run only, so that the cached prompts above stay word for word the same.
+const RESUME = args.resume ? `\n\nRESUMED RUN: ${args.resume}` : ''
 const KIT = `${LAB}/kit-cinematic`
 const ROOT = `${LAB}/episodes`
 const BIBLE = `${REPO}/docs/series/rang-pepel`
@@ -88,7 +90,7 @@ YOUR TASK (no GPU work): Prepare a second free video generator for the key shots
   .then((ready) => ready && gpu(0.6, () => agent(`${CTX}
 
 YOUR TASK (GPU, at most 40 minutes): Test the second generator against the recipe on two shots of episode 1 that came out weakest (${SERIES}/e01/takes.md). Same first frame, side by side, time, RAM, face, motion. If it wins for some kind of shot, add it to RECIPE.md with exact settings and improve those shots of episode 1 in ${SERIES}/e01/selects/ (keep the old take). If it swaps the machine or is not better, say so and delete its weights.
-PREPARATION: ${JSON.stringify(ready)}`, { label: 'gen2:test', phase: 'Shoot', schema: REPORT })))
+PREPARATION: ${JSON.stringify(ready)}${RESUME}`, { label: 'gen2:test', phase: 'Shoot', schema: REPORT })))
 
 phase('Scripts')
 const RULES = `12 scenes of 5 seconds per episode (about 60 s, 22-26 clips), one clear action per clip, two clips per scene (fields id s01a, s01b and so on, seconds adding up to about 5), 1-3 people, medium and close framing, at least 3 clearly different settings or light states, 8-12 lines of at most 9 words, at least 5 with the mouth visible, each under 4 s of speech, the pause and part of the line laid over the listener's face. Reaction shots of awe get their own scenes. No readable text inside the picture. keyframePrompt is built like scenes s01-s06 of series.json: frame, then the character block word for word, then place, then style. motionPrompt only movement and camera.`
@@ -121,7 +123,7 @@ YOUR TASK (GPU): Pre-production of "${script.titleRu}" in ${DIR}.
 2. VOICES: one adult voice per hero for the whole series in ${SERIES}/voices/ (design it with Qwen3-TTS VoiceDesign if it is not there yet, then clone it for every line), 3 takes a line with the delivery from the script; transcribe and measure, keep the most alive one.
 3. SCORE: ACE-Step 1.5 (MIT) instrumental cues for the beats of this script: 6 or more candidates, keep those with real dynamics; if it cannot run, CC0 or public-domain recordings with the source and licence saved.
 4. EFFECTS: CC0 or carefully synthesised sounds for the cue list. A fake-sounding effect is worse than none.
-Write ${DIR}/audio/cues.json. SCRIPT: ${JSON.stringify(script)}`, { label: label('prep'), phase: 'Pre-production', schema: REPORT }))
+Write ${DIR}/audio/cues.json. SCRIPT: ${JSON.stringify(script)}${RESUME}`, { label: label('prep'), phase: 'Pre-production', schema: REPORT }))
 
   const shoot = await gpu(i, () => agent(`${CTX}
 
@@ -129,7 +131,7 @@ YOUR TASK (GPU): Director of photography of "${script.titleRu}", folder ${DIR}. 
 Keyframes first (mid-action, not posing; measure faces against ${CASTDIR}), then image-to-video, 2-3 takes a shot. Choose a take by: did the action happen, is it still the same person, no melting hands, does it cut with its neighbours. If an action fails three times, restage it so that the story beat survives. Never use a still with a zoom. Use the generator the recipe names best for each kind of shot, and match their looks. Then lip sync for every lipVisible line, upscale, 24 fps.
 Deliver ${DIR}/selects/<shot>.mp4 and ${DIR}/takes.md. If time is short (deadline ${DEADLINE}, ${COUNT} episodes share this GPU, episode 1 matters most), finish the hook, the reversal and the cliffhanger first.
 SCRIPT: ${JSON.stringify(script)}
-PREP: ${JSON.stringify(prep)}`, { label: label('shoot'), phase: 'Shoot', schema: REPORT }))
+PREP: ${JSON.stringify(prep)}${RESUME}`, { label: label('shoot'), phase: 'Shoot', schema: REPORT }))
 
   if (i === 0) firstShootDone()
 
@@ -140,7 +142,7 @@ PREP: ${JSON.stringify(prep)}`, { label: label('shoot'), phase: 'Shoot', schema:
 YOUR TASK: Editor and sound mixer of "${script.titleRu}", folder ${DIR}. ${EDIT}
 Save ${cut} and the edit script that rebuilds it when a shot changes.
 SCRIPT: ${JSON.stringify(script)}
-SHOOT: ${JSON.stringify(shoot)}`, { label: label('edit'), phase: 'Edit and screening', schema: REPORT })
+SHOOT: ${JSON.stringify(shoot)}${RESUME}`, { label: label('edit'), phase: 'Edit and screening', schema: REPORT })
   if (!last) return { episode: i + 1, titleRu: script.titleRu, error: 'no cut', shoot }
 
   const reviews = (await parallel([
@@ -149,7 +151,7 @@ SHOOT: ${JSON.stringify(shoot)}`, { label: label('edit'), phase: 'Edit and scree
     'a sound supervisor and native Russian speaker: voices, wrong stress, unnatural lines, music, balance',
   ].map((l, k) => () => agent(`${CTX}
 
-YOUR TASK: You are ${l}. Watch ${cut}: extract at least 4 frames per second, look at them in order, analyse and transcribe the sound. First write the plot you understood from the cut alone, then compare with ${DIR}/script.md. Compare the quality with ${LAB}/results/rank-playbook.md. Be as blunt as the founder. "must" only for what makes a viewer leave or laugh. Don't edit anything.`, { label: `critic${k + 1}:${i + 1}`, phase: 'Edit and screening', schema: REVIEW })))).filter(Boolean)
+YOUR TASK: You are ${l}. Watch ${cut}: extract at least 4 frames per second, look at them in order, analyse and transcribe the sound. First write the plot you understood from the cut alone, then compare with ${DIR}/script.md. Compare the quality with ${LAB}/results/rank-playbook.md. Be as blunt as the founder. "must" only for what makes a viewer leave or laugh. Don't edit anything.${RESUME}`, { label: `critic${k + 1}:${i + 1}`, phase: 'Edit and screening', schema: REVIEW })))).filter(Boolean)
   log(`${script.titleRu}: cut 1 scores ${reviews.map((r) => r.score).join(', ')}`)
 
   if (reviews.some((r) => r.fixes.length)) {
@@ -158,7 +160,7 @@ YOUR TASK: You are ${l}. Watch ${cut}: extract at least 4 frames per second, loo
 YOUR TASK (GPU): Reshoot and re-cut "${script.titleRu}", folder ${DIR}. Fix every valid "must" and as many "should" items as the deadline ${DEADLINE} allows: new takes, lines, music, staging, graphics. ${EDIT}
 Save ${DIR}/cuts/cut2.mp4 only if it is really better than cut 1; compare them side by side and say so. Reject wrong findings with a reason.
 FINDINGS: ${JSON.stringify(reviews)}
-SCRIPT: ${JSON.stringify(script)}`, { label: label('reshoot'), phase: 'Edit and screening', schema: REPORT }))
+SCRIPT: ${JSON.stringify(script)}${RESUME}`, { label: label('reshoot'), phase: 'Edit and screening', schema: REPORT }))
     if (fixed) { last = fixed; cut = `${DIR}/cuts/cut2.mp4 (or cut1.mp4 if the report says it stayed better)` }
   }
   const dub = await gpu(i + 1.5, () => agent(`${CTX}
@@ -170,7 +172,7 @@ YOUR TASK (GPU): Dub "${script.titleRu}" for the world, folder ${DIR}, final cut
 4. Subtitles (SRT and WebVTT) in all 15 launch languages: en ru uz hi zh it de es fr ar tr kk ky ja ko. Uzbek, Hindi, Arabic, Turkish, Kazakh and Kyrgyz have no voice we may use commercially yet: subtitles only, say so. Mark all translations "machine draft, native review needed".
 Save ${DIR}/final/rang-pepel_e0${i + 1}_<lang>.mp4 and ${DIR}/final/subs/. Deadline ${DEADLINE}: a finished English and Spanish version is worth more than nine half-done ones.
 REPORT: ${JSON.stringify(last)}
-SCRIPT: ${JSON.stringify(script)}`, { label: label('dub'), phase: 'Dubbing', schema: REPORT }))
+SCRIPT: ${JSON.stringify(script)}${RESUME}`, { label: label('dub'), phase: 'Dubbing', schema: REPORT }))
   return { episode: i + 1, titleRu: script.titleRu, dir: DIR, cut, dub, firstScores: reviews.map((r) => r.score), final: last }
 }))
 

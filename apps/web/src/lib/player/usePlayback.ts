@@ -12,6 +12,11 @@ const api = apiFor({ playback: playbackRoutes });
 
 /** Renew this long before the token ends, so a slow network still has time. */
 const RENEW_BEFORE_MS = 60_000;
+const RETRY_AFTER_MS = 5000;
+
+/** No network, a rate limit or a restart of the API: says nothing about the right to watch. */
+const isPassing = (error: unknown): error is ApiError =>
+  error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500);
 
 export interface PlaybackReport {
   positionMs: number;
@@ -59,6 +64,9 @@ export function usePlayback({
   const onResult = useRef(onProgressResult);
   const queue = useRef<ProgressQueue>(null);
   const renewNow = useRef<(() => void) | null>(null);
+  /** Opens a new session when the server ended the running one. */
+  const startOver = useRef<(() => void) | null>(null);
+  const heartbeatOf = useRef<string>(undefined);
   useEffect(() => {
     onResult.current = onProgressResult;
   }, [onProgressResult]);
@@ -91,8 +99,8 @@ export function usePlayback({
       } catch (failure) {
         if (abort.signal.aborted) return;
         // A renewal that fails for a moment leaves the running video alone; the player reports it if it stops.
-        if (sessionId && failure instanceof ApiError && (failure.status === 0 || failure.status >= 500)) {
-          timer = setTimeout(run, 5000);
+        if (sessionId && isPassing(failure)) {
+          timer = setTimeout(run, Math.max(RETRY_AFTER_MS, (failure.retryAfterSeconds ?? 0) * 1000));
           return;
         }
         setGrant(null);
@@ -101,10 +109,15 @@ export function usePlayback({
     };
     void run();
     renewNow.current = () => void run();
+    startOver.current = () => {
+      sessionId = undefined;
+      void run();
+    };
 
     return () => {
       abort.abort();
       renewNow.current = null;
+      startOver.current = null;
       clearTimeout(timer);
       setGrant(null);
       setError(null);
@@ -121,15 +134,19 @@ export function usePlayback({
   const sessionId = grant?.playbackSessionId;
   useEffect(() => {
     if (!active || !sessionId) return;
-    const beat = setInterval(() => {
+    const beat = () => {
       api.playback.sendHeartbeat({ body: { playbackSessionId: sessionId } }).catch((failure: unknown) => {
-        if (failure instanceof ApiError && failure.is('STREAM_LIMIT')) {
-          setGrant(null);
-          setError(failure);
-        }
+        // Either the next episode on this device ended the session, or another device did. A new grant tells which: it
+        // is refused with STREAM_LIMIT only while the other device really plays.
+        if (failure instanceof ApiError && failure.is('STREAM_LIMIT')) startOver.current?.();
       });
-    }, PLAYBACK_INTERVALS.heartbeat * 1000);
-    return () => clearInterval(beat);
+    };
+    // The person swiped back. The heartbeat of the episode in between has ended this session (ARCHITECTURE 10.2): find
+    // out now and not in the middle of the scene.
+    if (heartbeatOf.current === sessionId) beat();
+    heartbeatOf.current = sessionId;
+    const timer = setInterval(beat, PLAYBACK_INTERVALS.heartbeat * 1000);
+    return () => clearInterval(timer);
   }, [active, sessionId]);
 
   const report = useCallback(

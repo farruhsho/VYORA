@@ -1,7 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule as NestConfigModule } from '@nestjs/config';
-import { validateEnv } from './env';
 import { AppConfig } from './app-config.service';
+import { validateEnv } from './env';
 
 @Global()
 @Module({
@@ -10,6 +10,8 @@ import { AppConfig } from './app-config.service';
       isGlobal: true,
       cache: true,
       envFilePath: ['.env.local', '.env'],
+      // A test never reads the developer's own file.
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
       validate: validateEnv,
     }),
   ],

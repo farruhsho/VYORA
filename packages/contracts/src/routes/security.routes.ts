@@ -47,6 +47,7 @@ import {
   RiskFlagPageSchema,
   SecurityCenterOverviewSchema,
   SecurityLogPageSchema,
+  SecurityMfaResetSchema,
   SecurityRevokedSessionsSchema,
   SecurityScanPageSchema,
   SecurityScanReasonRequestSchema,
@@ -158,13 +159,13 @@ export const securityRoutes = defineRoutes('security', {
     path: '/admin/security/users/:userId/mfa-reset',
     auth: { permission: 'security.mfa.reset' },
     description:
-      'Remove the second factor after support checked the person. Ends all sessions and tells the user',
+      'Reset the second factor of a viewer; of a staff member only as an owner, else FORBIDDEN. Ends all sessions and tells the person and the owners (BR-860)',
     params: idParams('userId'),
     body: ResetSecurityMfaRequestSchema,
-    response: SecurityRevokedSessionsSchema,
+    response: SecurityMfaResetSchema,
     audited: true,
     reauth: true,
-    errors: ['MFA_NOT_ENABLED', 'SELF_TARGET_FORBIDDEN', 'OWNER_PROTECTED'],
+    errors: ['MFA_NOT_ENABLED', 'SELF_TARGET_FORBIDDEN', 'OWNER_PROTECTED', 'FORBIDDEN'],
   },
 
   // ---- risk flags ----

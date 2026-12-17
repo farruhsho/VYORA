@@ -127,6 +127,12 @@ const fix = findings.length ? await agent(`${CTX}
 
 YOUR TASK: Chief Software Architect. Evaluate every finding; apply all valid critical and major ones and the cheap minor ones across schema.prisma, prisma/sql/*.sql, packages/contracts/src/**, docs/BUSINESS_RULES.md, docs/ARCHITECTURE.md, docs/DATABASE.md and docs/IMPLEMENTATION_PLAN.md, consistently. The backend foundation is finished: if the schema changes, regenerate the client, add a migration and keep its tests green. Reject wrong findings with a reason in the "Review log" of ARCHITECTURE.md. Also apply these change requests where they are right: ${JSON.stringify([webF, mobileF, backendF].filter(Boolean).flatMap((b) => b.changeRequests)).slice(0, 8000)}
 Green at the end: npm run -s db:check, build and tests of @platform/contracts, typecheck and tests of @platform/backend, typecheck of @platform/web.
-FINDINGS: ${JSON.stringify(findings)}`, { label: 'architect:fix', phase: 'Plan', schema: SUMMARY }) : null
+FINDINGS: ${JSON.stringify(findings)}${args.resume ? `\n\nRESUMED RUN: ${args.resume}` : ''}`, { label: 'architect:fix', phase: 'Plan', schema: SUMMARY }) : null
 
-return { amend, research, foundations: { web: webF, mobile: mobileF, backend: backendF }, plan, findings: findings.length, fix }
+const second = args.amendFile ? await agent(`${CTX}
+
+YOUR TASK: Chief Software Architect. Your review fixes are done (report below). Now apply the collected requests in ${REPO}/${args.amendFile}: read that file first and follow its rules about other engineers working beside you. Where the founder's brief 6 and a recommendation differ, the brief stays the default and the recommendation becomes an owner setting. New decisions go into docs/DECISIONS.md with numbers. Keep it small and additive; do not redesign.
+Green at the end: npm run -s db:check, build and tests of @platform/contracts, typecheck and tests of @platform/backend for the finished modules, typecheck of @platform/web. Then commit with explicit paths (apps/backend/prisma, apps/backend/test and the wave 0 modules, kernel, config, common, packages, docs, scripts, .github, package.json; never the folders of the wave 1 engineers), message ending with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", and push: git push origin HEAD:main. Start heavy commands through "node scripts/heavy.mjs <command>".
+REPORT OF THE FIXES: ${JSON.stringify(fix || {}).slice(0, 12000)}`, { label: 'architect:amend', phase: 'Plan', schema: SUMMARY }) : null
+
+return { second, amend, research, foundations: { web: webF, mobile: mobileF, backend: backendF }, plan, findings: findings.length, fix }

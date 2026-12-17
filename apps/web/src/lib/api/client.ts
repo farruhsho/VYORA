@@ -9,6 +9,7 @@
  * Import the route file of one domain. The package root pulls all 800 routes into the bundle; ESLint refuses it.
  */
 import {
+  ApiError,
   createClient,
   type ApiClient,
   type ClientOptions,
@@ -17,6 +18,7 @@ import {
 import { COOKIES, HEADERS } from '@platform/contracts/dist/common';
 import { authRoutes } from '@platform/contracts/dist/routes/auth.routes';
 import { announceSessionEnd } from '@/lib/session/events';
+import { readStorage, writeStorage } from '@/lib/utils/storage';
 
 export function readCookie(name: string): string | undefined {
   if (typeof document === 'undefined') return undefined;
@@ -45,6 +47,9 @@ const REFRESHED_AT = 'app_session_refreshed_at';
 /**
  * Rotates the session once for all clients of this tab, and one tab at a time. A refresh token works once, and using it
  * twice ends the session (AUTH-004), so a second tab waits and then uses the cookies the first one received.
+ *
+ * `false` = the session is over. A refresh that could not be answered (no network, 429, 5xx) throws that error instead:
+ * it says nothing about the session, and the caller tries again later.
  */
 export function refreshSession(): Promise<boolean> {
   running ??= rotate().finally(() => {
@@ -56,16 +61,16 @@ export function refreshSession(): Promise<boolean> {
 async function rotate(): Promise<boolean> {
   const startedAt = Date.now();
   const attempt = async (): Promise<boolean> => {
-    if (Number(localStorage.getItem(REFRESHED_AT) ?? 0) >= startedAt) return true;
+    if (Number(readStorage(REFRESHED_AT) ?? 0) >= startedAt) return true;
     try {
       await authApi.auth.refresh({ body: {} });
-      localStorage.setItem(REFRESHED_AT, String(Date.now()));
-      return true;
     } catch (error) {
-      // Offline or an API restart: the session may still be fine, so only a clear answer ends it.
-      if (error instanceof Error && 'status' in error && error.status === 401) announceSessionEnd(error);
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      announceSessionEnd(error);
       return false;
     }
+    writeStorage(REFRESHED_AT, String(Date.now()));
+    return true;
   };
   return navigator.locks ? navigator.locks.request(LOCK, attempt) : attempt();
 }

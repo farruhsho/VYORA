@@ -48,7 +48,7 @@ export const authRoutes = defineRoutes('auth', {
     body: CreateGuestSessionRequestSchema,
     response: GuestSessionSchema,
     status: 201,
-    rateLimit: 'auth',
+    rateLimit: 'guest',
     errors: ['REGION_NOT_SERVED'],
   },
   deleteGuestSession: {

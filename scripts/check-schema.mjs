@@ -37,7 +37,7 @@ const init = prisma('migrate', 'diff', '--from-empty', '--to-schema-datamodel', 
 const admin = new pg.Client({ connectionString: `${BASE}/postgres` });
 await admin.connect();
 await admin.query(`drop database if exists ${db} with (force)`);
-await admin.query(`create database ${db}`);
+await admin.query(`create database ${db} template template0 encoding 'UTF8'`);
 
 const client = new pg.Client({ connectionString: `${BASE}/${db}` });
 await client.connect();

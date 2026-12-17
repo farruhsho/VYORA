@@ -163,7 +163,7 @@ export const PlanSchema = z.object({
   periodDays: z.int().min(1).nullable(),
   /** False = a pass that ends by itself. */
   isAutoRenewing: z.boolean(),
-  /** On the web 0 when the account had its trial (BR-607). In apps the store decides who gets one. */
+  /** Always 0 on the web (BR-607). In apps the store decides who gets one. */
   trialDays: z.int().min(0),
   /** Days of access while a failed renewal is tried again. */
   graceDays: z.int().min(0),
@@ -278,7 +278,12 @@ export const CheckoutSubscriptionRequestSchema = z.strictObject({
   ...WEB_CHECKOUT_SHAPE,
   /** `version` of the accepted renewal terms. Missing for a plan that renews: RENEWAL_CONSENT_REQUIRED. */
   renewalTermsVersion: z.string().min(1).max(16).optional(),
-  /** "Buy anyway" in the double-billing warning. Without it a second renewing subscription answers CONFLICT (BR-611). */
+  /**
+   * `quotedAt` of `previewPlanChange`. Needed when the purchase replaces a running web plan of this account; without it, or
+   * when the quote is too old, the answer is CONFLICT. Nobody can hold two renewing web plans (BR-611).
+   */
+  planChangeQuotedAt: IsoDateTimeSchema.optional(),
+  /** "Buy anyway" although a subscription of an app store still renews. Without it the answer is CONFLICT (BR-611). */
   acceptDoubleBilling: z.boolean().default(false),
 });
 export type CheckoutSubscriptionRequest = z.infer<typeof CheckoutSubscriptionRequestSchema>;
@@ -368,21 +373,36 @@ export type PurchaseRestoreResult = z.infer<typeof PurchaseRestoreResultSchema>;
 export const SubscriptionPlanChangeQuerySchema = z.object({ planId: IdSchema });
 export type SubscriptionPlanChangeQuery = z.infer<typeof SubscriptionPlanChangeQuerySchema>;
 
-/** What a change costs, shown before the person confirms (BR-613). */
+/**
+ * What a change costs, shown before the person confirms (BR-613).
+ *
+ * NOW: a higher plan, or a longer period of the same one. Buy it with `createSubscriptionCheckout`: the full price is due,
+ * and the unused part of the old period comes back as extra days of the new plan, converted by value and not day by day.
+ * PERIOD_END: everything else, also a plan in another currency. Confirm with `changePlan`; nothing is due now.
+ */
 export const SubscriptionPlanChangePreviewSchema = z.object({
-  /** UPGRADE: now, for the prorated difference. DOWNGRADE: at the end of the period, nothing due. */
-  direction: z.enum(['UPGRADE', 'DOWNGRADE']),
+  starts: z.enum(['NOW', 'PERIOD_END']),
   effectiveAt: IsoDateTimeSchema,
+  /** Full price of the new plan, or 0 with PERIOD_END. */
   dueNow: MoneySchema,
+  /** Unused part of what the old period cost, or 0 with PERIOD_END. */
+  credit: MoneySchema,
+  /** Days that `credit` buys at the price of the new plan, rounded down. */
+  extraDays: z.int().min(0),
+  /** Amount and time of the first renewal of the new plan. */
   renewalPrice: MoneySchema,
-  /** Proration was computed for this instant. Send it with the change, so the amount is the one shown. */
+  renewsAt: IsoDateTimeSchema,
+  /** The credit was computed for this instant. Send it along, so that the result is the one shown. */
   quotedAt: IsoDateTimeSchema,
 });
 export type SubscriptionPlanChangePreview = z.infer<typeof SubscriptionPlanChangePreviewSchema>;
 
+/** Only for a preview that says PERIOD_END. */
 export const SubscriptionPlanChangeRequestSchema = z.strictObject({
   planId: IdSchema,
   quotedAt: IsoDateTimeSchema,
+  /** `version` of the accepted renewal terms: the next charges have another amount (BR-626). */
+  renewalTermsVersion: z.string().min(1).max(16),
 });
 export type SubscriptionPlanChangeRequest = z.infer<typeof SubscriptionPlanChangeRequestSchema>;
 

@@ -1,55 +1,34 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
-import { AppConfigModule } from './config/config.module';
 import { AppConfig } from './config/app-config.service';
+import { AppConfigModule } from './config/config.module';
+import { loggerOptions } from './config/logging';
+import { KernelModule } from './kernel/kernel.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { ApprovalsModule } from './modules/approvals/approvals.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { PrismaModule } from './prisma/prisma.module';
-import { HealthModule } from './health/health.module';
-import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
-import { genRequestId } from './common/middleware/request-id';
 
 /**
- * Root module. ORCHESTRATOR-OWNED (see CLAUDE.md): feature modules are wired here
- * only by the orchestrator during integration, to avoid parallel edit conflicts.
+ * Root module. Only the orchestrator edits it (see CLAUDE.md). Feature modules are listed by layer: a module may import
+ * only modules of a lower layer (ARCHITECTURE section 3.3, `module-layers.json`).
  */
 @Module({
   imports: [
     AppConfigModule,
-    LoggerModule.forRootAsync({
-      inject: [AppConfig],
-      useFactory: (config: AppConfig) => ({
-        pinoHttp: {
-          level: config.get('LOG_LEVEL'),
-          genReqId: genRequestId,
-          redact: {
-            paths: [
-              'req.headers.authorization',
-              'req.headers.cookie',
-              'res.headers["set-cookie"]',
-              'req.body.password',
-              'req.body.refreshToken',
-            ],
-            censor: '[redacted]',
-          },
-          transport: config.isProduction ? undefined : { target: 'pino-pretty', options: { singleLine: true } },
-          autoLogging: { ignore: (req) => (req.url ?? '').startsWith('/api/v1/health') },
-        },
-      }),
-    }),
-    ThrottlerModule.forRootAsync({
-      inject: [AppConfig],
-      useFactory: (config: AppConfig) => [
-        { name: 'default', ttl: config.get('THROTTLE_TTL_MS'), limit: config.get('THROTTLE_LIMIT') },
-      ],
-    }),
+    LoggerModule.forRootAsync({ inject: [AppConfig], useFactory: loggerOptions }),
     PrismaModule,
-    HealthModule,
-    // Feature modules are added here during integration.
-  ],
-  providers: [
-    { provide: APP_FILTER, useClass: AllExceptionsFilter },
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    KernelModule,
+
+    // Layer 1
+    ApprovalsModule,
+    AuthModule,
+    WebhooksModule,
+    AnalyticsModule,
+    // Layer 2
+    UsersModule,
   ],
 })
 export class AppModule {}

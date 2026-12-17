@@ -18,11 +18,14 @@ export function SessionRecovery() {
 
   useEffect(() => {
     let active = true;
-    void refreshSession().then((ok) => {
-      if (!active) return;
-      if (ok) router.refresh();
-      else setFailed(true);
-    });
+    void refreshSession()
+      // No answer to the refresh is the same to the person as no answer to the page: offer another try.
+      .catch(() => false)
+      .then((ok) => {
+        if (!active) return;
+        if (ok) router.refresh();
+        else setFailed(true);
+      });
     return () => {
       active = false;
     };
