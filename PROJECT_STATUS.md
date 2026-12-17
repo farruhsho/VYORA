@@ -1,6 +1,6 @@
 # DASTOVIA — Project status
 
-_Last updated: 2026-12-17 (chief architect, after the collected requests)._
+_Last updated: 2026-12-17 18:10 (orchestrator, after the account switch)._
 
 ## Current milestone
 
@@ -16,8 +16,17 @@ _Last updated: 2026-12-17 (chief architect, after the collected requests)._
 
 ## In flight
 
-- **Wave 1**: media, rights, catalog, access, playback, discovery, content importer, web viewer, Android viewer. Not integrated and not reviewed yet. Other work in this tree: the pilot series, final brand files.
-- What the integrator has to add after the packages is in IMPLEMENTATION_PLAN sections 2 and 9 (S-7, S-9, S-10, S-12, S-13).
+_2026-12-17 18:00: the second Claude account lost access at about 17:30 (billing), which stopped every agent mid-work. The first account took over in the same worktree (`claude/finish-work-other-account-28362c`). The unfinished files were saved as WIP commit `44c1195`._
+
+- **Wave 1**: media, rights, catalog, access, playback, discovery, content importer, web viewer (A and B), Android viewer, then the integration. It runs as workflow `dastovia-waves` (run `wf_2ca3547a-e6b`) with a resume note.
+  - Last reports of the cut run: `.dev/wave1-last-reports.json` (local, ignored). W1-3 reported done, W1-1 not done, the others were cut without a report.
+  - The integrator also does the final green run of the collected requests (migration 0005, D-022 to D-030).
+  - What the integrator has to add after the packages is in IMPLEMENTATION_PLAN sections 2 and 9 (S-7, S-9, S-10, S-12, S-13).
+- **Series «РАНГ: ПЕПЕЛ», episodes 1 to 3**: shoot, edit, critics, reshoot and dubs run as workflow `dastovia-rang-pepel-shoot` (run `wf_96a4983f-c51`, GPU), with output in `C:/project/vyora-lab/episodes/rang-pepel/`.
+  - Pre-production of episode 1 is finished (voices, 7 score cues, effects, temp mix).
+  - No shot is filmed yet.
+
+**If this account stops too:** relaunch the same two scripts from `.claude/workflows/` with the arguments kept in `.dev/resume/` and a resume note. Every agent first checks what already exists.
 
 ## Not started
 
