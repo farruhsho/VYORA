@@ -1,0 +1,281 @@
+{
+ "schemaVersion": 1,
+ "benchmark": "2026-12-film",
+ "note": "What each pipeline runs, stage by stage. 'proposedKey' is the registry key this benchmark expects; tools/build_contracts.py replaces it with the key of the production/models/registry.json entry whose providerModelId matches one of 'match' (exact, case-insensitive). A stage whose model is not in the registry keeps the proposed key and is listed as unresolved. The router never substitutes another model for a pinned key.",
+ "planners": {
+  "P0": {
+   "name": "existing plan (control)",
+   "model": null,
+   "source": "episodes/rang-pepel/e01/shots.json and the production keyframe prompts, written by the Claude production workflows; already exists, nothing to generate"
+  },
+  "P1": {
+   "name": "Qwen4-Max planner (hosted)",
+   "task": "text.screenplay",
+   "profile": "qwen-cloud",
+   "hosted": true,
+   "model": {
+    "proposedKey": "alibaba.qwen4@max",
+    "match": [
+     "qwen4-max"
+    ]
+   }
+  },
+  "P2": {
+   "name": "Qwen4-35B-A3B planner, the open model served by Alibaba",
+   "task": "text.screenplay",
+   "profile": "qwen-cloud",
+   "hosted": true,
+   "model": {
+    "proposedKey": "alibaba.qwen4-35b-a3b",
+    "match": [
+     "qwen4-35b-a3b"
+    ]
+   },
+   "why": "same open weights as P3; measures whether the open model plans well enough before anyone buys hardware for it"
+  },
+  "P3": {
+   "name": "Qwen4-35B-A3B planner, local (llama.cpp, Q4_K_M)",
+   "task": "text.screenplay",
+   "profile": "local-free",
+   "hosted": false,
+   "model": {
+    "proposedKey": "local-oss.qwen4-35b-a3b@gguf-q4_k_m",
+    "match": [
+     "ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M"
+    ]
+   },
+   "blockedBy": "does not fit this machine (registry: 32.9 GB of GGUF files against 6.5 GB free on C:, 8 GB VRAM, 15.6 GB RAM) and no llama.cpp, Ollama or LM Studio is installed"
+  }
+ },
+ "pipelines": {
+  "A": {
+   "name": "existing production: FLUX.2 klein 4B stills + Wan 2.2 TI2V-5B (LongLive 4-step) + LatentSync 1.5 (talk.sh)",
+   "enabled": true,
+   "hosted": false,
+   "planner": "P0",
+   "stages": {
+    "keyframe": {
+     "task": "image.t2i",
+     "profile": "local-free",
+     "gpu": true,
+     "tool": "comfyui",
+     "skill": "production/skills/still-prompt.md",
+     "model": {
+      "proposedKey": "local-oss.flux2@klein-4b",
+      "match": [
+       "black-forest-labs/FLUX.2-klein-4b-fp8",
+       "black-forest-labs/FLUX.2-klein-4B",
+       "flux-2-klein-4b-fp8.safetensors",
+       "flux-2-klein-4b-fp8"
+      ]
+     },
+     "how": "kit-cinematic/scripts/comfy_client.py klein(dest, prompt, refs, w, h, seed), as e01/work/keys.py does"
+    },
+    "video": {
+     "task": "video.i2v",
+     "profile": "local-free",
+     "gpu": true,
+     "tool": "comfyui",
+     "skill": "production/skills/shoot-shot.md",
+     "model": {
+      "proposedKey": "local-oss.wan2.2-ti2v-5b",
+      "match": [
+       "Wan-AI/Wan2.2-TI2V-5B (Comfy-Org repack) + LongLive-Plug LoRAs",
+       "Wan-AI/Wan2.2-TI2V-5B",
+       "wan2.2_ti2v_5B_fp16.safetensors",
+       "wan2.2_ti2v_5B_fp16"
+      ]
+     },
+     "how": "comfyui/.venv python tools-series/wan_batch.py <shots.json>, 3 takes of a scene in one batch so the models load once"
+    },
+    "lipsync": {
+     "task": "lipsync",
+     "profile": "local-free",
+     "gpu": true,
+     "tool": "python",
+     "skill": "production/skills/voice-and-lipsync.md",
+     "model": {
+      "proposedKey": "local-oss.latentsync@1.5",
+      "match": [
+       "ByteDance/LatentSync-1.5",
+       "latentsync-1.5"
+      ]
+     },
+     "how": "bash tools-series/talk.sh <clip 704x1280> <voice padded by voiceAt> <out_1080.mp4>; stop ComfyUI first (RECIPE.md section 2)"
+    },
+    "finish": {
+     "kind": "render",
+     "gpu": false,
+     "tool": "ffmpeg",
+     "how": "bash tools-series/finish_1080.sh <in> <out> 5"
+    }
+   }
+  },
+  "B": {
+   "name": "Qwen4 planning + Qwen-Image-3.0 stills (hosted) + Wan 2.2 TI2V-5B + LatentSync 1.5",
+   "enabled": true,
+   "hosted": true,
+   "planner": "P1",
+   "stages": {
+    "keyframe": {
+     "task": "image.t2i",
+     "profile": "qwen-cloud",
+     "gpu": false,
+     "tool": "api",
+     "skill": "production/skills/still-prompt.md",
+     "model": {
+      "proposedKey": "alibaba.qwen-image@3.0",
+      "match": [
+       "qwen-image-3.0"
+      ]
+     },
+     "how": "Model Studio image generation with the 3 reference images (multimodal-generation endpoint, synchronous)"
+    },
+    "video": "same as A",
+    "lipsync": "same as A",
+    "finish": "same as A"
+   }
+  },
+  "B-local": {
+   "name": "Qwen4-35B-A3B planning + Qwen-Image-2512 open weights + Wan 2.2 TI2V-5B + LatentSync 1.5",
+   "enabled": true,
+   "hosted": false,
+   "planner": "P3",
+   "blockedBy": "Qwen-Image-2512 does not fit this machine now: the ComfyUI fp8 diffusion file is 20.43 GB (nvfp4 19.77 GB, bf16 40.86 GB; Hugging Face tree read 2026-12-17) plus the Qwen2.5-VL-7B fp8 text encoder, 9.38 GB per the lab's research-character-identity-tech.md, against 6.5 GB free on C: (measured 2026-12-17), 15.6 GB RAM and 8 GB VRAM. The local planner P3 does not fit either. See cost.md section 6.",
+   "stages": {
+    "keyframe": {
+     "task": "image.t2i",
+     "profile": "local-free",
+     "gpu": true,
+     "tool": "comfyui",
+     "skill": "production/skills/still-prompt.md",
+     "model": {
+      "proposedKey": "local-oss.qwen-image@2512",
+      "match": [
+       "Qwen/Qwen-Image-2512",
+       "qwen_image_2512_fp8_e4m3fn.safetensors",
+       "qwen-image-2512"
+      ]
+     },
+     "how": "ComfyUI Qwen-Image workflow with the Comfy-Org fp8 file; reference images through Qwen-Image-Edit-2511 if the T2I model takes none (decide at setup and record it)"
+    },
+    "video": "same as A",
+    "lipsync": "same as A",
+    "finish": "same as A"
+   }
+  },
+  "C": {
+   "name": "Qwen4 planning + Qwen-Image-3.0 stills + Wan 3.0 (hosted, image to video, native audio)",
+   "enabled": true,
+   "hosted": true,
+   "planner": "P1",
+   "stages": {
+    "keyframe": "same as B",
+    "video": {
+     "task": "video.i2v",
+     "profile": "qwen-cloud",
+     "gpu": false,
+     "tool": "api",
+     "skill": "production/skills/shoot-shot.md",
+     "model": {
+      "proposedKey": "alibaba.wan@3.0-video",
+      "match": [
+       "wan3.0-video"
+      ]
+     },
+     "how": "DashScope async task: first_frame = the keyframe, duration 3, resolution 720P, ratio 9:16, audio true; poll GET /api/v1/tasks/{id}; download within 24 h"
+    },
+    "lipsync": {
+     "variant": "C+LS",
+     "same": "A",
+     "note": "dialogue only: our LatentSync on the Wan 3.0 picture with the same voice line, after a conform to 704x1280 24 fps. The native-audio take is scored too."
+    },
+    "finish": {
+     "kind": "render",
+     "gpu": false,
+     "tool": "ffmpeg",
+     "how": "conform 720x1280 -> crop 704x1280, fps 24, then tools-series/finish_1080.sh (same as A); audio kept"
+    }
+   }
+  },
+  "D": {
+   "name": "Qwen4 planning + Qwen-Image-3.0 stills + HappyWan (hosted, image to video, native audio)",
+   "enabled": true,
+   "hosted": true,
+   "planner": "P1",
+   "stages": {
+    "keyframe": "same as B",
+    "video": {
+     "task": "video.i2v",
+     "profile": "qwen-cloud",
+     "gpu": false,
+     "tool": "api",
+     "skill": "production/skills/shoot-shot.md",
+     "model": {
+      "proposedKey": "alibaba.happywan@1",
+      "match": [
+       "happywan"
+      ]
+     },
+     "how": "workspace endpoint https://{WorkspaceId}.{region}.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis (HappyWan does not accept the DashScope domain); media first_frame = the keyframe, duration 3, resolution 720P, ratio 9:16, audio true; first_frame cannot be mixed with reference inputs"
+    },
+    "lipsync": {
+     "variant": "D+LS",
+     "same": "A"
+    },
+    "finish": "same as C"
+   }
+  },
+  "C-prime": {
+   "name": "variant of C with wan3.0-video-prime",
+   "enabled": false,
+   "hosted": true,
+   "planner": "P1",
+   "why": "optional tier round: is Prime visibly better? Enable only after the main round and with its own grant",
+   "stages": {
+    "video": {
+     "task": "video.i2v",
+     "profile": "qwen-cloud",
+     "gpu": false,
+     "tool": "api",
+     "model": {
+      "proposedKey": "alibaba.wan@3.0-video-prime",
+      "match": [
+       "wan3.0-video-prime"
+      ]
+     },
+     "how": "as C, with model wan3.0-video-prime; check served_model in the task result (research: Prime may be served and billed as standard)",
+     "skill": "production/skills/shoot-shot.md"
+    }
+   }
+  },
+  "D-prime": {
+   "name": "variant of D with happywan-prime (the API reference calls it the fast version; also 4K and HDR)",
+   "enabled": false,
+   "hosted": true,
+   "planner": "P1",
+   "why": "optional tier round, as C-prime",
+   "stages": {
+    "video": {
+     "task": "video.i2v",
+     "profile": "qwen-cloud",
+     "gpu": false,
+     "tool": "api",
+     "model": {
+      "proposedKey": "alibaba.happywan@1-prime",
+      "match": [
+       "happywan-prime"
+      ]
+     },
+     "how": "as D, with model happywan-prime",
+     "skill": "production/skills/shoot-shot.md"
+    }
+   }
+  }
+ },
+ "extraBlindEntries": {
+  "C+LS": "dialogue scene only: C's picture with our LatentSync and the fixed voice line",
+  "D+LS": "dialogue scene only: D's picture with our LatentSync and the fixed voice line",
+  "PROD": "action scene only: the e01 production select s01a_k2_w2 (same prompts), a calibration clip, never counted as a benchmark take"
+ }
+}

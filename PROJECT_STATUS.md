@@ -13,6 +13,7 @@ _Last updated: 2026-12-17 18:10 (orchestrator, after the account switch)._
 - **Contract:** `packages/contracts`, 866 routes. 264 of them are planned for later waves and refused by the typed client.
 - **Wave 0, backend foundation:** kernel (settings, jobs, rate limits, audit, events, storage, webhooks), accounts, guests, sessions, second factor, approvals, legal texts, data requests, intake of events.
 - **Architecture review and collected requests:** ARCHITECTURE sections 27 and 28, decisions D-022 to D-030.
+- **Brief 7, production without Claude** (D-031 to D-034): `production/` holds a verified registry of 58 models (9 pinned, `docs/research/models-brief7-2026-12.md`), profiles `local-free` (default), `qwen-cloud`, `claude-first`, a router that falls back on quota, billing or outage only, a resumable runner with an append-only journal, spend ledger and GPU lock, 14 provider-neutral skills, `AGENTS.md` and `QWEN.md`, the Character Bible (`docs/series/rang-pepel/CHARACTER_BIBLE.md`) with 40 reference jobs, and the benchmark plan. 91 tests pass. Per item: `production/STATUS.md`. The founder chose free only (D-032), so no hosted model runs; the comparison report does not exist until the benchmark runs after the series.
 
 ## In flight
 
@@ -25,7 +26,7 @@ _2026-12-17 18:00: the second Claude account lost access at about 17:30 (billing
 - **Series «РАНГ: ПЕПЕЛ», episodes 1 to 3**: shoot, edit, critics, reshoot and dubs run as workflow `dastovia-rang-pepel-shoot` (run `wf_96a4983f-c51`, GPU), with output in `C:/project/vyora-lab/episodes/rang-pepel/`.
   - Pre-production of episode 1 is finished (voices, 7 score cues, effects, temp mix).
   - No shot is filmed yet.
-- **Founder brief 7** (models, Character Bible, production without Claude): workflow `dastovia-brief7` (run `wf_ac30af38-c75`) builds the verified registry, the router and resumable runner in `production/`, provider-neutral skills, `AGENTS.md` / `QWEN.md`, the Character Bible and the benchmark plan. No GPU, no downloads, no paid calls. The benchmark itself runs after the series.
+- **Brief 7 after the series:** the 40 character-reference jobs and benchmark arm A wait for the GPU. A free local text model (llama.cpp + Qwen3.5 9B or 4B GGUF) and the open-model arm B-local wait for disk space: C: has about 10 to 12 GB free while the shoot writes.
 
 **If this account stops too:** relaunch the same two scripts from `.claude/workflows/` with the arguments kept in `.dev/resume/` and a resume note. Every agent first checks what already exists.
 

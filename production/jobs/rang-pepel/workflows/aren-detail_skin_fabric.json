@@ -1,0 +1,377 @@
+{
+ "te": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen_3_4b_fp8_mixed.safetensors",
+   "type": "flux2",
+   "device": "default"
+  }
+ },
+ "unet": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "flux-2-klein-4b-fp8.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "vae": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "flux2-vae.safetensors"
+  }
+ },
+ "pos": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "te",
+    0
+   ],
+   "text": "Extreme close-up of the face of the man in image 1, exactly the same face and skin as in images 1 and 2, turned towards the right edge of the picture as in image 1, so the cheek with the silver streak and the jaw with the pale crescent scar fill the picture: the old healed pale crescent scar, light stubble, pores and fine lines of the skin, a few hairs of the narrow silver streak at the temple, and at the lower edge the coarse charcoal wool weave of the torn collar and the brown leather cord. The scar is old, pale and healed, the same colour as the skin or lighter, no red and no blood. Aren Tal, a 29-year-old man, lean and tall, angular face with high cheekbones and a slightly crooked nose, light olive skin, storm-grey eyes, straight dark eyebrows, messy chin-length black hair with one narrow silver streak at the left temple, light stubble, a pale crescent-shaped burn scar along the left side of the jaw, wearing a worn charcoal wool tunic with a torn collar, a cracked iron ring on a brown leather cord around the neck, a dull ash-grey circular mark on the back of the right hand, colour palette of charcoal, ash grey and ember orange. Large soft studio light, shallow depth of field, macro lens, real material texture, photorealistic, no text."
+  }
+ },
+ "r0i": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "kit_aren_three_quarter.png"
+  }
+ },
+ "r0s": {
+  "class_type": "ImageScaleToTotalPixels",
+  "inputs": {
+   "image": [
+    "r0i",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "megapixels": 1.0,
+   "resolution_steps": 16
+  }
+ },
+ "r0e": {
+  "class_type": "VAEEncode",
+  "inputs": {
+   "pixels": [
+    "r0s",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "rl0": {
+  "class_type": "ReferenceLatent",
+  "inputs": {
+   "conditioning": [
+    "pos",
+    0
+   ],
+   "latent": [
+    "r0e",
+    0
+   ]
+  }
+ },
+ "r1i": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "kit_aren_front.png"
+  }
+ },
+ "r1s": {
+  "class_type": "ImageScaleToTotalPixels",
+  "inputs": {
+   "image": [
+    "r1i",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "megapixels": 1.0,
+   "resolution_steps": 16
+  }
+ },
+ "r1e": {
+  "class_type": "VAEEncode",
+  "inputs": {
+   "pixels": [
+    "r1s",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "rl1": {
+  "class_type": "ReferenceLatent",
+  "inputs": {
+   "conditioning": [
+    "rl0",
+    0
+   ],
+   "latent": [
+    "r1e",
+    0
+   ]
+  }
+ },
+ "gd": {
+  "class_type": "CFGGuider",
+  "inputs": {
+   "model": [
+    "unet",
+    0
+   ],
+   "positive": [
+    "rl1",
+    0
+   ],
+   "negative": [
+    "pos",
+    0
+   ],
+   "cfg": 1.0
+  }
+ },
+ "sa": {
+  "class_type": "KSamplerSelect",
+  "inputs": {
+   "sampler_name": "euler"
+  }
+ },
+ "sc": {
+  "class_type": "Flux2Scheduler",
+  "inputs": {
+   "steps": 4,
+   "width": 1088,
+   "height": 1440
+  }
+ },
+ "la": {
+  "class_type": "EmptyFlux2LatentImage",
+  "inputs": {
+   "width": 1088,
+   "height": 1440,
+   "batch_size": 1
+  }
+ },
+ "no0": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 41
+  }
+ },
+ "ks0": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no0",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de0": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks0",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s0": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de0",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/aren_detail_skin_fabric_s41"
+  }
+ },
+ "no1": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 42
+  }
+ },
+ "ks1": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no1",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de1": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks1",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s1": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de1",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/aren_detail_skin_fabric_s42"
+  }
+ },
+ "no2": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 43
+  }
+ },
+ "ks2": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no2",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de2": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks2",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s2": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de2",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/aren_detail_skin_fabric_s43"
+  }
+ },
+ "no3": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 44
+  }
+ },
+ "ks3": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no3",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de3": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks3",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s3": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de3",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/aren_detail_skin_fabric_s44"
+  }
+ }
+}

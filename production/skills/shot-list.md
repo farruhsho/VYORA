@@ -1,0 +1,103 @@
+# Skill: shot list (one card per clip, linted before the GPU starts)
+
+Version 1, 2026-12-17. Sources: `{LAB}/results/rank-methods.md` sections 3-8; `{LAB}/results/RECIPE.md` sections 4 and 8; `{SERIES}/cast/cast.json`; the e01 shot list as it was really shot (`{EP}/takes.md`).
+
+## Purpose
+Turn the script into one complete card per clip, so that the still, the video take, the voice and the edit can each be made without guessing. The keyframe is the cheapest place to fix anything. A card that breaks the lint goes back before the GPU starts.
+
+## Task contract
+- kind `text.screenplay`; `needs.task` `text.screenplay` (structured writing; `text.reasoning` also works); profile `local-free` by default (see write-episode.md about text models on this machine).
+- gpu false; budgetUsd 0.
+
+```json
+{"id": "rang-pepel/e04/shotlist/final", "project": "rang-pepel", "kind": "text.screenplay",
+ "skill": "production/skills/shot-list.md",
+ "needs": {"task": "text.screenplay", "profile": "local-free", "model": null},
+ "inputs": {"files": {"shots": "C:/project/vyora-lab/episodes/rang-pepel/e04/shots.json", "cast": "C:/project/vyora-lab/episodes/rang-pepel/cast/cast.json",
+                      "methods": "C:/project/vyora-lab/results/rank-methods.md"}, "params": {}},
+ "outputs": ["C:/project/vyora-lab/episodes/rang-pepel/e04/shots.json"],
+ "accept": [{"check": "exists"}, {"check": "human", "what": "all keyframe descriptions read in order like a comic: the story is clear"}],
+ "budgetUsd": 0, "gpu": false, "dependsOn": ["rang-pepel/e04/script/draft"]}
+```
+
+## Inputs
+`{EP}/shots.json` with the story fields from [write-episode.md](write-episode.md); `{SERIES}/cast/cast.json` (references, marks sentences, known faults); `{SERIES}/props.json` (master pictures of places and props); RECIPE.md section 8 (what fails).
+
+## Outputs
+`{EP}/shots.json`, complete. Beyond the fields of write-episode.md, each shot carries: `refs` (reference pictures, lab-relative), `generator` (model and mode, e.g. "Wan 2.2 5B, I2V + lip sync"), `takes` (2, or 3 for the hook, burst and cliffhanger), `fallback` (the same beat staged more simply), `voiceText` and `voiceAt` when a line plays, `extraVoices`, and `bibleScene`. These are the fields used in e01. Fill `graphics` and `sound` precisely: the effect and the exact visible event it sits on, and what goes silent.
+
+## Steps
+1. For every clip write the shot card (rank-methods section 4):
+   ```
+   PURPOSE  what the viewer must feel or learn          START  posture, hands, gaze, prop state, screen side at frame 0
+   action   trigger -> one movement -> contact point -> visible result
+   END      state at the last frame (= START of the next clip)
+   LEAKS    for a reaction: emotion + two visible signs + how it settles
+   OTHERS   where the other mouths are                  SEAM   why we cut here: movement, look, sound, interruption
+   sound    effect + the exact visible event it sits on GENERATOR  model, size, frames, seed, takes
+   FALLBACK the same beat, staged more simply, if two takes fail
+   ```
+   Put PURPOSE, START, END, LEAKS, OTHERS and SEAM inside `action`, `sound` or `delivery` when the schema has no field.
+2. Choose the render length per clip. The measured lengths (m) are: 73 frames = 3.04 s (default), 81 frames for a long line, and 97 frames (4.04 s, 207 s render) for a talking close-up, where it was "very good". At 121 frames a new man appears after about frame 80. `seconds` of a clip must fit inside its render after trimming the warm-up.
+3. Choose references per clip (still-prompt.md): 1 = hero `front.png`, 2 = the matching view or emotion (`full_body.png` for wide shots; `three_quarter.png` or `profile.png` when Aren's scar cheek is large), 3 = the place plate (`cast/hall/hall_crystal.png` or `hall_empty.png`, or a prop from `props/`).
+4. Stage around the generator's limits (RECIPE.md section 8):
+   | Fails | Do this |
+   |---|---|
+   | hero turns his back; face gone after about frame 45 | cut there to a close-up from a new still |
+   | new people appear after about frame 80-100 | stay at 73 frames; use 1.5-2.5 s of each take |
+   | action shots get darker and flatter (brightness 66 to 52 in 73 frames) | short cuts; grade each shot to its first frame |
+   | small faces in wide shots are soft | wide shot for action only, emotion in close-ups |
+   | text to video invents new faces | use it only for places, the meter, magic, backs of crowds |
+5. Talking clips (lipVisible): near-frontal face, 280-320 px wide in the 704 frame (a medium close-up), **lips closed in the first frame**, one speaker, and nobody else with a visible frontal mouth. Enter on "п", "б" or "м". Leave at the first silent frame. Loud lines with a wide-open mouth go on the back, the crowd or the meter.
+6. Run `python -I production/skills/tools/lint_shots.py {EP}/shots.json --series {BIBLE}/series.json`, then check the lint table below by eye. Then read all keyframe descriptions in order as a comic.
+
+### Lint (rank-methods section 6): reject the card when
+| Code | Reject when | Do instead |
+|---|---|---|
+| L01 | no verb that changes the picture (blink, breathe, gaze, stand) | give the person something to want |
+| L02 | more than one main action, or 3+ chained verbs | split |
+| L03 | more than two emotion beats in a clip | split, or hide the change in a head turn or a cut |
+| L04 | expression A turns into B on camera | start B after a blink or look down, or cut |
+| L05 | facial beat but the face is under 1/3 of the frame height | closer framing |
+| L06 | close-up, but hands, table and prop must be visible too | move them to an insert |
+| L07 | "crowd", "guards", "onlookers" in focus | 1-2 described individuals, or dark blurred shapes already in the keyframe |
+| L08 | a speaking person plus another frontal face | single |
+| L09 | negative wording, "exactly one", "no cuts" | say what is there |
+| L10 | frozen, motionless, perfectly still, lips pressed shut | name a small action |
+| L11 | eyes snap wide, jaw drops, mouth gapes | small signs (table below) |
+| L12 | vague place: next to, nearby | a landmark in the picture: "left of the pillar" |
+| L13 | numbers for size or distance, angles in degrees | what is cut off, what becomes visible |
+| L14 | two camera moves, or "locked" and "push in" together | one |
+| L15 | an object is named that must not be seen | remove the word everywhere |
+| L16 | clothing or prop state differs from the bible | correct the keyframe, not the text |
+| L17 | readable text, digits or rank letters in the picture | graphics in the edit |
+| L18 | a visible line longer than the clip allows | shorter line or line over the listener |
+| L19 | action after the line in the same clip | next clip; the model keeps the mouth moving to the end |
+| L20 | same size, person and angle as the clip before | change or merge |
+| L21 | liquid spreading, an object splitting, precise finger work | before and after, with a cut |
+| L22 | an old version of a changed instruction is still in the prompt | search the whole prompt before every retake |
+| L23 | a lip-sync shot whose keyframe has "lips parting", "parted lips" or "mouth open" | "lips closed and softly pressed together, the moment before she speaks" (RECIPE.md section 5: LatentSync starts from closed lips) |
+
+Emotions as visible signs (choose two): shame = chin drops, eyes to the floor, hand closes over the torn cloth; anger held back = jaw muscle jumps, nostrils widen, fist closes at his side; contempt = one corner of the mouth, head tilts back; shock = head moves back, breath stops with the shoulders high; fear = swallows, weight to the back foot; awe = lips part, eyes shine, shoulders sink. A reaction reads in 1.5-2 s.
+
+Sequence rules: the end state of clip N is the start state of clip N+1. Neighbours differ in size **and** subject or angle. No more than two calm clips in a row. Plan 2-3 inserts (hand, meter, mark): they rescue the edit. Chaining: by default every clip has its own keyframe. For the same camera again, use one clean frame of an accepted take as the composition picture, at most two links. Never chain last frame to last frame to last frame.
+
+## Prompt template
+```
+Complete the shot list of episode {N} of "{titleRu}". For every clip of {shots_json} write the shot card
+(PURPOSE, START, action, END, LEAKS, OTHERS, SEAM, sound, GENERATOR, FALLBACK) and fill refs, generator, takes, fallback.
+Cast and references: {cast_json_summary}. Known faults of the cast and how to stage around them: {cast_known_faults}.
+Generator limits, measured: {recipe_section_8}. Lint rules: {lint_table}.
+keyframePrompt: framing and lens -> person (block word for word) with body and head direction -> frozen mid-action and hands
+-> what is in front, beside and behind -> light direction, then the style line. motionPrompt: 30-70 words, present tense, no names,
+[who][strong verb + body part + direction] until [contact]. [what it causes]. [one emotion, two signs]. [one camera instruction].
+Return the complete shots.json only.
+```
+
+## Acceptance checks
+- `lint_shots.py` exits 0. Every remaining warning is answered in the card.
+- Every shot has `refs`, `generator`, `takes` and `fallback`. Every lipVisible shot names a closed-lips first frame.
+- Read as a comic, the keyframe descriptions tell the story (human).
+
+## On failure
+A card fails the lint: fix the card, never the lint. The same beat is impossible in two drafts: use its FALLBACK, split it, or move the information to another clip.

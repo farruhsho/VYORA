@@ -1,0 +1,682 @@
+{
+ "schemaVersion": 1,
+ "project": "rang-pepel",
+ "tasks": [
+  {
+   "id": "rang-pepel/bench-2026-12-film/prep/blind-720P-variants",
+   "project": "rang-pepel",
+   "kind": "prep",
+   "skill": "production/skills/model-benchmark.md",
+   "needs": {
+    "task": "prep",
+    "profile": "local-free",
+    "model": null
+   },
+   "inputs": {
+    "files": {
+     "manifest": "C:/project/vyora-lab/bench/2026-12-film/variants/manifest.json"
+    },
+    "params": {
+     "command": [
+      "python",
+      "-I",
+      "{repo}/production/benchmarks/2026-12-film/tools/blind.py",
+      "--manifest",
+      "C:/project/vyora-lab/bench/2026-12-film/variants/manifest.json",
+      "--out",
+      "C:/project/vyora-lab/bench/2026-12-film/variants/blind",
+      "--judges",
+      "3",
+      "--contracts",
+      "{repo}/production/benchmarks/2026-12-film/contracts.720P.variants.judging.json"
+     ],
+     "manifestEntries": [
+      {
+       "pipeline": "A",
+       "scene": "dialogue",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/A/dialogue/t1/lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/A/dialogue/t1/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "A",
+       "scene": "dialogue",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/A/dialogue/t2/lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/A/dialogue/t2/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "A",
+       "scene": "dialogue",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/A/dialogue/t3/lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/A/dialogue/t3/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "A",
+       "scene": "action",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/A/action/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/A/action/t1/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "A",
+       "scene": "action",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/A/action/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/A/action/t2/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "A",
+       "scene": "action",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/A/action/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/A/action/t3/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "A",
+       "scene": "wide",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/A/wide/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/A/wide/t1/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "A",
+       "scene": "wide",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/A/wide/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/A/wide/t2/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "A",
+       "scene": "wide",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/A/wide/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/A/wide/t3/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "B",
+       "scene": "dialogue",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/B/dialogue/t1/lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/B/dialogue/t1/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "B",
+       "scene": "dialogue",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/B/dialogue/t2/lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/B/dialogue/t2/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "B",
+       "scene": "dialogue",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/B/dialogue/t3/lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/B/dialogue/t3/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "B",
+       "scene": "action",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/B/action/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/B/action/t1/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "B",
+       "scene": "action",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/B/action/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/B/action/t2/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "B",
+       "scene": "action",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/B/action/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/B/action/t3/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "B",
+       "scene": "wide",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/B/wide/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/B/wide/t1/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "B",
+       "scene": "wide",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/B/wide/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/B/wide/t2/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "B",
+       "scene": "wide",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/B/wide/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/B/wide/t3/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "C",
+       "scene": "dialogue",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C+LS",
+       "scene": "dialogue",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t1/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t1/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "C",
+       "scene": "dialogue",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C+LS",
+       "scene": "dialogue",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t2/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t2/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "C",
+       "scene": "dialogue",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C+LS",
+       "scene": "dialogue",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t3/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/dialogue/t3/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "C",
+       "scene": "action",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/action/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/action/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C",
+       "scene": "action",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/action/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/action/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C",
+       "scene": "action",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/action/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/action/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C",
+       "scene": "wide",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/wide/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/wide/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C",
+       "scene": "wide",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/wide/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/wide/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C",
+       "scene": "wide",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C/wide/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C/wide/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D",
+       "scene": "dialogue",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D+LS",
+       "scene": "dialogue",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t1/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t1/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "D",
+       "scene": "dialogue",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D+LS",
+       "scene": "dialogue",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t2/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t2/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "D",
+       "scene": "dialogue",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D+LS",
+       "scene": "dialogue",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t3/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/dialogue/t3/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "D",
+       "scene": "action",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/action/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/action/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D",
+       "scene": "action",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/action/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/action/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D",
+       "scene": "action",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/action/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/action/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D",
+       "scene": "wide",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/wide/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/wide/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D",
+       "scene": "wide",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/wide/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/wide/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D",
+       "scene": "wide",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D/wide/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D/wide/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C-prime",
+       "scene": "dialogue",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C-prime+LS",
+       "scene": "dialogue",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t1/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t1/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "C-prime",
+       "scene": "dialogue",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C-prime+LS",
+       "scene": "dialogue",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t2/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t2/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "C-prime",
+       "scene": "dialogue",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C-prime+LS",
+       "scene": "dialogue",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t3/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/dialogue/t3/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "C-prime",
+       "scene": "action",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/action/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/action/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C-prime",
+       "scene": "action",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/action/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/action/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C-prime",
+       "scene": "action",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/action/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/action/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C-prime",
+       "scene": "wide",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/wide/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/wide/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C-prime",
+       "scene": "wide",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/wide/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/wide/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "C-prime",
+       "scene": "wide",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/C-prime/wide/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/C-prime/wide/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D-prime",
+       "scene": "dialogue",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D-prime+LS",
+       "scene": "dialogue",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t1/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t1/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "D-prime",
+       "scene": "dialogue",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D-prime+LS",
+       "scene": "dialogue",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t2/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t2/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "D-prime",
+       "scene": "dialogue",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D-prime+LS",
+       "scene": "dialogue",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t3/ls_lips_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/dialogue/t3/metrics.json",
+       "nativeAudio": false
+      },
+      {
+       "pipeline": "D-prime",
+       "scene": "action",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/action/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/action/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D-prime",
+       "scene": "action",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/action/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/action/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D-prime",
+       "scene": "action",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/action/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/action/t3/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D-prime",
+       "scene": "wide",
+       "take": 1,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/wide/t1/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/wide/t1/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D-prime",
+       "scene": "wide",
+       "take": 2,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/wide/t2/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/wide/t2/metrics.json",
+       "nativeAudio": true
+      },
+      {
+       "pipeline": "D-prime",
+       "scene": "wide",
+       "take": 3,
+       "file": "C:/project/vyora-lab/bench/2026-12-film/D-prime/wide/t3/final_1080.mp4",
+       "metrics": "C:/project/vyora-lab/bench/2026-12-film/D-prime/wide/t3/metrics.json",
+       "nativeAudio": true
+      }
+     ],
+     "calibration": [
+      {
+       "pipeline": "PROD",
+       "scene": "action",
+       "take": 0,
+       "file": "C:/project/vyora-lab/episodes/rang-pepel/e01/clips/s01a_k2_w2/s01a_k2_w2.mp4",
+       "note": "raw 704x1280 production select; blind.py conforms it like every clip"
+      }
+     ]
+    }
+   },
+   "outputs": [
+    "C:/project/vyora-lab/bench/2026-12-film/variants/blind/judge_pack.json",
+    "C:/project/vyora-lab/bench/2026-12-film/variants/blind/SEALED_key.json"
+   ],
+   "accept": [
+    {
+     "check": "exists"
+    }
+   ],
+   "budgetUsd": 0,
+   "gpu": false,
+   "dependsOn": [],
+   "notes": "run after the generation file has finished (done, failed or refused): it collects what exists and lists missing takes as failed"
+  },
+  {
+   "id": "rang-pepel/bench-2026-12-film/qc/human-scores-720P-variants",
+   "project": "rang-pepel",
+   "kind": "qc",
+   "skill": "production/skills/model-benchmark.md",
+   "needs": {
+    "task": "qc",
+    "profile": "local-free",
+    "model": null
+   },
+   "inputs": {
+    "files": {
+     "pack": "C:/project/vyora-lab/bench/2026-12-film/variants/blind/judge_pack.json",
+     "rubric": "production/benchmarks/2026-12-film/rubric.md",
+     "template": "production/benchmarks/2026-12-film/score_sheet.csv"
+    },
+    "params": {
+     "judges": 3,
+     "rounds": [
+      "picture",
+      "audio",
+      "plan"
+     ],
+     "adapter": "none"
+    }
+   },
+   "outputs": [
+    "C:/project/vyora-lab/bench/2026-12-film/variants/scores/score_sheet.csv"
+   ],
+   "accept": [
+    {
+     "check": "human",
+     "what": "three judges, at least one native Russian speaker, each score every blind clip of judge_pack.json in their own play order with rubric.md, into copies of score_sheet.csv, merged into scores/score_sheet.csv; nobody opens SEALED_key.json before the merge"
+    }
+   ],
+   "budgetUsd": 0,
+   "gpu": false,
+   "dependsOn": [
+    "rang-pepel/bench-2026-12-film/prep/blind-720P-variants"
+   ]
+  },
+  {
+   "id": "rang-pepel/bench-2026-12-film/qc/aggregate-720P-variants",
+   "project": "rang-pepel",
+   "kind": "qc",
+   "skill": "production/skills/model-benchmark.md",
+   "needs": {
+    "task": "qc",
+    "profile": "local-free",
+    "model": null
+   },
+   "inputs": {
+    "files": {
+     "scores": "C:/project/vyora-lab/bench/2026-12-film/variants/scores/score_sheet.csv",
+     "key": "C:/project/vyora-lab/bench/2026-12-film/variants/blind/SEALED_key.json"
+    },
+    "params": {
+     "command": [
+      "python",
+      "-I",
+      "{repo}/production/benchmarks/2026-12-film/tools/aggregate.py",
+      "--scores",
+      "C:/project/vyora-lab/bench/2026-12-film/variants/scores/score_sheet.csv",
+      "--key",
+      "C:/project/vyora-lab/bench/2026-12-film/variants/blind/SEALED_key.json",
+      "--journal",
+      "{state}/journal.jsonl",
+      "--out",
+      "C:/project/vyora-lab/bench/2026-12-film/variants/results",
+      "--prefix",
+      "rang-pepel/bench-2026-12-film/"
+     ]
+    }
+   },
+   "outputs": [
+    "C:/project/vyora-lab/bench/2026-12-film/variants/results/results.json",
+    "C:/project/vyora-lab/bench/2026-12-film/variants/results/REPORT.md"
+   ],
+   "accept": [
+    {
+     "check": "exists"
+    },
+    {
+     "check": "human",
+     "what": "the founder reads REPORT.md and picks the cost-quality combination"
+    }
+   ],
+   "budgetUsd": 0,
+   "gpu": false,
+   "dependsOn": [
+    "rang-pepel/bench-2026-12-film/qc/human-scores-720P-variants"
+   ]
+  }
+ ]
+}

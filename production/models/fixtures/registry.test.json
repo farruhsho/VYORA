@@ -1,0 +1,606 @@
+{
+  "schemaVersion": 1,
+  "updated": "2026-12-17",
+  "is_test": true,
+  "note": "Test fixture for production/tests. Not the production registry; prices are invented.",
+  "models": [
+    {
+      "key": "anthropic.claude@test-api",
+      "provider": "anthropic",
+      "family": "claude",
+      "version": "test-api",
+      "providerModelId": "claude-test-model",
+      "modality": "text",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "is_test fixture",
+        "url": "",
+        "commercialUse": "unknown",
+        "conditions": "test data only"
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 1.0,
+          "tier": "",
+          "source": "is_test fixture, not a real price"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 2.0,
+          "tier": "",
+          "source": "is_test fixture, not a real price"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "is_test fixture"
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://example.invalid/is_test-fixture"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "is_test fixture for production/tests only. Prices are invented test numbers, NOT real prices."
+    },
+    {
+      "key": "anthropic.claude-cli@test",
+      "provider": "anthropic",
+      "family": "claude-cli",
+      "version": "test",
+      "providerModelId": "default",
+      "modality": "text",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic"
+      ],
+      "runtime": {
+        "kind": "cli",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "is_test fixture",
+        "url": "",
+        "commercialUse": "unknown",
+        "conditions": "test data only"
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "is_test fixture"
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://example.invalid/is_test-fixture"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "is_test fixture for production/tests only. Prices are invented test numbers, NOT real prices."
+    },
+    {
+      "key": "alibaba.qwen4@test-max",
+      "provider": "alibaba",
+      "family": "qwen4",
+      "version": "test-max",
+      "providerModelId": "qwen-test-max",
+      "modality": "text",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "is_test fixture",
+        "url": "",
+        "commercialUse": "unknown",
+        "conditions": "test data only"
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 0.5,
+          "tier": "",
+          "source": "is_test fixture, not a real price"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 1.5,
+          "tier": "",
+          "source": "is_test fixture, not a real price"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "is_test fixture"
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://example.invalid/is_test-fixture"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "is_test fixture for production/tests only. Prices are invented test numbers, NOT real prices."
+    },
+    {
+      "key": "alibaba.qwen4@test-outside",
+      "provider": "alibaba",
+      "family": "qwen4",
+      "version": "test-outside",
+      "providerModelId": "qwen-test-outside",
+      "modality": "text",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "is_test fixture",
+        "url": "",
+        "commercialUse": "unknown",
+        "conditions": "test data only"
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 0.5,
+          "tier": "",
+          "source": "is_test fixture, not a real price"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 1.5,
+          "tier": "",
+          "source": "is_test fixture, not a real price"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "is_test fixture"
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://example.invalid/is_test-fixture"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "is_test fixture for production/tests only. Prices are invented test numbers, NOT real prices."
+    },
+    {
+      "key": "local-oss.qwen4@test-35b-a3b",
+      "provider": "local-oss",
+      "family": "qwen4",
+      "version": "test-35b-a3b",
+      "providerModelId": "qwen-test-local",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "llama.cpp",
+          "files": []
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "is_test fixture",
+        "url": "",
+        "commercialUse": "unknown",
+        "conditions": "test data only"
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "unknown",
+        "notes": "is_test fixture"
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://example.invalid/is_test-fixture"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "is_test fixture for production/tests only. Prices are invented test numbers, NOT real prices."
+    },
+    {
+      "key": "alibaba.wan@test-3.0",
+      "provider": "alibaba",
+      "family": "wan",
+      "version": "test-3.0",
+      "providerModelId": "wan-test-video",
+      "modality": "video",
+      "tasks": [
+        "video.i2v",
+        "video.t2v"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "is_test fixture",
+        "url": "",
+        "commercialUse": "unknown",
+        "conditions": "test data only"
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.1,
+          "tier": "720p",
+          "source": "is_test fixture, not a real price"
+        },
+        {
+          "unit": "second",
+          "usd": 0.2,
+          "tier": "1080p",
+          "source": "is_test fixture, not a real price"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "is_test fixture"
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://example.invalid/is_test-fixture"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "is_test fixture for production/tests only. Prices are invented test numbers, NOT real prices."
+    },
+    {
+      "key": "alibaba.qwen-image@test-3.0",
+      "provider": "alibaba",
+      "family": "qwen-image",
+      "version": "test-3.0",
+      "providerModelId": "qwen-image-test",
+      "modality": "image",
+      "tasks": [
+        "image.t2i",
+        "image.edit"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "is_test fixture",
+        "url": "",
+        "commercialUse": "unknown",
+        "conditions": "test data only"
+      },
+      "pricing": [
+        {
+          "unit": "image",
+          "usd": 0.05,
+          "tier": "",
+          "source": "is_test fixture, not a real price"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "is_test fixture"
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://example.invalid/is_test-fixture"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "is_test fixture for production/tests only. Prices are invented test numbers, NOT real prices."
+    },
+    {
+      "key": "local-oss.wan@test-2.2",
+      "provider": "local-oss",
+      "family": "wan",
+      "version": "test-2.2",
+      "providerModelId": "wan-test-local",
+      "modality": "video",
+      "tasks": [
+        "video.i2v"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "comfyui",
+          "files": []
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "is_test fixture",
+        "url": "",
+        "commercialUse": "unknown",
+        "conditions": "test data only"
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "unknown",
+        "notes": "is_test fixture"
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://example.invalid/is_test-fixture"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "is_test fixture for production/tests only. Prices are invented test numbers, NOT real prices."
+    }
+  ]
+}

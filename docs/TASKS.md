@@ -81,3 +81,15 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 - [ ] Film branding system: logo, posters, character posters, thumbnails, title cards, press kit per production, with stored asset metadata
 - [ ] Marketing department: 12 agent roles, the 13-step campaign pipeline, platform packages (Instagram, YouTube, TikTok), experiments, marketing analytics
 - [ ] Marketing acceptance test: the 17 deliverables for one finished film, with honest "awaiting configuration" for paid providers and unconnected accounts
+
+## M13: Models and production without Claude (brief 7)
+
+- [x] Verify Qwen4, Qwen-Image-3.0, Wan 2.2, Wan 3.0, HappyWan on official sources (`docs/research/models-brief7-2026-12.md`)
+- [x] Pinned model registry and profiles (`production/models/`)
+- [x] Router with fallback on quota, billing and outage; resumable runner, journal, spend ledger, GPU lock (`production/dastovia_production`, 91 tests)
+- [x] Provider-neutral skills, `production/CONTEXT.md`, `AGENTS.md`, `QWEN.md`
+- [x] Character Bible and 40 reference jobs (`docs/series/rang-pepel/CHARACTER_BIBLE.md`, `production/jobs/rang-pepel/`)
+- [x] Benchmark plan, rubric, contracts, costs (`production/benchmarks/2026-12-film/`)
+- [ ] Run the reference jobs and benchmark arm A after the series (GPU)
+- [ ] Local free text model (llama.cpp + Qwen3.5 GGUF) once disk allows
+- [ ] Comparison report and the choice of the production mix

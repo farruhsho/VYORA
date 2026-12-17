@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "default": "local-free",
+  "profiles": {
+    "local-free": {
+      "text.reasoning": [
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth",
+        "local-oss.qwen3.5@4b-gguf-q4_k_m-unsloth"
+      ],
+      "text.screenplay": [
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth",
+        "local-oss.qwen3.5@4b-gguf-q4_k_m-unsloth"
+      ],
+      "text.critic": [
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth",
+        "local-oss.qwen3.5@4b-gguf-q4_k_m-unsloth"
+      ],
+      "vision.review": [
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth"
+      ],
+      "image.t2i": [
+        "local-oss.flux2@klein-4b-fp8"
+      ],
+      "image.edit": [
+        "local-oss.flux2@klein-4b-fp8"
+      ],
+      "video.i2v": [
+        "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step"
+      ],
+      "video.t2v": [
+        "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step"
+      ],
+      "speech.tts": [
+        "local-oss.qwen3-tts@1.7b-voicedesign-12hz-resharded"
+      ],
+      "speech.stt": [
+        "local-oss.whisper@large-v3-turbo-hf"
+      ],
+      "lipsync": [
+        "local-oss.latentsync@1.5-unet-fp16-local"
+      ],
+      "music": [
+        "local-oss.ace-step@1.5-turbo-comfy-repack"
+      ]
+    },
+    "qwen-cloud": {
+      "text.reasoning": [
+        "alibaba.qwen4@max-2026-11-16",
+        "alibaba.qwen4@35b-a3b-2026-12-04",
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth",
+        "local-oss.qwen3.5@4b-gguf-q4_k_m-unsloth"
+      ],
+      "text.screenplay": [
+        "alibaba.qwen4@max-2026-11-16",
+        "alibaba.qwen4@35b-a3b-2026-12-04",
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth",
+        "local-oss.qwen3.5@4b-gguf-q4_k_m-unsloth"
+      ],
+      "text.critic": [
+        "alibaba.qwen4@max-2026-11-16",
+        "alibaba.qwen4@35b-a3b-2026-12-04",
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth",
+        "local-oss.qwen3.5@4b-gguf-q4_k_m-unsloth"
+      ],
+      "vision.review": [
+        "alibaba.qwen4@max-2026-11-16",
+        "alibaba.qwen4@35b-a3b-2026-12-04",
+        "alibaba.qwen3.8@omni-flash-2026-09-18",
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth"
+      ],
+      "image.t2i": [
+        "alibaba.qwen-image@3.0-2026-08-04"
+      ],
+      "image.edit": [
+        "alibaba.qwen-image@3.0-2026-08-04"
+      ],
+      "video.i2v": [
+        "alibaba.wan@3.0-video-2026-08-24"
+      ],
+      "video.t2v": [
+        "alibaba.wan@3.0-video-2026-08-24"
+      ],
+      "video.r2v": [
+        "alibaba.happywan@2026-12-07"
+      ],
+      "video.extend": [
+        "alibaba.happywan@2026-12-07"
+      ],
+      "video.edit": [
+        "alibaba.happywan@2026-12-07"
+      ],
+      "speech.tts": [
+        "local-oss.qwen3-tts@1.7b-voicedesign-12hz-resharded"
+      ],
+      "speech.stt": [
+        "local-oss.whisper@large-v3-turbo-hf",
+        "alibaba.qwen-audio@3.1-asr-flash-2026-09-21"
+      ],
+      "lipsync": [
+        "local-oss.latentsync@1.5-unet-fp16-local"
+      ],
+      "music": [
+        "local-oss.ace-step@1.5-turbo-comfy-repack"
+      ]
+    },
+    "claude-first": {
+      "text.reasoning": [
+        "anthropic.claude@opus-5-5-cli",
+        "anthropic.claude@opus-5-5",
+        "alibaba.qwen4@max-2026-11-16",
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth",
+        "local-oss.qwen3.5@4b-gguf-q4_k_m-unsloth"
+      ],
+      "text.screenplay": [
+        "anthropic.claude@opus-5-5-cli",
+        "anthropic.claude@opus-5-5",
+        "alibaba.qwen4@max-2026-11-16",
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth",
+        "local-oss.qwen3.5@4b-gguf-q4_k_m-unsloth"
+      ],
+      "text.critic": [
+        "anthropic.claude@opus-5-5-cli",
+        "anthropic.claude@opus-5-5",
+        "alibaba.qwen4@max-2026-11-16",
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth",
+        "local-oss.qwen3.5@4b-gguf-q4_k_m-unsloth"
+      ],
+      "vision.review": [
+        "anthropic.claude@opus-5-5-cli",
+        "anthropic.claude@opus-5-5",
+        "alibaba.qwen4@max-2026-11-16",
+        "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth"
+      ],
+      "image.t2i": [
+        "local-oss.flux2@klein-4b-fp8"
+      ],
+      "image.edit": [
+        "local-oss.flux2@klein-4b-fp8"
+      ],
+      "video.i2v": [
+        "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step"
+      ],
+      "video.t2v": [
+        "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step"
+      ],
+      "speech.tts": [
+        "local-oss.qwen3-tts@1.7b-voicedesign-12hz-resharded"
+      ],
+      "speech.stt": [
+        "local-oss.whisper@large-v3-turbo-hf"
+      ],
+      "lipsync": [
+        "local-oss.latentsync@1.5-unet-fp16-local"
+      ],
+      "music": [
+        "local-oss.ace-step@1.5-turbo-comfy-repack"
+      ]
+    }
+  }
+}

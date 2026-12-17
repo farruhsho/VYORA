@@ -30,3 +30,7 @@ Thumbs.db
 # test artifacts
 playwright-report/
 test-results/
+
+# python
+__pycache__/
+*.pyc

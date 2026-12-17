@@ -1,0 +1,377 @@
+{
+ "te": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen_3_4b_fp8_mixed.safetensors",
+   "type": "flux2",
+   "device": "default"
+  }
+ },
+ "unet": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "flux-2-klein-4b-fp8.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "vae": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "flux2-vae.safetensors"
+  }
+ },
+ "pos": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "te",
+    0
+   ],
+   "text": "The same man as in image 1, exactly the same face, bone structure, hair and clothes. Full-length costume photograph for a dark fantasy film, from the top of the head to the shoes, space above the head and below the shoes, standing, facing the camera, arms relaxed at the sides. The silver streak and the pale crescent scar on the jaw are both on the left side of the picture, exactly as in image 1. The scar is old, pale and healed, the same colour as the skin or lighter, no red and no blood. Aren Tal, a 29-year-old man, lean and tall, angular face with high cheekbones and a slightly crooked nose, light olive skin, storm-grey eyes, straight dark eyebrows, messy chin-length black hair with one narrow silver streak at the left temple, light stubble, a pale crescent-shaped burn scar along the left side of the jaw, wearing a worn charcoal wool tunic with a torn collar, a cracked iron ring on a brown leather cord around the neck, a dull ash-grey circular mark on the back of the right hand, colour palette of charcoal, ash grey and ember orange. Over his shoulders lies a long plain white wool cloak. The knee-long worn charcoal wool tunic has a torn collar and frayed sleeves, held by a wide cracked leather belt, coarse dark grey trousers tucked into old soft knee-high leather boots wrapped with straps, ash on the knees and on the hands. Natural adult proportions, the head is one eighth of the height. Hand-made fantasy costume, no modern clothes. Seamless light grey studio background and floor, large soft light, 50mm lens, photorealistic, no text."
+  }
+ },
+ "r0i": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "kit_aren_full_body.png"
+  }
+ },
+ "r0s": {
+  "class_type": "ImageScaleToTotalPixels",
+  "inputs": {
+   "image": [
+    "r0i",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "megapixels": 1.0,
+   "resolution_steps": 16
+  }
+ },
+ "r0e": {
+  "class_type": "VAEEncode",
+  "inputs": {
+   "pixels": [
+    "r0s",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "rl0": {
+  "class_type": "ReferenceLatent",
+  "inputs": {
+   "conditioning": [
+    "pos",
+    0
+   ],
+   "latent": [
+    "r0e",
+    0
+   ]
+  }
+ },
+ "r1i": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "kit_aren_front.png"
+  }
+ },
+ "r1s": {
+  "class_type": "ImageScaleToTotalPixels",
+  "inputs": {
+   "image": [
+    "r1i",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "megapixels": 1.0,
+   "resolution_steps": 16
+  }
+ },
+ "r1e": {
+  "class_type": "VAEEncode",
+  "inputs": {
+   "pixels": [
+    "r1s",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "rl1": {
+  "class_type": "ReferenceLatent",
+  "inputs": {
+   "conditioning": [
+    "rl0",
+    0
+   ],
+   "latent": [
+    "r1e",
+    0
+   ]
+  }
+ },
+ "gd": {
+  "class_type": "CFGGuider",
+  "inputs": {
+   "model": [
+    "unet",
+    0
+   ],
+   "positive": [
+    "rl1",
+    0
+   ],
+   "negative": [
+    "pos",
+    0
+   ],
+   "cfg": 1.0
+  }
+ },
+ "sa": {
+  "class_type": "KSamplerSelect",
+  "inputs": {
+   "sampler_name": "euler"
+  }
+ },
+ "sc": {
+  "class_type": "Flux2Scheduler",
+  "inputs": {
+   "steps": 4,
+   "width": 1088,
+   "height": 1920
+  }
+ },
+ "la": {
+  "class_type": "EmptyFlux2LatentImage",
+  "inputs": {
+   "width": 1088,
+   "height": 1920,
+   "batch_size": 1
+  }
+ },
+ "no0": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 41
+  }
+ },
+ "ks0": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no0",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de0": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks0",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s0": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de0",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/aren_wardrobe_cloak_s41"
+  }
+ },
+ "no1": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 42
+  }
+ },
+ "ks1": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no1",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de1": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks1",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s1": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de1",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/aren_wardrobe_cloak_s42"
+  }
+ },
+ "no2": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 43
+  }
+ },
+ "ks2": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no2",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de2": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks2",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s2": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de2",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/aren_wardrobe_cloak_s43"
+  }
+ },
+ "no3": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 44
+  }
+ },
+ "ks3": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no3",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de3": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks3",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s3": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de3",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/aren_wardrobe_cloak_s44"
+  }
+ }
+}

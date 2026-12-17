@@ -1,0 +1,5091 @@
+{
+  "schemaVersion": 1,
+  "updated": "2026-12-17",
+  "models": [
+    {
+      "key": "alibaba.qwen4@max-2026-11-16",
+      "provider": "alibaba",
+      "family": "qwen4",
+      "version": "max-2026-11-16",
+      "providerModelId": "qwen4-max",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 1.5,
+          "tier": "Singapore international, 0-1M tokens, thinking or not",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/qwen4-max.md"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 4.5,
+          "tier": "Singapore international, includes chain of thought",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/qwen4-max.md"
+        },
+        {
+          "unit": "1M_input_tokens",
+          "usd": 1.413,
+          "tier": "global scope (Tokyo, Frankfurt, US global, Hong Kong, Singapore global)",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/qwen4-max.md"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 4.24,
+          "tier": "global scope",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/qwen4-max.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": 1000000,
+        "maxOutputTokens": 262144,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/qwen4-max.md",
+        "https://docs.qwencloud.com/changelog/models",
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://github.com/QwenLM/Qwen4",
+        "https://www.alibabacloud.com/help/en/model-studio/base-url"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted only: the Qwen4 README and the model page give no open weights for Qwen4-Max. First listed 2026-11-16 (changelog); qwen4-max-preview retired 2026-11-25 and now routes here. No snapshot id is published: the alias may change under us, so log the served model and re-check the changelog; a changed model gets a new key. Max input 991,808 tokens (983,616 thinking); max output 131,072 non-thinking, 262,144 thinking. Input text, image, video; output text. reasoning_effort low|high|xhigh (default high). Protocols: OpenAI Chat Completions, OpenAI Responses, Anthropic Messages (base .../apps/anthropic), DashScope. Legacy base https://dashscope-intl.aliyuncs.com/compatible-mode/v1 still works (base-url page). Free quota 1M tokens for 90 days, Singapore only: not unlimited. Russian quality not documented: benchmark it. Awaiting configuration until DASHSCOPE key and a paid grant exist."
+    },
+    {
+      "key": "alibaba.qwen4@35b-a3b-2026-12-04",
+      "provider": "alibaba",
+      "family": "qwen4",
+      "version": "35b-a3b-2026-12-04",
+      "providerModelId": "qwen4-35b-a3b",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "open",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 0.06,
+          "tier": "Singapore international, 0-1M tokens",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 0.36,
+          "tier": "Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": 1048576,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.qwencloud.com/changelog/models",
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://huggingface.co/Qwen/Qwen4-35B-A3B"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted copy of the open Qwen/Qwen4-35B-A3B (changelog 2026-12-04). 25x cheaper than qwen4-max on input. Same weights can run locally on a bigger machine (see local-oss.qwen4-35b-a3b entries). Free quota 1M tokens / 90 days in Singapore."
+    },
+    {
+      "key": "alibaba.qwen3.8@flash-2026-08-26",
+      "provider": "alibaba",
+      "family": "qwen3.8",
+      "version": "flash-2026-08-26",
+      "providerModelId": "qwen3.8-flash",
+      "modality": "text",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 0.15,
+          "tier": "Singapore international, 0-1M tokens",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 0.47,
+          "tier": "Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.qwencloud.com/changelog/models",
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Real hosted member of the 'Qwen3.8' line. Context and output limits not read today (null)."
+    },
+    {
+      "key": "alibaba.qwen3.8@omni-flash-2026-09-18",
+      "provider": "alibaba",
+      "family": "qwen3.8",
+      "version": "omni-flash-2026-09-18",
+      "providerModelId": "qwen3.8-omni-flash",
+      "modality": "multimodal",
+      "tasks": [
+        "vision.review",
+        "text.critic"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 0.15,
+          "tier": "Singapore international; cache hit 0.016",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 0.47,
+          "tier": "Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.qwencloud.com/changelog/models",
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted omni model (changelog 2026-09-18, again 2026-12-07). Modalities and limits not read today; candidate for watching dailies with sound."
+    },
+    {
+      "key": "local-oss.qwen4@35b-a3b-gguf-q4_k_m-ggml-org",
+      "provider": "local-oss",
+      "family": "qwen4",
+      "version": "35b-a3b-gguf-q4_k_m-ggml-org",
+      "providerModelId": "ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "llama.cpp",
+          "files": [
+            {
+              "name": "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+              "url": "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF",
+              "sizeGb": 0.01,
+              "sha256": "3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c"
+            },
+            {
+              "name": "Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf",
+              "url": "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF",
+              "sizeGb": 27.99,
+              "sha256": "5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634"
+            },
+            {
+              "name": "Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf",
+              "url": "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF",
+              "sizeGb": 4.9,
+              "sha256": "70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7"
+            },
+            {
+              "name": "mmproj-Qwen4-35B-A3B-Q8_0.gguf",
+              "url": "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF",
+              "sizeGb": 0.61,
+              "sha256": "a9a7a9f782a7865bf7df063814d0c7914d4c726979c397f9bcad7bd8a79cc491"
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": 1048576,
+        "maxOutputTokens": 131072,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 32.9,
+        "fitsThisMachine": "no",
+        "notes": "Files 32.90 GB (3 split files, measured on the HF tree) + 0.61 GB mmproj for images. This machine: C: free 6.4-16 GB during this session, 8 GB VRAM, 15.6 GB RAM with 3.4 GB free at check; no llama.cpp/Ollama/LM Studio installed (install not allowed today). Does not fit. Qwen gives no VRAM or RAM figure. Model is 57B stored params: 35B MoE (3B active) + 20B n-gram 'engram' table + 2B MTP; the engram table is the second-largest file part."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen4-35B-A3B",
+        "https://huggingface.co/api/models/ggml-org/Qwen4-35B-A3B-GGUF/tree/main",
+        "https://huggingface.co/api/models?search=Qwen4-35B-A3B&sort=downloads&direction=-1&limit=60",
+        "https://github.com/QwenLM/Qwen4"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Official llama.cpp-org quantization of the open Qwen4-35B-A3B (Apache-2.0, card). 1,048,576-token native context; card recommends up to 131,072 answer tokens (262,144 reasoning). Needs a llama.cpp build with Qwen4 support (unsloth README points to PR #33626). Candidate for a bigger workstation, not for this laptop. Uncensored/abliterated community re-uploads are excluded on purpose."
+    },
+    {
+      "key": "local-oss.qwen4@35b-a3b-gguf-ud-iq2_xxs-unsloth",
+      "provider": "local-oss",
+      "family": "qwen4",
+      "version": "35b-a3b-gguf-ud-iq2_xxs-unsloth",
+      "providerModelId": "unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "llama.cpp",
+          "files": [
+            {
+              "name": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF",
+              "sizeGb": 11.88,
+              "sha256": "a3279790ac5ed52479275f9d7877f473f98261620541184d51a46d4414e2cc3b"
+            },
+            {
+              "name": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf (engram table)",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF",
+              "sizeGb": 11.52,
+              "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": 1048576,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 23.4,
+        "fitsThisMachine": "no",
+        "notes": "Correction (review 2026-12-17, reading https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main on 2026-12-17): the smallest published set is UD-IQ1_S, 9,752,076,384 + 11,520,258,240 bytes (engram table) = 21.27 GB; a UD-IQ1_M folder also exists, and ggml-org publishes Q2_K at 27.86 GB. This entry (UD-IQ2_XXS) is 11.88 + 11.52 = 23.40 GB, plus 0.90 GB mmproj-F16 for images. Verdict for this machine stays no, for RAM, VRAM and runtime, not only disk: the engram README's '-ot per_layer_token_embd=CPU' keeps the 11.5 GB table in system RAM (about 3-5 GB free here), VRAM is 8 GB, and no llama.cpp, Ollama or LM Studio is installed. Unsloth README claims SSD offload and a 3-bit run on 18 GB RAM via Unsloth Desktop - not tested by us."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF",
+        "https://huggingface.co/api/models/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ2_XXS",
+        "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/raw/main/engram/README.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "2-bit is a large quality loss for screenplay work; listed only to state the lower bound of what Qwen4-35B-A3B needs. Not benchmarked."
+    },
+    {
+      "key": "local-oss.qwen3.5@9b-gguf-q4_k_m-unsloth",
+      "provider": "local-oss",
+      "family": "qwen3.5",
+      "version": "9b-gguf-q4_k_m-unsloth",
+      "providerModelId": "unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "llama.cpp",
+          "files": [
+            {
+              "name": "Qwen3.5-9B-Q4_K_M.gguf",
+              "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
+              "sizeGb": 5.68,
+              "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+            },
+            {
+              "name": "mmproj-F16.gguf (vision)",
+              "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
+              "sizeGb": 0.92,
+              "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f"
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": 262144,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": [
+          "201 languages and dialects (card); Russian not named, test it"
+        ]
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 6.6,
+        "fitsThisMachine": "yes",
+        "notes": "By file size only, not run: 5.68 GB weights + 0.92 GB vision projector fit 8 GB VRAM with a modest context, and fit the disk. While the shoot holds the GPU it would have to run on the CPU (speed not measured). llama.cpp is not installed. NOT INSTALLED ON THIS HOST (2026-12-17): the GGUF file is not downloaded and no llama.cpp, Ollama or LM Studio runtime is installed; the local_openai adapter reports 'awaiting configuration' until LOCAL_LLM_BASE_URL points at a running server. Needs the founder's OK to install and download."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen3.5-9B",
+        "https://huggingface.co/api/models/unsloth/Qwen3.5-9B-GGUF/tree/main",
+        "https://huggingface.co/api/models?author=Qwen&sort=createdAt&direction=-1&limit=120"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "The realistic local Qwen for this laptop. No Qwen3.6/3.7/3.8 model below 27B exists on huggingface.co/Qwen (checked 2026-12-17); Qwen3.5-9B/4B/2B/0.8B (2026-02) are the newest small open Qwen LLMs. Native 262,144 context, extensible to 1,010,000 (card). Community GGUF by Unsloth; Qwen publishes FP8/GPTQ, not GGUF, for Qwen3.5. Quality for Russian screenplay work is unknown: benchmark."
+    },
+    {
+      "key": "local-oss.qwen3.5@4b-gguf-q4_k_m-unsloth",
+      "provider": "local-oss",
+      "family": "qwen3.5",
+      "version": "4b-gguf-q4_k_m-unsloth",
+      "providerModelId": "unsloth/Qwen3.5-4B-GGUF:Q4_K_M",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "llama.cpp",
+          "files": [
+            {
+              "name": "Qwen3.5-4B-Q4_K_M.gguf",
+              "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
+              "sizeGb": 2.74,
+              "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 2.74,
+        "fitsThisMachine": "yes",
+        "notes": "By file size only (2.74 GB), not run. Small enough for CPU-only use while the GPU is busy; speed not measured. NOT INSTALLED ON THIS HOST (2026-12-17): the GGUF file is not downloaded and no llama.cpp, Ollama or LM Studio runtime is installed; the local_openai adapter reports 'awaiting configuration' until LOCAL_LLM_BASE_URL points at a running server. Needs the founder's OK to install and download."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/api/models/unsloth/Qwen3.5-4B-GGUF/tree/main",
+        "https://huggingface.co/api/models?author=Qwen&sort=createdAt&direction=-1&limit=120"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Fallback local LLM. Licence taken as Apache-2.0 from the Qwen3.5 family card (Qwen3.5-9B); the 4B card itself was not opened."
+    },
+    {
+      "key": "local-oss.qwen3.8@27b-bf16",
+      "provider": "local-oss",
+      "family": "qwen3.8",
+      "version": "27b-bf16",
+      "providerModelId": "Qwen/Qwen3.8-27B",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": []
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": 262144,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "no",
+        "notes": "27B dense (28B stored with vision). Even at 4 bits the weights are about 13.5 GB (INFERENCE: 27e9 x 0.5 byte), above 8 GB VRAM and the free RAM."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen3.8-27B",
+        "https://huggingface.co/api/models?author=Qwen&sort=createdAt&direction=-1&limit=120",
+        "https://docs.qwencloud.com/changelog/models"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Python runtime = transformers/vLLM (card). Real open member of the Qwen3.8 line (2026-08-05), Apache-2.0, 'deployment-friendly dense model'. Hosted as qwen3.8-27b (changelog 2026-08-19); hosted price not read."
+    },
+    {
+      "key": "local-oss.qwen3.8@flash-next-bf16",
+      "provider": "local-oss",
+      "family": "qwen3.8",
+      "version": "flash-next-bf16",
+      "providerModelId": "Qwen/Qwen3.8-Flash-Next",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": []
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "qwen-community-1.0",
+        "url": "https://huggingface.co/Qwen/Qwen3.8-Flash-Next",
+        "commercialUse": "unknown",
+        "conditions": "Licence text not read. Not Apache-2.0."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": 262144,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "no",
+        "notes": "125B MoE (6B active) + 51B n-gram embedding + 4B MTP = 180B stored params (card). Far beyond this machine."
+      },
+      "availability": "callable",
+      "status": "unverified",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen3.8-Flash-Next",
+        "https://github.com/QwenLM/Qwen4"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Python runtime = SGLang/KTransformers/vLLM (card). Early preview of the Qwen4 architecture (Qwen4 README). Licence must be read before any use."
+    },
+    {
+      "key": "alibaba.qwen-image@3.0-2026-08-04",
+      "provider": "alibaba",
+      "family": "qwen-image",
+      "version": "3.0-2026-08-04",
+      "providerModelId": "qwen-image-3.0",
+      "modality": "image",
+      "tasks": [
+        "image.t2i",
+        "image.edit"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "image",
+          "usd": 0.03,
+          "tier": "output, 1k or 2k, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "image",
+          "usd": 0.003,
+          "tier": "input image, 1k, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "up to 2048x2048"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": true,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": 3,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://docs.qwencloud.com/changelog/models",
+        "https://www.alibabacloud.com/help/en/model-studio/qwen-image-generation-and-editing-api-reference",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted only: no Qwen-Image-3.0 weights on huggingface.co/Qwen (checked 2026-12-17; newest open are Qwen-Image-2.1 (not Apache-2.0, blocked in our licence audit), Qwen-Image-2512 and Edit-2511). Max 2048x2048, up to 3 reference images, edit supported, no transparency (research M10, read 2026-12-16). Free quota 10 images (Singapore)."
+    },
+    {
+      "key": "alibaba.qwen-image@3.0-pro-2026-08-04",
+      "provider": "alibaba",
+      "family": "qwen-image",
+      "version": "3.0-pro-2026-08-04",
+      "providerModelId": "qwen-image-3.0-pro",
+      "modality": "image",
+      "tasks": [
+        "image.t2i",
+        "image.edit"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "image",
+          "usd": 0.04,
+          "tier": "output 1k, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "image",
+          "usd": 0.075,
+          "tier": "output 2k, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "image",
+          "usd": 0.003,
+          "tier": "input image, 1k",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "up to 2048x2048"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": true,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": 3,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://docs.qwencloud.com/changelog/models",
+        "https://www.alibabacloud.com/help/en/model-studio/qwen-image-generation-and-editing-api-reference",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted only: no Qwen-Image-3.0 weights on huggingface.co/Qwen (checked 2026-12-17; newest open are Qwen-Image-2.1 (not Apache-2.0, blocked in our licence audit), Qwen-Image-2512 and Edit-2511). Max 2048x2048, up to 3 reference images, edit supported, no transparency (research M10, read 2026-12-16). Free quota 10 images (Singapore). Changelog lists -pro again on 2026-12-08: check whether behaviour changed before pinning."
+    },
+    {
+      "key": "local-oss.qwen-image@2512-fp8_e4m3fn-comfy",
+      "provider": "local-oss",
+      "family": "qwen-image",
+      "version": "2512-fp8_e4m3fn-comfy",
+      "providerModelId": "Qwen/Qwen-Image-2512",
+      "modality": "image",
+      "tasks": [
+        "image.t2i"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "comfyui",
+          "files": [
+            {
+              "name": "qwen_image_2512_fp8_e4m3fn.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI",
+              "sizeGb": 20.43,
+              "sha256": null
+            },
+            {
+              "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI",
+              "sizeGb": 9.38,
+              "sha256": null
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "928x1664 (9:16, card example)"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 29.81,
+        "fitsThisMachine": "no",
+        "notes": "20B params; the fp8 diffusion file is 20.43 GB and the Qwen2.5-VL-7B fp8 text encoder adds 9.38 GB (lab results/research-character-identity-tech.md line 44), about 29.8 GB in all - more than free disk now. Would need weight streaming on 8 GB VRAM; not tested."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen-Image-2512",
+        "https://huggingface.co/api/models/Comfy-Org/Qwen-Image_ComfyUI/tree/main/split_files/diffusion_models"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Open, Apache-2.0 text-to-image (December 2025 update). Research names it the self-hosted control for bulk storyboards. Not tested here."
+    },
+    {
+      "key": "local-oss.qwen-image@edit-2511-bf16",
+      "provider": "local-oss",
+      "family": "qwen-image",
+      "version": "edit-2511-bf16",
+      "providerModelId": "Qwen/Qwen-Image-Edit-2511",
+      "modality": "image",
+      "tasks": [
+        "image.edit"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": []
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": true,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "no",
+        "notes": "20B params BF16 (card); same size class as Qwen-Image-2512. Card gives no VRAM figure."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen-Image-Edit-2511"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Python runtime = diffusers (card). Multi-image editing with improved character consistency (card example fuses two person images). Candidate for identity-preserving edits on a bigger GPU."
+    },
+    {
+      "key": "local-oss.flux2@klein-4b-fp8",
+      "provider": "local-oss",
+      "family": "flux2",
+      "version": "klein-4b-fp8",
+      "providerModelId": "black-forest-labs/FLUX.2-klein-4b-fp8",
+      "modality": "image",
+      "tasks": [
+        "image.t2i",
+        "image.edit"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "comfyui",
+          "files": [
+            {
+              "name": "diffusion_models/flux-2-klein-4b-fp8.safetensors",
+              "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8",
+              "sizeGb": 4.07,
+              "sha256": "97ed34fe0567e436200f2faee3939b88f2b5d99f8af2a4dc16532c4245c0ccb6"
+            },
+            {
+              "name": "text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo",
+              "sizeGb": 5.63,
+              "sha256": "72450b19758172c5a7273cf7de729d1c17e7f434a104a00167624cba94f68f15"
+            },
+            {
+              "name": "vae/flux2-vae.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B",
+              "sizeGb": 0.34,
+              "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty. Only the 4B: FLUX.2 klein 9B is under a non-commercial licence."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "1088x1920",
+          "704x1280 first frames"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": true,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 10.04,
+        "fitsThisMachine": "yes",
+        "notes": "Measured: 32-67 s per 1088x1920 still in ComfyUI 0.49 with DynamicVRAM on the 8 GB GPU (RECIPE.md). Card says ~13 GB VRAM for the full model; the fp8 file streams. Local byte counts equal the upstream sizes; local sha256 not recomputed (would compete with the shoot's disk streaming)."
+      },
+      "availability": "callable",
+      "status": "pinned",
+      "benchmark": {
+        "runs": [
+          {
+            "date": "2026-12-17",
+            "what": "1088x1920 still, ComfyUI, this laptop",
+            "result": "32-67 s each",
+            "source": "file:///C:/project/vyora-lab/results/RECIPE.md"
+          }
+        ],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
+        "https://huggingface.co/api/models/black-forest-labs/FLUX.2-klein-4b-fp8/tree/main",
+        "https://huggingface.co/api/models/Comfy-Org/Flux-2-Klein-4B/tree/main/split_files/vae",
+        "https://huggingface.co/api/models/Comfy-Org/Z-Image-Turbo/tree/main/split_files/text_encoders",
+        "file:///C:/project/vyora-lab/results/RECIPE.md",
+        "file:///C:/project/vyora-lab/kit-cinematic/STACK.md",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Every portrait, reference and first frame of РАНГ: ПЕПЕЛ. Card: multi-reference editing; our client passes 1-2 references (STACK.md). Data-use terms of the BFL API do not apply: runs locally."
+    },
+    {
+      "key": "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step",
+      "provider": "local-oss",
+      "family": "wan",
+      "version": "2.2-ti2v-5b-fp16+longlive-4step",
+      "providerModelId": "Wan-AI/Wan2.2-TI2V-5B (Comfy-Org repack) + LongLive-Plug LoRAs",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "comfyui",
+          "files": [
+            {
+              "name": "diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 10.0,
+              "sha256": "456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e"
+            },
+            {
+              "name": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 6.74,
+              "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"
+            },
+            {
+              "name": "vae/wan2.2_vae.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 1.41,
+              "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
+            },
+            {
+              "name": "loras/longlive_plug_wan22_5b_few-step_comfy.safetensors",
+              "url": "https://huggingface.co/Efficient-Large-Model",
+              "sizeGb": 1.29,
+              "sha256": null
+            },
+            {
+              "name": "loras/longlive_plug_wan22_5b_cfg_comfy.safetensors",
+              "url": "https://huggingface.co/Efficient-Large-Model",
+              "sizeGb": 0.64,
+              "sha256": null
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty. LongLive-Plug LoRAs (NVIDIA Efficient-Large-Model) are Apache-2.0; keys were renamed locally (tools-series/lora_to_comfy.py), so their local hashes differ from upstream."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "704x1280 (9:16)",
+          "480x832"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": 5.0
+        },
+        "fps": 24
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 20.08,
+        "fitsThisMachine": "yes",
+        "notes": "Measured on this laptop: 704x1280x73 at 4 steps, cfg 1, shift 5: 34 s sampling per shot in a batch of 3 + 67 s VAE decode (tile 512, 4.9 GB VRAM); plan ~100 s per 3-s shot. Upstream README says 24 GB for its own script; ComfyUI fp8 weight dtype + DynamicVRAM makes it fit 8 GB."
+      },
+      "availability": "callable",
+      "status": "pinned",
+      "benchmark": {
+        "runs": [
+          {
+            "date": "2026-12-17",
+            "what": "704x1280x73, LoRA 4 steps, batch of 3",
+            "result": "34 s sampling per shot + 67 s decode",
+            "source": "file:///C:/project/vyora-lab/results/RECIPE.md"
+          },
+          {
+            "date": "2026-12-17",
+            "what": "704x1280x121, LoRA, single",
+            "result": "249 s; good to about frame 80, then a new person appears",
+            "source": "file:///C:/project/vyora-lab/results/RECIPE.md"
+          },
+          {
+            "date": "2026-12-17",
+            "what": "face similarity (SFace cosine), 704x1280 close-up",
+            "result": "mean 0.54 / min 0.44",
+            "source": "file:///C:/project/vyora-lab/results/RECIPE.md"
+          }
+        ],
+        "summary": null
+      },
+      "sources": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/api/models/Comfy-Org/Wan-2.2/tree/main/split_files/diffusion_models",
+        "https://huggingface.co/api/models/Comfy-Org/Wan-2.2/tree/main/split_files/text_encoders",
+        "https://huggingface.co/api/models/Comfy-Org/Wan-2.2/tree/main/split_files/vae",
+        "file:///C:/project/vyora-lab/results/RECIPE.md",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "The only video generator production uses (RECIPE.md section 1). Native 720p at 24 fps per the Wan README; 73-97 frames used (3-4 s). No audio. Prompt order: action, reaction, camera."
+    },
+    {
+      "key": "local-oss.qwen3-tts@1.7b-voicedesign-12hz-resharded",
+      "provider": "local-oss",
+      "family": "qwen3-tts",
+      "version": "1.7b-voicedesign-12hz-resharded",
+      "providerModelId": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+      "modality": "speech",
+      "tasks": [
+        "speech.tts"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": [
+            {
+              "name": "repos/qwen3-tts/weights/Qwen3-TTS-12Hz-1.7B-VoiceDesign/ (folder, resharded into 6 files)",
+              "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+              "sizeGb": 8.35,
+              "sha256": null
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": true,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": [
+          "zh",
+          "en",
+          "ja",
+          "ko",
+          "de",
+          "fr",
+          "ru",
+          "pt",
+          "es",
+          "it"
+        ]
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 8.35,
+        "fitsThisMachine": "yes",
+        "notes": "Measured: load 12.5-22 s, 10-41 s per line, 4.0-4.5 GB VRAM, about 6.8 GB private RAM after resharding (RECIPE.md section 5). Folder size measured with du; it holds the resharded copy."
+      },
+      "availability": "callable",
+      "status": "pinned",
+      "benchmark": {
+        "runs": [
+          {
+            "date": "2026-12-17",
+            "what": "Russian line, 3 seeds, Whisper check",
+            "result": "all words present; same line 4.4-6.6 s by seed",
+            "source": "file:///C:/project/vyora-lab/results/RECIPE.md"
+          }
+        ],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+        "https://huggingface.co/api/models?author=Qwen&sort=createdAt&direction=-1&limit=120",
+        "file:///C:/project/vyora-lab/results/RECIPE.md",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Voices of Aren, Mira, Gast, Jorn, Ida and the crowd, designed from text only (no real person). Voice identity is locked to these anchors: never swap TTS model inside a series without re-casting."
+    },
+    {
+      "key": "local-oss.latentsync@1.5-unet-fp16-local",
+      "provider": "local-oss",
+      "family": "latentsync",
+      "version": "1.5-unet-fp16-local",
+      "providerModelId": "ByteDance/LatentSync-1.5",
+      "modality": "lipsync",
+      "tasks": [
+        "lipsync"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": [
+            {
+              "name": "models-series/latentsync/latentsync_unet_fp16.safetensors (local fp16 conversion of latentsync_unet.pt)",
+              "url": "https://huggingface.co/ByteDance/LatentSync-1.5",
+              "sizeGb": 2.54,
+              "sha256": null
+            },
+            {
+              "name": "models-series/sd-vae-ft-mse/ (folder)",
+              "url": "https://huggingface.co/stabilityai/sd-vae-ft-mse",
+              "sizeGb": 0.33,
+              "sha256": null
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0 (code) + OpenRAIL++ (weights)",
+        "url": "https://huggingface.co/ByteDance/LatentSync-1.5",
+        "commercialUse": "conditional",
+        "conditions": "Commercial use allowed; the OpenRAIL++ use restrictions apply and must be passed on (lab LICENSES.md). sd-vae-ft-mse MIT 'from memory, check'."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "704-wide source, finished to 1080x1920"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": true,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 2.87,
+        "fitsThisMachine": "yes",
+        "notes": "Measured: 2 min 38 s for 3.7 s of speech, 3.3 GB VRAM; stop ComfyUI first (RAM). Original 5 GB fp32 checkpoint swapped the laptop and was converted to fp16."
+      },
+      "availability": "callable",
+      "status": "pinned",
+      "benchmark": {
+        "runs": [
+          {
+            "date": "2026-12-17",
+            "what": "SyncNet on test line, lower face + lips shut in pauses (talk.sh)",
+            "result": "offset 0, confidence 8.10; lip gap in pauses 0.9/1.6; detail 0.66",
+            "source": "file:///C:/project/vyora-lab/results/RECIPE.md"
+          },
+          {
+            "date": "2026-12-17",
+            "what": "second face with stubble",
+            "result": "lower face 9.54, lips only 7.83",
+            "source": "file:///C:/project/vyora-lab/results/RECIPE.md"
+          }
+        ],
+        "summary": null
+      },
+      "sources": [
+        "file:///C:/project/vyora-lab/results/RECIPE.md",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Run through tools-series/talk.sh (mouth composited back into the sharp original). Near-frontal faces only tested."
+    },
+    {
+      "key": "local-oss.whisper@large-v3-turbo-hf",
+      "provider": "local-oss",
+      "family": "whisper",
+      "version": "large-v3-turbo-hf",
+      "providerModelId": "openai/whisper-large-v3-turbo",
+      "modality": "speech",
+      "tasks": [
+        "speech.stt"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": [
+            {
+              "name": "models-series/whisper-large-v3-turbo/model.safetensors",
+              "url": "https://huggingface.co/openai/whisper-large-v3-turbo",
+              "sizeGb": 1.62,
+              "sha256": null
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "MIT",
+        "url": "https://opensource.org/license/mit",
+        "commercialUse": "yes",
+        "conditions": "Keep the copyright and licence notice with any copy of the weights or code."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": [
+          "multilingual incl. ru (check per language)"
+        ]
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 1.62,
+        "fitsThisMachine": "yes",
+        "notes": "Used for transcripts and word times of every line (lab LICENSES.md). Speed not recorded."
+      },
+      "availability": "callable",
+      "status": "pinned",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md",
+        "file:///C:/project/vyora-lab/toolkit/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Check-only: transcribes each spoken line and the mix (e02/audio/mix/asr_check.json); nothing of it is in the sound."
+    },
+    {
+      "key": "local-oss.whisper@large-v3-turbo-ggml-q5_0",
+      "provider": "local-oss",
+      "family": "whisper",
+      "version": "large-v3-turbo-ggml-q5_0",
+      "providerModelId": "ggerganov/whisper.cpp:ggml-large-v3-turbo-q5_0",
+      "modality": "speech",
+      "tasks": [
+        "speech.stt"
+      ],
+      "runtime": {
+        "kind": "cli",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "open",
+      "license": {
+        "name": "MIT",
+        "url": "https://opensource.org/license/mit",
+        "commercialUse": "yes",
+        "conditions": "Keep the copyright and licence notice with any copy of the weights or code."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 0.57,
+        "fitsThisMachine": "yes",
+        "notes": "574 MB, checksum compared with Hugging Face by the toolkit (toolkit/LICENSES.md); CPU build b5907."
+      },
+      "availability": "callable",
+      "status": "pinned",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "file:///C:/project/vyora-lab/toolkit/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Word timings for captions in the motion kit. Runs as the whisper.cpp program (official Windows CPU build b5907), not a Python runtime; file ggml-large-v3-turbo-q5_0.bin (574 MB) from huggingface.co/ggerganov/whisper.cpp."
+    },
+    {
+      "key": "local-oss.whisper@tiny-openai-pt",
+      "provider": "local-oss",
+      "family": "whisper",
+      "version": "tiny-openai-pt",
+      "providerModelId": "openai/whisper tiny.pt",
+      "modality": "speech",
+      "tasks": [
+        "speech.stt"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": [
+            {
+              "name": "models-series/latentsync/whisper/tiny.pt",
+              "url": "https://github.com/openai/whisper",
+              "sizeGb": null,
+              "sha256": null
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "MIT",
+        "url": "https://opensource.org/license/mit",
+        "commercialUse": "yes",
+        "conditions": "MIT 'from memory, check' in the lab licence file."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "yes",
+        "notes": "CPU in stt.py; audio features inside LatentSync."
+      },
+      "availability": "callable",
+      "status": "pinned",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "file:///C:/project/vyora-lab/results/RECIPE.md",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Rough transcript check (tools-series/stt.py) and LatentSync's audio encoder."
+    },
+    {
+      "key": "local-oss.ace-step@1.5-turbo-comfy-repack",
+      "provider": "local-oss",
+      "family": "ace-step",
+      "version": "1.5-turbo-comfy-repack",
+      "providerModelId": "ACE-Step 1.5 turbo (Comfy-Org repack)",
+      "modality": "music",
+      "tasks": [
+        "music"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "comfyui",
+          "files": [
+            {
+              "name": "diffusion_models/acestep_v1.5_turbo.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files",
+              "sizeGb": 4.79,
+              "sha256": "3f6e0797fad420a39bd33979eb6e840e30989e34a3794e843d23b60ec6e422d7"
+            },
+            {
+              "name": "text_encoders/qwen_1.7b_ace15.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files",
+              "sizeGb": 3.71,
+              "sha256": "ed63e9247d1f55f3ace04fa11e95b085fc82d459c82c5626f0b2e37b91ebd710"
+            },
+            {
+              "name": "text_encoders/qwen_0.6b_ace15.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files",
+              "sizeGb": 1.19,
+              "sha256": "fd4590c82153b8ddb67e15a2e7aaa8afa8b83a858c8a9b82a4831063156aa7a7"
+            },
+            {
+              "name": "vae/ace_1.5_vae.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files",
+              "sizeGb": 0.34,
+              "sha256": "6de92e3a862acd287e08b024ac90f0783a8635451b728721a33ff03565bcb2bb"
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "MIT (authors); repack tagged Apache-2.0",
+        "url": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files",
+        "commercialUse": "yes",
+        "conditions": "Authors say training music was licensed, royalty-free or synthetic; nobody outside can audit that. Label AI music where a store or country asks."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 10.03,
+        "fitsThisMachine": "yes",
+        "notes": "Measured: 21-50 s per 30-s take on a quiet machine, up to 108 s when busy; needs ~14 GB free disk for the page file. WEIGHTS DELETED 2026-12-17 08:55 to free disk; sha256 recorded in STACK.md for an exact re-download. NOT ON THIS HOST NOW: the router's ComfyUI adapter checks runtime.local.files under comfyui/models and reports 'awaiting files' until they are downloaded again (founder's OK and disk needed)."
+      },
+      "availability": "callable",
+      "status": "pinned",
+      "benchmark": {
+        "runs": [
+          {
+            "date": "2026-12-17",
+            "what": "30-s take",
+            "result": "21-50 s quiet, up to 108 s busy; 2 usable stretches of 5-15 s per take",
+            "source": "file:///C:/project/vyora-lab/kit-cinematic/STACK.md"
+          }
+        ],
+        "summary": null
+      },
+      "sources": [
+        "file:///C:/project/vyora-lab/kit-cinematic/STACK.md",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Every musical cue of e01/e02. Pinned by sha256 even though the files are not on disk now."
+    },
+    {
+      "key": "local-oss.musetalk@1.5-v15",
+      "provider": "local-oss",
+      "family": "musetalk",
+      "version": "1.5-v15",
+      "providerModelId": "TMElyralab/MuseTalk musetalkV15/unet.pth",
+      "modality": "lipsync",
+      "tasks": [
+        "lipsync"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": [
+            {
+              "name": "musetalkV15/unet.pth (deleted)",
+              "url": "https://huggingface.co/TMElyralab/MuseTalk",
+              "sizeGb": 3.4,
+              "sha256": null
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "MIT (code); weights: authors allow commercial use but refer to the HDTF data owner",
+        "url": "https://github.com/TMElyralab/MuseTalk",
+        "commercialUse": "conditional",
+        "conditions": "Its stock face parser is trained on CelebAMask-HQ (non-commercial research only): never use that parser."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": true,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 3.4,
+        "fitsThisMachine": "yes",
+        "notes": "5x faster than LatentSync (11-14 s + 13 s load) but worse; weights deleted."
+      },
+      "availability": "callable",
+      "status": "rejected",
+      "benchmark": {
+        "runs": [
+          {
+            "date": "2026-12-17",
+            "what": "SyncNet on the same test line",
+            "result": "offset 0, confidence 5.20; mouth small and pale",
+            "source": "file:///C:/project/vyora-lab/results/RECIPE.md"
+          }
+        ],
+        "summary": null
+      },
+      "sources": [
+        "file:///C:/project/vyora-lab/results/RECIPE.md",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Rejected 2026-12-17: worse mouth than LatentSync and a non-commercial face parser."
+    },
+    {
+      "key": "local-oss.wan@2.2-i2v-a14b-lightx2v-4step-w4a8",
+      "provider": "local-oss",
+      "family": "wan",
+      "version": "2.2-i2v-a14b-lightx2v-4step-w4a8",
+      "providerModelId": "lightx2v/Wan2.2-Distill-Models (re-quantized w4a8 by tools-series/wan14b_fetch.py)",
+      "modality": "video",
+      "tasks": [
+        "video.i2v"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "comfyui",
+          "files": [
+            {
+              "name": "wan2.2_i2v_A14b_high_lightx2v_4step_w4a8.safetensors (not on disk)",
+              "url": "https://huggingface.co/lightx2v/Wan2.2-Distill-Models",
+              "sizeGb": 8.4,
+              "sha256": null
+            },
+            {
+              "name": "wan2.2_i2v_A14b_low_lightx2v_4step_w4a8.safetensors (not on disk)",
+              "url": "https://huggingface.co/lightx2v/Wan2.2-Distill-Models",
+              "sizeGb": 8.4,
+              "sha256": null
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480x832",
+          "576x1024"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": 16
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 16.8,
+        "fitsThisMachine": "no",
+        "notes": "Wan README: single-GPU command needs at least 80 GB VRAM; offload flags exist. Lab: two 8.4 GB w4a8 experts + about 24 GB free for the page file = about 41 GB free disk needed before fetching; not available. Never rendered."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/api/models?author=Wan-AI&sort=createdAt&direction=-1&limit=60",
+        "file:///C:/project/vyora-lab/tools-series/wan14b_batch.py",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Second generator prepared for key shots (wan14b_batch.py), status NOT IN USE. 16 fps native; RIFE to 24 fps."
+    },
+    {
+      "key": "local-oss.wan@2.2-t2v-a14b-fp8_scaled-comfy",
+      "provider": "local-oss",
+      "family": "wan",
+      "version": "2.2-t2v-a14b-fp8_scaled-comfy",
+      "providerModelId": "Wan-AI/Wan2.2-T2V-A14B",
+      "modality": "video",
+      "tasks": [
+        "video.t2v"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "comfyui",
+          "files": [
+            {
+              "name": "wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 14.29,
+              "sha256": "cad711ae211c8b23455ec68cd6a190a33a3d874234a77eb57266d73f8f0e6c9f"
+            },
+            {
+              "name": "wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 14.29,
+              "sha256": "e71b96d7c82e638694c5e7fb98fac4bfb0e4ddc5fbbb4b1df40da8f0f1278a97"
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "720P"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 28.59,
+        "fitsThisMachine": "no",
+        "notes": "Wan README: single-GPU command needs at least 80 GB VRAM; offload flags exist. Two fp8 experts = 28.59 GB: more than free disk."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/api/models/Comfy-Org/Wan-2.2/tree/main/split_files/diffusion_models"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "MoE text-to-video. Not tested."
+    },
+    {
+      "key": "local-oss.wan@2.2-i2v-a14b-fp8_scaled-comfy",
+      "provider": "local-oss",
+      "family": "wan",
+      "version": "2.2-i2v-a14b-fp8_scaled-comfy",
+      "providerModelId": "Wan-AI/Wan2.2-I2V-A14B",
+      "modality": "video",
+      "tasks": [
+        "video.i2v"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "comfyui",
+          "files": [
+            {
+              "name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 14.29,
+              "sha256": "6122e79d55e0f235698d11d657f3b196c5273c830da00b2b013c5a048d5e6a42"
+            },
+            {
+              "name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 14.29,
+              "sha256": "5471a457b6ac404202a5fbe6c11595a3d5641fc766b00f38763f72303fffc21e"
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "720P"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 28.59,
+        "fitsThisMachine": "no",
+        "notes": "Wan README: single-GPU command needs at least 80 GB VRAM; offload flags exist. Two fp8 experts = 28.59 GB: more than free disk."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/api/models/Comfy-Org/Wan-2.2/tree/main/split_files/diffusion_models",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "MoE image-to-video; the lab deleted these weights for lack of disk. Not tested."
+    },
+    {
+      "key": "local-oss.wan@2.2-s2v-14b-fp8_scaled-comfy",
+      "provider": "local-oss",
+      "family": "wan",
+      "version": "2.2-s2v-14b-fp8_scaled-comfy",
+      "providerModelId": "Wan-AI/Wan2.2-S2V-14B",
+      "modality": "video",
+      "tasks": [
+        "video.i2v",
+        "lipsync"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "comfyui",
+          "files": [
+            {
+              "name": "wan2.2_s2v_14B_fp8_scaled.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 16.39,
+              "sha256": "140e75af5534ac3d91e710d9df756f7032addd64b341ba2c1c70e3e6da9aa216"
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "720P"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": true,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 16.39,
+        "fitsThisMachine": "no",
+        "notes": "Wan README: single-GPU command needs at least 80 GB VRAM; offload flags exist. 16.39 GB fp8 plus encoders: more than free disk now."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/api/models/Comfy-Org/Wan-2.2/tree/main/split_files/diffusion_models"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Audio-driven cinematic video from one image + speech audio; length follows the audio. The one open Wan that could replace 'Wan clip + LatentSync' for talking shots: benchmark when disk allows."
+    },
+    {
+      "key": "local-oss.wan@2.2-animate-14b-int8_convrot-comfy",
+      "provider": "local-oss",
+      "family": "wan",
+      "version": "2.2-animate-14b-int8_convrot-comfy",
+      "providerModelId": "Wan-AI/Wan2.2-Animate-14B",
+      "modality": "video",
+      "tasks": [
+        "video.edit"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "comfyui",
+          "files": [
+            {
+              "name": "wan2.2_animate_14B_int8_convrot.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 18.41,
+              "sha256": "419aa0b3d9079a8a39126f2894c3cb2427c288189d2dc8342c61cf0663731cb3"
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": true,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 18.41,
+        "fitsThisMachine": "no",
+        "notes": "No VRAM figure in the README; 18.41 GB file: more than free disk now."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/api/models/Comfy-Org/Wan-2.2/tree/main/split_files/diffusion_models"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Character animation from a driving video, or replacement of a person in a video. Needs consent records for any driving performance."
+    },
+    {
+      "key": "local-oss.wan@2.2-animate-2-14b-base",
+      "provider": "local-oss",
+      "family": "wan",
+      "version": "2.2-animate-2-14b-base",
+      "providerModelId": "Wan-AI/Wan2.2-Animate-2-14B",
+      "modality": "video",
+      "tasks": [
+        "video.edit"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": []
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "720P",
+          "480P"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": true,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "no",
+        "notes": "Defaults tuned for 8x A800 GPUs (card)."
+      },
+      "availability": "callable",
+      "status": "unverified",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Wan-AI/Wan2.2-Animate-2-14B",
+        "https://huggingface.co/api/models?author=Wan-AI&sort=createdAt&direction=-1&limit=60"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Python runtime = the authors' repo or diffusers. Newer open Wan release: inference scripts and weights released 2026-08-07 per the model card (paper 2026-08-08, repo lastModified 2026-08-09; the Hugging Face repo was created 2026-07-14) (review 2026-12-17): end-to-end animation from a reference image + driving video, with text viewpoint control. Base and distilled checkpoints. Not in brief 7 but newer than Animate-14B."
+    },
+    {
+      "key": "alibaba.wan@2.2-i2v-flash-listed-2026-12-17",
+      "provider": "alibaba",
+      "family": "wan",
+      "version": "2.2-i2v-flash-listed-2026-12-17",
+      "providerModelId": "wan2.2-i2v-flash",
+      "modality": "video",
+      "tasks": [
+        "video.i2v"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.015,
+          "tier": "480P, no audio, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.036,
+          "tier": "720P, no audio, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "720P"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted Wan 2.2 (open family, hosted serving). Cheapest image-to-video on the price list. Snapshot id not published. weights set to hosted_only: no source links this hosted id to a published checkpoint, and Wan-AI on Hugging Face has no flash or plus checkpoints (review 2026-12-17); the open Wan 2.2 family is a different, local entry."
+    },
+    {
+      "key": "alibaba.wan@2.2-i2v-plus-listed-2026-12-17",
+      "provider": "alibaba",
+      "family": "wan",
+      "version": "2.2-i2v-plus-listed-2026-12-17",
+      "providerModelId": "wan2.2-i2v-plus",
+      "modality": "video",
+      "tasks": [
+        "video.i2v"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.02,
+          "tier": "480P, no audio, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.1,
+          "tier": "1080P, no audio, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "1080P"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted Wan 2.2 at 1080P. weights set to hosted_only: no source links this hosted id to a published checkpoint, and Wan-AI on Hugging Face has no flash or plus checkpoints (review 2026-12-17); the open Wan 2.2 family is a different, local entry."
+    },
+    {
+      "key": "alibaba.wan@2.2-animate-move-listed-2026-12-17",
+      "provider": "alibaba",
+      "family": "wan",
+      "version": "2.2-animate-move-listed-2026-12-17",
+      "providerModelId": "wan2.2-animate-move",
+      "modality": "video",
+      "tasks": [
+        "video.edit"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.12,
+          "tier": "standard mode, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.18,
+          "tier": "professional mode",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": true,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Performance transfer control model named in research section 7. Needs consent records. weights set to hosted_only: no source links this hosted id to a published checkpoint, and Wan-AI on Hugging Face has no flash or plus checkpoints (review 2026-12-17); the open Wan 2.2 family is a different, local entry."
+    },
+    {
+      "key": "alibaba.wan@3.0-video-2026-08-24",
+      "provider": "alibaba",
+      "family": "wan",
+      "version": "3.0-video-2026-08-24",
+      "providerModelId": "wan3.0-video",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v",
+        "video.r2v",
+        "video.extend",
+        "video.edit"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.05,
+          "tier": "480P, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.1,
+          "tier": "720P, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.2,
+          "tier": "1080P, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.041256,
+          "tier": "480P, global scope",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/wan3-0-video"
+        },
+        {
+          "unit": "second",
+          "usd": 0.082513,
+          "tier": "720P, global scope",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/wan3-0-video"
+        },
+        {
+          "unit": "second",
+          "usd": 0.165025,
+          "tier": "1080P, global scope",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/wan3-0-video"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "720P",
+          "1080P",
+          "9:16"
+        ],
+        "durationSec": {
+          "min": 2,
+          "max": 30
+        },
+        "fps": 30
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": true,
+        "extend": true,
+        "edit": true,
+        "nativeAudio": true,
+        "speech": null,
+        "lipsync": null,
+        "refImagesMax": 10,
+        "languages": null
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.qwencloud.com/changelog/models",
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://www.alibabacloud.com/help/en/model-studio/wan3-0-video",
+        "https://www.alibabacloud.com/help/en/model-studio/wan3-video-generation-api-reference",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted only: Wan-AI on Hugging Face has nothing newer than Wan 2.2, Animate-2 and Wan-Dancer (checked 2026-12-17); no Wan 3.0 weights. Changelog: invite-only 2026-08-06, general availability 2026-08-24 (this settles the preview/GA conflict in research). Duration 2-30 s, 480P-1080P at 30 fps, refs 10 images / 5 videos / 5 audio, native audio, first+last frame, extend and edit (research M1/M2, read 2026-12-16). Async: X-DashScope-Async: enable, poll /api/v1/tasks/{id}; outputs live 24 h; no idempotency key. Free quota 30 s (input+output), Singapore. Input video seconds are billed. Capabilities speech, lipsync and languages are null (unknown): the official pages say only that audio=true adds an audio track; speech, dialogue and languages are undocumented - to be measured in benchmark D dialogue (review 2026-12-17)."
+    },
+    {
+      "key": "alibaba.wan@3.0-video-prime-2026-08-24",
+      "provider": "alibaba",
+      "family": "wan",
+      "version": "3.0-video-prime-2026-08-24",
+      "providerModelId": "wan3.0-video-prime",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v",
+        "video.r2v",
+        "video.extend",
+        "video.edit"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.068,
+          "tier": "480P, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.14,
+          "tier": "720P",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.28,
+          "tier": "1080P",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "720P",
+          "1080P",
+          "9:16"
+        ],
+        "durationSec": {
+          "min": 2,
+          "max": 30
+        },
+        "fps": 30
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": true,
+        "extend": true,
+        "edit": true,
+        "nativeAudio": true,
+        "speech": null,
+        "lipsync": null,
+        "refImagesMax": 10,
+        "languages": null
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.qwencloud.com/changelog/models",
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://www.alibabacloud.com/help/en/model-studio/wan3-0-video",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted only: Wan-AI on Hugging Face has nothing newer than Wan 2.2, Animate-2 and Wan-Dancer (checked 2026-12-17); no Wan 3.0 weights. Changelog: invite-only 2026-08-06, general availability 2026-08-24 (this settles the preview/GA conflict in research). Duration 2-30 s, 480P-1080P at 30 fps, refs 10 images / 5 videos / 5 audio, native audio, first+last frame, extend and edit (research M1/M2, read 2026-12-16). Async: X-DashScope-Async: enable, poll /api/v1/tasks/{id}; outputs live 24 h; no idempotency key. Research: Prime may be served and billed as standard - check served_model in the response. Capabilities speech, lipsync and languages are null (unknown): the official pages say only that audio=true adds an audio track; speech, dialogue and languages are undocumented - to be measured in benchmark D dialogue (review 2026-12-17). Its prices come from the registry build and were not re-read on 2026-12-17 (bench review)."
+    },
+    {
+      "key": "alibaba.happywan@2026-12-07",
+      "provider": "alibaba",
+      "family": "happywan",
+      "version": "2026-12-07",
+      "providerModelId": "happywan",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v",
+        "video.r2v",
+        "video.extend",
+        "video.edit"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.05,
+          "tier": "480P input or output, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/happywan"
+        },
+        {
+          "unit": "second",
+          "usd": 0.1,
+          "tier": "720P, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/happywan"
+        },
+        {
+          "unit": "second",
+          "usd": 0.2,
+          "tier": "1080P, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/happywan"
+        },
+        {
+          "unit": "second",
+          "usd": 0.041256,
+          "tier": "480P, global scope (Tokyo, Frankfurt, Virginia, Hong Kong)",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/happywan"
+        },
+        {
+          "unit": "second",
+          "usd": 0.082513,
+          "tier": "720P, global scope",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/happywan"
+        },
+        {
+          "unit": "second",
+          "usd": 0.165025,
+          "tier": "1080P, global scope",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/happywan"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "720P",
+          "1080P",
+          "9:16"
+        ],
+        "durationSec": {
+          "min": 2,
+          "max": 45
+        },
+        "fps": 24
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": true,
+        "extend": true,
+        "edit": true,
+        "nativeAudio": true,
+        "speech": null,
+        "lipsync": null,
+        "refImagesMax": 50,
+        "languages": null
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.qwencloud.com/changelog/models",
+        "https://www.alibabacloud.com/help/en/model-studio/happywan",
+        "https://www.alibabacloud.com/help/en/model-studio/happywan-video-generation-api-reference",
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Verified 2026-12-17 on the API reference: models happywan (standard), happywan-prime (fast, + 4K and HDR), happywan-prime-us. Endpoint {WorkspaceId}.ap-southeast-1.maas.aliyuncs.com; the DashScope domain is NOT supported. Async only (X-DashScope-Async: enable). Up to 50 reference images, 10 videos, 10 audio clips (70 inputs; videos and audio max 45 s each in total). Duration 2-45 s integer or -1 (intelligent; required for edit). 24 fps. Ratios adaptive, 21:9, 16:9, 4:3, 1:1, 3:4, 9:16. first_frame/last_frame cannot be mixed with references. extend: reference_video only; edit: reference_video + prompt (+ refs). audio=true by default adds an audio track; speech, dialogue and their languages are NOT documented - benchmark Russian. watermark default false. video_url and task_id live 24 h. No weights published (none on Hugging Face). A general web search finds little, but the Qwen Cloud changelog (2026-12-07) and the Model Studio pages confirm it exists. Input video is billed at the same per-second rate as output. Capabilities speech, lipsync and languages are null (unknown): the official pages say only that audio=true adds an audio track; speech, dialogue and languages are undocumented - to be measured in benchmark D dialogue (review 2026-12-17)."
+    },
+    {
+      "key": "alibaba.happywan@prime-2026-12-07",
+      "provider": "alibaba",
+      "family": "happywan",
+      "version": "prime-2026-12-07",
+      "providerModelId": "happywan-prime",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v",
+        "video.r2v",
+        "video.extend",
+        "video.edit"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.068,
+          "tier": "480P output, Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.14,
+          "tier": "720P output",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.28,
+          "tier": "1080P output",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.51,
+          "tier": "4K output",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.59,
+          "tier": "4K HDR output",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.0408,
+          "tier": "480P input video",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.084,
+          "tier": "720P input video",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.168,
+          "tier": "1080P input video",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "second",
+          "usd": 0.31,
+          "tier": "4K input video",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "720P",
+          "1080P",
+          "4K",
+          "9:16"
+        ],
+        "durationSec": {
+          "min": 2,
+          "max": 45
+        },
+        "fps": 24
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": true,
+        "extend": true,
+        "edit": true,
+        "nativeAudio": true,
+        "speech": null,
+        "lipsync": null,
+        "refImagesMax": 50,
+        "languages": null
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.qwencloud.com/changelog/models",
+        "https://www.alibabacloud.com/help/en/model-studio/happywan-video-generation-api-reference",
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Verified 2026-12-17 on the API reference: models happywan (standard), happywan-prime (fast, + 4K and HDR), happywan-prime-us. Endpoint {WorkspaceId}.ap-southeast-1.maas.aliyuncs.com; the DashScope domain is NOT supported. Async only (X-DashScope-Async: enable). Up to 50 reference images, 10 videos, 10 audio clips (70 inputs; videos and audio max 45 s each in total). Duration 2-45 s integer or -1 (intelligent; required for edit). 24 fps. Ratios adaptive, 21:9, 16:9, 4:3, 1:1, 3:4, 9:16. first_frame/last_frame cannot be mixed with references. extend: reference_video only; edit: reference_video + prompt (+ refs). audio=true by default adds an audio track; speech, dialogue and their languages are NOT documented - benchmark Russian. watermark default false. video_url and task_id live 24 h. No weights published (none on Hugging Face). A general web search finds little, but the Qwen Cloud changelog (2026-12-07) and the Model Studio pages confirm it exists. Price-page column headings for input/output are not printed; the split above follows the page's row order. Capabilities speech, lipsync and languages are null (unknown): the official pages say only that audio=true adds an audio track; speech, dialogue and languages are undocumented - to be measured in benchmark D dialogue (review 2026-12-17). Its prices come from the registry build and were not re-read on 2026-12-17 (bench review)."
+    },
+    {
+      "key": "alibaba.happyhorse@1.1-i2v-2026-06-22",
+      "provider": "alibaba",
+      "family": "happyhorse",
+      "version": "1.1-i2v-2026-06-22",
+      "providerModelId": "happyhorse-1.1-i2v",
+      "modality": "video",
+      "tasks": [
+        "video.i2v"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.07,
+          "tier": "480P, Singapore",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.14,
+          "tier": "720P",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.18,
+          "tier": "1080P",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "720P",
+          "1080P"
+        ],
+        "durationSec": {
+          "min": 3,
+          "max": 15
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": true,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/happyhorse-image-to-video-api-reference",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md",
+        "https://docs.qwencloud.com/changelog/models"
+      ],
+      "lastVerified": "2026-12-16",
+      "notes": "Copied from docs/research/models-video-image-2026-12.md (verified there 2026-12-16); NOT re-verified on 2026-12-17. Visible watermark ON by default: send watermark=false."
+    },
+    {
+      "key": "alibaba.happyhorse@1.1-r2v-2026-06-22",
+      "provider": "alibaba",
+      "family": "happyhorse",
+      "version": "1.1-r2v-2026-06-22",
+      "providerModelId": "happyhorse-1.1-r2v",
+      "modality": "video",
+      "tasks": [
+        "video.r2v"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.07,
+          "tier": "480P, Singapore",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.14,
+          "tier": "720P",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.18,
+          "tier": "1080P",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480P",
+          "720P",
+          "1080P"
+        ],
+        "durationSec": {
+          "min": 3,
+          "max": 15
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": true,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": true,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": 9,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/happyhorse-reference-to-video-api-reference",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-16",
+      "notes": "Copied from docs/research/models-video-image-2026-12.md (verified there 2026-12-16); NOT re-verified on 2026-12-17. Visible watermark ON by default: send watermark=false."
+    },
+    {
+      "key": "bytedance.seedance@2.5-260628",
+      "provider": "bytedance",
+      "family": "seedance",
+      "version": "2.5-260628",
+      "providerModelId": "dreamina-seedance-2-5-260628",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v",
+        "video.r2v",
+        "video.extend",
+        "video.edit"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [
+          "BytePlus Asia-Pacific"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "BytePlus AI Services terms",
+        "url": "https://docs.byteplus.com/en/docs/legal/AI-Services-terms",
+        "commercialUse": "yes",
+        "conditions": "Served by BytePlus ModelArk. You own the output; no training unless you agree (as read 2026-12-16). Realistic faces only from its trusted sources (Seedream 5.0 t2i, same account, 30 days)."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.103,
+          "tier": "480p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.231,
+          "tier": "720p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.569,
+          "tier": "1080p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.914,
+          "tier": "4k",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480p",
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "durationSec": {
+          "min": 4,
+          "max": 30
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": true,
+        "extend": true,
+        "edit": true,
+        "nativeAudio": true,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": 30,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.byteplus.com/docs/en/modelark/seedance-2-5.md",
+        "https://docs.byteplus.com/docs/en/modelark/model-pricing.md",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-16",
+      "notes": "Copied from docs/research/models-video-image-2026-12.md (verified there 2026-12-16); NOT re-verified on 2026-12-17. Activation needs balance, savings plan or resource pack >= $30. Face filter may refuse our AI-made characters."
+    },
+    {
+      "key": "kling.kling@4.0-omni",
+      "provider": "kling",
+      "family": "kling",
+      "version": "4.0-omni",
+      "providerModelId": "/omni-video/kling-4.0",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v",
+        "video.r2v",
+        "video.edit"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [
+          "Singapore"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Kling API terms",
+        "url": "https://kling.ai/document-api",
+        "commercialUse": "yes",
+        "conditions": "Output yours, commercial use not restricted; no training (research S32)."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.157,
+          "tier": "720p, no input video",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.235,
+          "tier": "1080p, no input video",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.549,
+          "tier": "4k, no input video",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.282,
+          "tier": "1080p with input video (effective minimum)",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "durationSec": {
+          "min": 3,
+          "max": 30
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": true,
+        "extend": false,
+        "edit": true,
+        "nativeAudio": true,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": 10,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://kling.ai/document-api/api/video/4-0/video-omni.md",
+        "https://kling.ai/document-api/pricing/base/video.md",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-16",
+      "notes": "Copied from docs/research/models-video-image-2026-12.md (verified there 2026-12-16); NOT re-verified on 2026-12-17. API id is a path. Successor kling-4.5-preview (3-45 s, no references)."
+    },
+    {
+      "key": "google.veo@3.1-generate-001",
+      "provider": "google",
+      "family": "veo",
+      "version": "3.1-generate-001",
+      "providerModelId": "veo-3.1-generate-001",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v",
+        "video.extend"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [
+          "us-central1 (Agent Platform)"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Google Cloud terms",
+        "url": "https://cloud.google.com/terms",
+        "commercialUse": "unknown",
+        "conditions": "No ownership claim (research S11); commercialUse null in research."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.4,
+          "tier": "1080p with audio (unit printed as '1 count', unconfirmed)",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.6,
+          "tier": "4k with audio, unconfirmed unit",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "durationSec": {
+          "min": 4,
+          "max": 8
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": false,
+        "extend": true,
+        "edit": false,
+        "nativeAudio": true,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": 3,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/veo/3-1-generate",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-16",
+      "notes": "Copied from docs/research/models-video-image-2026-12.md (verified there 2026-12-16); NOT re-verified on 2026-12-17. Provisioned throughput, not pay-as-you-go, per the page; Gemini API version shut down 2026-10-22; retires 2027-05-04 or later. Prompt camera control English only."
+    },
+    {
+      "key": "pixverse.pixverse@v7",
+      "provider": "pixverse",
+      "family": "pixverse",
+      "version": "v7",
+      "providerModelId": "v7",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v",
+        "video.r2v"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "PixVerse platform terms",
+        "url": "https://pixverse.ai/en/pixverse-platform-terms-of-service",
+        "commercialUse": "yes",
+        "conditions": "Commercial use 'not restricted' (research M56); training use n/d."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.0356,
+          "tier": "480p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.0711,
+          "tier": "720p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.1422,
+          "tier": "1080p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.2667,
+          "tier": "2k",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "480p",
+          "720p",
+          "1080p",
+          "2k"
+        ],
+        "durationSec": {
+          "min": 3,
+          "max": 60
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": true,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": true,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": 30,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.platform.pixverse.ai/pixverse-api-pricing-2394995m0.md",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-16",
+      "notes": "Copied from docs/research/models-video-image-2026-12.md (verified there 2026-12-16); NOT re-verified on 2026-12-17. Top of Artificial Analysis T2V-with-audio board on 2026-12-16 (Elo 1209), which decides nothing for 9:16 identity work."
+    },
+    {
+      "key": "lightricks.ltx@2.5-pro",
+      "provider": "lightricks",
+      "family": "ltx",
+      "version": "2.5-pro",
+      "providerModelId": "ltx-2-5-pro",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "gated",
+      "license": {
+        "name": "LTX-2 weights licence (hosted API terms not read)",
+        "url": "https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2_x",
+        "commercialUse": "conditional",
+        "conditions": "Weights: no claim on output, paid licence needed from $10M annual revenue, AI marking may not be removed (research M60). Hosted API terms not read."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.12,
+          "tier": "720p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.17,
+          "tier": "1080p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.25,
+          "tier": "1440p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.39,
+          "tier": "4k",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "720p",
+          "1080p",
+          "1440p",
+          "4k"
+        ],
+        "durationSec": {
+          "min": 6,
+          "max": 10
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": true,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.ltx.io/models/ltx-2-5.md",
+        "https://docs.ltx.io/pricing.md",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-16",
+      "notes": "Copied from docs/research/models-video-image-2026-12.md (verified there 2026-12-16); NOT re-verified on 2026-12-17. Weights gated on Hugging Face; size and fit for this laptop not checked. Async API has an Idempotency-Key."
+    },
+    {
+      "key": "lightricks.ltx@2.5-fast",
+      "provider": "lightricks",
+      "family": "ltx",
+      "version": "2.5-fast",
+      "providerModelId": "ltx-2-5-fast",
+      "modality": "video",
+      "tasks": [
+        "video.t2v",
+        "video.i2v"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "gated",
+      "license": {
+        "name": "LTX-2 weights licence (hosted API terms not read)",
+        "url": "https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2_x",
+        "commercialUse": "conditional",
+        "conditions": "Weights: no claim on output, paid licence needed from $10M annual revenue, AI marking may not be removed (research M60). Hosted API terms not read."
+      },
+      "pricing": [
+        {
+          "unit": "second",
+          "usd": 0.09,
+          "tier": "720p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.13,
+          "tier": "1080p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.19,
+          "tier": "1440p",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        },
+        {
+          "unit": "second",
+          "usd": 0.3,
+          "tier": "4k",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "720p",
+          "1080p",
+          "1440p",
+          "4k"
+        ],
+        "durationSec": {
+          "min": 6,
+          "max": 20
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": true,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": true,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://docs.ltx.io/models/ltx-2-5.md",
+        "https://docs.ltx.io/pricing.md",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-video-image-2026-12.md"
+      ],
+      "lastVerified": "2026-12-16",
+      "notes": "Copied from docs/research/models-video-image-2026-12.md (verified there 2026-12-16); NOT re-verified on 2026-12-17. Weights gated on Hugging Face; size and fit for this laptop not checked. Async API has an Idempotency-Key."
+    },
+    {
+      "key": "local-oss.qwen3-tts@1.7b-base-12hz",
+      "provider": "local-oss",
+      "family": "qwen3-tts",
+      "version": "1.7b-base-12hz",
+      "providerModelId": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+      "modality": "speech",
+      "tasks": [
+        "speech.tts"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": [
+            {
+              "name": "speaker encoder only (24 MB kept); main weights deleted",
+              "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+              "sizeGb": 0.03,
+              "sha256": null
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": true,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": [
+          "zh",
+          "en",
+          "ja",
+          "ko",
+          "de",
+          "fr",
+          "ru",
+          "pt",
+          "es",
+          "it"
+        ]
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 4.5,
+        "fitsThisMachine": "yes",
+        "notes": "Was run for the method comparison on this laptop; 4.5 GB deleted afterwards."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+        "file:///C:/project/vyora-lab/kit-cinematic/STACK.md",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Zero-shot (cloning) variant. Lost the comparison to VoiceDesign continuation; only its speaker encoder is used, for QC."
+    },
+    {
+      "key": "local-oss.qwen3-asr@1.7b-hf",
+      "provider": "local-oss",
+      "family": "qwen3-asr",
+      "version": "1.7b-hf",
+      "providerModelId": "Qwen/Qwen3-ASR-1.7B",
+      "modality": "speech",
+      "tasks": [
+        "speech.stt"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": []
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": [
+          "30 languages incl. ru, plus 22 Chinese dialects"
+        ]
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "unknown",
+        "notes": "2B stored params; card gives no VRAM figure and recommends vLLM (Linux-first). Not tried."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen3-ASR-1.7B",
+        "https://huggingface.co/api/models?author=Qwen&sort=createdAt&direction=-1&limit=120"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Python runtime = qwen-asr package (vLLM backend recommended). Official open Qwen ASR (2026-01). Timestamps through Qwen3-ForcedAligner-0.6B (11 languages). Alternative to Whisper for the line check."
+    },
+    {
+      "key": "local-oss.qwen3-omni@30b-a3b-instruct-bf16",
+      "provider": "local-oss",
+      "family": "qwen3-omni",
+      "version": "30b-a3b-instruct-bf16",
+      "providerModelId": "Qwen/Qwen3-Omni-30B-A3B-Instruct",
+      "modality": "multimodal",
+      "tasks": [
+        "vision.review",
+        "speech.stt"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": []
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": true,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": [
+          "speech out: en, zh, fr, de, ru, it, es, pt, ja, ko"
+        ]
+      },
+      "hardware": {
+        "minVramGb": 78.85,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "no",
+        "notes": "Card: theoretical minimum 78.85 GB GPU memory for a 15-s video in BF16."
+      },
+      "availability": "callable",
+      "status": "rejected",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Python runtime = transformers/vLLM. Rejected for this machine (memory). The hosted qwen3.8-omni-flash covers the same job. Newest open Omni is still Qwen3-Omni (2025-09)."
+    },
+    {
+      "key": "alibaba.qwen-audio@3.1-tts-flash-2026-10-12",
+      "provider": "alibaba",
+      "family": "qwen-audio",
+      "version": "3.1-tts-flash-2026-10-12",
+      "providerModelId": "qwen-audio-3.1-tts-flash",
+      "modality": "speech",
+      "tasks": [
+        "speech.tts"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 0.23,
+          "tier": "Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 1.87,
+          "tier": "Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": true,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": [
+          "en",
+          "ru",
+          "hi",
+          "zh",
+          "it",
+          "de",
+          "es",
+          "fr",
+          "ar",
+          "tr",
+          "kk",
+          "ja",
+          "ko"
+        ]
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://docs.qwencloud.com/changelog/models",
+        "https://docs.qwencloud.com/developer-guides/speech/tts-models",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-voice-music-2026-12.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted successor line of CosyVoice/Qwen-TTS. Languages are for cloned voices (research V18, 2026-12-16). Free quota 1M tokens."
+    },
+    {
+      "key": "alibaba.qwen-audio@3.1-tts-plus-2026-10-21",
+      "provider": "alibaba",
+      "family": "qwen-audio",
+      "version": "3.1-tts-plus-2026-10-21",
+      "providerModelId": "qwen-audio-3.1-tts-plus",
+      "modality": "speech",
+      "tasks": [
+        "speech.tts"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "1K_chars",
+          "usd": 0.03,
+          "tier": "Singapore international; page states $0.30 per 10,000 characters",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": true,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": [
+          "en",
+          "zh",
+          "ja",
+          "ko",
+          "ru",
+          "fr",
+          "de",
+          "es",
+          "it",
+          "ar"
+        ]
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://docs.qwencloud.com/changelog/models",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/models-voice-music-2026-12.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Top provider-voice Elo on Artificial Analysis 2026-12-16 (research). Free quota 10,000 characters."
+    },
+    {
+      "key": "alibaba.qwen-audio@3.1-asr-flash-2026-09-21",
+      "provider": "alibaba",
+      "family": "qwen-audio",
+      "version": "3.1-asr-flash-2026-09-21",
+      "providerModelId": "qwen-audio-3.1-asr-flash",
+      "modality": "speech",
+      "tasks": [
+        "speech.stt"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1",
+        "regions": [
+          "ap-southeast-1 (Singapore, international)",
+          "global scope: Tokyo, Frankfurt, Virginia, Hong Kong"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Alibaba Cloud International Website Product Terms of Service, section 4.48 (hosted Model Studio)",
+        "url": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service",
+        "commercialUse": "conditional",
+        "conditions": "As read on 2026-12-16 (research M8, engineer not lawyer): Alibaba claims no ownership of inputs or outputs; outputs may be used commercially but not to train a competing model; label AI output where law requires; no training on customer data without consent. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 0.15,
+          "tier": "Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 0.47,
+          "tier": "Singapore international",
+          "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+        }
+      ],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://docs.qwencloud.com/changelog/models"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Hosted ASR. Languages not read today. Free quota 1M tokens."
+    },
+    {
+      "key": "anthropic.claude@opus-5-5",
+      "provider": "anthropic",
+      "family": "claude",
+      "version": "opus-5-5",
+      "providerModelId": "claude-opus-5-5",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://api.anthropic.com/v1/messages",
+        "regions": [
+          "global"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Anthropic Commercial Terms of Service (API) / plan terms (Claude Code CLI)",
+        "url": "https://www.anthropic.com/legal/commercial-terms",
+        "commercialUse": "conditional",
+        "conditions": "Text output for our own product use; terms not re-read today. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 4.0,
+          "tier": "Claude API, base",
+          "source": "https://platform.claude.com/docs/en/about-claude/models/overview.md"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 20.0,
+          "tier": "Claude API, base",
+          "source": "https://platform.claude.com/docs/en/about-claude/models/overview.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": 1000000,
+        "maxOutputTokens": 128000,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://platform.claude.com/docs/en/about-claude/models/overview.md",
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/audio-lipsync-llm.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Provider anthropic_api. The id is a pinned snapshot (models overview). Retirement not sooner than 2027-09-22. Batch 50% off. Thinking adaptive; set effort explicitly. Key only from ANTHROPIC_API_KEY or .env.production.local; without it: awaiting configuration."
+    },
+    {
+      "key": "anthropic.claude@opus-5-5-cli",
+      "provider": "anthropic",
+      "family": "claude",
+      "version": "opus-5-5-cli",
+      "providerModelId": "claude-opus-5-5",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "cli",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Anthropic Commercial Terms of Service (API) / plan terms (Claude Code CLI)",
+        "url": "https://www.anthropic.com/legal/commercial-terms",
+        "commercialUse": "conditional",
+        "conditions": "Text output for our own product use; terms not re-read today. Not legal clearance."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": 1000000,
+        "maxOutputTokens": 128000,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "pinned",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://platform.claude.com/docs/en/about-claude/models/overview.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Provider claude_cli: Claude Code run headless with --model claude-opus-5-5. The per-call cost is unknown (journaled as 0 with the CLI's own total_cost_usd kept as reportedCostUsd, an informational figure). How it is billed depends on the login method, which the models page does not document: with a subscription login it uses the plan's limits; an API key or a cloud provider switch in the environment would bill per token. The adapter therefore strips ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL, the Bedrock/Vertex/Foundry switches, cloud credentials and every other *KEY/TOKEN/SECRET* variable from the child (only CLAUDE_CODE_OAUTH_TOKEN passes), so this route can only use the signed-in plan. If the account has extra usage (usage credits) enabled, usage past the plan limit may be billed: keep it off, or the founder decides. The plan limit can run out mid-task - the reason for brief 7. Production uses this today: the dastovia-rang-pepel workflows run on it. On 2026-12-17 the headless CLI was not logged in on this machine."
+    },
+    {
+      "key": "anthropic.claude@sonnet-5-5",
+      "provider": "anthropic",
+      "family": "claude",
+      "version": "sonnet-5-5",
+      "providerModelId": "claude-sonnet-5-5",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://api.anthropic.com/v1/messages",
+        "regions": [
+          "global"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Anthropic Commercial Terms of Service (API) / plan terms (Claude Code CLI)",
+        "url": "https://www.anthropic.com/legal/commercial-terms",
+        "commercialUse": "conditional",
+        "conditions": "Text output for our own product use; terms not re-read today. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 2.0,
+          "tier": "Claude API, base",
+          "source": "https://platform.claude.com/docs/en/about-claude/models/overview.md"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 10.0,
+          "tier": "Claude API, base",
+          "source": "https://platform.claude.com/docs/en/about-claude/models/overview.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": 1000000,
+        "maxOutputTokens": 128000,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://platform.claude.com/docs/en/about-claude/models/overview.md",
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/audio-lipsync-llm.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Provider anthropic_api. The id is a pinned snapshot (models overview). Retirement not sooner than 2027-09-28. Batch 50% off. Thinking adaptive; set effort explicitly. Key only from ANTHROPIC_API_KEY or .env.production.local; without it: awaiting configuration."
+    },
+    {
+      "key": "anthropic.claude@sonnet-5-5-cli",
+      "provider": "anthropic",
+      "family": "claude",
+      "version": "sonnet-5-5-cli",
+      "providerModelId": "claude-sonnet-5-5",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "cli",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Anthropic Commercial Terms of Service (API) / plan terms (Claude Code CLI)",
+        "url": "https://www.anthropic.com/legal/commercial-terms",
+        "commercialUse": "conditional",
+        "conditions": "Text output for our own product use; terms not re-read today. Not legal clearance."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": 1000000,
+        "maxOutputTokens": 128000,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://platform.claude.com/docs/en/about-claude/models/overview.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Provider claude_cli: Claude Code run headless with --model claude-sonnet-5-5. Billed against the owner's Claude plan quota, not per token: per-call cost is unknown (log null), and the quota can run out mid-task - the reason for brief 7. "
+    },
+    {
+      "key": "anthropic.claude@haiku-5-5",
+      "provider": "anthropic",
+      "family": "claude",
+      "version": "haiku-5-5",
+      "providerModelId": "claude-haiku-5-5",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": "https://api.anthropic.com/v1/messages",
+        "regions": [
+          "global"
+        ],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Anthropic Commercial Terms of Service (API) / plan terms (Claude Code CLI)",
+        "url": "https://www.anthropic.com/legal/commercial-terms",
+        "commercialUse": "conditional",
+        "conditions": "Text output for our own product use; terms not re-read today. Not legal clearance."
+      },
+      "pricing": [
+        {
+          "unit": "1M_input_tokens",
+          "usd": 0.1,
+          "tier": "Claude API, base, prompts up to 100K tokens",
+          "source": "https://platform.claude.com/docs/en/about-claude/models/overview.md"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 0.5,
+          "tier": "Claude API, base, prompts up to 100K tokens",
+          "source": "https://platform.claude.com/docs/en/about-claude/models/overview.md"
+        },
+        {
+          "unit": "1M_input_tokens",
+          "usd": 0.5,
+          "tier": "prompts over 100K tokens",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/audio-lipsync-llm.md"
+        },
+        {
+          "unit": "1M_output_tokens",
+          "usd": 2.5,
+          "tier": "prompts over 100K tokens",
+          "source": "https://github.com/farruhsho/VYORA/blob/main/docs/research/audio-lipsync-llm.md"
+        }
+      ],
+      "limits": {
+        "contextTokens": 1000000,
+        "maxOutputTokens": 128000,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://platform.claude.com/docs/en/about-claude/models/overview.md",
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://github.com/farruhsho/VYORA/blob/main/docs/research/audio-lipsync-llm.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Provider anthropic_api. The id is a pinned snapshot (models overview). Retirement not sooner than 2027-10-07. Batch 50% off. Thinking adaptive; set effort explicitly. Key only from ANTHROPIC_API_KEY or .env.production.local; without it: awaiting configuration."
+    },
+    {
+      "key": "anthropic.claude@haiku-5-5-cli",
+      "provider": "anthropic",
+      "family": "claude",
+      "version": "haiku-5-5-cli",
+      "providerModelId": "claude-haiku-5-5",
+      "modality": "multimodal",
+      "tasks": [
+        "text.reasoning",
+        "text.screenplay",
+        "text.critic",
+        "vision.review"
+      ],
+      "runtime": {
+        "kind": "cli",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "hosted_only",
+      "license": {
+        "name": "Anthropic Commercial Terms of Service (API) / plan terms (Claude Code CLI)",
+        "url": "https://www.anthropic.com/legal/commercial-terms",
+        "commercialUse": "conditional",
+        "conditions": "Text output for our own product use; terms not re-read today. Not legal clearance."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": 1000000,
+        "maxOutputTokens": 128000,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "callable",
+      "status": "candidate",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://platform.claude.com/docs/en/about-claude/models/overview.md"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "Provider claude_cli: Claude Code run headless with --model claude-haiku-5-5. Billed against the owner's Claude plan quota, not per token: per-call cost is unknown (log null), and the quota can run out mid-task - the reason for brief 7. "
+    },
+    {
+      "key": "alibaba.qwen@4.5-not-found",
+      "provider": "alibaba",
+      "family": "qwen",
+      "version": "4.5-not-found",
+      "providerModelId": "qwen4.5",
+      "modality": "text",
+      "tasks": [
+        "text.reasoning"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "none",
+      "license": {
+        "name": "",
+        "url": "",
+        "commercialUse": "unknown",
+        "conditions": ""
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "not_found",
+      "status": "rejected",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/api/models?author=Qwen&sort=createdAt&direction=-1&limit=120",
+        "https://docs.qwencloud.com/changelog/models",
+        "https://github.com/QwenLM/Qwen4"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "No 'Qwen 4.5' on huggingface.co/Qwen (API search returned []), in the Qwen4 README or the Qwen Cloud changelog (checked 2026-12-17). The router must refuse this key."
+    },
+    {
+      "key": "alibaba.qwen@2.2-not-found",
+      "provider": "alibaba",
+      "family": "qwen",
+      "version": "2.2-not-found",
+      "providerModelId": "qwen2.2",
+      "modality": "text",
+      "tasks": [
+        "text.reasoning"
+      ],
+      "runtime": {
+        "kind": "api",
+        "endpoint": null,
+        "regions": [],
+        "local": null
+      },
+      "weights": "none",
+      "license": {
+        "name": "",
+        "url": "",
+        "commercialUse": "unknown",
+        "conditions": ""
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [],
+        "durationSec": {
+          "min": null,
+          "max": null
+        },
+        "fps": null
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": false,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": null,
+        "fitsThisMachine": "n/a",
+        "notes": "Hosted API: runs on the provider."
+      },
+      "availability": "not_found",
+      "status": "rejected",
+      "benchmark": {
+        "runs": [],
+        "summary": null
+      },
+      "sources": [
+        "https://huggingface.co/api/models?author=Qwen&sort=createdAt&direction=-1&limit=120",
+        "https://docs.qwencloud.com/changelog/models",
+        "https://github.com/QwenLM/Qwen4"
+      ],
+      "lastVerified": "2026-12-17",
+      "notes": "No 'Qwen 2.2' on huggingface.co/Qwen (API search returned []) or in the changelog. Probably a mix-up with Wan 2.2. The router must refuse this key."
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+> **Stale since 2026-12-17.** Read `PROJECT_STATUS.md` and `NEXT_STEPS.md` instead; this file is kept for history.
+
 # VYORA — handoff to the next Claude session or account
 
 _Written 2026-12-16 by session 1, just before its usage limit ran out. The founder is switching to another Claude account ("ultra"). Ultracode workflows are expected._

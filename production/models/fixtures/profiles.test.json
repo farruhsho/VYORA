@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "default": "test-local",
+  "is_test": true,
+  "profiles": {
+    "test-text": {
+      "text.reasoning": [
+        "anthropic.claude@test-api",
+        "alibaba.qwen4@test-max",
+        "local-oss.qwen4@test-35b-a3b"
+      ]
+    },
+    "test-two": {
+      "text.reasoning": [
+        "anthropic.claude@test-api",
+        "alibaba.qwen4@test-max"
+      ]
+    },
+    "test-cli": {
+      "text.reasoning": [
+        "anthropic.claude-cli@test",
+        "local-oss.qwen4@test-35b-a3b"
+      ]
+    },
+    "test-video": {
+      "video.i2v": [
+        "alibaba.wan@test-3.0"
+      ],
+      "image.t2i": [
+        "alibaba.qwen-image@test-3.0"
+      ]
+    },
+    "test-local": {
+      "text.reasoning": [
+        "local-oss.qwen4@test-35b-a3b"
+      ],
+      "text.screenplay": [
+        "local-oss.qwen4@test-35b-a3b"
+      ],
+      "video.i2v": [
+        "local-oss.wan@test-2.2"
+      ]
+    }
+  }
+}

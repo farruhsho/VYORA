@@ -31,3 +31,12 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **Local databases** `app_dev` and `app_test` had the encoding WIN1251 and no table. Recreated in UTF-8 with `db:setup`.
 - **Found by the new tests:** in the trigger for ads without a proof a table alias had the name of a variable, so an allowed network could never have opened an episode. Fixed before the migration was committed. All functions were searched for the same mistake: no other.
 - **Tests:** RESULTS
+
+## 2026-12-18: brief 7, production without Claude
+
+- **Brief 7** saved as `docs/FOUNDER_BRIEF_7_MODELS_INDEPENDENCE.md`; decisions D-031 to D-034. The founder chose free only (D-032) after first approving USD 50.
+- **Facts checked 2026-12-17:** Qwen4-Max, Qwen-Image-3.0 and -Pro, Wan 3.0 and Prime, HappyWan and Prime are hosted only. Qwen4-35B-A3B is open (Apache-2.0) but its smallest GGUF set is 21.27 GB and does not fit this laptop. "Qwen 4.5" and "Qwen 2.2" do not exist. The newest small open Qwen text models are Qwen3.5 9B and 4B.
+- **Workflow `dastovia-brief7`** (run `wf_ac30af38-c75`, 8 agents): registry (58 models), profiles, router and runner (`production/dastovia_production`, `production/dp.py`), skills, Character Bible, benchmark plan; adversarial code and fact reviews (40 findings), all critical and major fixed.
+- **Files:** `production/**`, `AGENTS.md`, `QWEN.md`, `docs/research/models-brief7-2026-12.md`, `docs/series/rang-pepel/CHARACTER_BIBLE.md`, `.gitignore` (Python caches).
+- **Tests:** `python -m unittest discover -s production/tests -t production`: 91 OK. `python production/dp.py validate`: exit 0 (registry, profiles, authorizations, 7 tasks files).
+- **Not done:** no hosted call (free only, no key); no local text model (no runtime, no disk); the comparison report waits for the benchmark after the series.

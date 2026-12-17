@@ -1,0 +1,67 @@
+{
+ "schemaVersion": 1,
+ "created": "2026-12-17",
+ "root": "C:/project/vyora-lab",
+ "files": {
+  "episodes/rang-pepel/cast/mira/awe.png": {
+   "sha256": "9d360fb25d1954e264d74498d78c7767dd7c7220827ec56b032a8784211e71c9",
+   "bytes": 2479977
+  },
+  "episodes/rang-pepel/cast/mira/front.png": {
+   "sha256": "8ec3adcb7f0beeefc98fb0b064588d54ede7fa8001ec362e7e8194c02a072c43",
+   "bytes": 2375177
+  },
+  "episodes/rang-pepel/props/hall_dark.png": {
+   "sha256": "ecfc699928fb0a7540f1a1502d2613a2a5adb0b06e223afe84955a3ee9fceb6c",
+   "bytes": 3441344
+  },
+  "episodes/rang-pepel/e01/audio/voice/s11a_mira.wav": {
+   "sha256": "ceb71032e88b8a325d01b186ef42293bd67c4f68d3beb309d959066ef7c08896",
+   "bytes": 381276
+  },
+  "episodes/rang-pepel/cast/aren/three_quarter.png": {
+   "sha256": "ffdf3df733e5c51b47f29669da41f3118c74666b07451b2b966b3fa318fb50f1",
+   "bytes": 2556309
+  },
+  "episodes/rang-pepel/cast/aren/anger.png": {
+   "sha256": "a3798ec41d27cb9b6ff5339d389034a058641de52c1c37abc7682f0cb746ed55",
+   "bytes": 2553359
+  },
+  "episodes/rang-pepel/props/crystal_lit.png": {
+   "sha256": "27af1c4122fa30391ed2c3ca751e073b4010022c2d86394817876d33104dd136",
+   "bytes": 3623604
+  },
+  "episodes/rang-pepel/cast/aren/front.png": {
+   "sha256": "022844443494f677dc269fa79e9663ffc285b72c3bf7390a9e6e487bc49c0eb6",
+   "bytes": 1980561
+  },
+  "episodes/rang-pepel/e01/clips/s01a_k2_w2/s01a_k2_w2.mp4": {
+   "sha256": "209ea3dcc8e4c08186c04d97cfb559f4d9feaddd133daeca053558c5f726b6de",
+   "bytes": 5557825
+  },
+  "episodes/rang-pepel/e01/keys/s01a_s2.png": {
+   "sha256": "a26d26f8050c13d9c028a12ec3a5a04faac0d8ca3c6daa302fbff87af9950dca",
+   "bytes": 2747203
+  },
+  "episodes/rang-pepel/cast/aren/full_body.png": {
+   "sha256": "54e1b70a59d049bc328abcdcf46d68eeb8a5346de7b95f43b11265dd77dffcdc",
+   "bytes": 3110298
+  },
+  "episodes/rang-pepel/cast/mira/full_body.png": {
+   "sha256": "c5d76accff779137814f34f731935258b769ec9ded234f15b52464c5fe8206cf",
+   "bytes": 2868693
+  },
+  "episodes/rang-pepel/e01/audio/voice/s03a_mira.wav": {
+   "sha256": "dc1faaf6ce330136d9fb00e18e00e4a6399e059ee9357238bd91db9ad49d1ff1",
+   "bytes": 412956
+  },
+  "episodes/rang-pepel/voices/aren/anchor.wav": {
+   "sha256": "4102fe43123095d49ace85bdf78dffd778337c60118a52f7cb269d803b7ccb5e",
+   "bytes": 982700
+  },
+  "episodes/rang-pepel/voices/mira/anchor.wav": {
+   "sha256": "6133b815a56515d08fc44c8be7fafe8746ba3391fc39af9a8fc3f3381a0f8484",
+   "bytes": 769214
+  }
+ }
+}

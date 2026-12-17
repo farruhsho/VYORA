@@ -1,0 +1,365 @@
+{
+ "schemaVersion": 1,
+ "benchmark": "2026-12-film",
+ "series": "rang-pepel",
+ "titleRu": "РАНГ: ПЕПЕЛ",
+ "created": "2026-12-17",
+ "frozen": true,
+ "note": "Frozen inputs: every pipeline gets exactly these texts and files. Paths are relative to the media lab (C:/project/vyora-lab). Change nothing after the first generation; a change means a new benchmark.",
+ "sourcesSha256": {
+  "docs/series/rang-pepel/series.json": "bb3128912a6ce2888c45809047493d177e29343cbddd5c8e9fc8100107cb5897",
+  "episodes/rang-pepel/e01/shots.json": "203c6be8fe1ae5852c303bea359f8405c70d486e259745c2f48856f51baa5948",
+  "episodes/rang-pepel/e01/keys/s11a_s3.json": "bd3f5023f91031bc232a8a3b71c762935882552ab2c9763d348d40ad2de85e4b",
+  "episodes/rang-pepel/e01/keys/s01a_s2.json": "4ca64547dd9b22e45cd84facb0d00c7b1603e866361db4ddce9d4db451fab3ef",
+  "episodes/rang-pepel/e01/clips/s01a_k2_w2/s01a_k2_w2.json": "3761215689f2f72c0a9a263e48d2aef53b0feab40acdbfd4648110dcc56d928b"
+ },
+ "common": {
+  "aspect": "9:16",
+  "takesPerScene": 3,
+  "seeds": [
+   1,
+   2,
+   3
+  ],
+  "keyframe": {
+   "w": 960,
+   "h": 1696,
+   "note": "the size the e01 shoot uses for FLUX.2 klein stills"
+  },
+  "generate": {
+   "local": {
+    "w": 704,
+    "h": 1280,
+    "frames": 73,
+    "fps": 24,
+    "steps": 4,
+    "cfg": 1.0,
+    "shift": 5,
+    "sampler": "euler",
+    "scheduler": "simple",
+    "loras": [
+     "longlive_plug_wan22_5b_few-step_comfy",
+     "longlive_plug_wan22_5b_cfg_comfy"
+    ],
+    "source": "C:/project/vyora-lab/results/RECIPE.md section 1 and 4"
+   },
+   "hosted": {
+    "durationSec": 3,
+    "resolution": "720P",
+    "ratio": "9:16",
+    "audio": true,
+    "negativePrompt": null,
+    "promptRewrite": "off wherever the API offers automatic prompt rewriting (identical text for every pipeline)",
+    "note": "3 s is the shortest whole-second length that covers the judged window; 1080P only in the optional tier round"
+   }
+  },
+  "judgedWindow": {
+   "startSec": 0.0,
+   "durationSec": 3.0,
+   "fps": 24,
+   "frames": 72,
+   "rule": "every delivered take is cut mechanically to its first 3.0 s; no editor picks an in-point"
+  },
+  "deliver": {
+   "w": 1080,
+   "h": 1920,
+   "fps": 24
+  },
+  "negativePrompt": null,
+  "filmSuffix": "Cinematic film scene, realistic physics, natural motion.",
+  "style": "Photorealistic live-action dark fantasy film still, large-format cinema camera, 40mm lens, shallow depth of field, volumetric haze, cold blue shadows against a warm ember key light, natural skin texture with visible pores, real fabric, fine film grain, vertical 9:16 composition, no text, no lettering, no watermark."
+ },
+ "scenes": [
+  {
+   "id": "dialogue",
+   "title": "Мира, крупный план с репликой",
+   "type": "dialogue close-up, lip sync required",
+   "source": {
+    "episode": "e01",
+    "shot": "s11a",
+    "bibleScene": null,
+    "productionKeyframePrompt": "episodes/rang-pepel/e01/keys/s11a_s3.json",
+    "why": "near-frontal speaking face of the female lead, a smooth face (talk.sh default mode, the case RECIPE.md measured), hard single-source light and tears: the hardest test of realism and lip sync in episode 1; every input already exists"
+   },
+   "targetSec": 3.0,
+   "editSec": 2.5,
+   "screenplay": {
+    "whatRu": "Она одна слышала, что он просил всех отойти. Слёзы, стыд за весь зал и изумление.",
+    "speaker": "mira",
+    "lineRu": "Арен… ты ведь просил отойти.",
+    "delivery": "На выдохе, с виной за всех. Не упрёк.",
+    "soundRu": "Их тема, та же нота, что в s05b, теперь выше. Осколки звенят.",
+    "framing": "крупный, почти фронтально",
+    "camera": "Почти неподвижная"
+   },
+   "characters": [
+    {
+     "id": "mira",
+     "nameRu": "Мира Ланн",
+     "age": 28,
+     "canonicalFace": "episodes/rang-pepel/cast/mira/front.png",
+     "look": "Mira Lann, a 28-year-old woman, oval face with soft full cheeks and a strong chin, deep brown skin, large amber eyes, a small mole under the right eye, thick natural black curls pinned up with two loose strands",
+     "wardrobe": "wearing a fitted emerald green velvet coat with a high collar and a silver leaf brooch on the left side of the chest, a softly glowing silver leaf-shaped mark on the back of the right hand, colour palette of emerald, silver and warm brown",
+     "identityMarks": [
+      "large amber eyes",
+      "small mole under the right eye",
+      "thick natural black curls pinned up with two loose strands",
+      "deep brown skin",
+      "oval face with soft full cheeks and a strong chin"
+     ],
+     "wardrobeChecklist": [
+      "fitted emerald green velvet coat with a high collar",
+      "silver leaf brooch on the left side of the chest",
+      "softly glowing silver leaf-shaped mark on the back of the right hand"
+     ]
+    }
+   ],
+   "location": {
+    "nameRu": "Зал Рангов во тьме, белый свет от Арена",
+    "text": "Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. The hall has sunk into darkness, the low stone pedestal in the centre is broken and empty, pale crystal shards glimmer on the marble.",
+    "light": "hard white light from the left is the only light; weak silver glow from below on the chin"
+   },
+   "refs": [
+    "episodes/rang-pepel/cast/mira/awe.png",
+    "episodes/rang-pepel/cast/mira/front.png",
+    "episodes/rang-pepel/props/hall_dark.png"
+   ],
+   "shotList": [
+    {
+     "shot": 1,
+     "framing": "close-up, near-frontal, frame ends at the collarbones",
+     "camera": "almost locked, holds close",
+     "beats": [
+      {
+       "t": 0.0,
+       "what": "tears standing in her eyes, looking just past the lens to the left"
+      },
+      {
+       "t": 0.1,
+       "what": "she whispers the line; a tear slides down her cheek"
+      },
+      {
+       "t": 2.75,
+       "what": "line ends; brows lift in amazement, she leans towards the light"
+      }
+     ]
+    }
+   ],
+   "prompts": {
+    "keyframe": "Tight close-up portrait: her face fills the upper half of the picture, the frame ends at the collarbones. The woman is the same person as in images 1 and 2: exactly the same face, hair and clothes. One small mole under the eye, no other marks. The place is the hall in image 3. Close-up, near-frontal, hands below the frame. Hard white light from the left is the only light, everything else is darkness. The woman's face is close to the light, a weak silver glow from below on her chin, tears standing in her eyes, eyes looking just past the lens toward the left edge of the picture, lips closed and softly pressed together, the moment before she speaks. Mira Lann, a 28-year-old woman, oval face with soft full cheeks and a strong chin, deep brown skin, large amber eyes, a small mole under the right eye, thick natural black curls pinned up with two loose strands, wearing a fitted emerald green velvet coat with a high collar and a silver leaf brooch on the left side of the chest, a softly glowing silver leaf-shaped mark on the back of the right hand, colour palette of emerald, silver and warm brown. Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. The hall has sunk into darkness, the low stone pedestal in the centre is broken and empty, pale crystal shards glimmer on the marble. Photorealistic live-action dark fantasy film still, large-format cinema camera, 40mm lens, shallow depth of field, volumetric haze, cold blue shadows against a warm ember key light, natural skin texture with visible pores, real fabric, fine film grain, vertical 9:16 composition, no text, no lettering, no watermark.",
+    "motion": "A tear slides down her cheek and she whispers with clear natural lip movement, her brows lift in amazement. She leans a little closer to the light. The camera holds close. Her words, whispered in Russian: «Арен… ты ведь просил отойти.» Cinematic film scene, realistic physics, natural motion.",
+    "textToVideo": "Close-up, near-frontal, hands below the frame. Hard white light from the left is the only light, everything else is darkness. The woman's face is close to the light, a weak silver glow from below on her chin, tears standing in her eyes, eyes looking just past the lens toward the left edge of the picture, lips closed and softly pressed together, the moment before she speaks. Mira Lann, a 28-year-old woman, oval face with soft full cheeks and a strong chin, deep brown skin, large amber eyes, a small mole under the right eye, thick natural black curls pinned up with two loose strands, wearing a fitted emerald green velvet coat with a high collar and a silver leaf brooch on the left side of the chest, a softly glowing silver leaf-shaped mark on the back of the right hand, colour palette of emerald, silver and warm brown. Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. The hall has sunk into darkness, the low stone pedestal in the centre is broken and empty, pale crystal shards glimmer on the marble. Photorealistic live-action dark fantasy film still, large-format cinema camera, 40mm lens, shallow depth of field, volumetric haze, cold blue shadows against a warm ember key light, natural skin texture with visible pores, real fabric, fine film grain, vertical 9:16 composition, no text, no lettering, no watermark. A tear slides down her cheek and she whispers with clear natural lip movement, her brows lift in amazement. She leans a little closer to the light. The camera holds close. Her words, whispered in Russian: «Арен… ты ведь просил отойти.»"
+   },
+   "audio": {
+    "voiceWav": "episodes/rang-pepel/e01/audio/voice/s11a_mira.wav",
+    "voiceSec": 2.647,
+    "voiceAt": 0.1,
+    "lipVisible": true,
+    "talkMode": "default",
+    "voiceLicence": "Qwen3-TTS 1.7B VoiceDesign, Apache-2.0, designed voice (voices/voices.json)"
+   },
+   "productionControl": null
+  },
+  {
+   "id": "action",
+   "title": "Арена толкают на мрамор",
+   "type": "action beat: physical contact (shove, palms and knees hit stone), fast body motion, ash cloud, handheld jolt",
+   "source": {
+    "episode": "e01",
+    "shot": "s01a",
+    "bibleScene": "s01",
+    "productionKeyframePrompt": "episodes/rang-pepel/e01/keys/s01a_s2.json",
+    "productionTake": "episodes/rang-pepel/e01/clips/s01a_k2_w2/s01a_k2_w2.json",
+    "why": "the opening impact of the series: contact, weight, cloth and particles, plus the hero's face; pipeline A already has a select of this exact prompt (s01a_k2_w2), a production control"
+   },
+   "targetSec": 3.0,
+   "editSec": 2.2,
+   "screenplay": {
+    "whatRu": "Арена толкнули в спину: ладони и колени бьют в мрамор, пепел взрывается облаком, зал хохочет.",
+    "speaker": null,
+    "lineRu": null,
+    "offscreenRu": "Пепел моет полы. Пепел не касается Кристалла.",
+    "soundRu": "Кадр 1: удар железного ведра о мрамор, шлепок ладоней, хохот справа и слева. Низкий гул струн.",
+    "framing": "средне-крупный, с уровня пола",
+    "camera": "Ручная, рывок на ударе"
+   },
+   "characters": [
+    {
+     "id": "aren",
+     "nameRu": "Арен Тал",
+     "age": 29,
+     "canonicalFace": "episodes/rang-pepel/cast/aren/front.png",
+     "look": "Aren Tal, a 29-year-old man, lean and tall, angular face with high cheekbones and a slightly crooked nose, light olive skin, storm-grey eyes, straight dark eyebrows, messy chin-length black hair with one narrow silver streak at the left temple, light stubble, a pale crescent-shaped burn scar along the left side of the jaw",
+     "wardrobe": "wearing a worn charcoal wool tunic with a torn collar, a cracked iron ring on a brown leather cord around the neck, a dull ash-grey circular mark on the back of the right hand, colour palette of charcoal, ash grey and ember orange",
+     "identityMarks": [
+      "storm-grey eyes",
+      "one narrow silver streak in the black hair at the left temple",
+      "pale crescent-shaped burn scar along the left side of the jaw",
+      "light stubble",
+      "slightly crooked nose, high cheekbones",
+      "messy chin-length black hair"
+     ],
+     "wardrobeChecklist": [
+      "worn charcoal wool tunic with a torn collar",
+      "cracked iron ring on a brown leather cord around the neck",
+      "dull ash-grey circular mark on the back of the right hand"
+     ]
+    }
+   ],
+   "location": {
+    "nameRu": "Зал Рангов, Кристалл горит синим",
+    "text": "Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. In the centre of the hall a man-high raw crystal stands on a low stone pedestal, glowing cold blue from inside.",
+    "light": "cold blue shadows against a warm ember key light, the crystal glowing blue"
+   },
+   "refs": [
+    "episodes/rang-pepel/cast/aren/three_quarter.png",
+    "episodes/rang-pepel/cast/aren/anger.png",
+    "episodes/rang-pepel/props/crystal_lit.png"
+   ],
+   "shotList": [
+    {
+     "shot": 1,
+     "framing": "low-angle medium close shot from floor level",
+     "camera": "handheld, sharp jolt on the impact",
+     "beats": [
+      {
+       "t": 0.0,
+       "what": "shoved from behind by a white sleeve, falling forward"
+      },
+      {
+       "t": 1.0,
+       "what": "palms and knees hit the marble, the bucket tips, ash bursts"
+      },
+      {
+       "t": 2.0,
+       "what": "shoulders drop, hair swings forward, the crowd laughs"
+      }
+     ]
+    }
+   ],
+   "prompts": {
+    "keyframe": "The man is the same person as in images 1 and 2: exactly the same face, hair and clothes. One narrow silver streak runs through his black hair at the temple on the left side of the picture, and one old healed pale crescent scar lies on the jaw on the same side. The skin is otherwise whole: no wounds, no cuts, no blood. The place is the hall in image 3. The crystal is one single huge rough pillar, taller than a man; there is only this one crystal and nobody holds any other crystal. Low-angle medium close shot from floor level. The man has just been shoved from behind and is crashing onto his hands and knees, an iron bucket tipping over beside him, a cloud of grey ash bursting into the air, his face turned to the camera with pain and held-back anger, an outstretched arm in a white sleeve at the edge of the frame. Aren Tal, a 29-year-old man, lean and tall, angular face with high cheekbones and a slightly crooked nose, light olive skin, storm-grey eyes, straight dark eyebrows, messy chin-length black hair with one narrow silver streak at the left temple, light stubble, a pale crescent-shaped burn scar along the left side of the jaw, wearing a worn charcoal wool tunic with a torn collar, a cracked iron ring on a brown leather cord around the neck, a dull ash-grey circular mark on the back of the right hand, colour palette of charcoal, ash grey and ember orange. Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. In the centre of the hall a man-high raw crystal stands on a low stone pedestal, glowing cold blue from inside. Photorealistic live-action dark fantasy film still, large-format cinema camera, 40mm lens, shallow depth of field, volumetric haze, cold blue shadows against a warm ember key light, natural skin texture with visible pores, real fabric, fine film grain, vertical 9:16 composition, no text, no lettering, no watermark.",
+    "motion": "A thick cloud of ash billows across the floor and drifts past the lens. He lands hard, his shoulders drop and his hair swings forward. The people behind him shake with laughter. Handheld camera, sharp jolt on the impact. Cinematic film scene, realistic physics, natural motion.",
+    "textToVideo": "Low-angle medium close shot from floor level. The man has just been shoved from behind and is crashing onto his hands and knees, an iron bucket tipping over beside him, a cloud of grey ash bursting into the air, his face turned to the camera with pain and held-back anger, an outstretched arm in a white sleeve at the edge of the frame. Aren Tal, a 29-year-old man, lean and tall, angular face with high cheekbones and a slightly crooked nose, light olive skin, storm-grey eyes, straight dark eyebrows, messy chin-length black hair with one narrow silver streak at the left temple, light stubble, a pale crescent-shaped burn scar along the left side of the jaw, wearing a worn charcoal wool tunic with a torn collar, a cracked iron ring on a brown leather cord around the neck, a dull ash-grey circular mark on the back of the right hand, colour palette of charcoal, ash grey and ember orange. Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. In the centre of the hall a man-high raw crystal stands on a low stone pedestal, glowing cold blue from inside. Photorealistic live-action dark fantasy film still, large-format cinema camera, 40mm lens, shallow depth of field, volumetric haze, cold blue shadows against a warm ember key light, natural skin texture with visible pores, real fabric, fine film grain, vertical 9:16 composition, no text, no lettering, no watermark. A thick cloud of ash billows across the floor and drifts past the lens. He lands hard, his shoulders drop and his hair swings forward. The people behind him shake with laughter. Handheld camera, sharp jolt on the impact."
+   },
+   "audio": {
+    "voiceWav": null,
+    "lipVisible": false
+   },
+   "productionControl": {
+    "take": "episodes/rang-pepel/e01/clips/s01a_k2_w2/s01a_k2_w2.mp4",
+    "keyframe": "episodes/rang-pepel/e01/keys/s01a_s2.png",
+    "note": "made by the series shoot on 2026-12-17 with the same prompts; shown to judges as an extra blind clip, never counted as one of pipeline A's benchmark takes"
+   }
+  },
+  {
+   "id": "wide",
+   "title": "Мира закрывает Арена собой, общий план зала",
+   "type": "wide two-shot: two characters and the location (Hall of Ranks with the crystal)",
+   "source": {
+    "episode": "e01",
+    "shot": "s03a (restaged as a wide)",
+    "bibleScene": "s02",
+    "productionKeyframePrompt": null,
+    "why": "episode 1 has no wide shot with two characters; this is bible scene s02 «Защита» as one wide frame, written for the benchmark from the bible's own text blocks (cast look and wardrobe, hall, crystal, style) word for word, plus a new frame sentence and motion"
+   },
+   "targetSec": 3.0,
+   "editSec": null,
+   "screenplay": {
+    "whatRu": "Мира вылетает из рядов и встаёт между Ареном и залом, рука в сторону, как барьер. Арен на коленях в пепле поднимает на неё глаза. Смех зала сбивается.",
+    "speaker": "mira",
+    "lineRu": "Он имеет право на испытание, как любой из вас!",
+    "lineIs": "off-screen in the edit (faces too small for lip sync); not scored for lip sync",
+    "soundRu": "Быстрые каблуки по камню, шорох бархата. Смех обрывается на полуслове.",
+    "framing": "общий, снизу с уровня пола",
+    "camera": "наезд, лёгкая ручная"
+   },
+   "characters": [
+    {
+     "id": "aren",
+     "nameRu": "Арен Тал",
+     "age": 29,
+     "canonicalFace": "episodes/rang-pepel/cast/aren/front.png",
+     "look": "Aren Tal, a 29-year-old man, lean and tall, angular face with high cheekbones and a slightly crooked nose, light olive skin, storm-grey eyes, straight dark eyebrows, messy chin-length black hair with one narrow silver streak at the left temple, light stubble, a pale crescent-shaped burn scar along the left side of the jaw",
+     "wardrobe": "wearing a worn charcoal wool tunic with a torn collar, a cracked iron ring on a brown leather cord around the neck, a dull ash-grey circular mark on the back of the right hand, colour palette of charcoal, ash grey and ember orange",
+     "identityMarks": [
+      "storm-grey eyes",
+      "one narrow silver streak in the black hair at the left temple",
+      "pale crescent-shaped burn scar along the left side of the jaw",
+      "light stubble",
+      "slightly crooked nose, high cheekbones",
+      "messy chin-length black hair"
+     ],
+     "wardrobeChecklist": [
+      "worn charcoal wool tunic with a torn collar",
+      "cracked iron ring on a brown leather cord around the neck",
+      "dull ash-grey circular mark on the back of the right hand"
+     ]
+    },
+    {
+     "id": "mira",
+     "nameRu": "Мира Ланн",
+     "age": 28,
+     "canonicalFace": "episodes/rang-pepel/cast/mira/front.png",
+     "look": "Mira Lann, a 28-year-old woman, oval face with soft full cheeks and a strong chin, deep brown skin, large amber eyes, a small mole under the right eye, thick natural black curls pinned up with two loose strands",
+     "wardrobe": "wearing a fitted emerald green velvet coat with a high collar and a silver leaf brooch on the left side of the chest, a softly glowing silver leaf-shaped mark on the back of the right hand, colour palette of emerald, silver and warm brown",
+     "identityMarks": [
+      "large amber eyes",
+      "small mole under the right eye",
+      "thick natural black curls pinned up with two loose strands",
+      "deep brown skin",
+      "oval face with soft full cheeks and a strong chin"
+     ],
+     "wardrobeChecklist": [
+      "fitted emerald green velvet coat with a high collar",
+      "silver leaf brooch on the left side of the chest",
+      "softly glowing silver leaf-shaped mark on the back of the right hand"
+     ]
+    }
+   ],
+   "location": {
+    "nameRu": "Зал Рангов, Кристалл горит синим",
+    "text": "Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. In the centre of the hall a man-high raw crystal stands on a low stone pedestal, glowing cold blue from inside.",
+    "light": "cold blue shadows against a warm ember key light, the crystal glowing blue"
+   },
+   "refs": [
+    "episodes/rang-pepel/cast/aren/full_body.png",
+    "episodes/rang-pepel/cast/mira/full_body.png",
+    "episodes/rang-pepel/props/crystal_lit.png"
+   ],
+   "shotList": [
+    {
+     "shot": 1,
+     "framing": "low-angle wide two-shot from floor level",
+     "camera": "slow push in, slight handheld sway",
+     "beats": [
+      {
+       "t": 0.0,
+       "what": "she has just stopped in front of him, arm out"
+      },
+      {
+       "t": 1.0,
+       "what": "curls and coat hem settle; he lifts his head to her"
+      },
+      {
+       "t": 2.0,
+       "what": "laughter falters, heads in the crowd turn to her"
+      }
+     ]
+    }
+   ],
+   "prompts": {
+    "keyframe": "The kneeling man is the same person as in image 1 and the standing woman is the same person as in image 2: exactly the same faces, hair and clothes. One narrow silver streak runs through his black hair at the temple on the left side, and one old healed pale crescent scar lies on his jaw on the same side; she has one small mole under the eye. The skin is otherwise whole: no wounds, no cuts, no blood. The place is the hall in image 3. The crystal is one single huge rough pillar, taller than a man; there is only this one crystal and nobody holds any other crystal. Low-angle wide shot from floor level, both people small but sharp in the lower half of the picture. On the right the man kneels on his hands and knees in a spill of grey ash beside a tipped iron bucket, his face turned up towards her. A step in front of him the woman has just stepped forward and stopped, facing the camera, one arm thrown out to the side as a barrier above him, chin raised, lips closed, eyes blazing at someone beyond the camera. Behind them the whole hall opens up. Aren Tal, a 29-year-old man, lean and tall, angular face with high cheekbones and a slightly crooked nose, light olive skin, storm-grey eyes, straight dark eyebrows, messy chin-length black hair with one narrow silver streak at the left temple, light stubble, a pale crescent-shaped burn scar along the left side of the jaw, wearing a worn charcoal wool tunic with a torn collar, a cracked iron ring on a brown leather cord around the neck, a dull ash-grey circular mark on the back of the right hand, colour palette of charcoal, ash grey and ember orange. Mira Lann, a 28-year-old woman, oval face with soft full cheeks and a strong chin, deep brown skin, large amber eyes, a small mole under the right eye, thick natural black curls pinned up with two loose strands, wearing a fitted emerald green velvet coat with a high collar and a silver leaf brooch on the left side of the chest, a softly glowing silver leaf-shaped mark on the back of the right hand, colour palette of emerald, silver and warm brown. Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. In the centre of the hall a man-high raw crystal stands on a low stone pedestal, glowing cold blue from inside. Photorealistic live-action dark fantasy film still, large-format cinema camera, 40mm lens, shallow depth of field, volumetric haze, cold blue shadows against a warm ember key light, natural skin texture with visible pores, real fabric, fine film grain, vertical 9:16 composition, no text, no lettering, no watermark.",
+    "motion": "She plants her feet and holds her arm out to the side, her loose curls and the hem of the coat swing from the sudden stop. The man on the floor lifts his head and looks up at her. The laughter of the mages behind them falters and heads turn towards her. Slow push in from the low angle, slight handheld sway. Cinematic film scene, realistic physics, natural motion.",
+    "textToVideo": "Low-angle wide shot from floor level, both people small but sharp in the lower half of the picture. On the right the man kneels on his hands and knees in a spill of grey ash beside a tipped iron bucket, his face turned up towards her. A step in front of him the woman has just stepped forward and stopped, facing the camera, one arm thrown out to the side as a barrier above him, chin raised, lips closed, eyes blazing at someone beyond the camera. Behind them the whole hall opens up. Aren Tal, a 29-year-old man, lean and tall, angular face with high cheekbones and a slightly crooked nose, light olive skin, storm-grey eyes, straight dark eyebrows, messy chin-length black hair with one narrow silver streak at the left temple, light stubble, a pale crescent-shaped burn scar along the left side of the jaw, wearing a worn charcoal wool tunic with a torn collar, a cracked iron ring on a brown leather cord around the neck, a dull ash-grey circular mark on the back of the right hand, colour palette of charcoal, ash grey and ember orange. Mira Lann, a 28-year-old woman, oval face with soft full cheeks and a strong chin, deep brown skin, large amber eyes, a small mole under the right eye, thick natural black curls pinned up with two loose strands, wearing a fitted emerald green velvet coat with a high collar and a silver leaf brooch on the left side of the chest, a softly glowing silver leaf-shaped mark on the back of the right hand, colour palette of emerald, silver and warm brown. Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. In the centre of the hall a man-high raw crystal stands on a low stone pedestal, glowing cold blue from inside. Photorealistic live-action dark fantasy film still, large-format cinema camera, 40mm lens, shallow depth of field, volumetric haze, cold blue shadows against a warm ember key light, natural skin texture with visible pores, real fabric, fine film grain, vertical 9:16 composition, no text, no lettering, no watermark. She plants her feet and holds her arm out to the side, her loose curls and the hem of the coat swing from the sudden stop. The man on the floor lifts his head and looks up at her. The laughter of the mages behind them falters and heads turn towards her. Slow push in from the low angle, slight handheld sway."
+   },
+   "audio": {
+    "voiceWav": "episodes/rang-pepel/e01/audio/voice/s03a_mira.wav",
+    "voiceSec": 2.867,
+    "voiceAt": 0.2,
+    "lipVisible": false
+   },
+   "productionControl": null
+  }
+ ]
+}

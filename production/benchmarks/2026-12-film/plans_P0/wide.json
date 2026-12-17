@@ -1,0 +1,18 @@
+{
+ "scene": "wide",
+ "planner": "P0",
+ "model": "existing e01 plan (control)",
+ "shots": [
+  {
+   "seconds": 3.0,
+   "framing": "low-angle wide two-shot from floor level",
+   "camera": "slow push in, slight handheld sway",
+   "action": "0.00 s: she has just stopped in front of him, arm out; 1.00 s: curls and coat hem settle; he lifts his head to her; 2.00 s: laughter falters, heads in the crowd turn to her",
+   "speaker": null,
+   "lineRu": null,
+   "keyframePrompt": "The kneeling man is the same person as in image 1 and the standing woman is the same person as in image 2: exactly the same faces, hair and clothes. One narrow silver streak runs through his black hair at the temple on the left side, and one old healed pale crescent scar lies on his jaw on the same side; she has one small mole under the eye. The skin is otherwise whole: no wounds, no cuts, no blood. The place is the hall in image 3. The crystal is one single huge rough pillar, taller than a man; there is only this one crystal and nobody holds any other crystal. Low-angle wide shot from floor level, both people small but sharp in the lower half of the picture. On the right the man kneels on his hands and knees in a spill of grey ash beside a tipped iron bucket, his face turned up towards her. A step in front of him the woman has just stepped forward and stopped, facing the camera, one arm thrown out to the side as a barrier above him, chin raised, lips closed, eyes blazing at someone beyond the camera. Behind them the whole hall opens up. Aren Tal, a 29-year-old man, lean and tall, angular face with high cheekbones and a slightly crooked nose, light olive skin, storm-grey eyes, straight dark eyebrows, messy chin-length black hair with one narrow silver streak at the left temple, light stubble, a pale crescent-shaped burn scar along the left side of the jaw, wearing a worn charcoal wool tunic with a torn collar, a cracked iron ring on a brown leather cord around the neck, a dull ash-grey circular mark on the back of the right hand, colour palette of charcoal, ash grey and ember orange. Mira Lann, a 28-year-old woman, oval face with soft full cheeks and a strong chin, deep brown skin, large amber eyes, a small mole under the right eye, thick natural black curls pinned up with two loose strands, wearing a fitted emerald green velvet coat with a high collar and a silver leaf brooch on the left side of the chest, a softly glowing silver leaf-shaped mark on the back of the right hand, colour palette of emerald, silver and warm brown. Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. In the centre of the hall a man-high raw crystal stands on a low stone pedestal, glowing cold blue from inside. Photorealistic live-action dark fantasy film still, large-format cinema camera, 40mm lens, shallow depth of field, volumetric haze, cold blue shadows against a warm ember key light, natural skin texture with visible pores, real fabric, fine film grain, vertical 9:16 composition, no text, no lettering, no watermark.",
+   "motionPrompt": "She plants her feet and holds her arm out to the side, her loose curls and the hem of the coat swing from the sudden stop. The man on the floor lifts his head and looks up at her. The laughter of the mages behind them falters and heads turn towards her. Slow push in from the low angle, slight handheld sway. Cinematic film scene, realistic physics, natural motion."
+  }
+ ],
+ "notes": "the locked production plan used by every pipeline; rated blind next to P1-P3"
+}

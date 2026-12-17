@@ -1,0 +1,333 @@
+{
+ "te": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen_3_4b_fp8_mixed.safetensors",
+   "type": "flux2",
+   "device": "default"
+  }
+ },
+ "unet": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "flux-2-klein-4b-fp8.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "vae": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "flux2-vae.safetensors"
+  }
+ },
+ "pos": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "te",
+    0
+   ],
+   "text": "Change only the facial expression of the man in image 1, strongly: drained and stunned, he has just understood that he was spared: face wet with sweat, mouth closed, eyes wide and looking up, brows lifted, all the anger gone. The emotion is strong and real, like a great film actor in the most important scene, not a pose. The same man as in image 1, exactly the same face, bone structure, shaved head, beard, braids and clothes. Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small bright green eyes, a shaved head, a thick copper-red beard tied into one short braid, a notch missing from the left ear, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper. Head and shoulders only, hands outside the frame, the clothes exactly as in image 1. Seamless light grey studio background, large soft light, low contrast, the whole head inside the frame, 85mm lens, natural unretouched skin with visible pores, photorealistic film casting photograph, no text."
+  }
+ },
+ "r0i": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "kit_jorn_front.png"
+  }
+ },
+ "r0s": {
+  "class_type": "ImageScaleToTotalPixels",
+  "inputs": {
+   "image": [
+    "r0i",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "megapixels": 1.0,
+   "resolution_steps": 16
+  }
+ },
+ "r0e": {
+  "class_type": "VAEEncode",
+  "inputs": {
+   "pixels": [
+    "r0s",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "rl0": {
+  "class_type": "ReferenceLatent",
+  "inputs": {
+   "conditioning": [
+    "pos",
+    0
+   ],
+   "latent": [
+    "r0e",
+    0
+   ]
+  }
+ },
+ "gd": {
+  "class_type": "CFGGuider",
+  "inputs": {
+   "model": [
+    "unet",
+    0
+   ],
+   "positive": [
+    "rl0",
+    0
+   ],
+   "negative": [
+    "pos",
+    0
+   ],
+   "cfg": 1.0
+  }
+ },
+ "sa": {
+  "class_type": "KSamplerSelect",
+  "inputs": {
+   "sampler_name": "euler"
+  }
+ },
+ "sc": {
+  "class_type": "Flux2Scheduler",
+  "inputs": {
+   "steps": 4,
+   "width": 1088,
+   "height": 1440
+  }
+ },
+ "la": {
+  "class_type": "EmptyFlux2LatentImage",
+  "inputs": {
+   "width": 1088,
+   "height": 1440,
+   "batch_size": 1
+  }
+ },
+ "no0": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 41
+  }
+ },
+ "ks0": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no0",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de0": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks0",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s0": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de0",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/jorn_drained_s41"
+  }
+ },
+ "no1": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 42
+  }
+ },
+ "ks1": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no1",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de1": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks1",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s1": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de1",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/jorn_drained_s42"
+  }
+ },
+ "no2": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 43
+  }
+ },
+ "ks2": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no2",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de2": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks2",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s2": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de2",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/jorn_drained_s43"
+  }
+ },
+ "no3": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 44
+  }
+ },
+ "ks3": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "no3",
+    0
+   ],
+   "guider": [
+    "gd",
+    0
+   ],
+   "sampler": [
+    "sa",
+    0
+   ],
+   "sigmas": [
+    "sc",
+    0
+   ],
+   "latent_image": [
+    "la",
+    0
+   ]
+  }
+ },
+ "de3": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "ks3",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  }
+ },
+ "s3": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "de3",
+    0
+   ],
+   "filename_prefix": "dastovia/rang-pepel/jorn_drained_s44"
+  }
+ }
+}

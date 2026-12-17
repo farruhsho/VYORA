@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "task.schema.json",
+  "title": "DASTOVIA production task contract (shared format 3)",
+  "description": "One unit of production work that any agent (Claude, Qwen, a person) can run with production/dp.py. Model tasks name a task type and a profile (or pin one exact registry key); the router never substitutes another model.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "project", "kind", "needs", "inputs", "outputs", "accept", "budgetUsd", "gpu", "dependsOn"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "project/episode/step/name",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+    },
+    "project": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "kind": {
+      "enum": ["text.reasoning", "text.screenplay", "text.critic", "vision.review", "image.t2i", "image.edit",
+               "video.t2v", "video.i2v", "video.r2v", "video.extend", "video.edit", "speech.tts", "speech.stt",
+               "music", "lipsync", "upscale", "prep", "edit", "mix", "render", "qc"]
+    },
+    "skill": {"type": ["string", "null"], "description": "production/skills/<file>.md: the know-how for this step"},
+    "needs": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["task"],
+          "properties": {
+            "task": {"anyOf": [{"$ref": "#/$defs/modelTask"}, {"enum": ["prep", "edit", "mix", "render", "qc"]}]},
+            "profile": {"type": ["string", "null"]},
+            "model": {"type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]*\\.[a-z0-9][a-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._+-]*$"}
+          }
+        }
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "type": "object",
+          "description": "name -> path (absolute, lab-relative, or repo-relative when it starts with production/ or docs/), or a list of paths",
+          "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
+        },
+        "params": {
+          "type": "object",
+          "description": "Free parameters for the provider. Execution recipes for non-router work: command (list), labScript {python, script, args}, or adapter (lab_script|ffmpeg|none)."
+        }
+      }
+    },
+    "outputs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "accept": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+    "budgetUsd": {"type": "number", "minimum": 0},
+    "gpu": {"type": "boolean"},
+    "dependsOn": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "notes": {"type": "string"}
+  },
+  "$defs": {
+    "modelTask": {
+      "enum": ["text.reasoning", "text.screenplay", "text.critic", "vision.review", "image.t2i", "image.edit",
+               "video.t2v", "video.i2v", "video.r2v", "video.extend", "video.edit", "speech.tts", "speech.stt",
+               "music", "lipsync", "upscale"]
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["check"],
+      "properties": {
+        "check": {"enum": ["exists", "ffprobe", "json_schema", "human", "min_bytes", "text_nonempty"]},
+        "path": {"type": "string", "description": "check only this output (default: every output)"},
+        "minDurationSec": {"type": "number", "minimum": 0},
+        "maxDurationSec": {"type": "number", "minimum": 0},
+        "width": {"type": "integer", "minimum": 1},
+        "height": {"type": "integer", "minimum": 1},
+        "hasAudio": {"type": "boolean"},
+        "schema": {"type": "string"},
+        "bytes": {"type": "integer", "minimum": 0},
+        "what": {"type": "string", "minLength": 3}
+      }
+    }
+  }
+}

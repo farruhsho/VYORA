@@ -1,0 +1,18 @@
+{
+ "scene": "action",
+ "planner": "P0",
+ "model": "existing e01 plan (control)",
+ "shots": [
+  {
+   "seconds": 3.0,
+   "framing": "low-angle medium close shot from floor level",
+   "camera": "handheld, sharp jolt on the impact",
+   "action": "0.00 s: shoved from behind by a white sleeve, falling forward; 1.00 s: palms and knees hit the marble, the bucket tips, ash bursts; 2.00 s: shoulders drop, hair swings forward, the crowd laughs",
+   "speaker": null,
+   "lineRu": null,
+   "keyframePrompt": "The man is the same person as in images 1 and 2: exactly the same face, hair and clothes. One narrow silver streak runs through his black hair at the temple on the left side of the picture, and one old healed pale crescent scar lies on the jaw on the same side. The skin is otherwise whole: no wounds, no cuts, no blood. The place is the hall in image 3. The crystal is one single huge rough pillar, taller than a man; there is only this one crystal and nobody holds any other crystal. Low-angle medium close shot from floor level. The man has just been shoved from behind and is crashing onto his hands and knees, an iron bucket tipping over beside him, a cloud of grey ash bursting into the air, his face turned to the camera with pain and held-back anger, an outstretched arm in a white sleeve at the edge of the frame. Aren Tal, a 29-year-old man, lean and tall, angular face with high cheekbones and a slightly crooked nose, light olive skin, storm-grey eyes, straight dark eyebrows, messy chin-length black hair with one narrow silver streak at the left temple, light stubble, a pale crescent-shaped burn scar along the left side of the jaw, wearing a worn charcoal wool tunic with a torn collar, a cracked iron ring on a brown leather cord around the neck, a dull ash-grey circular mark on the back of the right hand, colour palette of charcoal, ash grey and ember orange. Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. In the centre of the hall a man-high raw crystal stands on a low stone pedestal, glowing cold blue from inside. Photorealistic live-action dark fantasy film still, large-format cinema camera, 40mm lens, shallow depth of field, volumetric haze, cold blue shadows against a warm ember key light, natural skin texture with visible pores, real fabric, fine film grain, vertical 9:16 composition, no text, no lettering, no watermark.",
+   "motionPrompt": "A thick cloud of ash billows across the floor and drifts past the lens. He lands hard, his shoulders drop and his hair swings forward. The people behind him shake with laughter. Handheld camera, sharp jolt on the impact. Cinematic film scene, realistic physics, natural motion."
+  }
+ ],
+ "notes": "the locked production plan used by every pipeline; rated blind next to P1-P3"
+}

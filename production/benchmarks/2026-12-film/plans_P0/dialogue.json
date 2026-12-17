@@ -1,0 +1,18 @@
+{
+ "scene": "dialogue",
+ "planner": "P0",
+ "model": "existing e01 plan (control)",
+ "shots": [
+  {
+   "seconds": 3.0,
+   "framing": "close-up, near-frontal, frame ends at the collarbones",
+   "camera": "almost locked, holds close",
+   "action": "0.00 s: tears standing in her eyes, looking just past the lens to the left; 0.10 s: she whispers the line; a tear slides down her cheek; 2.75 s: line ends; brows lift in amazement, she leans towards the light",
+   "speaker": "mira",
+   "lineRu": "Арен… ты ведь просил отойти.",
+   "keyframePrompt": "Tight close-up portrait: her face fills the upper half of the picture, the frame ends at the collarbones. The woman is the same person as in images 1 and 2: exactly the same face, hair and clothes. One small mole under the eye, no other marks. The place is the hall in image 3. Close-up, near-frontal, hands below the frame. Hard white light from the left is the only light, everything else is darkness. The woman's face is close to the light, a weak silver glow from below on her chin, tears standing in her eyes, eyes looking just past the lens toward the left edge of the picture, lips closed and softly pressed together, the moment before she speaks. Mira Lann, a 28-year-old woman, oval face with soft full cheeks and a strong chin, deep brown skin, large amber eyes, a small mole under the right eye, thick natural black curls pinned up with two loose strands, wearing a fitted emerald green velvet coat with a high collar and a silver leaf brooch on the left side of the chest, a softly glowing silver leaf-shaped mark on the back of the right hand, colour palette of emerald, silver and warm brown. Inside the Hall of Ranks, a vast round stone hall with a white marble floor, tall pale columns and rows of mages in long robes out of focus in the background. The hall has sunk into darkness, the low stone pedestal in the centre is broken and empty, pale crystal shards glimmer on the marble. Photorealistic live-action dark fantasy film still, large-format cinema camera, 40mm lens, shallow depth of field, volumetric haze, cold blue shadows against a warm ember key light, natural skin texture with visible pores, real fabric, fine film grain, vertical 9:16 composition, no text, no lettering, no watermark.",
+   "motionPrompt": "A tear slides down her cheek and she whispers with clear natural lip movement, her brows lift in amazement. She leans a little closer to the light. The camera holds close. Her words, whispered in Russian: «Арен… ты ведь просил отойти.» Cinematic film scene, realistic physics, natural motion."
+  }
+ ],
+ "notes": "the locked production plan used by every pipeline; rated blind next to P1-P3"
+}
