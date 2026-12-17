@@ -25,6 +25,7 @@ _2026-12-17 18:00: the second Claude account lost access at about 17:30 (billing
 - **Series «РАНГ: ПЕПЕЛ», episodes 1 to 3**: shoot, edit, critics, reshoot and dubs run as workflow `dastovia-rang-pepel-shoot` (run `wf_96a4983f-c51`, GPU), with output in `C:/project/vyora-lab/episodes/rang-pepel/`.
   - Pre-production of episode 1 is finished (voices, 7 score cues, effects, temp mix).
   - No shot is filmed yet.
+- **Founder brief 7** (models, Character Bible, production without Claude): workflow `dastovia-brief7` (run `wf_ac30af38-c75`) builds the verified registry, the router and resumable runner in `production/`, provider-neutral skills, `AGENTS.md` / `QWEN.md`, the Character Bible and the benchmark plan. No GPU, no downloads, no paid calls. The benchmark itself runs after the series.
 
 **If this account stops too:** relaunch the same two scripts from `.claude/workflows/` with the arguments kept in `.dev/resume/` and a resume note. Every agent first checks what already exists.
 
