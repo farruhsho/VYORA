@@ -3,12 +3,12 @@ import type { Metadata } from 'next';
 import { cache } from 'react';
 import { routes } from '@/config/routes';
 import { LanguageScreen } from '@/features/browse/LanguageScreen';
-import { catalog, loadIntro } from '@/features/browse/load';
+import { catalog } from '@/features/browse/load';
 import { localizePath } from '@/i18n/locales';
 import { pageI18n } from '@/i18n/page';
 import { cached } from '@/lib/api/server';
 import { breadcrumbList, JsonLd } from '@/lib/seo/JsonLd';
-import { catalogMetadata, loadSeoPage, orNotFound, requireSlug } from '@/lib/seo/catalogPage';
+import { catalogMetadata, orNotFound, requireSlug } from '@/lib/seo/catalogPage';
 
 type Props = PageProps<'/[locale]/discover/language/[code]'>;
 
@@ -28,7 +28,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       audio: language.audioSeriesCount,
       subtitles: language.subtitleSeriesCount,
     }),
-    seo: await loadSeoPage('LANGUAGE', language.code, locale.code),
   });
 }
 
@@ -47,7 +46,7 @@ export default async function LanguagePage({ params }: Props) {
           { label: page.language.nativeName },
         ])}
       />
-      <LanguageScreen page={page} intro={await loadIntro('LANGUAGE', page.language.code, locale.code)} />
+      <LanguageScreen page={page} />
     </>
   );
 }

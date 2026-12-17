@@ -35,6 +35,14 @@ export interface GrantsOfViewer {
 export class GrantsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Best picture of the live plans of a person, for an episode that needs no grant. */
+  async planHeight({ actor, isTest }: ViewerContext, at: Date, tx?: Tx): Promise<number | null> {
+    if (actor.kind !== 'user') return null;
+    const [row] = await (tx ?? this.prisma).$queryRaw<{ planHeight: number | null }[]>`
+      SELECT max(max_quality_height)::int AS "planHeight" FROM (${live(actor.userId, isTest, at)}) l`;
+    return row?.planHeight ?? null;
+  }
+
   async of(
     viewer: ViewerContext,
     episodes: readonly EpisodeAccessFacts[],
@@ -67,22 +75,18 @@ export class GrantsRepository {
     tx?: Tx,
   ): Promise<GrantsOfViewer> {
     const column = <T>(of: (facts: EpisodeAccessFacts) => T): T[] => episodes.map(of);
-    // Test value opens nothing for a real person (BR-801).
-    const isReal = (row: string) => (isTest ? Prisma.empty : Prisma.sql`AND NOT ${Prisma.raw(row)}.is_test`);
+    // A trailer belongs to no season, and the catalogue says so with an empty id.
     const rows = await (tx ?? this.prisma).$queryRaw<UserRow[]>`
       WITH wanted AS (
-        SELECT * FROM unnest(
-          ${column((facts) => facts.episodeId)}::uuid[],
-          ${column((facts) => facts.seriesId)}::uuid[],
-          ${column((facts) => facts.seasonId)}::uuid[],
-          ${column((facts) => effectiveType(facts) === 'PREMIUM_ONLY')}::boolean[],
-          ${column((facts) => facts.premiumEligible)}::boolean[]
-        ) AS w(episode_id, series_id, season_id, is_premium_only, is_plan_eligible)
-      ), live AS (
-        SELECT content_access, early_access, access_until, max_quality_height
-          FROM entitlements e
-         WHERE user_id = ${userId}::uuid AND state IN ('ACTIVE', 'GRACE') AND access_until > ${at} ${isReal('e')}
-      )
+        SELECT episode_id, series_id, NULLIF(season, '')::uuid AS season_id, is_premium_only, is_plan_eligible
+          FROM unnest(
+            ${column((facts) => facts.episodeId)}::uuid[],
+            ${column((facts) => facts.seriesId)}::uuid[],
+            ${column((facts) => facts.seasonId)}::text[],
+            ${column((facts) => effectiveType(facts) === 'PREMIUM_ONLY')}::boolean[],
+            ${column((facts) => facts.premiumEligible)}::boolean[]
+          ) AS w(episode_id, series_id, season, is_premium_only, is_plan_eligible)
+      ), live AS (${live(userId, isTest, at)})
       SELECT w.episode_id AS "episodeId",
              (SELECT max(max_quality_height) FROM live)::int AS "planHeight",
              staff.n > 0 AS "adminFound",
@@ -93,7 +97,7 @@ export class GrantsRepository {
              ad.n > 0 AS "adFound",
              CASE WHEN ad.is_permanent THEN NULL ELSE ad.until END AS "adUntil"
         FROM wanted w
-        LEFT JOIN episode_unlocks u ON u.user_id = ${userId}::uuid AND u.episode_id = w.episode_id ${isReal('u')}
+        LEFT JOIN episode_unlocks u ON u.user_id = ${userId}::uuid AND u.episode_id = w.episode_id ${isReal(isTest, 'u')}
        CROSS JOIN LATERAL (
           SELECT count(*) AS n, bool_or(g.expires_at IS NULL) AS is_permanent, max(g.expires_at) AS until
             FROM access_grants g
@@ -116,7 +120,7 @@ export class GrantsRepository {
        CROSS JOIN LATERAL (
           SELECT count(*) AS n, bool_or(r.access_expires_at IS NULL) AS is_permanent, max(r.access_expires_at) AS until
             FROM rewarded_unlocks r
-           WHERE r.user_id = ${userId}::uuid AND r.status = 'UNLOCKED' ${isReal('r')}
+           WHERE r.user_id = ${userId}::uuid AND r.status = 'UNLOCKED' ${isReal(isTest, 'r')}
              AND (r.access_expires_at IS NULL OR r.access_expires_at > ${at})
              AND ((r.scope = 'EPISODE' AND r.episode_id = w.episode_id)
                OR (r.scope = 'FILM' AND r.series_id = w.series_id)
@@ -128,6 +132,17 @@ export class GrantsRepository {
     };
   }
 }
+
+/** Test value opens nothing for a real person (BR-801). */
+const isReal = (isTest: boolean, row: string): Prisma.Sql =>
+  isTest ? Prisma.empty : Prisma.sql`AND NOT ${Prisma.raw(row)}.is_test`;
+
+/** Plans that hold at this moment. A period that was stacked after another one has not begun yet (BR-223). */
+const live = (userId: string, isTest: boolean, at: Date): Prisma.Sql => Prisma.sql`
+  SELECT content_access, early_access, access_until, max_quality_height
+    FROM entitlements e
+   WHERE user_id = ${userId}::uuid AND state IN ('ACTIVE', 'GRACE')
+     AND starts_at <= ${at} AND access_until > ${at} ${isReal(isTest, 'e')}`;
 
 const until = (end: Date | null): Grant | null => (end === null ? null : { until: end });
 

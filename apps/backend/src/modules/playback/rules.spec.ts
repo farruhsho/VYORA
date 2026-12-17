@@ -3,8 +3,10 @@ import type { AudioSource, SubtitleSource } from '../media/media.types';
 import {
   isCompletedAt,
   isLongEnough,
+  isRepeated,
   momentOf,
   refusalOf,
+  sessionMomentOf,
   startPosition,
   watchedTime,
 } from './progress-rules';
@@ -55,6 +57,29 @@ describe('the position of a report (BR-760 to BR-763)', () => {
     ] as const;
     for (const [told, session, expected] of cases)
       expect(momentOf(iso(told), session, now)).toEqual(expected);
+  });
+
+  it('keeps the clock of the phone in the history of its session, within five minutes', () => {
+    const session = { createdAt: addMs(now, -MINUTE) };
+    const cases = [
+      [addMs(now, 2 * SECOND), addMs(now, 2 * SECOND)],
+      [addMs(now, -4 * MINUTE), addMs(now, -4 * MINUTE)],
+      [addMs(now, HOUR), addMs(now, 5 * MINUTE)],
+      [addMs(now, -HOUR), addMs(now, -6 * MINUTE)],
+    ] as const;
+    for (const [told, expected] of cases) expect(sessionMomentOf(iso(told), session, now)).toEqual(expected);
+  });
+
+  it('knows a report again by the clock of its phone', () => {
+    const session = { createdAt: addMs(now, -MINUTE) };
+    const last = addMs(now, 2 * SECOND);
+    const repeated = (told: Date, endedAt: Date | null = last) => isRepeated(iso(told), session, endedAt);
+    expect(repeated(last)).toBe(true);
+    expect(repeated(addMs(now, -3 * MINUTE))).toBe(true);
+    expect(repeated(addMs(last, 1))).toBe(false);
+    expect(repeated(now, null)).toBe(false);
+    // Held at the limit, a moment stands for every earlier one, so it proves nothing.
+    expect(repeated(addMs(now, -6 * MINUTE), addMs(now, -6 * MINUTE))).toBe(false);
   });
 });
 

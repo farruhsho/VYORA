@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:app_mobile/app/app.dart';
 import 'package:app_mobile/app/environment.dart';
 import 'package:app_mobile/app/providers.dart';
+import 'package:app_mobile/app/start_values.dart';
 import 'package:app_mobile/core/language/app_language.dart';
 import 'package:app_mobile/l10n/generated/app_localizations.dart';
+import 'package:app_mobile/player/player_providers.dart';
 import 'package:app_mobile/router/app_pages.dart';
 import 'package:app_mobile/router/app_router.dart';
 import 'package:app_mobile/theme/app_theme.dart';
@@ -16,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'fake_engine.dart';
 import 'fixtures.dart';
 import 'memory_store.dart';
 import 'stub_server.dart' show guestSession, preferences;
@@ -30,12 +33,25 @@ final class AppHarness {
   final requests = <http.Request>[];
   bool isOffline = false;
 
-  /// "GET /app-config" → body, or a status.
+  /// "GET /app-config" → body, a status, (status, code), or a function of the request that returns one of them.
   final answers = <String, Object?>{
     'POST /guest-sessions': guestSession(),
     'GET /app-config': 503,
     'PATCH /me/preferences': preferences('ru'),
   };
+
+  /// Starts signed in, as after an earlier sign-in on this phone.
+  void storeAccount() {
+    local.values['install.marker'] = '1';
+    secure.values
+      ..['install.id'] = 'install-1'
+      ..['session.account'] = jsonEncode({
+        'userId': 'user-1',
+        'sessionId': 'session-1',
+        'accessToken': 'access-1',
+        'refreshToken': 'refresh-1',
+      });
+  }
 
   Iterable<http.Request> sent(String route) =>
       requests.where((request) => '${request.method} ${request.url.path.substring(7)}' == route);
@@ -43,7 +59,8 @@ final class AppHarness {
   Future<http.Response> _answer(http.Request request) async {
     requests.add(request);
     if (isOffline) throw http.ClientException('offline');
-    final answer = answers['${request.method} ${request.url.path.substring(7)}'] ?? 404;
+    final stored = answers['${request.method} ${request.url.path.substring(7)}'] ?? 404;
+    final answer = stored is Object? Function(http.Request) ? stored(request) : stored;
     const headers = {'content-type': 'application/json; charset=utf-8'};
     if (answer is int) return http.Response('{}', answer, headers: headers);
     if (answer case (final int status, final String code)) {
@@ -59,10 +76,13 @@ final class AppHarness {
     AppLanguage language = AppLanguage.englishUs,
     AppFlavor flavor = AppFlavor.dev,
     AppPages? pages,
+    FakeEngines? engines,
     Size size = const Size(390, 844),
     double textScale = 1,
+    List<String> Function()? connectivity,
   }) async {
-    mockConnectivity(tester);
+    final isDataSaverOn = await local.read(StartValues.dataSaverKey) == 'true';
+    mockConnectivity(tester, now: connectivity);
     useScreen(tester, size, textScale: textScale);
     await tester.pumpWidget(
       ProviderScope(
@@ -75,9 +95,11 @@ final class AppHarness {
               language: language,
               flavor: flavor,
               apiBaseUrl: flavor == AppFlavor.prod ? Uri.parse('https://api.test') : null,
+              isDataSaverOn: isDataSaverOn,
             ),
           ),
           if (pages != null) appPagesProvider.overrideWithValue(pages),
+          if (engines != null) videoEngineProvider.overrideWithValue(engines.create),
         ],
         retry: (_, _) => null,
         child: const App(),
@@ -99,7 +121,8 @@ final class AppHarness {
     await settle();
   }
 
-  String get location => scope.read(routerProvider).routerDelegate.currentConfiguration.uri.toString();
+  /// The address of the page on top, also of a pushed one.
+  String get location => scope.read(routerProvider).state.uri.toString();
 
   /// Ends timers of toasts and retries.
   Future<void> stop() async {

@@ -1,5 +1,6 @@
 import type { TrackState } from '@platform/contracts';
 import { randomUUID } from 'node:crypto';
+import { AppConfig } from '../../config/app-config.service';
 import { MediaTestApp, sha256, type TestEpisode } from './media.fixture-spec';
 import type { TrackRef } from './media.types';
 import { TracksService } from './tracks.service';
@@ -147,6 +148,30 @@ describe('tracks', () => {
     expect((await row(first)).state).toBe('SUPERSEDED');
     expect((await row(second)).state).toBe('PUBLISHED');
     await expect(move(first, 'PUBLISHED')).rejects.toMatchObject({ code: 'INVALID_STATE' });
+  });
+
+  it('from a file of a test account never go live in production', async () => {
+    const track = await audio('en-US', 'ORIGINAL');
+    await packaged(track);
+    await move(track, 'APPROVED');
+    await test.app.prisma.mediaAsset.update({ where: { id: sourceAssetId }, data: { isTest: true } });
+    const config = test.app.get(AppConfig);
+    const read = config.get.bind(config);
+    const production = jest
+      .spyOn(config, 'get')
+      .mockImplementation((key) => (key === 'NODE_ENV' ? 'production' : read(key)) as never);
+    try {
+      await expect(move(track, 'PUBLISHED')).rejects.toMatchObject({
+        code: 'INVALID_STATE',
+        details: { currentState: 'TEST_MEDIA' },
+      });
+      expect((await row(track)).state).toBe('APPROVED');
+    } finally {
+      production.mockRestore();
+    }
+    // Outside production, test files are what test accounts work with.
+    await move(track, 'PUBLISHED');
+    expect((await row(track)).state).toBe('PUBLISHED');
   });
 
   it('do not survive another cut', async () => {

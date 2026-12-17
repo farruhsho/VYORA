@@ -1,10 +1,8 @@
-import type { CatalogGenre, CatalogLanguageCount, SeoEntityType } from '@platform/contracts';
+import type { CatalogGenre, CatalogLanguageCount } from '@platform/contracts';
 import { catalogRoutes } from '@platform/contracts/dist/routes/catalog.routes';
 import { cache } from 'react';
 import { cached, publicApi } from '@/lib/api/server';
-import { loadSeoPage } from '@/lib/seo/catalogPage';
 import type { FilterName } from './filters';
-import type { IntroText } from './links';
 
 /** The query of a page as Next.js hands it over. */
 type Query = Record<string, string | string[] | undefined>;
@@ -27,11 +25,3 @@ export const loadLanguages = cache(async (): Promise<CatalogLanguageCount[]> => 
     return [];
   }
 });
-
-/** What an editor wrote for this page. Null = nothing yet. */
-export async function loadIntro(type: SeoEntityType, key: string, locale: string): Promise<IntroText | null> {
-  const seo = await loadSeoPage(type, key, locale);
-  return seo?.introText
-    ? { text: seo.introText, language: seo.textLanguage, isMachineTranslated: seo.isMachineTranslated }
-    : null;
-}

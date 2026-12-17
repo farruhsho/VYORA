@@ -77,6 +77,40 @@ describe('progress across devices (BR-760 to BR-763)', () => {
     expect(await read()).toEqual(before);
   });
 
+  it.each([
+    ['two seconds ahead', 2 * SECOND],
+    ['three minutes behind', -3 * MINUTE],
+  ])('changes nothing when a batch comes again from a phone whose clock is %s', async (_, offsetMs) => {
+    const { user, client } = await app.make.signedIn();
+    const grant = await play(client, title.episodes[0]!);
+    await beat(client, grant);
+    const phone = (positionMs: number) =>
+      at(app, grant, positionMs, { watchedMs: 10_000, clientTs: iso(addMs(app.clock.now(), offsetMs)) });
+    const batch: ProgressEvent[] = [];
+    for (const position of [10_000, 20_000]) {
+      app.clock.advance(10 * SECOND);
+      batch.push(phone(position));
+    }
+    const first = await report(client, ...batch);
+    const read = async () => [
+      await app.prisma.watchProgress.findMany({ where: { userId: user.id } }),
+      await app.prisma.watchHistory.findMany({ where: { userId: user.id } }),
+    ];
+    const before = await read();
+    expect(before).toMatchObject([[{ positionMs: 20_000 }], [{ watchedMs: 20_000, endPositionMs: 20_000 }]]);
+    // The answer was lost, and the phone sends the batch again.
+    app.clock.advance(8 * SECOND);
+    expect(await report(client, ...batch)).toEqual(first);
+    expect(await read()).toEqual(before);
+    // What the phone reports next still counts.
+    app.clock.advance(2 * SECOND);
+    await report(client, phone(30_000));
+    expect(await read()).toMatchObject([
+      [{ positionMs: 30_000, maxPositionMs: 30_000 }],
+      [{ watchedMs: 30_000, endPositionMs: 30_000 }],
+    ]);
+  });
+
   it('refuses a position past the end, an old report and an episode that the person may not watch', async () => {
     const { user, client } = await app.make.signedIn();
     const grant = await play(client, title.episodes[0]!);

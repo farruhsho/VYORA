@@ -107,10 +107,13 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
     [entries, path, series],
   );
   const name = (entry: Entry) => t('access.episode', { n: entry.number });
+  // The strip moves without loading a page: the name of the tab follows the address, also back to the first episode.
   useEffect(() => {
-    if (number === page.episode.number) return;
-    document.title = `${t('viewer.episodeOf', { title: series.title, n: number })} · ${SITE.name}`;
-  }, [number, page.episode.number, series.title, t]);
+    const name = film
+      ? t('viewer.watchFilm', { title: series.title })
+      : t('viewer.episodeOf', { title: series.title, n: number });
+    document.title = `${name} · ${SITE.name}`;
+  }, [film, number, series.title, t]);
 
   const onEnded = (position: number) => {
     const next = entries[position + 1];
@@ -121,6 +124,7 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
 
   // ---- what a person does with the series ----
   const ids = { seriesId: series.id, episodeId: current.id };
+  // No list says whether this person liked an episode: the heart likes, and the answer shows the state.
   const like = useLike(ids);
   const favorite = useFavorite(series.id, state.data?.isFavorite);
   const shareIt = () =>

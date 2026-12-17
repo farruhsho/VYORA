@@ -7,6 +7,7 @@ import { buyUnlock, openWindow } from '../access/grants.fixture-spec';
 import {
   EPISODE_MS,
   givePlan,
+  makeEpisode,
   makeTitle,
   makeTracks,
   type TestEpisode,
@@ -129,6 +130,28 @@ describe('the right to play', () => {
       expect(text).not.toMatch(/\/media\/v1|m3u8|\.m4s|objectKey|storagePrefix/);
       for (const { videoId } of [free, locked]) expect(text).not.toContain(videoId);
     }
+  });
+
+  it('BR-108: plays a trailer, which belongs to no season, also for a person with a plan', async () => {
+    const premium = await makeTitle(app, {
+      episodes: 1,
+      series: { accessTier: 'PREMIUM_ONLY', freeEpisodeCount: 0 },
+    });
+    // As the catalogue makes it.
+    const trailer = await makeEpisode(app, premium, {
+      kind: 'TRAILER',
+      episodeNumber: 2,
+      sequenceIndex: null,
+      seasonId: null,
+    });
+    const { user, client } = await app.make.signedIn();
+    expect(await play(client, trailer)).toMatchObject({ accessSource: 'FREE', maxHeight: 720 });
+    expect(await client.call(playback.getEpisodeAccess, { params: { episodeId: trailer.id } })).toMatchObject(
+      { decision: { status: 'ALLOW', source: 'FREE' } },
+    );
+    await givePlan(app, user, 'PREMIUM');
+    expect(await play(client, trailer)).toMatchObject({ accessSource: 'FREE', maxHeight: 1080 });
+    expect((await play(client, premium.episodes[0]!)).accessSource).toBe('PREMIUM');
   });
 
   it('gives a token that ends with the grant', async () => {

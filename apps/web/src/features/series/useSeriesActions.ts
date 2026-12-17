@@ -10,6 +10,7 @@ import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
 import { apiFor } from '@/lib/api/client';
 import { useSession } from '@/lib/session/provider';
+import { useOnline } from '@/lib/utils/useOnline';
 
 const api = apiFor({ catalog: catalogRoutes, engagement: engagementRoutes });
 
@@ -25,96 +26,118 @@ export function useSeriesState(seriesId: string, enabled = true) {
 
 export interface Toggle {
   on: boolean;
+  /** False while nobody told this page the state yet: the button is an action then, not a switch. */
+  known: boolean;
+  /** Without a network nothing can be saved, so the switch waits (SCREENS 0.2 Off). */
+  disabled: boolean;
   set: (on: boolean) => void;
 }
 
 /**
  * A switch that answers at once and goes back when the server refuses. The state lives in the cache, so every button for
- * the same thing shows the same. Quick taps are sent one after another.
+ * the same thing shows the same. Quick taps are sent one after another. `onSaved` runs with the answer of the server.
  */
 function useToggle(
   key: readonly string[],
-  initial: boolean,
+  initial: boolean | undefined,
   send: (on: boolean) => Promise<boolean>,
+  onSaved?: (on: boolean) => void,
 ): Toggle {
   const client = useQueryClient();
-  const { data } = useQuery<boolean>({ queryKey: key, queryFn: skipToken });
-  const on = data ?? initial;
+  const online = useOnline();
+  const { data } = useQuery<boolean | null>({ queryKey: key, queryFn: skipToken });
+  const value = data !== undefined ? data : (initial ?? null);
   const { mutate } = useMutation({
     scope: { id: key.join(':') },
     mutationFn: send,
     onMutate: (next: boolean) => {
       client.setQueryData(key, next);
-      return { before: on };
+      return { before: value };
     },
-    onSuccess: (saved) => client.setQueryData(key, saved),
-    onError: (_error, _next, context) => client.setQueryData(key, context?.before ?? initial),
-  });
-  return { on, set: mutate };
-}
-
-export function useFavorite(seriesId: string, initial = false): Toggle {
-  const { t } = useI18n();
-  const toast = useToast();
-  const toggle = useToggle(['favorite', seriesId], initial, async (on) => {
-    const call = on ? api.engagement.addFavorite : api.engagement.removeFavorite;
-    const { isFavorite } = await call({ params: { seriesId } });
-    return isFavorite;
+    onSuccess: (saved) => {
+      client.setQueryData(key, saved);
+      onSaved?.(saved);
+    },
+    onError: (_error, _next, context) => client.setQueryData(key, context?.before ?? null),
   });
   return {
-    on: toggle.on,
-    set: (on) => {
-      toggle.set(on);
-      track('favorite_toggle', { seriesId, on });
-      toast.show({ message: t(on ? 'viewer.saved' : 'viewer.unsaved') });
+    on: value === true,
+    known: value !== null,
+    disabled: !online,
+    set: (next) => {
+      if (online) mutate(next);
     },
   };
 }
 
+export function useFavorite(seriesId: string, initial?: boolean): Toggle {
+  const { t } = useI18n();
+  const toast = useToast();
+  return useToggle(
+    ['favorite', seriesId],
+    initial,
+    async (on) => {
+      const call = on ? api.engagement.addFavorite : api.engagement.removeFavorite;
+      const { isFavorite } = await call({ params: { seriesId } });
+      return isFavorite;
+    },
+    (on) => {
+      track('favorite_toggle', { seriesId, on });
+      toast.show({ message: t(on ? 'viewer.saved' : 'viewer.unsaved') });
+    },
+  );
+}
+
 /** Following needs an account. A guest goes to the sign-in page and comes back here. */
-export function useFollow(seriesId: string, initial = false): Toggle {
+export function useFollow(seriesId: string, initial?: boolean): Toggle {
   const { status } = useSession();
   const { path } = useI18n();
   const router = useRouter();
-  const toggle = useToggle(['follow', seriesId], initial, async (on) => {
-    if (!on) {
-      await api.engagement.unfollowSeries({ params: { seriesId } });
-      return false;
-    }
-    // Nobody sends notifications yet, so none are promised.
-    await api.engagement.followSeries({ params: { seriesId }, body: { notifyNewEpisodes: false } });
-    return true;
-  });
+  const toggle = useToggle(
+    ['follow', seriesId],
+    initial,
+    async (on) => {
+      if (!on) {
+        await api.engagement.unfollowSeries({ params: { seriesId } });
+        return false;
+      }
+      // Nobody sends notifications yet, so none are promised.
+      await api.engagement.followSeries({ params: { seriesId }, body: { notifyNewEpisodes: false } });
+      return true;
+    },
+    (on) => track('follow_toggle', { seriesId, on, notify: false }),
+  );
+  const guest = status !== 'user';
   return {
-    on: status === 'user' && toggle.on,
+    on: !guest && toggle.on,
+    known: guest || toggle.known,
+    disabled: toggle.disabled,
     set: (on) => {
-      if (status !== 'user') {
+      if (guest) {
         const { pathname, search } = window.location;
         router.push(path(authPaths.login(pathname + search, 'follow')));
         return;
       }
       toggle.set(on);
-      track('follow_toggle', { seriesId, on, notify: false });
     },
   };
 }
 
+/** Without `initial` the state is not known until the first answer: a tap likes, and the answer says what is true. */
 export function useLike(
   { seriesId, episodeId }: { seriesId: string; episodeId: string },
-  initial = false,
+  initial?: boolean,
 ): Toggle {
-  const toggle = useToggle(['like', episodeId], initial, async (on) => {
-    const call = on ? api.engagement.likeEpisode : api.engagement.unlikeEpisode;
-    const { isLiked } = await call({ params: { episodeId } });
-    return isLiked;
-  });
-  return {
-    on: toggle.on,
-    set: (on) => {
-      toggle.set(on);
-      track('like_toggle', { seriesId, episodeId, on });
+  return useToggle(
+    ['like', episodeId],
+    initial,
+    async (on) => {
+      const call = on ? api.engagement.likeEpisode : api.engagement.unlikeEpisode;
+      const { isLiked } = await call({ params: { episodeId } });
+      return isLiked;
     },
-  };
+    (on) => track('like_toggle', { seriesId, episodeId, on }),
+  );
 }
 
 /** The share sheet of the system on a phone, otherwise the link goes to the clipboard. */

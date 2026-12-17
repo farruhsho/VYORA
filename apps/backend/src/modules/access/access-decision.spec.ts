@@ -6,6 +6,7 @@ import type { GuestActor } from '../../kernel/context/actor';
 import { DAY, MINUTE, addMs, iso } from '../../kernel/util/time';
 import { AccessModule } from './access.module';
 import { AccessService } from './access.service';
+import { EntitlementsService } from './entitlements.service';
 import {
   buyUnlock,
   decide,
@@ -18,10 +19,12 @@ import {
 } from './grants.fixture-spec';
 import {
   actorOf,
+  benefits,
   givePlan,
   makeEpisode,
   makeGuest,
   makeTitle,
+  type TestEpisode,
   type TestTitle,
   type TitleOptions,
 } from './titles.fixture-spec';
@@ -109,17 +112,25 @@ describe('the decision table (ARCHITECTURE section 8)', () => {
       is: [denied('ACCOUNT_RESTRICTED')],
     },
     {
-      step: '5. FREE: the trailer of a premium series',
+      step: '5. FREE: the trailer of a premium series, for a guest, a person and a subscriber',
       run: async () => {
         const title = await closed({ series: { accessTier: 'PREMIUM_ONLY' } });
+        // As the catalogue makes it: a trailer belongs to no season.
         const trailer = await makeEpisode(app, title, {
           kind: 'TRAILER',
           episodeNumber: 90,
           sequenceIndex: null,
+          seasonId: null,
         });
-        return [await decide(app, await makeGuest(app), trailer)];
+        const subscriber = await app.make.user();
+        await givePlan(app, subscriber, 'PREMIUM');
+        return [
+          await decide(app, await makeGuest(app), trailer),
+          await decide(app, await person(), trailer),
+          await decide(app, actorOf(subscriber), trailer),
+        ];
       },
-      is: [FREE],
+      is: [FREE, FREE, FREE],
     },
     {
       step: '6. Early release: a staff grant, an early window or a plan with early access',
@@ -347,6 +358,58 @@ describe('the decision table (ARCHITECTURE section 8)', () => {
       await buyUnlock(app, user, episodes[0]!, tx);
       const after = await app.get(AccessService).resolve(viewer, episodes[0]!.id, { tx });
       expect(after.decision).toEqual(allowed('COIN_UNLOCK'));
+    });
+  });
+
+  it('decides about an episode that belongs to no season', async () => {
+    const title = await closed();
+    const loose = await makeEpisode(app, title, { episodeNumber: 3, sequenceIndex: 3, seasonId: null });
+    const user = await app.make.user();
+    expect(await decide(app, actorOf(user), loose)).toEqual(LOCKED);
+    await buyUnlock(app, user, loose);
+    expect(await decide(app, actorOf(user), loose)).toEqual(allowed('COIN_UNLOCK'));
+  });
+
+  it('gives the picture of the plan also on a free episode, once the plan has begun (BR-223)', async () => {
+    const title = await makeTitle(app, { episodes: 2, series: { freeEpisodeCount: 1 } });
+    const [free, locked] = title.episodes as [TestEpisode, TestEpisode];
+    const user = await app.make.user();
+    const resolve = async (episode: TestEpisode) => {
+      const viewer = await viewerOf(app, actorOf(user));
+      return app.asSystem(() => app.get(AccessService).resolve(viewer, episode.id));
+    };
+    const freeHeight = (await app.get(EntitlementsService).freePlan()).maxQualityHeight;
+    expect((await resolve(free)).maxHeight).toBe(freeHeight);
+    // Promo days stacked after a present of the team: they wait for their turn.
+    const startsAt = addMs(app.clock.now(), 7 * DAY);
+    await app.asPerson(staff, () =>
+      app.prisma.inTransaction(async (tx) => {
+        const plan = await tx.subscriptionPlan.findFirstOrThrow({ where: { tier: 'PREMIUM' } });
+        await app.get(EntitlementsService).grantComp(tx, {
+          userId: user.id,
+          planId: plan.id,
+          benefits: benefits('PREMIUM'),
+          startsAt,
+          accessUntil: addMs(startsAt, 30 * DAY),
+          grantedBy: actorOf(staff.user),
+          reason: { reasonCode: 'OTHER', reasonText: 'Next month is on us' },
+          approvalId: null,
+          isTest: false,
+        });
+      }),
+    );
+    expect(await resolve(free)).toMatchObject({ decision: FREE, maxHeight: freeHeight });
+    expect((await resolve(locked)).decision).toEqual(LOCKED);
+    expect((await app.get(EntitlementsService).effective(user.id, app.clock.now())).benefits).toMatchObject({
+      tier: 'FREE',
+      maxStreams: 1,
+    });
+    app.clock.set(startsAt);
+    expect(await resolve(free)).toMatchObject({ decision: FREE, maxHeight: 1080 });
+    expect((await resolve(locked)).decision).toEqual(allowedUntil('PREMIUM'));
+    expect((await app.get(EntitlementsService).effective(user.id, startsAt)).benefits).toMatchObject({
+      tier: 'PREMIUM',
+      maxStreams: 4,
     });
   });
 

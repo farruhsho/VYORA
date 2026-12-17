@@ -3,6 +3,8 @@ import {
   type AdminEpisodeListItem,
   type AdminSeriesDetail,
   type MediaAsset,
+  type MediaEpisode,
+  type TrackState,
 } from '@platform/contracts';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -12,6 +14,7 @@ import { contentHash } from '../../kernel/util/canonical-json';
 import { HOUR } from '../../kernel/util/time';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AccessConfigService } from '../../modules/access/access-config.service';
+import { CatalogReadService } from '../../modules/catalog/catalog-read.service';
 import { CatalogService } from '../../modules/catalog/catalog.service';
 import { APPROVAL_MISSING } from '../../modules/catalog/catalog.types';
 import { EpisodesService } from '../../modules/catalog/episodes.service';
@@ -19,6 +22,7 @@ import { SeriesService } from '../../modules/catalog/series.service';
 import { TaxonomyService } from '../../modules/catalog/taxonomy.service';
 import { EpisodeMediaService } from '../../modules/media/episode-media.service';
 import { FilesService } from '../../modules/media/files.service';
+import { MediaAssetsService } from '../../modules/media/media-assets.service';
 import { QcService } from '../../modules/media/qc.service';
 import { UploadsService } from '../../modules/media/upload/uploads.service';
 import { RightsService } from '../../modules/rights/rights.service';
@@ -29,6 +33,8 @@ const { admin, media } = routes;
 
 /** The encodes of a film take long. After this time something is wrong, usually no media worker is running. */
 const LONGEST_WAIT_MS = 2 * HOUR;
+/** A track in one of these states is not there for the cut: it is added again. */
+const GONE_TRACKS: ReadonlySet<TrackState> = new Set(['QC_FAILED', 'SUPERSEDED']);
 
 export interface ImporterOptions {
   /** Called between two looks at work that runs in the background. */
@@ -36,6 +42,11 @@ export interface ImporterOptions {
   log: (line: string) => void;
   /** Texts of real titles wait for a reviewer. */
   reviewState?: 'IN_REVIEW' | 'APPROVED';
+  /**
+   * New footage replaces the video of an episode that was submitted or published already, which takes it offline until it
+   * is published again. Only the demo does that by itself; for real titles a person decides it in the panel.
+   */
+  renewsFootage?: boolean;
 }
 export interface ImportedEpisode {
   id: string;
@@ -56,12 +67,14 @@ export interface ImportResult {
 /**
  * Puts a folder of finished episodes on the platform the way a person does it in the panel: the same services, the same
  * checks, the same audit log. A second run continues where the first one stopped. It never overwrites what somebody
- * changed in the panel, and it does not touch an episode that has left the state of a draft.
+ * changed in the panel, and it does not touch an episode that has left the state of a draft, unless `renewsFootage`.
  *
  * It ends with READY_FOR_REVIEW. Confirming rights and approving a publication are decisions of people (G6, G8).
  */
 export class ContentImporter {
   private readonly changes: string[] = [];
+  /** Episodes that left the draft and have another video in the folder. */
+  private readonly outdated: { number: number; status: AdminEpisodeListItem['status'] }[] = [];
 
   constructor(
     private readonly desk: Desk,
@@ -70,6 +83,7 @@ export class ContentImporter {
 
   async run(folder: string, manifest: ImportManifest): Promise<ImportResult> {
     this.changes.length = 0;
+    this.outdated.length = 0;
     const genreIds = await this.genres(manifest.series.genres);
     const found = await this.find(manifest.series.slug);
     this.requirePermissions(manifest, found);
@@ -81,7 +95,12 @@ export class ContentImporter {
     for (const episode of [...manifest.episodes].sort((a, b) => a.number - b.number)) {
       const { number } = episode;
       const item = known.get(number);
-      if (item && item.status !== 'DRAFT') {
+      // A demo brings every episode to its folder again, also one that a run before was interrupted with.
+      const isKept =
+        item && item.status !== 'DRAFT' && (!this.options.renewsFootage || item.status === 'REMOVED');
+      if (item && isKept) {
+        if (item.status !== 'REMOVED' && (await this.hasNewFootage(folder, episode, item.id)))
+          this.outdated.push({ number, status: item.status });
         done.push({ id: item.id, number, status: item.status, problems: [] });
         continue;
       }
@@ -99,25 +118,37 @@ export class ContentImporter {
     };
   }
 
-  private async remarks(seriesId: string, { series }: ImportManifest): Promise<string[]> {
-    if (series.contentType === 'FILM') return [];
+  /** What the title still lacks against its manifest. Asked again after somebody else changed the title. */
+  async remarks(seriesId: string, { series }: ImportManifest): Promise<string[]> {
+    const footage = this.outdated.map(
+      ({ number, status }) =>
+        `Episode ${number} is ${status}, and the folder has another video for it. A producer replaces the video in the panel`,
+    );
+    if (series.contentType === 'FILM') return footage;
     const { freeEpisodeCount } = await this.desk.do(admin.getSeries, undefined, (actor) =>
       this.titles.get(actor, seriesId),
     );
     return freeEpisodeCount === series.freeEpisodeCount
-      ? []
+      ? footage
       : [
           `${freeEpisodeCount} episodes are free, and the manifest says ${series.freeEpisodeCount}. The owner changes this in the panel`,
+          ...footage,
         ];
   }
 
   // ---- series -----------------------------------------------------------------------------------
 
+  /** The search of the panel matches parts of slugs, so the exact one is looked for on every page. */
   private async find(slug: string): Promise<AdminSeriesDetail | null> {
-    const row = await this.desk
-      .get(PrismaService)
-      .series.findUnique({ where: { slug }, select: { id: true } });
-    return row && this.desk.do(admin.getSeries, undefined, (actor) => this.titles.get(actor, row.id));
+    let cursor: string | null = null;
+    do {
+      const query = admin.listSeries.query.parse({ q: slug, limit: 100, ...(cursor && { cursor }) });
+      const page = await this.desk.do(admin.listSeries, undefined, (actor) => this.titles.list(actor, query));
+      const row = page.items.find((item) => item.slug === slug);
+      if (row) return this.desk.do(admin.getSeries, undefined, (actor) => this.titles.get(actor, row.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    return null;
   }
 
   private async genres(slugs: readonly string[]): Promise<string[]> {
@@ -283,7 +314,7 @@ export class ContentImporter {
 
     const sourceId = await this.upload(folder, manifest, video);
     const { videoAssets } = await this.mediaOf(id);
-    if (!videoAssets.some(({ sourceAssetId, status }) => sourceAssetId === sourceId && status !== 'FAILED')) {
+    if (chosenCut(videoAssets)?.sourceAssetId !== sourceId) {
       await this.desk.do(media.setEpisodeSource, { assetId: sourceId }, (actor, body) =>
         this.files.setSource(actor, id, body.assetId),
       );
@@ -330,7 +361,12 @@ export class ContentImporter {
   private async submit(draft: { id: string; number: number; sourceId: string }): Promise<ImportedEpisode> {
     const { id, number } = draft;
     const problems = await this.until(`Episode ${number}`, () => this.problemsOf(draft));
-    if (problems.length > 0) return { id, number, status: 'DRAFT', problems };
+    const { status: now } = await this.desk.do(admin.getEpisode, undefined, (actor) =>
+      this.episodes.get(actor, id),
+    );
+    if (problems.length > 0) return { id, number, status: now, problems };
+    // New footage takes a public episode offline, and it goes back into the queue. Every other one stays where it is.
+    if (now !== 'DRAFT' && now !== 'UNPUBLISHED') return { id, number, status: now, problems: [] };
     const { status } = await this.desk.do(admin.submitEpisode, undefined, (actor) =>
       this.episodes.submit(actor, id),
     );
@@ -364,16 +400,34 @@ export class ContentImporter {
     );
   }
 
+  /** A track of this file for the cut that the episode gets. Tracks belong to one cut. */
   private async isTrackOf(episodeId: string, assetId: string): Promise<boolean> {
-    const { audioTracks, subtitleTracks } = await this.mediaOf(episodeId);
-    const own = new Map([...audioTracks, ...subtitleTracks].map(({ id, state }) => [id, state]));
+    const { videoAssets, audioTracks, subtitleTracks } = await this.mediaOf(episodeId);
+    const cut = chosenCut(videoAssets);
+    const own = new Set(
+      [...audioTracks, ...subtitleTracks]
+        .filter(({ videoAssetId, state }) => videoAssetId === cut?.id && !GONE_TRACKS.has(state))
+        .map(({ id }) => id),
+    );
     const { uses } = await this.asset(assetId);
-    return uses.some(({ entityId }) => own.has(entityId) && own.get(entityId) !== 'QC_FAILED');
+    return uses.some(({ entityId }) => own.has(entityId));
+  }
+
+  /** Whether the folder has another video than the one the episode plays, or is being packaged for it. */
+  private async hasNewFootage(
+    folder: string,
+    { video }: ManifestEpisode,
+    episodeId: string,
+  ): Promise<boolean> {
+    const cut = chosenCut((await this.mediaOf(episodeId)).videoAssets);
+    if (!cut) return true;
+    const source = await this.desk.get(MediaAssetsService).views([cut.sourceAssetId]);
+    return source.get(cut.sourceAssetId)?.sha256 !== (await hashOf(path.join(folder, video)));
   }
 
   private async nameOf(languageCode: string): Promise<string> {
-    const row = await this.desk.get(PrismaService).language.findUnique({ where: { code: languageCode } });
-    return row?.nativeName ?? languageCode;
+    const languages = await this.desk.get(CatalogReadService).languages();
+    return languages.find(({ code }) => code === languageCode)?.nativeName ?? languageCode;
   }
 
   // ---- files ------------------------------------------------------------------------------------
@@ -525,7 +579,16 @@ export class ContentImporter {
   }
 }
 
-async function hashOf(file: string): Promise<string> {
+/** The cut that viewers get or will get when its package is done: the newest one that did not fail or was replaced. */
+function chosenCut(videoAssets: MediaEpisode['videoAssets']): MediaEpisode['videoAssets'][number] | null {
+  return (
+    videoAssets
+      .filter(({ status }) => status === 'PENDING' || status === 'PROCESSING' || status === 'READY')
+      .sort((a, b) => b.encodeVersion - a.encodeVersion)[0] ?? null
+  );
+}
+
+export async function hashOf(file: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
   return hash.digest('hex');

@@ -601,5 +601,445 @@
   "errConsentNeeded": "Confirm the notice to continue.",
   "errSubscriptionTaken": "This subscription belongs to another account.",
   "errRefund": "This purchase can't be refunded automatically. Contact support.",
-  "errReportLimit": "You sent many reports today. Try again tomorrow."
+  "errReportLimit": "You sent many reports today. Try again tomorrow.",
+  "seriesFilm": "Film",
+  "@seriesFilm": {},
+  "lockedFreeEpisodes": "{count, plural, one{The first episode is free.} other{The first {count} episodes are free.}}",
+  "@lockedFreeEpisodes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lockedSeeFree": "See the free episodes",
+  "@lockedSeeFree": {},
+  "lockedOpenFilm": "Open the film",
+  "@lockedOpenFilm": {},
+  "lockedOpenEpisode": "Open episode {number}",
+  "@lockedOpenEpisode": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "ratingMark": "Age rating {rating}",
+  "@ratingMark": {
+    "placeholders": {
+      "rating": {
+        "type": "String"
+      }
+    }
+  },
+  "linkCopied": "Link copied",
+  "@linkCopied": {},
+  "playerAudioNotSwitched": "This phone can't switch the audio of this video.",
+  "@playerAudioNotSwitched": {},
+  "episodesLockedPrice": "Locked episodes: {price} each",
+  "@episodesLockedPrice": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "feedFeedbackSaved": "Got it. You'll see less of this.",
+  "@feedFeedbackSaved": {},
+  "feedNotInterested": "Not interested",
+  "@feedNotInterested": {},
+  "feedHideSeries": "Hide this series",
+  "@feedHideSeries": {},
+  "feedFollowing": "Following",
+  "@feedFollowing": {},
+  "feedTrending": "Trending",
+  "@feedTrending": {},
+  "searchTitle": "Search",
+  "@searchTitle": {},
+  "feedFollowingEmptyTitle": "Nothing from your series yet",
+  "@feedFollowingEmptyTitle": {},
+  "feedFollowingGuest": "Follow series to see their new episodes here. Create a free account to follow.",
+  "@feedFollowingGuest": {},
+  "feedFollowingEmpty": "Follow series to see their new episodes here.",
+  "@feedFollowingEmpty": {},
+  "feedEmptyTitle": "No stories in your languages yet",
+  "@feedEmptyTitle": {},
+  "feedEmptyBody": "Show stories in every language, or choose more languages in Settings.",
+  "@feedEmptyBody": {},
+  "feedAllLanguages": "Show all languages",
+  "@feedAllLanguages": {},
+  "seriesSaved": "Saved to My List",
+  "@seriesSaved": {},
+  "seriesRemoved": "Removed from My List",
+  "@seriesRemoved": {},
+  "seriesSavedState": "Saved",
+  "@seriesSavedState": {},
+  "seriesLanguages": "Languages",
+  "@seriesLanguages": {},
+  "aiDisclosureVideo": "Picture made with AI.",
+  "@aiDisclosureVideo": {},
+  "aiDisclosureAudio": "Voices made with AI.",
+  "@aiDisclosureAudio": {},
+  "aiDisclosureTranslation": "Translated with AI.",
+  "@aiDisclosureTranslation": {},
+  "seriesContinueFilm": "Continue watching",
+  "@seriesContinueFilm": {},
+  "seriesContinue": "Continue episode {number}",
+  "@seriesContinue": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesPlayFilm": "Watch the film",
+  "@seriesPlayFilm": {},
+  "seriesPlayFirst": "Watch episode 1",
+  "@seriesPlayFirst": {},
+  "seriesMore": "More",
+  "@seriesMore": {},
+  "seriesTranslated": "Description translated automatically.",
+  "@seriesTranslated": {},
+  "seriesRelated": "More like this",
+  "@seriesRelated": {},
+  "watchEpisodeMissing": "This episode isn't available. The series has the others.",
+  "@watchEpisodeMissing": {},
+  "watchOpenSeries": "Open the series",
+  "@watchOpenSeries": {},
+  "discoverFilms": "Films",
+  "@discoverFilms": {},
+  "discoverNew": "New releases",
+  "@discoverNew": {},
+  "discoverEmpty": "Nothing here in your languages yet. Try other languages in Settings.",
+  "@discoverEmpty": {},
+  "listEmptyTitle": "Nothing here yet",
+  "@listEmptyTitle": {},
+  "myListContinue": "Continue watching",
+  "@myListContinue": {},
+  "continueRemoved": "Removed from Continue watching",
+  "@continueRemoved": {},
+  "myListSaved": "Saved",
+  "@myListSaved": {},
+  "myListHistory": "History",
+  "@myListHistory": {},
+  "myListContinueEmptyTitle": "Nothing started yet",
+  "@myListContinueEmptyTitle": {},
+  "myListContinueEmpty": "Series you start appear here, so you can go on where you stopped.",
+  "@myListContinueEmpty": {},
+  "myListUnsave": "Remove from Saved",
+  "@myListUnsave": {},
+  "myListSavedEmptyTitle": "Nothing saved yet",
+  "@myListSavedEmptyTitle": {},
+  "myListSavedEmpty": "Save series to find them here.",
+  "@myListSavedEmpty": {},
+  "myListUnfollow": "Unfollow",
+  "@myListUnfollow": {},
+  "myListHistoryEmptyTitle": "No history yet",
+  "@myListHistoryEmptyTitle": {},
+  "myListHistoryEmpty": "Episodes you watch appear here.",
+  "@myListHistoryEmpty": {},
+  "historyToday": "Today",
+  "@historyToday": {},
+  "historyYesterday": "Yesterday",
+  "@historyYesterday": {},
+  "historyThisWeek": "This week",
+  "@historyThisWeek": {},
+  "historyEarlier": "Earlier",
+  "@historyEarlier": {},
+  "myListClearHistory": "Clear history",
+  "@myListClearHistory": {},
+  "myListClearHistoryBody": "Your history and Continue watching will be empty. This can't be undone.",
+  "@myListClearHistoryBody": {},
+  "myListClearHistoryConfirm": "Clear",
+  "@myListClearHistoryConfirm": {},
+  "profileGuestTitle": "Keep your series on every device",
+  "@profileGuestTitle": {},
+  "profileGuestBody": "With a free account, what you watch, save and follow stays with you when you change phones.",
+  "@profileGuestBody": {},
+  "settingsPlayback": "Playback",
+  "@settingsPlayback": {},
+  "settingsPrivacy": "Privacy",
+  "@settingsPrivacy": {},
+  "settingsAccount": "Account",
+  "@settingsAccount": {},
+  "legalTerms": "Terms of Use",
+  "@legalTerms": {},
+  "legalPrivacy": "Privacy Policy",
+  "@legalPrivacy": {},
+  "settingsAutoplay": "Play the next episode by itself",
+  "@settingsAutoplay": {},
+  "settingsAutoplayHint": "After a short countdown that you can stop.",
+  "@settingsAutoplayHint": {},
+  "settingsDataSaver": "Save data",
+  "@settingsDataSaver": {},
+  "settingsDataSaverHint": "The next video doesn't load ahead and the picture is lighter.",
+  "@settingsDataSaverHint": {},
+  "settingsSubtitles": "Subtitles on",
+  "@settingsSubtitles": {},
+  "settingsReduceMotion": "Reduce motion",
+  "@settingsReduceMotion": {},
+  "privacyClearTitle": "Clear data on this device",
+  "@privacyClearTitle": {},
+  "privacyClearBody": "Your history, Continue watching and saved series on this device are deleted. This can't be undone.",
+  "@privacyClearBody": {},
+  "privacyClearConfirm": "Clear data",
+  "@privacyClearConfirm": {},
+  "privacyCleared": "Data on this device is cleared",
+  "@privacyCleared": {},
+  "privacyPersonalFeed": "Personal recommendations",
+  "@privacyPersonalFeed": {},
+  "privacyPersonalFeedHint": "For You uses what you watched. Off: popular series in your languages.",
+  "@privacyPersonalFeedHint": {},
+  "privacyExportTitle": "A copy of your data",
+  "@privacyExportTitle": {},
+  "privacyExportBody": "Ask for a file with your account data. Preparing it can take a while; the download appears here.",
+  "@privacyExportBody": {},
+  "privacyExportReady": "Ready",
+  "@privacyExportReady": {},
+  "privacyExportFailed": "Not prepared",
+  "@privacyExportFailed": {},
+  "privacyExportPreparing": "Preparing",
+  "@privacyExportPreparing": {},
+  "privacyExportDownload": "Download",
+  "@privacyExportDownload": {},
+  "privacyExportRequest": "Ask for a copy",
+  "@privacyExportRequest": {},
+  "deleteScheduled": "Your account will be deleted on {date}. Sign in before then to keep it.",
+  "@deleteScheduled": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSignOut": "Sign out",
+  "@accountSignOut": {},
+  "deleteTitle": "Delete account",
+  "@deleteTitle": {},
+  "deleteBody": "Your account, history, saved series and follows will be deleted. You have a few days to change your mind by signing in again.",
+  "@deleteBody": {},
+  "authPassword": "Password",
+  "@authPassword": {},
+  "deleteUnderstand": "I understand that this deletes my account",
+  "@deleteUnderstand": {},
+  "deleteConfirm": "Delete my account",
+  "@deleteConfirm": {},
+  "myListRemoveFromHistory": "Remove from history",
+  "@myListRemoveFromHistory": {},
+  "authWhyFollow": "Create an account to follow series",
+  "@authWhyFollow": {},
+  "authWhyLocked": "Create an account to open this episode",
+  "@authWhyLocked": {},
+  "authWhyList": "Create an account to see this list",
+  "@authWhyList": {},
+  "authWhyDefault": "Create a free account",
+  "@authWhyDefault": {},
+  "authEmail": "Email",
+  "@authEmail": {},
+  "authForgot": "Forgot password?",
+  "@authForgot": {},
+  "authNoAccount": "No account yet? Create one",
+  "@authNoAccount": {},
+  "authHaveAccount": "Already have an account? Sign in",
+  "@authHaveAccount": {},
+  "authMfaTitle": "Enter the code from your authenticator app",
+  "@authMfaTitle": {},
+  "authRecoveryTitle": "Enter a recovery code",
+  "@authRecoveryTitle": {},
+  "authMfaCode": "6-digit code",
+  "@authMfaCode": {},
+  "authRecoveryCode": "Recovery code",
+  "@authRecoveryCode": {},
+  "authContinue": "Continue",
+  "@authContinue": {},
+  "authUseApp": "Use the authenticator app",
+  "@authUseApp": {},
+  "authUseRecovery": "Use a recovery code",
+  "@authUseRecovery": {},
+  "authDeviceLimitTitle": "Too many devices are signed in",
+  "@authDeviceLimitTitle": {},
+  "authDeviceLimitBody": "Choose a device to sign out of. You can sign in there again later.",
+  "@authDeviceLimitBody": {},
+  "authUnknownDevice": "Unknown device",
+  "@authUnknownDevice": {},
+  "authLastActive": "Last active {date}",
+  "@authLastActive": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "authSignOutThere": "Sign out there and continue",
+  "@authSignOutThere": {},
+  "authEmailInvalid": "Enter an address like name@example.com",
+  "@authEmailInvalid": {},
+  "authPasswordShort": "At least {count} characters",
+  "@authPasswordShort": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "authPasswordLong": "At most {count} characters",
+  "@authPasswordLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "authCheckEmailTitle": "Check your email",
+  "@authCheckEmailTitle": {},
+  "authCheckEmailBody": "We sent a link to {email}. Open it to finish.",
+  "@authCheckEmailBody": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authBirthTitle": "When were you born?",
+  "@authBirthTitle": {},
+  "authBirthBody": "Month and year are enough. We use them to show stories that fit your age.",
+  "@authBirthBody": {},
+  "legalGuidelines": "Community Guidelines",
+  "@legalGuidelines": {},
+  "legalOther": "Document",
+  "@legalOther": {},
+  "authAccept": "I accept the {document}",
+  "@authAccept": {
+    "placeholders": {
+      "document": {
+        "type": "String"
+      }
+    }
+  },
+  "authMarketing": "Send me news and offers by email",
+  "@authMarketing": {},
+  "authResetSent": "If an account uses {email}, a link to set a new password is on its way.",
+  "@authResetSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authSendLink": "Send the link",
+  "@authSendLink": {},
+  "authNewPassword": "New password",
+  "@authNewPassword": {},
+  "legalVersion": "Version {version}, in force since {date}",
+  "@legalVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "legalAcceptTitle": "Updated terms",
+  "@legalAcceptTitle": {},
+  "legalAcceptBody": "Some of our documents changed. Read and accept them to continue with coins and purchases.",
+  "@legalAcceptBody": {},
+  "legalAccept": "Accept and continue",
+  "@legalAccept": {},
+  "suspendedTitle": "Your account is suspended",
+  "@suspendedTitle": {},
+  "suspendedBody": "You can't watch with this account right now.",
+  "@suspendedBody": {},
+  "suspendedUntil": "You can't watch with this account until {date}.",
+  "@suspendedUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "searchPlaceholder": "Series, genres",
+  "@searchPlaceholder": {},
+  "searchNothing": "Nothing found for “{query}”",
+  "@searchNothing": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "searchNothingBody": "Check the spelling or try fewer words.",
+  "@searchNothingBody": {},
+  "searchPopular": "Popular now",
+  "@searchPopular": {},
+  "searchCount": "{count, plural, one{{count} series} other{{count} series}}",
+  "@searchCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profileSignInUnreadable": "This phone's key store didn't answer, so you're watching as a guest for now. Your account is still saved.",
+  "@profileSignInUnreadable": {},
+  "reauthTitle": "Confirm it's you",
+  "@reauthTitle": {},
+  "reauthBody": "Enter your password to continue.",
+  "@reauthBody": {},
+  "reauthConfirm": "Confirm",
+  "@reauthConfirm": {},
+  "restoreTitle": "Your account is waiting to be deleted",
+  "@restoreTitle": {},
+  "restoreBody": "It will be deleted on {date}. Restore it to keep your history, saved series and follows.",
+  "@restoreBody": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "restoreBodyOpen": "It will be deleted soon. Restore it to keep your history, saved series and follows.",
+  "@restoreBodyOpen": {},
+  "restoreAction": "Restore my account",
+  "@restoreAction": {},
+  "restoreDone": "Your account is restored",
+  "@restoreDone": {},
+  "searchTitleMatchesOnly": "Showing title matches only",
+  "@searchTitleMatchesOnly": {
+    "description": "Search works in a reduced mode and found only series whose title starts with the query."
+  },
+  "playerAudioMissing": "This episode has no {language} audio, so it plays in the original language.",
+  "@playerAudioMissing": {
+    "description": "language: the name of the language in that language, for example Deutsch.",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "listGenreAll": "All genres",
+  "@listGenreAll": {
+    "description": "Chip of trending that shows every genre."
+  },
+  "listSortPopular": "Popular",
+  "@listSortPopular": {
+    "description": "Sort chip of a list: most watched first."
+  },
+  "listSortNew": "New",
+  "@listSortNew": {
+    "description": "Sort chip of a list: newest first."
+  },
+  "listSortTitle": "A-Z",
+  "@listSortTitle": {
+    "description": "Sort chip of a list: by title."
+  },
+  "listStatusOngoing": "Ongoing",
+  "@listStatusOngoing": {
+    "description": "Filter chip: series that still get new episodes."
+  },
+  "listStatusCompleted": "Completed",
+  "@listStatusCompleted": {
+    "description": "Filter chip: series with all episodes out."
+  }
 }

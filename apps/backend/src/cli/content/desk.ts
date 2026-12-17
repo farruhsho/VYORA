@@ -7,6 +7,7 @@ import {
 } from '@platform/contracts';
 import type { INestApplicationContext, Type } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { AppConfig } from '../../config/app-config.service';
 import type { UserActor } from '../../kernel/context/actor';
 import { ContextService, systemContext } from '../../kernel/context/request-context';
 import { requiredPermissions } from '../../kernel/http/route.decorator';
@@ -15,6 +16,8 @@ import { RolesService } from '../../modules/auth/roles.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export const CLI_NAME = 'cli:content';
+/** Not a role of the database: the name of the permissions a demo account gets for one run. */
+const DEMO_ROLE = 'demo';
 
 /**
  * Does the work of a member of staff from the command line. Whoever starts it already controls the server, so nobody
@@ -37,6 +40,23 @@ export class Desk {
     const { roles, permissions } = await app.get(RolesService, { strict: false }).permissionsOf(user.id);
     if (roles.length === 0) throw new Error(`The account ${email} has no staff role`);
     return new Desk(app, staffActor(user, roles, permissions));
+  }
+
+  /**
+   * An account of the demo catalogue. It acts with the permissions named here for this run only, so no role that could
+   * publish or verify rights stays behind on it. Outside production, and only for a test account: what it uploads and
+   * approves is test material (BR-801, BR-804).
+   */
+  static async demo(
+    app: INestApplicationContext,
+    email: string,
+    permissions: readonly PermissionKey[],
+  ): Promise<Desk> {
+    if (app.get(AppConfig).isProduction) throw new Error('The demo catalogue is never made in production');
+    const user = await app.get(PrismaService).user.findUnique({ where: { email } });
+    if (user?.status !== 'ACTIVE') throw new Error(`There is no active account ${email}`);
+    if (!user.isTestAccount) throw new Error(`${email} is not a test account`);
+    return new Desk(app, staffActor(user, [DEMO_ROLE], permissions));
   }
 
   get<T>(token: Type<T>): T {

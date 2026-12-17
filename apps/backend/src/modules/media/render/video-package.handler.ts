@@ -32,6 +32,9 @@ import { RenderRequests, targetOf } from './render-requests.service';
 import { fetchSource } from './source-file';
 
 const ENCODE_TIMEOUT_MS = 55 * MINUTE;
+const WAITING = ['PENDING', 'PROCESSING'] as const;
+
+const notWaiting = () => new PermanentJobError('NOT_WAITING', 'This cut is not waiting for a package');
 
 interface EncodedStep extends LadderStep {
   hls: HlsPackage;
@@ -60,15 +63,18 @@ export class VideoPackageHandler implements RenderHandler, OnModuleInit {
   async run(work: RenderWork): Promise<RenderResult> {
     const id = targetOf(work.job.params);
     const video = await this.prisma.videoAsset.findUnique({ where: { id }, include: { source: true } });
-    if (!video || (video.status !== 'PENDING' && video.status !== 'PROCESSING')) {
-      throw new PermanentJobError('NOT_WAITING', 'This cut is not waiting for a package');
-    }
-    await this.prisma.videoAsset.update({ where: { id }, data: { status: 'PROCESSING' } });
+    const { count } = await this.prisma.videoAsset.updateMany({
+      where: { id, status: { in: [...WAITING] } },
+      data: { status: 'PROCESSING' },
+    });
+    if (!video || count === 0) throw notWaiting();
 
     const file = await fetchSource(this.storage, video.source, work.directory, work.signal);
     const cut = cutOf(video.source);
     const steps = await this.encode(file, cut, ladderFor(video.source.width ?? 0), work);
     await work.progress(85);
+    // Its master was removed during the encode: nothing goes to storage that no purge would find.
+    if (await this.wasRemoved(id)) throw notWaiting();
 
     const prefix = `e/${video.episodeId}/v/${id}`;
     const total = steps.reduce((sum, { hls }) => sum + hls.segments.length + 2, 0);
@@ -84,9 +90,17 @@ export class VideoPackageHandler implements RenderHandler, OnModuleInit {
 
   async failed(tx: Tx, job: RenderJobView, error: { message: string }): Promise<void> {
     await tx.videoAsset.updateMany({
-      where: { id: targetOf(job.params), status: { in: ['PENDING', 'PROCESSING'] } },
+      where: { id: targetOf(job.params), status: { in: [...WAITING] } },
       data: { status: 'FAILED', failedReason: error.message.slice(0, 1000) },
     });
+  }
+
+  private async wasRemoved(id: string): Promise<boolean> {
+    const video = await this.prisma.videoAsset.findUnique({
+      where: { id },
+      select: { status: true, source: { select: { deletedAt: true } } },
+    });
+    return !video || video.status === 'FAILED' || video.source.deletedAt !== null;
   }
 
   private async encode(
@@ -169,8 +183,16 @@ export class VideoPackageHandler implements RenderHandler, OnModuleInit {
   ): Promise<void> {
     const episodes = this.ports.require<EpisodeDirectoryPort>(EPISODE_DIRECTORY);
     const episode = await episodes.find(video.episodeId, tx);
-    // A newer cut was set while this one was encoded, and was faster.
+    // Read behind the lock on the episode, under which staff choose another master.
+    const { status } = await tx.videoAsset.findUniqueOrThrow({
+      where: { id: video.id },
+      select: { status: true },
+    });
+    const isReplaced = status === 'SUPERSEDED';
+    if (!isReplaced && !(WAITING as readonly string[]).includes(status)) throw notWaiting();
+    // Staff chose another master while this one was encoded, or a newer cut was faster.
     const isOutdated =
+      isReplaced ||
       (await tx.videoAsset.count({
         where: { episodeId: video.episodeId, encodeVersion: { gt: video.encodeVersion }, status: 'READY' },
       })) > 0;

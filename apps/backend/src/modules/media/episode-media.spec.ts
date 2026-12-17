@@ -5,10 +5,11 @@ import { request } from 'node:http';
 import { Writable } from 'node:stream';
 import { AppConfig } from '../../config/app-config.service';
 import { loggerOptions } from '../../config/logging';
+import { MetricsService } from '../../kernel/metrics/metrics.service';
 import { StorageService } from '../../kernel/storage/storage.service';
 import { Clips, captions, ffmpeg, ffprobe } from './clips.fixture-spec';
 import { signPlaybackToken } from './gate/playback-token';
-import { MediaAssetsService } from './media-assets.service';
+import { MediaAssetsService, SOURCE_REMOVED } from './media-assets.service';
 import { MediaTestApp, fetchBytes, fetchText, sha256, type TestEpisode } from './media.fixture-spec';
 import { QcService } from './qc.service';
 import { filesOf } from './render/hls-package';
@@ -346,12 +347,50 @@ describe('an episode, from its upload to a protected stream', () => {
     await fetch(manifestUrl);
     await fetch(`${manifestUrl}x`);
     await fetch(manifestUrl.replace('master.m3u8', `v/${randomUUID()}/360/index.m3u8`));
+
+    // A database that does not answer in time, and a storage that fails: errors are logged with their path.
+    const { currentVideoAssetId } = await test.app.prisma.episode.findUniqueOrThrow({
+      where: { id: episode.id },
+    });
+    const master = jest
+      .spyOn(test.app.get(StreamService), 'master')
+      .mockRejectedValueOnce(new Error('Timed out fetching a new connection from the connection pool'));
+    const head = jest
+      .spyOn(test.app.get(StorageService), 'head')
+      .mockRejectedValueOnce(new Error('The storage did not answer'));
+    const metrics = test.app.get(MetricsService);
+    const failures = () => metrics.total('http.errors', { code: 'SERVICE_UNAVAILABLE' });
+    const before = failures();
+    try {
+      expect((await fetch(manifestUrl)).status).toBe(503);
+      const segment = manifestUrl.replace('master.m3u8', `v/${currentVideoAssetId}/360/init.mp4`);
+      expect((await fetch(segment)).status).toBe(503);
+      expect(failures() - before).toBe(2);
+    } finally {
+      master.mockRestore();
+      head.mockRestore();
+    }
     await new Promise((resolve) => setTimeout(resolve, 200));
     const all = lines.join('');
     // The requests were logged, without their token.
     expect(all).toContain('/media/v1/[token]/master.m3u8');
+    expect(all).toContain('The media gate could not answer');
     expect(all).not.toContain(token);
     expect(all).not.toMatch(/eyJhbGciOi[\w-]+\.[\w-]+/);
+  });
+
+  // After the test above: the access log names a token in another case until config/logging.ts ignores the case.
+  it('serves the gate only below its exact path', async () => {
+    const { manifestUrl } = await test.stream(episode.id);
+    expect((await fetch(manifestUrl)).status).toBe(200);
+    for (const prefix of ['/MEDIA/v1/', '/Media/V1/', '/media/V1/']) {
+      expect((await fetch(manifestUrl.replace('/media/v1/', prefix))).status).toBe(404);
+    }
+    const { id } = await test.upload(episode.owner.client, 'IMAGE', await clips.picture());
+    const { url } = (await test.app.get(MediaAssetsService).images([id])).get(id)!;
+    const picture = url.replace('http://localhost:4000', test.app.url);
+    expect((await fetch(picture)).status).toBe(200);
+    expect((await fetch(picture.replace('/media/public/', '/MEDIA/public/'))).status).toBe(404);
   });
 
   it('does not encode the same file twice, and brings an earlier cut back at once', async () => {
@@ -388,6 +427,50 @@ describe('an episode, from its upload to a protected stream', () => {
     expect(test.episodes.cuts.map(({ isSameCut }) => isSameCut)).toEqual([false, false, false]);
   }, 180_000);
 
+  it('keeps the master chosen last while another one is encoded', async () => {
+    const own = await test.episode();
+    const { client } = own.owner;
+    const where = { params: { episodeId: own.id } };
+    const set = (assetId: string) => client.call(media.setEpisodeSource, { ...where, body: { assetId } });
+    const cuts = async () =>
+      (await client.call(media.getEpisodeMedia, where)).videoAssets.map(
+        ({ encodeVersion, status, isCurrent }) => [encodeVersion, status, isCurrent],
+      );
+    const a = await test.upload(client, 'VIDEO', await clips.video({ seconds: 2 }));
+    const b = await test.upload(client, 'VIDEO', await clips.video({ seconds: 2, picture: 'smptebars' }));
+    const first = await set(a.id);
+    await test.render();
+
+    const second = await set(b.id);
+    expect(second).toMatchObject({ encodeVersion: 2, status: 'PENDING' });
+    // Staff go back to the master viewers have, before the other one is done.
+    expect(await set(a.id)).toMatchObject({ id: first.id, status: 'READY', isCurrent: true });
+    const job = () =>
+      test.app.prisma.renderJob.findFirstOrThrow({
+        where: { videoAssetId: second.id, kind: 'HLS_VIDEO_PACKAGE' },
+      });
+    expect(await job()).toMatchObject({ status: 'CANCELLED' });
+    await test.render();
+    expect(await cuts()).toEqual([
+      [2, 'SUPERSEDED', false],
+      [1, 'READY', true],
+    ]);
+    expect(test.episodes.cuts.filter(({ episodeId }) => episodeId === own.id)).toHaveLength(1);
+    const { videoAssetId } = (await test.app.prisma.episodeAsset.findFirst({
+      where: { episodeId: own.id, role: 'MASTER_VIDEO', isCurrent: true },
+    }))!;
+    expect(videoAssetId).toBe(first.id);
+
+    // Nothing was left of its first encode, so the other master chosen again is encoded anew.
+    expect(await set(b.id)).toMatchObject({ encodeVersion: 3, status: 'PENDING' });
+    await test.render();
+    expect(await cuts()).toEqual([
+      [3, 'READY', true],
+      [2, 'SUPERSEDED', false],
+      [1, 'SUPERSEDED', false],
+    ]);
+  }, 180_000);
+
   it('is packaged again for the same cut without losing its tracks', async () => {
     const small = await test.episode();
     const { client } = small.owner;
@@ -417,13 +500,13 @@ describe('an episode, from its upload to a protected stream', () => {
     expect(await fetchText((await test.stream(small.id)).manifestUrl)).toContain('TYPE=AUDIO');
   }, 180_000);
 
-  it('finds a black and frozen picture and silence', async () => {
+  it('finds a black and frozen picture, late sound and silence', async () => {
     const bad = await test.episode();
     const { client } = bad.owner;
     const asset = await test.upload(
       client,
       'VIDEO',
-      await clips.video({ seconds: 4, picture: 'color=black' }),
+      await clips.video({ seconds: 4, picture: 'color=black', soundDelayMs: 300 }),
     );
     const where = { params: { episodeId: bad.id } };
     await client.call(media.setEpisodeSource, { ...where, body: { assetId: asset.id } });
@@ -432,7 +515,9 @@ describe('an episode, from its upload to a protected stream', () => {
     const report = await test.app.get(QcService).latestOfVideo(videoAssets[0]!.id);
     expect(report?.result).toBe('FAIL');
     const failed = report!.checks.filter(({ result }) => result === 'FAIL').map(({ check }) => check);
-    expect(failed).toEqual(['video_black', 'video_frozen']);
+    expect(failed).toEqual(['video_black', 'video_frozen', 'audio_video_offset']);
+    // BR-1010: more than 80 ms between the start of the picture and of the sound.
+    expect(report!.checks.find(({ check }) => check === 'audio_video_offset')?.value).toBeGreaterThan(80);
     const blockers = await test.inTransaction((tx) =>
       test.app.get(QcService).publicationBlockers(tx, bad.id),
     );
@@ -455,11 +540,10 @@ describe('an episode, from its upload to a protected stream', () => {
   it('deletes a removed file with everything that was made from it', async () => {
     const gone = await test.episode();
     const { client } = gone.owner;
-    const asset = await test.upload(client, 'VIDEO', await clips.video());
-    await client.call(media.setEpisodeSource, {
-      params: { episodeId: gone.id },
-      body: { assetId: asset.id },
-    });
+    const where = { params: { episodeId: gone.id } };
+    const content = await clips.video();
+    const asset = await test.upload(client, 'VIDEO', content);
+    await client.call(media.setEpisodeSource, { ...where, body: { assetId: asset.id } });
     await test.render();
     const rendition = await test.app.prisma.videoRendition.findFirstOrThrow({
       where: { videoAsset: { episodeId: gone.id } },
@@ -482,6 +566,36 @@ describe('an episode, from its upload to a protected stream', () => {
     expect(await storage.head(pictures)).toBeNull();
     await expect(test.app.get(StreamService).video(rendition.videoAssetId)).resolves.toBeNull();
     expect((await client.fail(media.getAsset, { params: { assetId: asset.id } })).code).toBe('NOT_FOUND');
+
+    // No check counts the removed master any more, and its sound went with it.
+    const blockers = await test.inTransaction((tx) =>
+      test.app.get(QcService).publicationBlockers(tx, gone.id),
+    );
+    expect(blockers.map(({ code }) => code)).toEqual(['VIDEO_MISSING']);
+    const removed = await client.call(media.getEpisodeMedia, where);
+    expect(removed.videoAssets).toMatchObject([{ status: 'FAILED', failedReason: SOURCE_REMOVED }]);
+    expect(removed.audioTracks.map(({ state }) => state)).toEqual(['SUPERSEDED']);
+    expect(
+      (await client.fail(media.repackageVideo, { params: { videoAssetId: rendition.videoAssetId } })).code,
+    ).toBe('INVALID_STATE');
+
+    // The same bytes uploaded again are a new master, encoded anew with a sound of its own.
+    const again = await test.upload(client, 'VIDEO', content);
+    const cut = await client.call(media.setEpisodeSource, { ...where, body: { assetId: again.id } });
+    expect(cut).toMatchObject({ encodeVersion: 2, status: 'PENDING' });
+    await test.render();
+    const { videoAssets, audioTracks } = await client.call(media.getEpisodeMedia, where);
+    expect(
+      videoAssets.map(({ encodeVersion, status, isCurrent }) => [encodeVersion, status, isCurrent]),
+    ).toEqual([
+      [2, 'READY', true],
+      [1, 'FAILED', false],
+    ]);
+    expect(audioTracks.map(({ version, state }) => [version, state])).toEqual([
+      [2, 'IN_REVIEW'],
+      [1, 'SUPERSEDED'],
+    ]);
+    expect(await fetchText((await test.stream(gone.id, { pv: true })).manifestUrl)).toContain('TYPE=AUDIO');
   }, 180_000);
 
   it('can have a poster and stems, each of the right kind', async () => {
@@ -493,8 +607,25 @@ describe('an episode, from its upload to a protected stream', () => {
       isCurrent: true,
       asset: { id: poster.id },
     });
-    const { posterAssetId } = await test.app.prisma.episode.findUniqueOrThrow({ where: { id: episode.id } });
-    expect(posterAssetId).toBe(poster.id);
+    const posterOf = async () =>
+      (await test.app.prisma.episode.findUniqueOrThrow({ where: { id: episode.id } })).posterAssetId;
+    expect(await posterOf()).toBe(poster.id);
+
+    // A poster for one language: viewers of every other language keep the poster of the episode.
+    const russian = await test.upload(client, 'IMAGE', await clips.picture({ width: 720, height: 1280 }));
+    const localized = { role: 'POSTER', assetId: russian.id, languageCode: 'ru' } as const;
+    const after = await client.call(media.setEpisodeFile, { params: params(), body: localized });
+    const posters = after.files
+      .filter(({ role, isCurrent }) => role === 'POSTER' && isCurrent)
+      .map(({ asset, languageCode }) => [asset.id, languageCode]);
+    expect(posters).toEqual(
+      expect.arrayContaining([
+        [poster.id, null],
+        [russian.id, 'ru'],
+      ]),
+    );
+    expect(posters).toHaveLength(2);
+    expect(await posterOf()).toBe(poster.id);
     const wrong = { role: 'MUSIC_STEM', assetId: poster.id } as const;
     expect((await client.fail(media.setEpisodeFile, { params: params(), body: wrong })).code).toBe(
       'VALIDATION_FAILED',

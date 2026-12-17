@@ -53,6 +53,7 @@ export class PublishDueHandler implements JobHandlerOf<'catalog.publish-due'> {
       }
       await this.catalog.transitionEpisode(tx, episodeId, 'SCHEDULE_FAILED', {
         reason: blockers.map(({ message }) => message).join(' '),
+        reasons: [...new Set(blockers.map(({ code }) => code))],
       });
       return true;
     });

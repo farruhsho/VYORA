@@ -177,6 +177,14 @@ export class RightsChecklistService {
     return { type: 'RIGHTS_CHECKLIST', id, hash, projectId, episodeId, languageCode: null };
   }
 
+  /** What the system finds wrong at `at`, for the checks at the moment of publication (BR-1009). */
+  async problems(facts: PublicationFacts, at: Date): Promise<{ key: ItemKey; label: string }[]> {
+    const automatic = await this.automatic(facts, at);
+    return KEYS.flatMap((key) =>
+      automatic[key].result === 'FAIL' ? automatic[key].problems.map(({ label }) => ({ key, label })) : [],
+    );
+  }
+
   /** Every item with what the producer said and what the system found. */
   async itemsOf(checklist: ChecklistRow | null, facts: PublicationFacts): Promise<RightsChecklist['items']> {
     const stored = checklist ? itemsOf(checklist) : {};
@@ -234,8 +242,10 @@ export class RightsChecklistService {
    * What the system can find out by itself. It knows the licences of the files and the flags of the title. Consents and
    * models belong to productions; the studio adds them with its own publication check.
    */
-  private async automatic(facts: PublicationFacts): Promise<Record<ItemKey, Automatic>> {
-    const at = facts.publishAt ?? this.clock.now();
+  private async automatic(
+    facts: PublicationFacts,
+    at: Date = facts.publishAt ?? this.clock.now(),
+  ): Promise<Record<ItemKey, Automatic>> {
     const coverage = await this.rights.coverage({ type: 'EPISODE', episodeId: facts.episodeId }, at);
     const outside = uncovered(facts.geo, coverage.territories);
     const isMade = facts.isAiGenerated;

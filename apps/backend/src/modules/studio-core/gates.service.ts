@@ -94,7 +94,7 @@ export class GatesService {
       const key = `${changed.type}:${changed.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      await this.invalidate(tx, sameArtifact(changed), 'The content changed');
+      await this.invalidate(tx, sameVersion(changed), 'The content changed');
       await tx.$executeRaw`
         UPDATE production_stage_runs SET state = 'STALE', stale_at = ${this.clock.now()}, updated_at = ${this.clock.now()}
         WHERE state = 'SUCCEEDED' AND project_id = ${changed.projectId}::uuid
@@ -213,4 +213,9 @@ const sameArtifact = ({ type, id, episodeId, languageCode }: ArtifactRef): Prism
   artifactType: type,
   languageCode,
   ...(type === 'VIDEO_ASSET' ? { episodeId } : { artifactId: id }),
+});
+/** The version that stopped counting. Of a cut only its content, so the decisions about the cut that came back stay. */
+const sameVersion = (artifact: ArtifactRef): Prisma.GateApprovalWhereInput => ({
+  ...sameArtifact(artifact),
+  ...(artifact.type === 'VIDEO_ASSET' ? { artifactHash: artifact.hash } : {}),
 });

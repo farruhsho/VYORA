@@ -3,7 +3,8 @@
 import type { LegalVersionRef, Me } from '@platform/contracts';
 import { usersRoutes } from '@platform/contracts/dist/routes/users.routes';
 import { useMutation } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { CircleAlert } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { focusFirstError } from '@/components/ui/FormField';
 import { StepError, StepTitle } from '@/features/auth/parts';
@@ -22,6 +23,10 @@ export function AcceptDocuments({ documents, next }: { documents: Me['pendingDoc
   const form = useRef<HTMLFormElement>(null);
   const [accepted, setAccepted] = useState<ReadonlySet<LegalVersionRef['docType']>>(new Set());
   const [checked, setChecked] = useState(false);
+  const errorId = useId();
+  const missing = documents.filter(({ docType }) => !accepted.has(docType)).length;
+  // The red box alone does not say it: colour is never the only sign of an error.
+  const error = checked && missing > 0 ? t('account.acceptMissing', { n: missing }) : undefined;
   const accept = useMutation({
     mutationFn: () =>
       api.users.acceptLegalDocuments({
@@ -42,18 +47,26 @@ export function AcceptDocuments({ documents, next }: { documents: Me['pendingDoc
       onSubmit={(event) => {
         event.preventDefault();
         setChecked(true);
-        if (documents.some(({ docType }) => !accepted.has(docType))) focusFirstError(form.current);
+        if (missing > 0) focusFirstError(form.current);
         else if (!accept.isPending) accept.mutate();
       }}
     >
       <StepTitle title={t('account.acceptTitle')} body={t('account.acceptBody')} />
       <StepError error={accept.error} />
-      <DocumentConsents
-        documents={documents}
-        accepted={accepted}
-        onChange={setAccepted}
-        showErrors={checked}
-      />
+      <div role="group" aria-describedby={error ? errorId : undefined}>
+        <DocumentConsents
+          documents={documents}
+          accepted={accepted}
+          onChange={setAccepted}
+          showErrors={checked}
+        />
+        {error && (
+          <p id={errorId} role="alert" className="mt-2 flex items-start gap-1.5 text-body-sm text-danger">
+            <CircleAlert size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" aria-hidden />
+            {error}
+          </p>
+        )}
+      </div>
       <Button
         type="submit"
         variant="primary"

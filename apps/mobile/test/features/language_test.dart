@@ -14,6 +14,7 @@ void main() {
   testWidgets('a choice applies at once, is stored and reaches the server', (tester) async {
     final app = AppHarness(tester);
     await app.start();
+    await app.go(AppPaths.language);
     expect(app.location, AppPaths.language);
     expect(find.text('Language'), findsWidgets);
 
@@ -32,6 +33,7 @@ void main() {
   testWidgets('offline the choice stays on the device and goes out later', (tester) async {
     final app = AppHarness(tester);
     await app.start();
+    await app.go(AppPaths.language);
     app.isOffline = true;
     await tester.tap(find.text('Кыргызча'));
     await app.settle();
@@ -48,6 +50,7 @@ void main() {
   testWidgets('Arabic turns the page around', (tester) async {
     final app = AppHarness(tester);
     await app.start();
+    await app.go(AppPaths.language);
     expect(Directionality.of(tester.element(find.text('English (US)'))), TextDirection.ltr);
     final arabic = find.text('العربية');
     await tester.scrollUntilVisible(arabic, 200, scrollable: find.byType(Scrollable).first);
@@ -72,6 +75,7 @@ void main() {
         'freeEpisodeCount': 5,
       };
     await app.start(language: AppLanguage.german);
+    await app.go(AppPaths.language);
     final error = app.scope.read(appConfigProvider).error;
     expect(error, isNull);
     expect(find.text('Deutsch'), findsOneWidget);
@@ -83,6 +87,7 @@ void main() {
   testWidgets('works with text at 200 % on a small phone and in a wide window', (tester) async {
     final app = AppHarness(tester);
     await app.start(size: const Size(320, 568), textScale: 2);
+    await app.go(AppPaths.language);
     expect(tester.takeException(), isNull);
     await app.stop();
     final wide = AppHarness(tester);
@@ -95,6 +100,7 @@ void main() {
     final handle = tester.ensureSemantics();
     final app = AppHarness(tester);
     await app.start();
+    await app.go(AppPaths.language);
     expect(
       tester.getSemantics(find.text('English (US)')),
       containsSemantics(

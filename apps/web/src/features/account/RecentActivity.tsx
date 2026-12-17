@@ -39,6 +39,13 @@ const TEXT: Partial<Record<SecurityEventItem['type'], MessageKey>> = {
 /** The language data still has the old Russian name, which people in the country do not use. */
 const OWN_NAMES: Partial<Record<string, string>> = { 'ru:KG': 'Кыргызстан' };
 
+/**
+ * Only another session can be reported. Until the session of this device is known, none is offered: ending one's own
+ * session by mistake would sign the person out here.
+ */
+const isOther = (event: SecurityEventItem, currentSessionId: string | undefined) =>
+  currentSessionId !== undefined && event.sessionId !== null && event.sessionId !== currentSessionId;
+
 export function RecentActivity({ currentSessionId }: { currentSessionId: string | undefined }) {
   const { t, format, locale } = useI18n();
   const { me } = useSession();
@@ -103,7 +110,6 @@ export function RecentActivity({ currentSessionId }: { currentSessionId: string 
                     const place = [event.deviceName, event.countryCode && region(event.countryCode)]
                       .filter(Boolean)
                       .join(', ');
-                    const isOther = event.sessionId !== null && event.sessionId !== currentSessionId;
                     return (
                       <li key={event.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                         <div className="min-w-0 flex-1">
@@ -116,9 +122,8 @@ export function RecentActivity({ currentSessionId }: { currentSessionId: string 
                             </time>
                           </p>
                         </div>
-                        {isOther && event.type !== 'SESSION_REVOKED' && (
+                        {isOther(event, currentSessionId) && event.type !== 'SESSION_REVOKED' && (
                           <Button
-                            size="sm"
                             variant="ghost"
                             label={t('account.notMe')}
                             onClick={() => setSuspect(event)}
@@ -150,7 +155,7 @@ export function RecentActivity({ currentSessionId }: { currentSessionId: string 
         confirmLabel={t('account.notMeSubmit')}
         danger
         loading={report.isPending}
-        onConfirm={() => suspect && report.mutate(suspect)}
+        onConfirm={() => suspect && isOther(suspect, currentSessionId) && report.mutate(suspect)}
       />
     </section>
   );

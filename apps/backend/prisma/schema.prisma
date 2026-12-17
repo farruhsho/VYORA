@@ -7681,7 +7681,7 @@ model ProductionStageRun {
 /// artifact or an upstream dependency changes.
 model GateApproval {
   id            String           @id @default(uuid(7)) @db.Uuid
-  /// NULL only for the marketing gates of corporate work (CHECK).
+  /// NULL for the marketing gates of corporate work and for the gates G5 to G8 of an uploaded episode (CHECK).
   projectId     String?          @map("project_id") @db.Uuid
   episodeId     String?          @map("episode_id") @db.Uuid
   gate          ProductionGate

@@ -9,7 +9,7 @@ import { localizePath, type Locale } from '@/i18n/locales';
 import { pageI18n } from '@/i18n/page';
 import { cached, publicApi } from '@/lib/api/server';
 import { breadcrumbList, JsonLd } from '@/lib/seo/JsonLd';
-import { catalogMetadata, loadSeoPage, orNotFound, requireSlug } from '@/lib/seo/catalogPage';
+import { catalogMetadata, orNotFound, requireSlug } from '@/lib/seo/catalogPage';
 
 type Props = PageProps<'/[locale]/series/[slug]/ep/[number]'>;
 
@@ -32,8 +32,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await load(params, locale);
   const { series, episode } = page;
   const film = series.contentType === 'FILM';
-  // Only episodes that every visitor can watch may be found by a search engine (N-D7).
-  const seo = page.isFree ? await loadSeoPage('EPISODE', episode.id, locale.code) : null;
   return catalogMetadata({
     locale,
     path: routes.episode(series, episode.number),
@@ -41,7 +39,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       ? t('viewer.watchFilm', { title: series.title })
       : t('viewer.episodeOf', { title: series.title, n: episode.number }),
     description: page.recap ?? page.seriesSynopsis,
-    seo,
     image: episode.thumbnail ?? series.cover ?? series.poster,
     type: 'video.episode',
   });

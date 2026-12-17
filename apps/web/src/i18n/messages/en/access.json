@@ -24,7 +24,7 @@
   "coinDebt": "Coin debt {coins}",
   "walletReview": "Wallet under review",
   "balanceError": "Balance unavailable",
-  "lockedTitle": "Episode {n, number} is locked",
+  "lockedTitle": "Episode\u00a0{n, number} is locked",
   "lockedPremiumOnly": "This series is for Premium members.",
   "lockedEarly": "Premium members can watch now. Coins and ads open on {date}.",
   "unlockFor": "Unlock for {coins}",
@@ -59,7 +59,7 @@
   "film": "Film",
   "guestPrice": "With an account: {way, select, both {{coins} or one ad} coins {{coins}} other {one ad}}",
   "unavailableFilm": "This film isn't available",
-  "openEpisode": "Open episode {n, number}",
+  "openEpisode": "Open episode\u00a0{n, number}",
   "openFilm": "Open the film",
   "unlockForever": "Stays open for good. Balance after: {coins}",
   "keepsProgress": "Your progress on this device comes with you",
@@ -67,5 +67,6 @@
   "noWayYetFilm": "This film can't be opened yet.",
   "backToSeries": "All episodes",
   "backToFilm": "About the film",
-  "rating": "Age rating {sign}"
+  "rating": "Age rating {sign}",
+  "offline": "You're offline. The ways to open this episode come back with the connection."
 }

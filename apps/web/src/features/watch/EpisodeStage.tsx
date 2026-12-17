@@ -9,7 +9,8 @@ import { LockedEpisodeSheet } from '@/components/media/LockedEpisodeSheet';
 import type { PagerSlot } from '@/components/player/PlayerPager';
 import { TracksSheet } from '@/components/player/sheets';
 import { StreamLimit } from '@/components/player/StreamLimit';
-import { VerticalVideoPlayer, type PlayerEvent } from '@/components/player/VerticalVideoPlayer';
+import { OFFLINE_TOP, VerticalVideoPlayer, type PlayerEvent } from '@/components/player/VerticalVideoPlayer';
+import { OfflineBanner } from '@/components/shell/OfflineBanner';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { IconButton } from '@/components/ui/IconButton';
 import { useToast } from '@/components/ui/Toast';
@@ -235,7 +236,8 @@ export function EpisodeStage({
   ) : code === 'STREAM_LIMIT' && status === 'user' ? (
     <StreamLimit onStopOthers={playback.stopOtherStreams} />
   ) : failed ? (
-    <div className="grid size-full place-items-center bg-locked">
+    <div className="relative grid size-full place-items-center bg-locked">
+      {active && <OfflineBanner body={t('player.offlineBody')} className={OFFLINE_TOP} />}
       <ErrorState
         error={failed}
         onRetry={() => {

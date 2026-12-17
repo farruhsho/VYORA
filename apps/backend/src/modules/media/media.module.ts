@@ -59,6 +59,7 @@ import { UploadsService } from './upload/uploads.service';
     SweepJob,
   ],
   exports: [
+    EpisodeMediaService,
     MediaAssetsService,
     MediaTools,
     QcService,

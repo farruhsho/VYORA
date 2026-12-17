@@ -1,24 +1,30 @@
 import { routes, type MediaRightsInput } from '@platform/contracts';
 import { randomUUID } from 'node:crypto';
 import { DAY } from '../../kernel/util/time';
-import { captions } from '../media/clips.fixture-spec';
+import { Clips, captions } from '../media/clips.fixture-spec';
+import { ROLES_OF_CUT } from '../media/media-assets.service';
 import { MediaTestApp, type TestEpisode } from '../media/media.fixture-spec';
 import { RightsService } from './rights.service';
 
-const { setAssetRights, getAsset } = routes.media;
+const { setAssetRights, getAsset, setEpisodeSource } = routes.media;
 
 describe('rights', () => {
   let test: MediaTestApp;
+  let clips: Clips;
   let rights: RightsService;
   let mine: TestEpisode;
   let assetId: string;
 
   beforeAll(async () => {
+    clips = await Clips.open();
     test = await MediaTestApp.start();
     rights = test.app.get(RightsService);
     mine = await test.episode();
   });
-  afterAll(() => test?.close());
+  afterAll(async () => {
+    await test?.close();
+    await clips?.close();
+  });
   beforeEach(async () => {
     ({ id: assetId } = await test.upload(mine.owner.client, 'SUBTITLE', captions([[0, 1, 'Hello']])));
   });
@@ -118,6 +124,38 @@ describe('rights', () => {
       territories: [],
     });
   });
+
+  it('of an episode follow its master, also after pictures were made from it', async () => {
+    const episode = await test.episode();
+    const { client } = episode.owner;
+    const master = await test.upload(client, 'VIDEO', await clips.video({ seconds: 4 }));
+    const until = (days: number) =>
+      client.call(setAssetRights, {
+        params: { assetId: master.id },
+        body: licence({ endsAt: inDays(days) }),
+      });
+    await until(10);
+    await client.call(setEpisodeSource, { params: { episodeId: episode.id }, body: { assetId: master.id } });
+    await test.render();
+    const made = await test.app.prisma.episodeAsset.count({
+      where: { episodeId: episode.id, isCurrent: true, role: { in: [...ROLES_OF_CUT] } },
+    });
+    expect(made).toBeGreaterThan(0);
+
+    // The licence of the master is extended after its pictures and clip were made.
+    await until(400);
+    const subject = { type: 'EPISODE', episodeId: episode.id } as const;
+    const later = new Date(inDays(20));
+    await expect(rights.coverage(subject, later)).resolves.toEqual({
+      ok: true,
+      territories: 'WORLDWIDE',
+      problems: [],
+    });
+    await until(15);
+    const ended = await rights.coverage(subject, later);
+    expect(ended).toMatchObject({ ok: false, problems: [expect.stringContaining('ended')] });
+    expect(ended.problems).toHaveLength(1);
+  }, 180_000);
 
   it('of a voice go only as far as the person agreed', async () => {
     const projectId = mine.projectId;

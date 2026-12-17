@@ -48,7 +48,9 @@ final class PlaybackSession extends ChangeNotifier {
     required this.errors,
     required VideoEngineFactory createEngine,
     this.room,
-  }) : _createEngine = createEngine;
+    Duration? startAt,
+  }) : _createEngine = createEngine,
+       _lastPosition = startAt;
 
   final String episodeId;
   final PlaybackService service;
@@ -104,6 +106,9 @@ final class PlaybackSession extends ChangeNotifier {
   List<Caption> get captions => _captions;
   String? get audioTrackId => _audioTrackId;
   String? get subtitleTrackId => _subtitleTrackId;
+
+  /// Where the picture was last, to open the episode there again.
+  Duration? get position => _lastPosition;
   bool get wantsToPlay => _wantsToPlay;
   double get speed => _speed;
 

@@ -50,7 +50,10 @@ export function startTelemetry(env: NodeJS.ProcessEnv = process.env): void {
         url: `${env.OTEL_EXPORTER_OTLP_ENDPOINT.replace(/\/$/, '')}/v1/traces`,
       }),
       instrumentations: [
-        new HttpInstrumentation(),
+        // The path of a media gate request holds the playback token, and spans record the path.
+        new HttpInstrumentation({
+          ignoreIncomingRequestHook: (req) => /^\/media\/v\d+\//i.test(req.url ?? ''),
+        }),
         new PgInstrumentation({ enhancedDatabaseReporting: false }),
       ],
     });

@@ -23,15 +23,17 @@ export interface BannerProps {
   body: ReactNode;
   action?: ButtonProps;
   onDismiss?: () => void;
+  /** False when a live region that stays on the page holds the banner: it is announced once, by that region. */
+  live?: boolean;
 }
 
 /** Stays until the reason is gone. For a passing message use a toast. */
-export function Banner({ variant = 'info', title, body, action, onDismiss }: BannerProps) {
+export function Banner({ variant = 'info', title, body, action, onDismiss, live = true }: BannerProps) {
   const { t } = useI18n();
   const { box, icon, Icon } = STYLE[variant];
   return (
     <div
-      role={variant === 'danger' ? 'alert' : 'status'}
+      role={!live ? undefined : variant === 'danger' ? 'alert' : 'status'}
       className={clsx('flex items-start gap-3 rounded-card p-4', box)}
       data-testid={`app-banner-${variant}`}
     >
@@ -41,7 +43,8 @@ export function Banner({ variant = 'info', title, body, action, onDismiss }: Ban
           {title && <p className="text-title-sm">{title}</p>}
           <div className={clsx('text-body-sm', title && 'mt-0.5 text-fg-muted')}>{body}</div>
         </div>
-        {action && <Button size="sm" {...action} />}
+        {/* 44 px, like every target of the page content (QUALITY_BAR 2). */}
+        {action && <Button {...action} />}
       </div>
       {onDismiss && (
         <span className="-my-2.5 -me-2.5">

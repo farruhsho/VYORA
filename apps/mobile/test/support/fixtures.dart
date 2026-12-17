@@ -17,6 +17,7 @@ StartValues startValues({
   AppLanguage language = AppLanguage.englishUs,
   AppFlavor flavor = AppFlavor.dev,
   ErrorReporter? errors,
+  bool isDataSaverOn = false,
 }) => StartValues(
   environment: Environment(flavor: flavor, apiBaseUrl: apiBaseUrl ?? Uri.parse('http://api.test')),
   errors: errors ?? ErrorReporter(),
@@ -25,6 +26,7 @@ StartValues startValues({
   language: language,
   appVersion: '1.2.3',
   httpClient: httpClient,
+  isDataSaverOn: isDataSaverOn,
 );
 
 ProviderContainer container(StartValues values) =>

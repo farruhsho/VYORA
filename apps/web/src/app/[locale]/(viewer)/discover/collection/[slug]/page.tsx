@@ -3,13 +3,13 @@ import type { Metadata } from 'next';
 import { cache } from 'react';
 import { routes } from '@/config/routes';
 import { CollectionScreen } from '@/features/browse/CollectionScreen';
-import { COLLECTION_PAGE, isPlain, readFilters } from '@/features/browse/filters';
-import { catalog, from, loadIntro } from '@/features/browse/load';
+import { COLLECTION_PAGE, readFilters } from '@/features/browse/filters';
+import { catalog, from } from '@/features/browse/load';
 import { localizePath } from '@/i18n/locales';
 import { pageI18n } from '@/i18n/page';
 import { cached } from '@/lib/api/server';
 import { breadcrumbList, JsonLd } from '@/lib/seo/JsonLd';
-import { catalogMetadata, loadSeoPage, orNotFound, requireSlug } from '@/lib/seo/catalogPage';
+import { catalogMetadata, orNotFound, requireSlug } from '@/lib/seo/catalogPage';
 
 type Props = PageProps<'/[locale]/discover/collection/[slug]'>;
 
@@ -36,8 +36,6 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     path: filters.page > 1 ? `${path}?page=${filters.page}` : path,
     title: collection.title,
     description: collection.subtitle,
-    seo: await loadSeoPage('COLLECTION', collection.id, locale.code),
-    index: isPlain(filters),
     image: collection.cover,
   });
 }
@@ -59,10 +57,7 @@ export default async function CollectionPage({ params, searchParams }: Props) {
           { label: collection.title },
         ])}
       />
-      <CollectionScreen
-        published={published}
-        intro={await loadIntro('COLLECTION', collection.id, locale.code)}
-      />
+      <CollectionScreen published={published} />
     </>
   );
 }

@@ -5,7 +5,7 @@ import { SeriesScreen } from '@/features/series/SeriesScreen';
 import { localizePath } from '@/i18n/locales';
 import { pageI18n } from '@/i18n/page';
 import { breadcrumbList, JsonLd } from '@/lib/seo/JsonLd';
-import { catalogMetadata, loadSeoPage, requireSlug } from '@/lib/seo/catalogPage';
+import { catalogMetadata, requireSlug } from '@/lib/seo/catalogPage';
 
 type Props = PageProps<'/[locale]/series/[slug]'>;
 
@@ -19,7 +19,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: series.title,
     }),
     description: series.synopsis ?? series.tagline,
-    seo: await loadSeoPage('SERIES', series.id, locale.code),
     image: series.cover ?? series.poster,
     type: 'video.tv_show',
   });

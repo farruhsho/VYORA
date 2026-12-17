@@ -20,6 +20,7 @@ import { PortsService } from '../../kernel/ports/ports';
 import { StorageService, type ObjectRef } from '../../kernel/storage/storage.service';
 import { MINUTE } from '../../kernel/util/time';
 import { SNIFF_BYTES, detectType } from './ffmpeg/sniff';
+import { focusOf } from './media-views';
 import { ASSET_RIGHTS, type AssetRightsPort, type ImageView, type MediaAssetView } from './media.types';
 import { FileAccessService } from './upload/file-access.service';
 import { IntakeService, objectOf, pictureObject } from './upload/intake.service';
@@ -28,6 +29,8 @@ import { EMPTY_REPORT, readReport, writeReport, type StoredFacts } from './uploa
 
 /** Files of an episode that are made from a cut. They come and go with it. */
 export const ROLES_OF_CUT = ['SPRITE_SHEET', 'THUMBNAIL_VTT', 'PREVIEW_CLIP'] as const;
+/** Why a cut of a removed master cannot be played or packaged again. */
+export const SOURCE_REMOVED = 'The master file was removed';
 
 /** Largest generated file per kind, and the types a provider may answer with. */
 const GENERATED: Readonly<
@@ -166,7 +169,7 @@ export class MediaAssetsService {
     if (assetIds.length === 0) return new Map();
     const rows = await this.prisma.mediaAsset.findMany({
       where: { id: { in: [...assetIds] }, kind: 'IMAGE', status: 'READY', deletedAt: null },
-      select: { id: true, validationReport: true },
+      select: { id: true, validationReport: true, focus: true },
     });
     const views = await Promise.all(
       rows.map(async (row): Promise<[string, ImageView] | null> => {
@@ -175,7 +178,7 @@ export class MediaAssetsService {
         if (!picture) return null;
         await this.publish(row.id, picture.width);
         const url = `${this.config.get('PUBLIC_MEDIA_URL')}/public/${pictureObject('public', row.id, picture.width).key}`;
-        return [row.id, { url, ...picture, dominantColor }];
+        return [row.id, { url, ...picture, dominantColor, focus: focusOf(row.focus) }];
       }),
     );
     return new Map(views.filter((view) => view !== null));
@@ -204,7 +207,10 @@ export class MediaAssetsService {
     return new Map(rows.map(({ id, originalFilename }) => [id, originalFilename!]));
   }
 
-  /** Every file an episode needs: the source of the current cut, the sources of its tracks, its poster and stems. */
+  /**
+   * Every file an episode needs: the source of the current cut, the sources of its tracks, its poster and stems.
+   * Pictures and the clip made from the cut contain nothing but its source, which is in the list already.
+   */
   async ofEpisode(episodeId: string): Promise<string[]> {
     const episode = await this.prisma.episode.findUnique({
       where: { id: episodeId },
@@ -219,7 +225,10 @@ export class MediaAssetsService {
       },
     };
     const [files, audio, subtitles] = await Promise.all([
-      this.prisma.episodeAsset.findMany({ where: { episodeId, isCurrent: true }, select: { assetId: true } }),
+      this.prisma.episodeAsset.findMany({
+        where: { episodeId, isCurrent: true, role: { notIn: [...ROLES_OF_CUT] } },
+        select: { assetId: true },
+      }),
       this.prisma.audioTrack.findMany({ ...tracks, select: { sourceAssetId: true } }),
       this.prisma.subtitleTrack.findMany({ ...tracks, select: { assetId: true } }),
     ]);
@@ -290,13 +299,24 @@ export class MediaAssetsService {
     return id;
   }
 
-  /** Takes a file away for good, with every package made from it. For takedowns and deleted files. */
+  /**
+   * Takes a file away for good, with every package made from it. For takedowns and deleted files. Its cuts and tracks
+   * end in the same step, so no check counts them and nobody chooses them again.
+   */
   async remove(tx: Tx, assetId: string): Promise<void> {
     const made = await tx.episodeAsset.findMany({
       where: { role: { in: [...ROLES_OF_CUT] }, videoAsset: { sourceAssetId: assetId } },
       select: { assetId: true },
     });
     const now = this.clock.now();
+    await tx.videoAsset.updateMany({
+      where: { sourceAssetId: assetId, status: { not: 'FAILED' } },
+      data: { status: 'FAILED', failedReason: SOURCE_REMOVED },
+    });
+    const ended = { state: { not: 'SUPERSEDED' as const } };
+    const superseded = { state: 'SUPERSEDED' as const };
+    await tx.audioTrack.updateMany({ where: { sourceAssetId: assetId, ...ended }, data: superseded });
+    await tx.subtitleTrack.updateMany({ where: { assetId, ...ended }, data: superseded });
     for (const id of new Set([assetId, ...made.map((file) => file.assetId)])) {
       const { count } = await tx.mediaAsset.updateMany({
         where: { id, status: { not: 'DELETED' } },

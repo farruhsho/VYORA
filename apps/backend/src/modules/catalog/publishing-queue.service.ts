@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { titleOf } from './admin-views';
+import { PublicationChecks } from './catalog.types';
 import { cutPage, inOrder, millis, sortedPage } from './sql-page';
 
 export interface QueueRow {
@@ -32,21 +33,26 @@ const lastEntry = (action: string) => Prisma.sql`LATERAL (
 /** What waits for a decision about publication, is scheduled, or failed at its moment (A34). */
 @Injectable()
 export class PublishingQueueService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly checks: PublicationChecks,
+  ) {}
 
   async list(
     query: RouteQuery<typeof routes.admin.listPublishingQueue>,
   ): Promise<{ items: QueueRow[]; nextCursor: string | null }> {
     const { state, seriesId, sort, cursor, limit } = query;
     const { field, direction } = parseSort(sort);
-    // New languages of a public episode wait for the same decision as a new episode.
+    const voided = this.approvalVoidedAt();
+    // New languages of a public episode, and a public episode that changed, wait like a new episode.
     const inState =
       state === 'TO_REVIEW'
         ? Prisma.sql`(e.status IN ('READY_FOR_REVIEW', 'APPROVED')
-            OR (e.status = 'PUBLISHED' AND EXISTS (SELECT 1 FROM ${WAITING_TRACKS} w WHERE w.episode_id = e.id)))`
+            OR (e.status = 'PUBLISHED' AND (${voided} IS NOT NULL
+              OR EXISTS (SELECT 1 FROM ${WAITING_TRACKS} w WHERE w.episode_id = e.id))))`
         : Prisma.sql`e.status::text = ${state}`;
     const submittedAt = Prisma.sql`CASE WHEN e.status = 'PUBLISHED'
-      THEN (SELECT max(w.approved_at) FROM ${WAITING_TRACKS} w WHERE w.episode_id = e.id)
+      THEN greatest(${voided}, (SELECT max(w.approved_at) FROM ${WAITING_TRACKS} w WHERE w.episode_id = e.id))
       ELSE submitted.occurred_at END`;
     const rows = await sortedPage(
       this.prisma,
@@ -77,10 +83,11 @@ export class PublishingQueueService {
           submittedById: string | null;
           failure: string | null;
           languages: string[];
+          isChanged: boolean;
         }[]
       >`
         SELECT e.id, ${submittedAt} AS "submittedAt", submitted.actor_user_id AS "submittedById",
-               failed.reason_text AS failure,
+               failed.reason_text AS failure, ${voided} IS NOT NULL AS "isChanged",
                ARRAY(SELECT DISTINCT w.language_code::text FROM ${WAITING_TRACKS} w WHERE w.episode_id = e.id
                      ORDER BY 1) AS languages
         FROM episodes e
@@ -92,8 +99,8 @@ export class PublishingQueueService {
     return {
       items: inOrder(ids, episodes).map((episode) => {
         const { series, translations, originalLanguageCode: original, status } = episode;
-        const { languages, submittedAt, submittedById, failure } = detailsOf.get(episode.id)!;
-        const isEpisode = status !== 'PUBLISHED';
+        const { languages, submittedAt, submittedById, failure, isChanged } = detailsOf.get(episode.id)!;
+        const isEpisode = status !== 'PUBLISHED' || isChanged;
         return {
           episode: {
             id: episode.id,
@@ -106,7 +113,7 @@ export class PublishingQueueService {
           kind: isEpisode ? ('EPISODE' as const) : ('LANGUAGE_TRACKS' as const),
           // The original language goes live with the episode, whatever the state of its tracks is now.
           languages: isEpisode ? [original, ...languages.filter((code) => code !== original)] : languages,
-          submittedById: isEpisode ? submittedById : null,
+          submittedById: status !== 'PUBLISHED' ? submittedById : null,
           ownerUserId: series.ownerUserId,
           submittedAt,
           publishAt: episode.publishAt,
@@ -115,5 +122,10 @@ export class PublishingQueueService {
       }),
       nextCursor,
     };
+  }
+
+  private approvalVoidedAt(): Prisma.Sql {
+    const known = [...this.checks.values()].flatMap(({ approvalVoidedAt }) => approvalVoidedAt ?? []);
+    return known.length === 0 ? Prisma.sql`NULL::timestamptz` : Prisma.sql`coalesce(${Prisma.join(known)})`;
   }
 }

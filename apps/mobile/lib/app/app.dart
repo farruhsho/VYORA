@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/language/app_language.dart';
 import '../core/language/language_controller.dart';
+import '../features/settings/playback_preferences.dart';
 import '../generated/brand.g.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../router/app_router.dart';
@@ -16,6 +17,7 @@ class App extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final language = ref.watch(languageProvider);
+    final reduceMotion = ref.watch(reduceMotionProvider);
     return AppServices(
       child: MaterialApp.router(
         title: Brand.name,
@@ -25,10 +27,15 @@ class App extends ConsumerWidget {
         supportedLocales: [for (final language in AppLanguage.values) language.locale],
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         theme: buildAppTheme(language: language.locale.languageCode, desktop: false),
-        builder: (context, child) => AppFrame(
-          language: language,
-          child: AppToasts(child: child!),
-        ),
+        builder: (context, child) {
+          final frame = AppFrame(
+            language: language,
+            child: AppToasts(child: child!),
+          );
+          // The setting of the app adds to that of the system; every animation of the kit asks MediaQuery.
+          if (!reduceMotion) return frame;
+          return MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: frame);
+        },
       ),
     );
   }

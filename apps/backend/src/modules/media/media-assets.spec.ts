@@ -149,5 +149,44 @@ describe('stored files', () => {
     expect(await codes()).not.toContain('TEST_MEDIA');
     settings.NODE_ENV = 'production';
     expect(await codes()).toContain('TEST_MEDIA');
-  });
+
+    // Every other file that viewers could get counts as well: a poster, and a dub that an approval could publish.
+    const mark = (id: string, isTest: boolean) =>
+      test.app.prisma.mediaAsset.update({ where: { id }, data: { isTest } });
+    await mark(video.id, false);
+    expect(await codes()).not.toContain('TEST_MEDIA');
+    delete settings.NODE_ENV;
+    const poster = await test.upload(client, 'IMAGE', await clips.picture());
+    const sound = await test.upload(client, 'AUDIO', await clips.sound({ seconds: 2 }));
+    await mark(poster.id, true);
+    await client.call(media.setEpisodeFile, { params, body: { role: 'POSTER', assetId: poster.id } });
+    settings.NODE_ENV = 'production';
+    expect(await codes()).toContain('TEST_MEDIA');
+    await mark(poster.id, false);
+    expect(await codes()).not.toContain('TEST_MEDIA');
+    // A poster that the catalog set by itself.
+    await mark(poster.id, true);
+    await test.app.prisma.episodeAsset.updateMany({
+      where: { episodeId, role: 'POSTER' },
+      data: { isCurrent: false },
+    });
+    expect(await codes()).toContain('TEST_MEDIA');
+    await mark(poster.id, false);
+
+    delete settings.NODE_ENV;
+    await mark(sound.id, true);
+    const body = {
+      assetId: sound.id,
+      languageCode: 'ru',
+      kind: 'DUB',
+      label: 'Русский',
+      isAiVoice: false,
+    } as const;
+    await client.call(media.addEpisodeAudioTrack, { params, body });
+    await test.render();
+    const { audioTracks } = await client.call(media.getEpisodeMedia, { params });
+    expect(audioTracks.find(({ kind }) => kind === 'DUB')?.state).toBe('IN_REVIEW');
+    settings.NODE_ENV = 'production';
+    expect(await codes()).toContain('TEST_MEDIA');
+  }, 180_000);
 });

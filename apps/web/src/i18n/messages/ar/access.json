@@ -24,7 +24,7 @@
   "coinDebt": "دين: {coins}",
   "walletReview": "المحفظة قيد المراجعة",
   "balanceError": "الرصيد غير متاح",
-  "lockedTitle": "الحلقة {n, number} مقفلة",
+  "lockedTitle": "الحلقة\u00a0{n, number}\u00a0مقفلة",
   "lockedPremiumOnly": "هذا المسلسل لأعضاء بريميوم.",
   "lockedEarly": "يمكن لأعضاء بريميوم المشاهدة الآن. تُفتح بالعملات والإعلانات في {date}.",
   "unlockFor": "افتح مقابل {coins}",
@@ -59,7 +59,7 @@
   "film": "فيلم",
   "guestPrice": "مع حساب: {way, select, both {{coins} أو إعلان واحد} coins {{coins}} other {إعلان واحد}}",
   "unavailableFilm": "هذا الفيلم غير متاح",
-  "openEpisode": "افتح الحلقة {n, number}",
+  "openEpisode": "افتح الحلقة\u00a0{n, number}",
   "openFilm": "افتح الفيلم",
   "unlockForever": "تبقى مفتوحة دائمًا. الرصيد بعدها: {coins}",
   "keepsProgress": "سينتقل تقدّمك على هذا الجهاز معك",
@@ -67,5 +67,6 @@
   "noWayYetFilm": "لا يمكن فتح هذا الفيلم بعد.",
   "backToSeries": "كل الحلقات",
   "backToFilm": "عن الفيلم",
-  "rating": "التصنيف العمري {sign}"
+  "rating": "التصنيف العمري {sign}",
+  "offline": "أنت غير متصل. تعود طرق فتح هذه الحلقة مع عودة الاتصال."
 }

@@ -68,6 +68,25 @@ describe('the list of favorites', () => {
     expect((await titles('-watchedAt'))[0]).toBe('Alpha');
   });
 
+  it('goes on at the same place when the last title of a page is removed before the next one', async () => {
+    const { client } = await app.make.signedIn();
+    const more = [
+      await publishSeries(app, { titles: { 'en-US': 'Delta' } }),
+      await publishSeries(app, { titles: { 'en-US': 'Epsilon' } }),
+    ];
+    for (const { id } of [first, second, ...more]) {
+      await client.call(engagement.addFavorite, { params: { seriesId: id } });
+    }
+    const query = { sort: 'title', limit: 2 } as const;
+    const page = await client.call(engagement.listFavorites, { query });
+    expect(page.items.map(({ series }) => series.title)).toEqual(['Alpha', 'Beta']);
+    await client.call(engagement.removeFavorite, { params: { seriesId: second.id } });
+    const next = await client.call(engagement.listFavorites, {
+      query: { ...query, cursor: page.nextCursor! },
+    });
+    expect(next.items.map(({ series }) => series.title)).toEqual(['Delta', 'Epsilon']);
+  });
+
   it('hides a title that this person may not see here, and keeps the row', async () => {
     const blocked = await publishSeries(app, { geo: { mode: 'BLOCK_LIST', countries: ['KZ'] } });
     const { client } = await app.make.signedIn({ countryCode: 'KZ' });

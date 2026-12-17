@@ -3,11 +3,17 @@
 //   flutter build web --no-web-resources-cdn
 //   node tool/preview.mjs                                  open http://127.0.0.1:8123/#/dev/kit
 //   node tool/preview.mjs --shots build/shots [--only money,player] [--media <folder with mp4 files>]
+//
+// The viewer screens (names starting with "viewer-") need answers of the API. Build with
+//   flutter build web --no-web-resources-cdn --dart-define=API_BASE_URL=http://127.0.0.1:8123
+// and pass --stills <folder with poster-N.webp and cover-N.webp> for the pictures; tool/lib/preview_api.mjs answers.
 import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { answerApi } from './lib/preview_api.mjs';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');
 const root = join(app, 'build/web');
@@ -24,11 +30,23 @@ const types = {
 };
 const media = option('media') && resolve(option('media'));
 const clips = media ? readdirSync(media).filter((name) => name.endsWith('.mp4')).sort() : [];
+const stills = option('stills') && resolve(option('stills'));
 
 const requested = new Set();
 const server = createServer((request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
   requested.add(path);
+  if (path.startsWith('/api/v1/')) {
+    const [status, body] = answerApi(request, { stills: Boolean(stills) }) ?? [404, { error: { code: 'NOT_FOUND', message: 'Not in the preview', requestId: 'preview' } }];
+    return response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(body));
+  }
+  const still = /^\/stills\/((?:poster|cover)-\d\.webp)$/.exec(path);
+  if (still) {
+    const file = stills && join(stills, still[1]);
+    if (!file || !existsSync(file)) return response.writeHead(404).end();
+    response.writeHead(200, { 'Content-Type': 'image/webp', 'Content-Length': statSync(file).size });
+    return createReadStream(file).pipe(response);
+  }
   const clip = /^\/media\/(\d+)\.mp4$/.exec(path);
   let file = clip ? media && join(media, clips[clip[1] % clips.length]) : normalize(join(root, path));
   if (!file || (!clip && !file.startsWith(normalize(root))) || !existsSync(file) || statSync(file).isDirectory()) {
@@ -57,7 +75,11 @@ if (!folder) {
   console.log(`${origin}/#/dev/kit   (Ctrl+C ends it)`);
 } else {
   const { chromium } = createRequire(join(app, '../../package.json'))('playwright');
-  const browser = await chromium.launch({ channel: 'chrome' });
+  // Drawn on the processor: the graphics card of this computer renders films, and a busy one stalls the pictures.
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    args: ['--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
   const only = option('only')?.split(',');
   // In a browser Flutter loads missing scripts from the internet. A phone has them, and so has Windows: use those instead.
   const fallbackFonts = [
@@ -79,6 +101,16 @@ if (!folder) {
     { name: 'rewards-ky', path: '/dev/kit?section=rewards', locale: 'ky' },
     { name: 'wide', path: '/dev/kit?section=media', width: 1280, height: 900 },
     { name: 'player', path: '/dev/kit?section=player', wait: 2500 },
+    ...[['en', 'en-US'], ['ru', 'ru-RU'], ['ar', 'ar']].flatMap(([short, locale]) =>
+      [
+        ['discover', '/discover'],
+        ['series', '/series/series-1'],
+        ['feed-locked', '/feed'],
+        ['my-list', '/my-list/continue'],
+        ['profile', '/profile'],
+        ['register', '/register'],
+      ].map(([name, path]) => ({ name: `viewer-${name}-${short}`, path, locale, wait: 3500 })),
+    ),
   ];
   try {
     mkdirSync(folder, { recursive: true });
@@ -92,7 +124,7 @@ if (!folder) {
       });
       const tab = await context.newPage();
       const problems = [];
-      tab.on('pageerror', (error) => problems.push(error.message));
+      tab.on('pageerror', (error) => problems.push(error.stack ?? error.message));
       tab.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
       // The preview has no server behind it, so nothing leaves this computer.
       await tab.route((url) => url.origin !== origin, answerOutside);
@@ -111,7 +143,7 @@ if (!folder) {
         await tab.waitForTimeout(1200);
         await tab.screenshot({ path: join(folder, 'player-next.png') });
       }
-      const unexpected = problems.filter((text) => !text.includes('ERR_FAILED'));
+      const unexpected = problems.filter((text) => !text.includes('ERR_FAILED') && !text.includes('404'));
       console.log(page.name, unexpected.length ? unexpected.slice(0, 3) : 'ok');
       await context.close();
     }

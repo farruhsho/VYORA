@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
+import { loggedPath } from '../../config/logging';
 import { MetricsService } from '../../kernel/metrics/metrics.service';
 import { SQLSTATE, sqlStateOf } from '../../prisma/sqlstate';
 import { AppError } from '../errors/app-error';
@@ -76,7 +77,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (status >= 500 && !(exception instanceof AppError)) {
       this.logger.error(
-        { err: exception, requestId, path: req.path, alert: mapped.alert },
+        { err: exception, requestId, path: loggedPath(req.originalUrl ?? req.url), alert: mapped.alert },
         exception instanceof Error ? exception.message : 'Unhandled error',
       );
       this.metrics.error(exception, { requestId });

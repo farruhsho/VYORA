@@ -81,7 +81,7 @@ export function SignedInDevices() {
                   <li key={session.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2 type-title-sm">
-                        <bdi className="break-words">{device}</bdi>
+                        <bdi className="[overflow-wrap:anywhere]">{device}</bdi>
                         {session.isCurrent && <Badge variant="success" label={t('account.thisDevice')} />}
                       </p>
                       <p className="mt-1 text-body-sm text-fg-muted">
@@ -93,7 +93,6 @@ export function SignedInDevices() {
                     {!session.isCurrent && (
                       <Button
                         variant="secondary"
-                        size="sm"
                         label={t('account.signOutDevice')}
                         ariaLabel={t('account.signOutDeviceOf', { device })}
                         onClick={() => {

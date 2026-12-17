@@ -1,6 +1,7 @@
 import type { AccessOffer, AccessResult } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { setOnline } from '../../../test/offline';
 import { renderApp } from '../../../test/render';
 import { CoinBalance } from './CoinBalance';
 import { EpisodeTile, type EpisodeTileProps } from './EpisodeTile';
@@ -78,7 +79,7 @@ const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('butto
 describe('LockedEpisodeSheet', () => {
   it('offers what the server allows, in the order coins, ad, plan, and hands the shown price over', () => {
     const calls = openSheet(locked([PREMIUM, ad(), COINS]));
-    expect(screen.getByRole('dialog', { name: 'Episode 9 is locked The letter' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Episode\u00a09 is locked The letter' })).toBeVisible();
     expect(buttons()).toEqual(['Unlock for 30 coins', 'Watch one ad to unlock', 'See plans', 'Not now']);
     expect(screen.getByRole('button', { name: /one ad/ })).toHaveAccessibleDescription(
       'Opens for 48 hours 14 of 15 ad unlocks left today',
@@ -126,7 +127,7 @@ describe('LockedEpisodeSheet', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     click('Not now');
     expect(calls.onOpenChange.mock.calls).toEqual([[false], [false]]);
-    click('Open episode 9');
+    click('Open episode\u00a09');
     expect(calls.onOpenChange).toHaveBeenLastCalledWith(true);
   });
   it('names a film without a number', () => {
@@ -167,6 +168,27 @@ describe('LockedEpisodeSheet', () => {
     expect(screen.getByText(/121 монета/)).toBeVisible();
     expect(screen.getByRole('button', { name: /30 монет/ })).toBeVisible();
   });
+  it('closes every way in without a network, says why, and opens them again when it is back', () => {
+    const calls = openSheet(locked([COINS, ad(), PREMIUM]), {
+      autoUnlock: { enabled: false, onChange: vi.fn() },
+    });
+    setOnline(false);
+    expect(screen.getByTestId('app-locked-offline')).toHaveTextContent(
+      "You're offline. The ways to open this episode come back with the connection.",
+    );
+    for (const name of [/Unlock for/, /one ad/, /See plans/]) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    expect(screen.getByRole('switch')).toBeDisabled();
+    click(/Unlock for/);
+    expect(calls.onUnlockCoins).not.toHaveBeenCalled();
+    // "Not now" stays: leaving never needs a network.
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeEnabled();
+    setOnline(true);
+    expect(screen.queryByTestId('app-locked-offline')).toBeNull();
+    click(/Unlock for/);
+    expect(calls.onUnlockCoins).toHaveBeenCalledWith(30);
+  });
   it('shows a retry when the answer did not arrive', () => {
     const onRetry = vi.fn();
     openSheet(undefined, { error: new Error('x'), onRetry });
@@ -201,9 +223,10 @@ describe('placeFace', () => {
     const frame = { width: 390, height: 844, sheet: 392 };
     const size = coverSize(frame, 9 / 16);
     // A face low in the picture: without the mark its chin would lie under the sheet.
-    const { shift } = placeFace(frame, size, faceOf({ brows: 0.42, lips: 0.6, chin: 0.68 }));
-    expect(shift + 0.68 * size.height).toBeLessThanOrEqual(frame.height - frame.sheet);
-    expect(shift + 0.42 * size.height).toBeGreaterThanOrEqual(40);
+    const { scale, shift } = placeFace(frame, size, faceOf({ brows: 0.42, lips: 0.6, chin: 0.68 }));
+    const shown = size.height * scale;
+    expect(shift + 0.68 * shown).toBeLessThanOrEqual(frame.height - frame.sheet);
+    expect(shift + 0.42 * shown).toBeGreaterThanOrEqual(40);
     const face = faceOf({ lips: 0.6 });
     expect(face.brow).toBeCloseTo(0.4);
     expect(face.chin).toBeCloseTo(0.68);

@@ -31,8 +31,11 @@ export function QueryProvider({ children }: { children: ReactNode }) {
             retry: (failures, error) => failures < 2 && isTransient(error) && navigator.onLine !== false,
             retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000) * (0.75 + Math.random() / 2),
           },
-          // A repeated write needs the same idempotency key. The caller decides, never the library.
-          mutations: { retry: false },
+          /*
+           * A repeated write needs the same idempotency key. The caller decides, never the library. Without a network a
+           * write fails at once and is taken back with a toast: paused, it would look done and be lost with the tab.
+           */
+          mutations: { retry: false, networkMode: 'always' },
         },
         mutationCache: new MutationCache({
           onError: (error, _variables, _context, mutation) => {

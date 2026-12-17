@@ -209,6 +209,7 @@ export class EpisodesService {
   ): Promise<AdminEpisodeDetail> {
     await this.prisma.inTransaction(async (tx) => {
       const before = await this.lockForEdit(tx, actor, episodeId);
+      const approved = await this.catalog.details(tx, { episodeIds: [episodeId] });
       const { seriesId, kind } = before;
       const { isAiGenerated, creditsStartMs, ratingOverride, geo } = request;
       const { seasonNumber = before.seasonNumber, episodeNumber = before.episodeNumber } = request;
@@ -252,10 +253,7 @@ export class EpisodesService {
         ) as Prisma.InputJsonObject,
         after: request as Prisma.InputJsonObject,
       });
-      const isChanged = Object.entries(data).some(
-        ([key, value]) => JSON.stringify(value) !== JSON.stringify((before as never)[key]),
-      );
-      if (isChanged) await this.catalog.contentChanged(tx, { episodeId, kind: 'DETAILS', cutHash: null });
+      await this.catalog.detailsChanged(tx, approved);
       this.catalog.forget(tx, seriesId);
     });
     return this.get(actor, episodeId);
@@ -270,6 +268,11 @@ export class EpisodesService {
     return this.prisma.inTransaction(async (tx) => {
       const episode = await this.lockForEdit(tx, actor, episodeId);
       await requireLanguage(tx, languageCode);
+      // The original texts are part of what the reviewer approved. Other languages have their own review.
+      const approved =
+        languageCode === episode.originalLanguageCode
+          ? await this.catalog.details(tx, { episodeIds: [episodeId] })
+          : new Map<string, never>();
       const key = { episodeId_languageCode: { episodeId, languageCode } };
       const before = await tx.episodeTranslation.findUnique({ where: key });
       const data = {
@@ -292,10 +295,7 @@ export class EpisodesService {
         ...(before ? { before: { languageCode, title: before.title, reviewState: before.reviewState } } : {}),
         after: { languageCode, title, reviewState },
       });
-      // The original texts are part of what the reviewer approved. Other languages have their own review.
-      const isOriginal = languageCode === episode.originalLanguageCode;
-      if (isOriginal && (before?.title !== title || before.synopsis !== data.synopsis))
-        await this.catalog.contentChanged(tx, { episodeId, kind: 'DETAILS', cutHash: null });
+      await this.catalog.detailsChanged(tx, approved);
       this.catalog.forget(tx, episode.seriesId);
       return toTranslation(saved);
     });

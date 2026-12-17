@@ -80,4 +80,57 @@ describe('AfterSignIn', () => {
     start({ me: person({ pendingDocuments: [{ docType: 'TERMS', version: '1.1', blocking: false }] }) });
     await goesTo('/ru/wallet');
   });
+  it('after a registration: one main button at a time, and the focus goes on to it', async () => {
+    stubApi(({ route }) =>
+      route === 'GET /api/v1/me'
+        ? json(person())
+        : route.startsWith('GET')
+          ? json({ offer: OFFER })
+          : json({ status: 'MERGED', merged: OFFER.counts }),
+    );
+    renderApp(<AfterSignIn next="/ru/wallet" summary={{ title: 'Ready', body: 'Mail sent' }} />);
+    await screen.findByRole('dialog');
+    // Also not behind the dialog, where the page is hidden from the screen reader but not from the eye.
+    expect(screen.queryByRole('button', { name: 'Continue', hidden: true })).toBeNull();
+    press('Add to my account');
+    const proceed = await screen.findByRole('button', { name: 'Continue' });
+    await waitFor(() => expect(proceed).toHaveFocus());
+    expect(assign).not.toHaveBeenCalled();
+    press('Continue');
+    await goesTo('/ru/wallet');
+  });
+  it('after a registration: a Continue pressed before the question arrives waits for it and asks it first', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const late = new Promise<Response>((resolve) => (answer = resolve));
+    const calls = stubApi(({ route }) =>
+      route === 'GET /api/v1/me'
+        ? json(person())
+        : route.startsWith('GET')
+          ? late
+          : json({ status: 'MERGED', merged: OFFER.counts }),
+    );
+    renderApp(<AfterSignIn next="/ru/wallet" summary={{ title: 'Ready', body: 'Mail sent' }} />);
+    press('Continue');
+    answer(json({ offer: OFFER }));
+    await screen.findByRole('dialog', { name: 'Bring along what you watched?' });
+    // The page stays: neither the account nor the next page was asked for before the answer.
+    expect(calls.some(({ route }) => route === 'GET /api/v1/me')).toBe(false);
+    expect(assign).not.toHaveBeenCalled();
+    press('Add to my account');
+    await screen.findByRole('button', { name: 'Continue' });
+    expect(posts(calls)[0]!.body).toEqual({ guestSessionId: GUEST, accept: true });
+    press('Continue');
+    await goesTo('/ru/wallet');
+  });
+  it('after a registration: a Continue pressed before an empty answer goes on once it arrives', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const late = new Promise<Response>((resolve) => (answer = resolve));
+    stubApi(({ route }) => (route === 'GET /api/v1/me' ? json(person()) : late));
+    renderApp(<AfterSignIn next="/ru/wallet" summary={{ title: 'Ready', body: 'Mail sent' }} />);
+    press('Continue');
+    expect(assign).not.toHaveBeenCalled();
+    answer(json({ offer: null }));
+    await goesTo('/ru/wallet');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });

@@ -4,6 +4,7 @@ import { TestApp, type SignedIn } from '../../../../test/harness';
 import { OutboxService } from '../../../kernel/events/outbox.service';
 import { SettingsService } from '../../../kernel/settings/settings.service';
 import { CatalogModule } from '../../catalog/catalog.module';
+import { MediaAssetsService } from '../../media/media-assets.service';
 import { MediaModule } from '../../media/media.module';
 import { EPISODE_DIRECTORY, type EpisodeDirectoryPort, type QcCheck } from '../../media/media.types';
 import { QcService } from '../../media/qc.service';
@@ -49,7 +50,6 @@ export class UploadedEpisodes {
     const app = await TestApp.start({
       imports: [MediaModule, RightsModule, CatalogModule, StudioCoreModule, PublicationModule],
     });
-    await allowGatesOfUploads(app);
     const [owner, manager, creator] = [
       await app.make.staff('owner'),
       await app.make.staff('content_manager'),
@@ -101,7 +101,9 @@ export class UploadedEpisodes {
   }
 
   /** A draft of the creator with a finished cut. */
-  async episode(options: CutOptions & { seriesId?: string; episodeNumber?: number } = {}): Promise<string> {
+  async episode(
+    options: CutOptions & { seriesId?: string; episodeNumber?: number; isAiGenerated?: boolean } = {},
+  ): Promise<string> {
     const seriesId = options.seriesId ?? (await this.series()).id;
     const { id } = await this.creator.client.call(admin.createEpisode, {
       body: {
@@ -110,7 +112,7 @@ export class UploadedEpisodes {
         seasonNumber: 1,
         episodeNumber: options.episodeNumber ?? 1,
         title: 'The first call',
-        isAiGenerated: false,
+        isAiGenerated: options.isAiGenerated ?? false,
       },
     });
     await this.cut(id, options);
@@ -206,6 +208,21 @@ export class UploadedEpisodes {
         await directory.setCurrentVideo(tx, episodeId, { videoAssetId, contentHash, durationMs, isSameCut });
         await this.checked(tx, episodeId, videoAssetId, qc);
         return videoAssetId;
+      }),
+    );
+  }
+
+  /** A licence of every file of the episode that starts at `startsAt`, as somebody corrects it in the rights record. */
+  async licenceFrom(episodeId: string, startsAt: Date): Promise<void> {
+    const { app } = this;
+    const files = await app.get(MediaAssetsService).ofEpisode(episodeId);
+    const rights = { rightsType: 'LICENSED' as const, licensor: 'Test Pictures', territories: [] };
+    await app.asSystem(() =>
+      app.prisma.inTransaction(async (tx) => {
+        for (const id of files)
+          await app
+            .get(RightsService)
+            .record(tx, id, { ...rights, startsAt: startsAt.toISOString() }, this.creator.user.id);
       }),
     );
   }
@@ -357,23 +374,4 @@ export class UploadedEpisodes {
       stageRunId: null,
     });
   }
-}
-
-/**
- * The check of `gate_approvals` still wants a production project for every gate before M1, and an uploaded episode has
- * none. This is the change that the schema needs. The test says so instead of hiding it: without the change nobody can
- * publish an uploaded episode.
- */
-async function allowGatesOfUploads({ prisma }: TestApp): Promise<void> {
-  const [check] = await prisma.$queryRaw<{ definition: string }[]>`
-    SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conname = 'ck_gate_approvals_marketing'`;
-  if (!check || check.definition.includes('episode_id IS NOT NULL')) return;
-  const definition = check.definition.replace(
-    'project_id IS NOT NULL',
-    'project_id IS NOT NULL OR episode_id IS NOT NULL',
-  );
-  await prisma.$executeRawUnsafe('ALTER TABLE gate_approvals DROP CONSTRAINT ck_gate_approvals_marketing');
-  await prisma.$executeRawUnsafe(
-    `ALTER TABLE gate_approvals ADD CONSTRAINT ck_gate_approvals_marketing ${definition}`,
-  );
 }

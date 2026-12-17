@@ -2,8 +2,6 @@
 // dart format off
 // ignore_for_file: type=lint
 
-import 'dart:typed_data';
-
 import '../core/api/api_route.dart';
 import '../core/api/json.dart';
 import 'models.g.dart';

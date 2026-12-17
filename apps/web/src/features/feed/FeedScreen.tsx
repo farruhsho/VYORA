@@ -3,11 +3,12 @@
 import type { FeedFeedbackKind, FeedItem, FeedMode, FeedPage } from '@platform/contracts';
 import { catalogRoutes } from '@platform/contracts/dist/routes/catalog.routes';
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
-import { ChevronRight, Ellipsis, EyeOff, Search, ThumbsDown } from 'lucide-react';
+import { ChevronRight, Ellipsis, EyeOff, Play, Search, ThumbsDown } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PlayerPager, type PagerSlot } from '@/components/player/PlayerPager';
+import { OfflineBanner } from '@/components/shell/OfflineBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -30,6 +31,7 @@ import { track } from '@/lib/analytics/track';
 import { apiFor } from '@/lib/api/client';
 import { useSession } from '@/lib/session/provider';
 import { CALM, useMediaQuery } from '@/lib/utils/useMediaQuery';
+import { useOnline } from '@/lib/utils/useOnline';
 
 const api = apiFor({ catalog: catalogRoutes });
 const MODES = ['FOLLOWING', 'FOR_YOU', 'TRENDING'] as const satisfies readonly FeedMode[];
@@ -155,6 +157,7 @@ export function FeedScreen() {
       >
         <div className="relative h-full md:aspect-cover">
           {body}
+          {items.length === 0 && <OfflineBanner className="absolute inset-x-3 top-14 z-10" />}
           {/* One bar for the whole strip: it stays while the pictures pass below it. */}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-center pt-[env(safe-area-inset-top,0px)] *:pointer-events-auto">
             <Tabs
@@ -266,6 +269,7 @@ function Actions({ item, onGone }: { item: Entry; onGone: () => void }) {
   const favorite = useFavorite(series.id, item.isFavorite);
   const share = useShare();
   const feedback = useFeedback();
+  const online = useOnline();
   const send = (kind: FeedFeedbackKind) => {
     setMenu(false);
     feedback.mutate(
@@ -300,6 +304,8 @@ function Actions({ item, onGone }: { item: Entry; onGone: () => void }) {
         label={t('viewer.moreActions')}
         hasPopup="dialog"
         expanded={menu}
+        // Each of its rows writes a choice down.
+        disabled={!online}
         onClick={() => setMenu(true)}
       />
       <Sheet open={menu} onClose={() => setMenu(false)} title={series.title} media>
@@ -352,9 +358,10 @@ function FeedEpisode({
   onNext,
   ...slot
 }: PagerSlot & { item: Entry; settings: PlayerSettings; isLast: boolean; onNext: () => void }) {
-  const { t, path } = useI18n();
+  const { t, path, format } = useI18n();
   const router = useRouter();
   const calm = useMediaQuery(CALM);
+  const online = useOnline();
   const { series, episode, nextEpisodeNumber: next } = item;
   const film = series.contentType === 'FILM';
   const ids = { seriesId: series.id, episodeId: episode.id };
@@ -371,6 +378,11 @@ function FeedEpisode({
     : episode.number === null
       ? t('player.trailer')
       : t('access.episode', { n: episode.number });
+  // The first item of a feed session can be the episode this person left (BR-905): it says so, with the second.
+  const resume =
+    item.kind === 'CONTINUE' && episode.number !== null && item.resumePositionMs !== null
+      ? { number: episode.number, at: item.resumePositionMs }
+      : undefined;
 
   const card = !ended ? undefined : nextPath && next !== null ? (
     <NextEpisodeCard
@@ -425,7 +437,8 @@ function FeedEpisode({
       card={card}
       onDismissLock={() => {
         track('locked_card_dismiss', ids);
-        feedback.mutate({ seriesId: series.id, kind: 'DISMISS_LOCKED' });
+        // Without a network the choice cannot be written down; the strip goes on all the same.
+        if (online) feedback.mutate({ seriesId: series.id, kind: 'DISMISS_LOCKED' });
         onNext();
       }}
       caption={
@@ -434,10 +447,31 @@ function FeedEpisode({
             <Link href={seriesPath} className="min-w-0 truncate type-title-lg" dir="auto">
               {series.title}
             </Link>
-            {!follow.on && <Button size="sm" label={t('viewer.follow')} onClick={() => follow.set(true)} />}
+            {!follow.on && (
+              <Button
+                size="sm"
+                label={t('viewer.follow')}
+                disabled={follow.disabled}
+                onClick={() => follow.set(true)}
+              />
+            )}
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-md text-media-fg-muted">
-            {what}
+            {resume ? (
+              <Link
+                href={path(routes.episode(series, resume.number))}
+                onClick={() => track('continue_card_click', ids)}
+                className="-mx-1 inline-flex min-h-11 items-center gap-1.5 rounded-control px-1 text-label-lg text-media-fg"
+                data-testid="app-feed-continue"
+              >
+                <Play size={16} className="shrink-0 fill-current" strokeWidth={0} aria-hidden />
+                {film
+                  ? t('viewer.continueFilm')
+                  : t('viewer.continueAt', { n: resume.number, time: format.duration(resume.at) })}
+              </Link>
+            ) : (
+              what
+            )}
             {series.isAiGenerated && <Badge variant="ai" label={t('common.aiGenerated')} onMedia />}
           </p>
           {item.caption && (

@@ -17,7 +17,7 @@ import { CatalogIndex } from '../catalog-index.service';
 import { LockStates } from '../lock-states.service';
 import { Viewers, type DiscoveryViewer } from '../viewers.service';
 import { completedOf, resumeOf } from '../watching/watch-state.service';
-import { decodeFeedCursor, encodeFeedCursor, markOf, type FeedCursor } from './feed-cursor';
+import { ShownEpisodes, decodeFeedCursor, encodeFeedCursor, markOf, type FeedCursor } from './feed-cursor';
 import { FeedRanking, type FeedPlan, type RankedSeriesItem } from './feed-ranking.service';
 import { arrange, unitOf, type FeedTail, type PlacedItem, type RankedItem } from './rerank';
 import { UNAFFORDABLE_PENALTY } from './signals';
@@ -64,8 +64,8 @@ export class FeedService {
     const viewer = await this.viewers.current(query.locale);
     const visible = await this.viewers.visible(viewer);
     const plan = await this.plan(query, viewer, visible);
-    const shown = new Set(cursor?.episodes);
     const feedSessionId = cursor?.feedSessionId ?? this.crypto.newId();
+    const shown = cursor?.episodes ?? ShownEpisodes.none(feedSessionId);
     const { items, hasMore } = arrange(await this.candidates(plan, viewer, shown), {
       tail: tailOf(cursor, visible),
       limit: query.limit,
@@ -76,7 +76,7 @@ export class FeedService {
     this.logSample(items, feedSessionId, plan.weightsVersion);
     return {
       items: await this.present(items, viewer),
-      nextCursor: hasMore ? nextCursor(cursor, query, feedSessionId, items) : null,
+      nextCursor: hasMore ? nextCursor(cursor, query, shown, feedSessionId, items) : null,
       mode: query.mode,
       feedSessionId,
       weightsVersion: plan.weightsVersion,
@@ -105,7 +105,7 @@ export class FeedService {
   private async candidates(
     plan: FeedPlan,
     viewer: DiscoveryViewer,
-    shown: ReadonlySet<string>,
+    shown: ShownEpisodes,
   ): Promise<Candidate[]> {
     const series = await this.collect(plan, plan.series, POOL, viewer.locale, shown);
     const firsts = firstOf(series, shown);
@@ -135,7 +135,7 @@ export class FeedService {
     order: readonly RankedSeriesItem[],
     wanted: number,
     locale: string,
-    shown: ReadonlySet<string>,
+    shown: ShownEpisodes,
   ): Promise<Draft[][]> {
     const found: Draft[][] = [];
     for (let start = 0; start < order.length && firstOf(found, shown).length < wanted; start += CHUNK) {
@@ -154,7 +154,7 @@ export class FeedService {
     plan: FeedPlan,
     known: readonly Draft[][],
     locale: string,
-    shown: ReadonlySet<string>,
+    shown: ShownEpisodes,
   ): Promise<Draft[][]> {
     const have = new Set(known.map(([first]) => first!.seriesId));
     const order = plan.series
@@ -213,7 +213,7 @@ export class FeedService {
   }
 }
 
-const firstOf = (series: readonly Draft[][], shown: ReadonlySet<string>): Draft[] =>
+const firstOf = (series: readonly Draft[][], shown: ShownEpisodes): Draft[] =>
   series.flatMap(([first]) => (first && !isShown(first, shown) ? [first] : []));
 
 /** Every series gets the same share of the places. */
@@ -256,8 +256,7 @@ function withLock(
   return { ...draft, access, isLocked, score: draft.score * factor };
 }
 
-const isShown = ({ episode }: Draft, shown: ReadonlySet<string>): boolean =>
-  shown.size > 0 && shown.has(markOf(episode.id));
+const isShown = ({ episode }: Draft, shown: ShownEpisodes): boolean => shown.has(episode.id);
 
 function tailOf(cursor: FeedCursor | null, visible: readonly SeriesView[]): FeedTail {
   if (!cursor) return { shown: 0, recent: [], lastLocked: 0 };
@@ -276,6 +275,7 @@ function tailOf(cursor: FeedCursor | null, visible: readonly SeriesView[]): Feed
 function nextCursor(
   before: FeedCursor | null,
   { mode }: FeedQuery,
+  shown: ShownEpisodes,
   feedSessionId: string,
   items: readonly PlacedItem<Candidate>[],
 ): string {
@@ -286,6 +286,6 @@ function nextCursor(
     shown: (before?.shown ?? 0) + items.length,
     lastLocked,
     recentSeries: [...(before?.recentSeries ?? []), ...items.map(({ item }) => markOf(item.seriesId))],
-    episodes: [...(before?.episodes ?? []), ...items.map(({ item }) => markOf(item.episode.id))],
+    episodes: shown.with(items.map(({ item }) => item.episode.id)),
   });
 }

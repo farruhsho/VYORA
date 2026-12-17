@@ -1,8 +1,7 @@
-import {
-  defaultFreeEpisodeCount,
-  type AdminAccessChangeResult,
-  type AdminUpdateEpisodeAccessRequest,
-  type AdminUpdateSeriesAccessRequest,
+import type {
+  AdminAccessChangeResult,
+  AdminUpdateEpisodeAccessRequest,
+  AdminUpdateSeriesAccessRequest,
 } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
@@ -18,10 +17,7 @@ import type { AccessFieldChange } from '../catalog/catalog.types';
 import { closedEpisodes, impactOf, type SeriesSetting } from './access-impact';
 import { WATCHED_EPISODES, type GrandfatherCounts, type WatchedEpisodesPort } from './access.types';
 
-interface Change extends Omit<AccessFieldChange, 'seriesId'> {
-  /** With `freeEpisodeCountAuto` (BR-101), which the catalogue stores with the other fields. */
-  set: AccessFieldChange['set'] & { freeEpisodeCountAuto?: boolean };
-}
+type Change = Omit<AccessFieldChange, 'seriesId'>;
 interface Outcome extends GrandfatherCounts {
   before: SeriesSetting;
   after: SeriesSetting;
@@ -121,8 +117,10 @@ export class AccessConfigService {
     await tx.$queryRaw`SELECT 1 FROM series WHERE id = ${seriesId}::uuid FOR UPDATE`;
     const before = await this.read(tx, seriesId);
     this.validate(before, changes);
-    for (const change of changes)
-      await this.catalog.setAccessFields(tx, { seriesId, ...(await this.withFreeCount(tx, before, change)) });
+    for (const change of changes) {
+      await this.catalog.setAccessFields(tx, { seriesId, ...pinned(change) });
+      if (change.set.freeEpisodeCountAuto) await this.catalog.followFreeCount(tx, seriesId);
+    }
     const after = await this.read(tx, seriesId);
     const counts = await this.grandfather(tx, closedEpisodes(before.setting, after.setting));
     this.audit.record(tx, {
@@ -134,28 +132,6 @@ export class AccessConfigService {
       ...reason,
     });
     return { before: before.setting, after: after.setting, ...counts };
-  }
-
-  /** A number that a person sets stays. Without one the series follows BR-101, and once it was public only upwards. */
-  private async withFreeCount(
-    tx: Tx,
-    { wasPublic, setting }: Awaited<ReturnType<AccessConfigService['read']>>,
-    { episodeId, set }: Change,
-  ): Promise<Change> {
-    if (set.freeEpisodeCount !== undefined)
-      return { episodeId, set: { ...set, freeEpisodeCountAuto: false } };
-    if (!set.freeEpisodeCountAuto) return { episodeId, set };
-    const { accessTier, freeEpisodeCount: current } = setting.access;
-    const cap = await this.settings.getInTx(
-      tx,
-      (set.accessTier ?? accessTier) === 'PREMIUM_ONLY'
-        ? 'access.premium_only_free_count_default'
-        : 'access.free_episode_count_default',
-    );
-    const share = await this.settings.getInTx(tx, 'access.free_episode_share_max');
-    const episodes = setting.episodes.filter(({ kind }) => kind === 'EPISODE').length;
-    const count = defaultFreeEpisodeCount(episodes, cap, share);
-    return { episodeId, set: { ...set, freeEpisodeCount: wasPublic ? Math.max(count, current) : count } };
   }
 
   private async read(tx: Tx, seriesId: string) {
@@ -172,11 +148,13 @@ export class AccessConfigService {
             coinPrice: true,
             earlyAccessUntil: true,
             firstPublishedAt: true,
+            publishAt: true,
           },
         },
       },
     });
     if (!row || row.deletedAt) throw notFound('series');
+    const now = this.clock.now();
     const setting: SeriesSetting = {
       access: {
         accessTier: row.accessTier,
@@ -189,22 +167,38 @@ export class AccessConfigService {
         adUnlockScope: row.adUnlockScope as SeriesSetting['access']['adUnlockScope'],
         premiumEligible: row.premiumEligible,
       },
-      episodes: row.episodes.map(({ id, firstPublishedAt, ...episode }) => ({
-        ...episode,
-        episodeId: id,
-        wasPublic: firstPublishedAt !== null,
-      })),
+      episodes: row.episodes.map(
+        ({ id, kind, sequenceIndex, accessOverride, coinPrice, earlyAccessUntil, firstPublishedAt }) => ({
+          episodeId: id,
+          kind,
+          sequenceIndex,
+          accessOverride,
+          coinPrice,
+          earlyAccessUntil,
+          wasPublic: firstPublishedAt !== null,
+        }),
+      ),
     };
-    const { status, contentType, firstPublishedAt } = row;
-    return { status, contentType, wasPublic: firstPublishedAt !== null, setting };
+    // Whoever could open these may hold them now: a coin or a grandfather unlock, a merge or a gift of the team.
+    const open = new Set(
+      row.episodes
+        .filter(
+          ({ firstPublishedAt, publishAt, earlyAccessUntil }) =>
+            firstPublishedAt !== null && !isAfter(publishAt, now) && !isAfter(earlyAccessUntil, now),
+        )
+        .map(({ id }) => id),
+    );
+    const { status, contentType } = row;
+    return { status, contentType, setting, open };
   }
 
   private validate(
-    { status, contentType, setting }: Awaited<ReturnType<AccessConfigService['read']>>,
+    { status, contentType, setting, open }: Awaited<ReturnType<AccessConfigService['read']>>,
     changes: readonly Change[],
   ): void {
     if (status === 'REMOVED') throw new AppError('INVALID_STATE', { currentState: status });
     const episodes = new Map(setting.episodes.map((episode) => [episode.episodeId, episode]));
+    const now = this.clock.now();
     for (const { episodeId, set } of changes) {
       if (episodeId !== null) {
         const episode = episodes.get(episodeId);
@@ -212,6 +206,12 @@ export class AccessConfigService {
         const isClosing = set.accessOverride === 'LOCKED' || set.accessOverride === 'PREMIUM_ONLY';
         if (episode?.kind === 'TRAILER' && isClosing)
           refuse('accessOverride', 'A trailer is always free (BR-108)');
+        // An early release comes before every unlock (BR-110), and unlocks are permanent (BR-250).
+        if (isAfter(set.earlyAccessUntil ?? null, now) && open.has(episodeId))
+          refuse(
+            'earlyAccessUntil',
+            'Everybody could already open this episode, so it cannot be early again',
+          );
         continue;
       }
       if (contentType === 'FILM' && set.adUnlockScope !== undefined)
@@ -246,6 +246,14 @@ export class AccessConfigService {
     return { grandfatheredUsers, grandfatheredGuests };
   }
 }
+
+const isAfter = (moment: Date | null, now: Date): boolean => moment !== null && moment > now;
+
+/** A number that a person sets stays (BR-101). Without one, `freeEpisodeCountAuto: true` hands it back to the rule. */
+const pinned = ({ episodeId, set }: Change): Change =>
+  set.freeEpisodeCount === undefined
+    ? { episodeId, set }
+    : { episodeId, set: { ...set, freeEpisodeCountAuto: false } };
 
 const episodeFields = ({
   earlyAccessUntil,

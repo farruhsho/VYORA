@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:app_mobile/app/providers.dart';
 import 'package:app_mobile/core/api/api_exception.dart';
 import 'package:app_mobile/core/session/session_manager.dart';
+import 'package:app_mobile/core/storage/key_value_store.dart';
 import 'package:app_mobile/generated/contract.g.dart';
 import 'package:app_mobile/generated/models.g.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,6 +83,21 @@ void main() {
     secure.values['session.guest'] = '{broken';
     await manager().start();
     expect(manager().value, isA<SessionGuest>());
+  });
+
+  test('an unanswered key store does not sign out: the account stays stored and comes back', () async {
+    await signIn();
+    final flaky = _FlakyStore(secure)..failingKey = 'session.account';
+    scope.dispose();
+    scope = container(startValues(apiBaseUrl: server.url, local: local, secure: flaky));
+    await manager().start();
+    expect(manager().value, isA<SessionGuest>().having((s) => s.isSignInUnreadable, 'tells', isTrue));
+    expect(secure.values, contains('session.account'), reason: 'nothing was deleted');
+
+    expect(await manager().readAgain(), isFalse);
+    flaky.failingKey = null;
+    expect(await manager().readAgain(), isTrue);
+    expect(manager().value, isA<SessionAccount>().having((s) => s.userId, 'user', 'user-1'));
   });
 
   test('without a server the app starts and says so, then recovers', () async {
@@ -175,4 +191,21 @@ void main() {
     await expectLater(scope.read(apiProvider).catalog.getAppConfig(), throwsA(isA<ApiException>()));
     expect(scope.read(appGateProvider), AppGate.updateRequired);
   });
+}
+
+/// The key store of a phone that does not answer for one key.
+final class _FlakyStore implements KeyValueStore {
+  _FlakyStore(this._inner);
+
+  final MemoryStore _inner;
+  String? failingKey;
+
+  @override
+  Future<String?> read(String key) async => key == failingKey ? throw StoreUnreadable(key) : _inner.read(key);
+
+  @override
+  Future<void> write(String key, String value) => _inner.write(key, value);
+
+  @override
+  Future<void> delete(String key) => _inner.delete(key);
 }

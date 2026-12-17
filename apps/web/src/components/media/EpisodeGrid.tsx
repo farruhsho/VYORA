@@ -11,7 +11,16 @@ export interface EpisodeGridProps {
   episodes: readonly EpisodeListItem[];
   currentNumber?: number;
   onSelect: (episode: EpisodeListItem) => void;
+  /** Columns and gaps of the grid. */
   className?: string;
+  /** `number`: small squares for the page of a long series (QUALITY_BAR, SCREENS V08). Stills otherwise. */
+  variant?: 'frame' | 'number';
+  /** Episodes per range tab. */
+  rangeSize?: number;
+  /** Address of each episode. Without it the tiles are buttons for `onSelect`. */
+  href?: (episode: EpisodeListItem) => string;
+  /** "Go to episode": a new object opens the range of this number. */
+  target?: { number: number };
 }
 
 const RANGE = 40;
@@ -21,30 +30,44 @@ export const hasSeveralPrices = (episodes: readonly EpisodeListItem[]): boolean 
   new Set(episodes.flatMap(({ access }) => (access.price === null ? [] : [access.price]))).size > 1;
 
 /** Contact sheet of a series: upright stills edge to edge. A long series is cut into ranges. */
-export function EpisodeGrid({ episodes, currentNumber, onSelect, className }: EpisodeGridProps) {
+export function EpisodeGrid({
+  episodes,
+  currentNumber,
+  onSelect,
+  className,
+  variant = 'frame',
+  rangeSize = RANGE,
+  href,
+  target,
+}: EpisodeGridProps) {
   const { t } = useI18n();
-  const position = Math.max(
-    0,
-    episodes.findIndex((episode) => episode.number === currentNumber),
-  );
+  const rangeOf = (number: number | undefined) =>
+    Math.floor(Math.max(0, episodes.findIndex((episode) => episode.number === number)) / rangeSize);
   const [picked, setPicked] = useState<number>();
-  const range = picked ?? Math.floor(position / RANGE);
+  const [asked, setAsked] = useState(target);
+  if (asked !== target) {
+    setAsked(target);
+    if (target) setPicked(rangeOf(target.number));
+  }
+  const range = picked ?? rangeOf(currentNumber);
   const showPrice = hasSeveralPrices(episodes);
-  const ranges = Array.from({ length: Math.ceil(episodes.length / RANGE) }, (_, index) => {
-    const part = episodes.slice(index * RANGE, (index + 1) * RANGE);
+  const ranges = Array.from({ length: Math.ceil(episodes.length / rangeSize) }, (_, index) => {
+    const part = episodes.slice(index * rangeSize, (index + 1) * rangeSize);
     return {
       id: String(index),
       label: t('player.range', { from: part[0]!.number, to: part.at(-1)!.number }),
     };
   });
   const grid = (
-    <ul className={clsx('grid gap-0.5', className ?? 'grid-cols-4')}>
-      {episodes.slice(range * RANGE, (range + 1) * RANGE).map((episode) => (
+    <ul className={clsx('grid', className ?? 'grid-cols-4 gap-0.5')}>
+      {episodes.slice(range * rangeSize, (range + 1) * rangeSize).map((episode) => (
         <li key={episode.id}>
           <EpisodeTile
             episode={episode}
+            variant={variant}
             isCurrent={episode.number === currentNumber}
             showPrice={showPrice}
+            href={href?.(episode)}
             onSelect={() => onSelect(episode)}
           />
         </li>

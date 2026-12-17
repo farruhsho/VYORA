@@ -301,6 +301,7 @@ final class AppEpisodeView {
     this.progress,
     this.isCurrent = false,
     this.isWatched = false,
+    this.isPriceShown = true,
   });
 
   final int number;
@@ -317,6 +318,10 @@ final class AppEpisodeView {
   final double? progress;
   final bool isCurrent;
   final bool isWatched;
+
+  /// False when every locked episode costs the same and the page says the price once (QUALITY_BAR 4). The spoken name of
+  /// the tile keeps it.
+  final bool isPriceShown;
 }
 
 /// COMPONENTS 4.1 EpisodeTile.
@@ -490,7 +495,8 @@ class AppEpisodeTile extends StatelessWidget {
         spacing: AppSpacing.s2,
         children: [
           AppIconView(AppIcons.lock, size: AppSizes.iconXs, color: t.textSecondary),
-          if (episode.price case final price?) AppPriceTag.coins(price, compact: true),
+          if (episode.price case final price? when episode.isPriceShown)
+            AppPriceTag.coins(price, compact: true),
         ],
       ),
     };

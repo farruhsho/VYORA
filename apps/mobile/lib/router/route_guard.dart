@@ -22,6 +22,9 @@ const _moneyPages = ['/wallet', '/premium', '/rewards/ad'];
 /// Still open to a suspended account.
 const _openWhenSuspended = ['/support', '/legal', '/settings/language', AppPaths.accountSuspended];
 
+/// Still open to an account that waits for its deletion: the server allows only these (`allowRestricted`).
+const _openWhenPendingDeletion = ['/support', '/legal', '/settings/language', AppPaths.accountRestore];
+
 /// Where [uri] leads instead, or null when it may open. Navigation only: the server decides what a person can do.
 String? guardRoute(Uri uri, {required AppGate gate, required bool hasAccount}) {
   final path = uri.path;
@@ -36,12 +39,20 @@ String? guardRoute(Uri uri, {required AppGate gate, required bool hasAccount}) {
       return stays ? null : AppPaths.regionUnavailable;
     case AppGate.accountSuspended:
       return _openWhenSuspended.any(isIn) ? null : AppPaths.accountSuspended;
+    case AppGate.pendingDeletion:
+      if (_openWhenPendingDeletion.any(isIn)) return null;
+      return Uri(path: AppPaths.accountRestore, queryParameters: {'next': '$uri'}).toString();
     case AppGate.termsChanged:
       if (_moneyPages.any(isIn)) {
         return Uri(path: AppPaths.acceptTerms, queryParameters: {'next': '$uri'}).toString();
       }
     case AppGate.open:
-      const closed = [AppPaths.updateRequired, AppPaths.regionUnavailable, AppPaths.accountSuspended];
+      const closed = [
+        AppPaths.updateRequired,
+        AppPaths.regionUnavailable,
+        AppPaths.accountSuspended,
+        AppPaths.accountRestore,
+      ];
       if (closed.contains(path)) return '/';
   }
   if (!hasAccount) {

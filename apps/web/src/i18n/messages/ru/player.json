@@ -15,7 +15,7 @@
   "buffering": "Видео загружается",
   "previous": "Предыдущая серия",
   "next": "Следующая серия",
-  "nextIn": "Следующая серия через {n, number}",
+  "nextIn": "Следующая серия через\u00a0{n, number}",
   "like": "Нравится",
   "save": "В список",
   "share": "Поделиться",
@@ -34,7 +34,7 @@
   "followingLocked": "Следующая серия закрыта",
   "replay": "Смотреть ещё раз",
   "trailer": "Трейлер",
-  "position": "Серия {n, number} из {total, number}",
+  "position": "Серия\u00a0{n, number} из {total, number}",
   "playNext": "Смотреть сейчас",
   "filmEnd": "Конец",
   "seriesEnd": "Это последняя серия",
@@ -43,5 +43,6 @@
   "moreStories": "Найти другую историю",
   "fullScreen": "На весь экран",
   "leaveFullScreen": "Выйти из полноэкранного режима",
-  "nowPlaying": "{title}, серия {n, number}"
+  "nowPlaying": "{title}, серия {n, number}",
+  "offlineBody": "Серия остановится там, где кончается загруженное, и пойдёт дальше, когда появится сеть."
 }

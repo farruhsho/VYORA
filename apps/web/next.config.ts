@@ -17,9 +17,14 @@ export default function config(phase: string): NextConfig {
   return {
     // Files named `*.dev.tsx` / `*.dev.ts` are routes only here. `next build` does not see them.
     pageExtensions: isDev || isKitBuild ? ['dev.tsx', 'dev.ts', 'tsx', 'ts'] : ['tsx', 'ts'],
-    // A kit build never lands in the folder that is deployed.
-    distDir: isKitBuild ? '.next-kit' : '.next',
-    typescript: { tsconfigPath: isKitBuild ? 'tsconfig.kit.json' : 'tsconfig.json' },
+    /*
+     * A kit build never lands in the folder that is deployed. `next build` empties the folder it writes to, so a check
+     * build beside a running server takes its own: `APP_BUILD_DIR=.next-check APP_TSCONFIG=<copy> next build`.
+     */
+    distDir: process.env.APP_BUILD_DIR ?? (isKitBuild ? '.next-kit' : '.next'),
+    typescript: {
+      tsconfigPath: process.env.APP_TSCONFIG ?? (isKitBuild ? 'tsconfig.kit.json' : 'tsconfig.json'),
+    },
     poweredByHeader: false,
     transpilePackages: ['@platform/design-tokens'],
     experimental: { globalNotFound: true },

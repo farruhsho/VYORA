@@ -24,8 +24,8 @@
   "shareFailed": "تعذّر النسخ. العنوان: {url}",
   "seriesSections": "أقسام الصفحة",
   "moreText": "أظهر الوصف كاملًا",
-  "playEpisode": "شاهد الحلقة {n, number}",
-  "continueEpisode": "تابع: الحلقة {n, number}",
+  "playEpisode": "شاهد الحلقة\u00a0{n, number}",
+  "continueEpisode": "تابع: الحلقة\u00a0{n, number}",
   "playFilm": "شاهد الفيلم",
   "continueFilm": "تابع الفيلم",
   "comingOn": "يصدر في {date}",
@@ -139,5 +139,7 @@
   "popularNow": "الرائج الآن",
   "episodeRange": "الحلقات {from, number}–{to, number}",
   "regionTitle": "{brand} غير متاح في بلدك بعد",
-  "regionBody": "لا يمكننا عرض القصص حيث أنت الآن. إن كان لديك حساب فسجّل الدخول، فهو يبقى لك أثناء السفر."
+  "regionBody": "لا يمكننا عرض القصص حيث أنت الآن. إن كان لديك حساب فسجّل الدخول، فهو يبقى لك أثناء السفر.",
+  "offlineBody": "تشاهد ما تم تحميله من قبل. يعود الحفظ والمتابعة وفتح الحلقات عندما يعود الاتصال.",
+  "continueAt": "تابع: الحلقة\u00a0{n, number} · {time}"
 }

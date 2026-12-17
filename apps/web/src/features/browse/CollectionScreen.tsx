@@ -11,18 +11,12 @@ import { routes } from '@/config/routes';
 import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
 import { COLLECTION_PAGE } from './filters';
-import { CollectionList, Intro, PageLinks, type IntroText } from './links';
+import { CollectionList, PageLinks } from './links';
 import { PageHead } from './SeriesGrid';
 import { browseApi, useBrowseFilters, usePersonal } from './useBrowse';
 
 /** V07 and V33: titles that an editor put together, with the reason to watch each one. */
-export function CollectionScreen({
-  published,
-  intro,
-}: {
-  published: CatalogCollectionPage;
-  intro: IntroText | null;
-}) {
+export function CollectionScreen({ published }: { published: CatalogCollectionPage }) {
   const { t, locale, path, format } = useI18n();
   const { filters, set } = useBrowseFilters();
   const { page, allLanguages } = filters;
@@ -52,7 +46,6 @@ export function CollectionScreen({
             {t('viewer.byEditors', { date: format.date(collection.updatedAt) })}
           </p>
         </PageHead>
-        {intro && page === 1 && <Intro {...intro} />}
 
         {items.length > 0 ? (
           <ol className="mt-8 grid gap-x-10 gap-y-8 lg:grid-cols-2" data-testid="app-collection">

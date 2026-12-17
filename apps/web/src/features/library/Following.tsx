@@ -81,7 +81,6 @@ export function Following() {
                       />
                     </div>
                     <Button
-                      size="sm"
                       label={t('account.unfollow')}
                       ariaLabel={t('account.unfollowOf', { title: item.series.title })}
                       onClick={() =>

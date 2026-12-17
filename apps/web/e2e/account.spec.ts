@@ -6,23 +6,53 @@ import { expect, overflow, test } from './fixtures';
 
 /**
  * The account in real Chrome, against the real API, its database and real encoded episodes. Nothing is simulated except
- * a broken network, where a test says so. Needs, besides the web app in front of that API:
+ * a broken network, where a test says so. The spec writes what cannot be taken back (a new major version of the terms,
+ * suspended accounts, switched feature flags), so it runs only against a test database of its own. Needs:
  *
- * - `ACCOUNT_DATABASE_URL`: the database of the API (`EMAIL_DRIVER=dev-outbox`), because the links are in its mailbox;
- * - `ACCOUNT_SERIES`: slug of a published series whose first two episodes are free and have a video.
+ * - `ACCOUNT_DATABASE_URL`: the database of the API under test, whose name ends with `_test`, for example
+ *   `postgresql://app:app_dev_only@localhost:54329/app_w1_5b_test`. The API runs with `EMAIL_DRIVER=dev-outbox`, because
+ *   the links are read from its mailbox;
+ * - `ACCOUNT_SERIES`: slug of a published series whose first two episodes are free and have a video;
+ * - optional `ACCOUNT_SHOTS`: folder of the screenshots, `test-results/account` by default;
+ * - the web app in front of that API at the `baseURL` of the Playwright project that runs this file.
  */
 const DATABASE = process.env.ACCOUNT_DATABASE_URL ?? '';
 const SERIES = process.env.ACCOUNT_SERIES ?? '';
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
-const SHOTS = 'test-results/account';
+/** The smallest phone of QUALITY_BAR 6. */
+const NARROW = { width: 320, height: 568 };
+/** Pictures to look at. Another Playwright run empties `test-results`, so a run beside others can name its own folder. */
+const SHOTS = process.env.ACCOUNT_SHOTS ?? 'test-results/account';
 
 test.skip(!DATABASE || !SERIES, 'Set ACCOUNT_DATABASE_URL and ACCOUNT_SERIES (see the top of this file)');
 
+/** Never the shared database of the API: only one whose name says it is for tests. */
+function isTestDatabase(url: string): boolean {
+  try {
+    return /_test$/.test(decodeURIComponent(new URL(url).pathname.slice(1)));
+  } catch {
+    return false;
+  }
+}
+if (DATABASE && !isTestDatabase(DATABASE)) {
+  throw new Error(
+    'ACCOUNT_DATABASE_URL must name a test database (its name ends with _test). Nothing was written.',
+  );
+}
+
 const db = new Client({ connectionString: DATABASE });
-test.beforeAll(() => db.connect());
+/** What the owner had chosen before the run, given back at the end. */
+let mfaBefore: boolean | undefined;
+test.beforeAll(async () => {
+  await db.connect();
+  const { rows } = await db.query<{ enabled: boolean }>('SELECT enabled FROM feature_flags WHERE key = $1', [
+    'viewer_mfa',
+  ]);
+  mfaBefore = rows[0]?.enabled;
+});
 test.afterAll(async () => {
-  await openFeature('viewer_mfa', false);
+  if (mfaBefore !== undefined) await openFeature('viewer_mfa', mfaBefore);
   await db.end();
 });
 
@@ -91,6 +121,21 @@ async function signIn(page: Page, { email, password }: Person, next = '/en/profi
   await button(page, 'Sign in').click();
 }
 
+/**
+ * Signing out ends with a full load. Until the session provider ignores the end of a session that it ended itself (change
+ * request to W1-5A), that load goes to the start page or to the sign-in page, whichever comes last. The next address
+ * waits for it, or that load would cut it off.
+ */
+async function signOut(page: Page) {
+  await page.goto('/en/settings/account');
+  await button(page, 'Sign out here').click();
+  await page.waitForURL((url) => !url.pathname.endsWith('/settings/account'));
+  await page.waitForLoadState('networkidle');
+  await expect(
+    page.getByRole('link', { name: 'Sign in' }).or(heading(page, 'Welcome back')).first(),
+  ).toBeVisible();
+}
+
 /** A new account, signed in on this page. */
 async function join(page: Page): Promise<Person> {
   const person = newPerson();
@@ -136,16 +181,32 @@ test.describe('from the first episode to a second device', () => {
   test('a guest watches, registers on a phone and keeps what he watched', async ({ browser }) => {
     const [context, page] = await phone(browser);
     await page.goto(`/en/series/${SERIES}/ep/1`);
-    await expect.poll(() => second(page), { timeout: 60_000 }).toBeGreaterThan(8);
+    // 8 s into the episode, or its middle when it is shorter than 16 s (the demo episodes last 9 s): the place has to stay
+    // inside the episode, before it ends and the next one starts.
+    const duration = () =>
+      playing(page)
+        .locator('video')
+        .evaluate((video: HTMLVideoElement) => video.duration);
+    await expect.poll(duration, { timeout: 60_000 }).toBeGreaterThan(0);
+    const midway = Math.min(8, (await duration()) / 2);
+    await expect.poll(() => second(page), { timeout: 60_000 }).toBeGreaterThan(midway);
     // Leaving the player is what saves the place, as for everybody who puts the phone away.
     await page.goto('/en/my-list');
     const card = firstEpisode(page);
     await expect(card).toBeVisible();
 
+    // A slow connection: the question arrives after the person already pressed Continue. It is asked all the same, and
+    // the page stays until it is answered (BR-750).
+    await page.route('**/api/v1/me/guest-merge/preview', async (route) => {
+      await new Promise((done) => setTimeout(done, 3000));
+      await route.continue();
+    });
     const since = now();
     await register(page, person, { next: '/en/my-list' });
+    await button(page, 'Continue').click();
     const question = page.getByTestId('app-merge');
     await expect(question).toContainText('1 episode in progress');
+    await expect(page).toHaveURL(/\/en\/register/);
     await page.screenshot({ path: `${SHOTS}/merge-phone.png` });
     await question.getByRole('button', { name: 'Add to my account' }).click();
     await button(page, 'Continue').click();
@@ -171,7 +232,7 @@ test.describe('from the first episode to a second device', () => {
     );
     expect(rows).toHaveLength(1);
     saved = rows[0]!.position_ms / 1000;
-    expect(saved).toBeGreaterThan(8);
+    expect(saved).toBeGreaterThan(midway);
     await context.close();
   });
 
@@ -297,10 +358,14 @@ test('a forgotten password: the link sets a new one and ends every other session
 test('two-step sign-in: turn it on, sign in with a code and with a recovery code', async ({ page }) => {
   test.slow();
   const person = await join(page);
-  // Closed for viewers until the owner opens it, so it is not offered before.
-  await page.goto('/en/settings/security');
-  await expect(heading(page, 'How you sign in')).toBeVisible();
-  await expect(heading(page, 'Two-step sign-in')).toHaveCount(0);
+  // Closed for viewers until the owner opens it, so it is not offered before. The switch may still be on from an earlier
+  // run that stopped halfway, and the API keeps switches for a while.
+  await openFeature('viewer_mfa', false);
+  await expect(async () => {
+    await page.goto('/en/settings/security');
+    await expect(heading(page, 'How you sign in')).toBeVisible({ timeout: 3000 });
+    await expect(heading(page, 'Two-step sign-in')).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 90_000 });
   await openFeature('viewer_mfa', true);
   await expect(async () => {
     await page.reload();
@@ -324,17 +389,13 @@ test('two-step sign-in: turn it on, sign in with a code and with a recovery code
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText(/^On since /)).toBeVisible();
 
-  await page.goto('/en/settings/account');
-  await button(page, 'Sign out here').click();
-  await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible();
+  await signOut(page);
   await signIn(page, person);
   // The code of this half minute is used up, so the next one is needed.
   await page.getByLabel('Code').fill(appCode(key, Date.now() + 30_000));
   await expect(page).toHaveURL(/\/en\/profile$/);
 
-  await page.goto('/en/settings/account');
-  await button(page, 'Sign out here').click();
-  await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible();
+  await signOut(page);
   await signIn(page, person);
   await button(page, 'Use a recovery code').click();
   await page.getByLabel('Recovery code').fill(codes[0]!);
@@ -392,6 +453,50 @@ test('deletes the account, and brings it back within the 30 days', async ({ page
   await expect(page.getByText(person.email).first()).toBeVisible();
 });
 
+test('new terms: a notice on the profile, then the sign-in asks for them and goes on', async ({ page }) => {
+  const person = await join(page);
+  // What the owner does when the terms change in a way that needs a new yes (BR-1411). Acceptances are evidence and
+  // stay, so each run publishes the next major version instead of taking one back.
+  const { rows } = await db.query<{ major: number }>(
+    `SELECT max(version_major) AS major FROM legal_documents WHERE doc_type = 'TERMS' AND published_at IS NOT NULL`,
+  );
+  const major = rows[0]!.major + 1;
+  await db.query(
+    `INSERT INTO legal_documents (id, doc_type, version, version_major, version_minor, locale, title, body_markdown,
+       effective_at, published_at, created_at, updated_at)
+     SELECT gen_random_uuid(), doc_type, $1, $2, 0, locale, title, body_markdown, now(), now(), now(), now()
+       FROM legal_documents WHERE doc_type = 'TERMS' AND version_major = $3 AND published_at IS NOT NULL`,
+    [`${major}.0`, major, major - 1],
+  );
+
+  // The API keeps the current versions for a minute; the owner's screen clears that, a row written here does not.
+  await expect(async () => {
+    await page.goto('/en/profile');
+    await expect(page.getByText('We updated our documents')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 90_000 });
+  await signOut(page);
+  await signIn(page, person, '/en/my-list/history');
+  await expect(heading(page, 'Our documents have changed')).toBeVisible();
+  await expect(page).toHaveURL(/\/en\/legal\/accept\?next=/);
+  // Nothing is ticked for him, and the button explains what is missing.
+  await button(page, 'Accept and continue').click();
+  const box = page.getByRole('checkbox', { name: /^I accept the Terms of Service/ });
+  await expect(box).toBeFocused();
+  await expect(page.getByText('Tick the box to continue.')).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/legal-accept.png`, fullPage: true });
+  await box.check();
+  await button(page, 'Accept and continue').click();
+  await expect(page).toHaveURL(/\/en\/my-list\/history$/);
+  await page.goto('/en/profile');
+  await expect(page.getByText('We updated our documents')).toHaveCount(0);
+  const proof = await db.query<{ version: string }>(
+    `SELECT a.version FROM legal_acceptances a JOIN users u ON u.id = a.user_id
+      WHERE u.email = $1 AND a.doc_type = 'TERMS'`,
+    [person.email],
+  );
+  expect(proof.rows.map(({ version }) => version)).toContain(`${major}.0`);
+});
+
 test('with "Refuse" nothing optional is sent, and watching works', async ({ page }) => {
   const sent: string[] = [];
   page.on('request', (request) => {
@@ -447,6 +552,23 @@ const MEMBER_SCREENS = {
 };
 const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
+/**
+ * Presses a button of the series page once the page knows who is there (it asks for the viewer state only then), and
+ * waits until the server has kept it: leaving the page earlier would cancel the request.
+ */
+async function press(page: Page, testId: string, saved: string) {
+  const known = page.waitForResponse((response) => response.url().includes('/viewer-state'));
+  await page.goto(`/en/series/${SERIES}`);
+  await known;
+  const kept = page.waitForResponse(
+    (response) => response.request().method() === 'PUT' && response.url().includes(saved),
+  );
+  const control = page.getByTestId(testId).first();
+  await control.click();
+  expect((await kept).ok()).toBe(true);
+  await expect(control).toHaveAttribute('aria-pressed', 'true');
+}
+
 /** What axe finds on this page, as "rule: element". */
 async function barriers(page: Page): Promise<string[]> {
   await page.evaluate(axe.source);
@@ -458,7 +580,57 @@ async function barriers(page: Page): Promise<string[]> {
   }, RULES);
 }
 
-/** Opens each screen at both widths: the direction, no sideways scrolling, no barrier, and a picture to look at. */
+/**
+ * Controls of the page content smaller than 44 px (QUALITY_BAR 2), which axe does not check: its rule stops at 24. A box
+ * counts by its label and a field by its frame, which is what takes the tap. A link inside running text is exempt.
+ */
+function smallTargets(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const controls = document.querySelectorAll<HTMLElement>(
+      'main :is(button, a[href], input:not([type="hidden"]), select, textarea, [role="tab"])',
+    );
+    return [...controls].flatMap((control) => {
+      const field = control.matches('input, select, textarea') ? control.parentElement : null;
+      const target = control.closest('label') ?? field ?? control;
+      const { width, height } = target.getBoundingClientRect();
+      const hidden = width === 0 || height === 0 || target.closest('[inert], [aria-hidden="true"]') !== null;
+      if (hidden || getComputedStyle(target).display === 'inline') return [];
+      if (Math.min(width, height) >= 43.5) return [];
+      const name = (control.getAttribute('aria-label') ?? target.textContent ?? '').trim().slice(0, 40);
+      return [`${Math.round(width)}x${Math.round(height)} "${name}"`];
+    });
+  });
+}
+
+/**
+ * The innermost elements of the page content that stand out of the screen at the side. A strip that scrolls sideways by
+ * itself (the tabs of My List) keeps its parts reachable. The frame around the content (header, tab bar) belongs to the
+ * shell and is checked there.
+ */
+function sticksOut(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const out = (element: Element) => {
+      const { left, right, width: size } = element.getBoundingClientRect();
+      return size > 0 && (left < -0.5 || right > width + 0.5);
+    };
+    const scrolls = (element: Element) => /auto|scroll/.test(getComputedStyle(element).overflowX);
+    const inStrip = (element: Element): boolean => {
+      const parent = element.parentElement;
+      return parent !== null && parent.tagName !== 'MAIN' && (scrolls(parent) || inStrip(parent));
+    };
+    return [...document.querySelectorAll('main *')]
+      .filter((element) => out(element) && ![...element.children].some(out) && !inStrip(element))
+      .map(
+        (element) => `${element.tagName.toLowerCase()} "${(element.textContent ?? '').trim().slice(0, 30)}"`,
+      );
+  });
+}
+
+/**
+ * Opens each screen at both widths: the direction, no sideways scrolling (also at 320 px, and for the content with text
+ * at 200 %), no barrier, 44 px targets, and a picture to look at.
+ */
 async function visit(page: Page, locale: string, screens: Record<string, string>) {
   const problems: string[] = [];
   for (const [name, path] of Object.entries(screens)) {
@@ -470,10 +642,24 @@ async function visit(page: Page, locale: string, screens: Record<string, string>
       await page.setViewportSize(viewport);
       if ((await overflow(page)) > 0) problems.push(`${locale} ${name} ${size}: wider than the screen`);
       for (const barrier of await barriers(page)) problems.push(`${locale} ${name} ${size}: ${barrier}`);
+      for (const small of await smallTargets(page)) {
+        problems.push(`${locale} ${name} ${size}: small target ${small}`);
+      }
       await page.screenshot({ path: `${SHOTS}/${locale}-${name}-${size}.png`, fullPage: true });
     }
+    await page.setViewportSize(NARROW);
+    if ((await overflow(page)) > 0) problems.push(`${locale} ${name} 320: wider than the screen`);
+    // Sizes are in rem, so a larger root size is what a larger text setting does to the page.
+    await page.setViewportSize(PHONE.viewport);
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    for (const part of await sticksOut(page)) {
+      problems.push(`${locale} ${name} text 200 %: ${part} stands out`);
+    }
+    await page.screenshot({ path: `${SHOTS}/${locale}-${name}-text-200.png`, fullPage: true });
+    await page.evaluate(() => (document.documentElement.style.fontSize = ''));
   }
-  expect(problems).toEqual([]);
+  // Soft, so that one language with a problem does not hide those of the next.
+  expect.soft(problems).toEqual([]);
 }
 
 for (const locale of ['en', 'ru', 'ar']) {
@@ -487,15 +673,13 @@ test('every screen of an account in three languages', async ({ page }) => {
   test.slow();
   await page.goto(`/en/series/${SERIES}/ep/1`);
   await expect.poll(() => second(page), { timeout: 60_000 }).toBeGreaterThan(5);
-  await page.goto(`/en/series/${SERIES}`);
-  await page.getByTestId('app-series-save').first().click();
+  await press(page, 'app-series-save', '/me/favorites/');
   const person = newPerson();
   await register(page, person);
   await page.getByTestId('app-merge').getByRole('button', { name: 'Add to my account' }).click();
   await button(page, 'Continue').click();
   await expect(page).toHaveURL(/\/en\/profile$/);
-  await page.goto(`/en/series/${SERIES}`);
-  await page.getByTestId('app-series-follow').first().click();
+  await press(page, 'app-series-follow', '/me/follows/');
   await page.goto('/en/my-list/following');
   await expect(page.getByRole('button', { name: /^Unfollow / })).toBeVisible();
   for (const locale of ['en', 'ru', 'ar']) await visit(page, locale, MEMBER_SCREENS);
@@ -508,28 +692,25 @@ test('says what is wrong while loading, after an error, without a network and fo
   const person = await join(page);
   const lists = '**/api/v1/me/history?*';
 
-  let release = () => {};
+  // One handler for the whole story: the page may ask more than once (a new session, a retry), and every request waits
+  // for the same answer. A request that the page gave up on has nobody to answer.
+  let answer: 'wait' | 'fail' | 'real' = 'wait';
+  const waiting: (() => void)[] = [];
   await page.route(lists, async (route) => {
-    await new Promise<void>((done) => (release = done));
-    await route.fulfill({
-      status: 500,
-      json: { error: { code: 'INTERNAL_ERROR', message: '-', requestId: 'r-1' } },
-    });
+    if (answer === 'wait') await new Promise<void>((done) => waiting.push(done));
+    if (answer === 'real') return route.fallback();
+    await route
+      .fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: '-', requestId: 'r-1' } } })
+      .catch(() => undefined);
   });
   await page.goto('/en/my-list/history');
   await expect(page.getByTestId('app-loading')).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/state-loading.png` });
-  await page.unroute(lists);
-  await page.route(lists, (route) =>
-    route.fulfill({
-      status: 500,
-      json: { error: { code: 'INTERNAL_ERROR', message: '-', requestId: 'r-1' } },
-    }),
-  );
-  release();
+  answer = 'fail';
+  for (const done of waiting) done();
   await expect(button(page, 'Try again')).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/state-error.png` });
-  await page.unroute(lists);
+  answer = 'real';
   await button(page, 'Try again').click();
   await expect(page.getByText('Nothing here yet')).toBeVisible();
 

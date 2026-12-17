@@ -68,7 +68,7 @@ function EmailSection() {
     <SettingsSection
       title={t('account.emailTitle')}
       body={
-        <span className="break-words" dir="ltr">
+        <span className="[overflow-wrap:anywhere]" dir="ltr">
           {me?.email}
         </span>
       }

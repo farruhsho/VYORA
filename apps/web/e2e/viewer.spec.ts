@@ -17,6 +17,27 @@ const seconds = (page: Page) =>
 const playing = (page: Page, timeout = 20_000) =>
   expect(player(page)).toHaveAttribute('data-status', 'playing', { timeout });
 
+/**
+ * A control of the playing episode, ready for a click. The controls leave after 3 s of play: a mouse brings them back by
+ * moving over the picture, a finger by a tap on it, as a person would do. Without this the test would click through the
+ * picture, and Playwright would scroll the strip to look for the button.
+ */
+async function control(page: Page, testId: string) {
+  const button = player(page).getByTestId(testId);
+  const reachable = () => button.evaluate((element) => getComputedStyle(element).pointerEvents !== 'none');
+  for (let attempt = 0; attempt < 3 && !(await reachable()); attempt += 1) {
+    if (isPhone(page)) {
+      await player(page).getByTestId('app-player-surface').tap();
+    } else {
+      const box = (await player(page).boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3 + attempt * 10);
+    }
+    await page.waitForTimeout(250);
+  }
+  await expect.poll(reachable).toBe(true);
+  return button;
+}
+
 /** Every request for a file of an episode, or for the right to load one. */
 function mediaRequests(page: Page): string[] {
   const seen: string[] = [];
@@ -85,7 +106,7 @@ test('keeps the second while the subtitles and the voice change', async ({ page 
   await playing(page);
   await expect.poll(() => seconds(page), { timeout: 20_000 }).toBeGreaterThan(4);
   const before = await seconds(page);
-  await player(page).getByTestId('app-player-languages').click();
+  await (await control(page, 'app-player-languages')).click();
   const sheet = tracksSheet(page);
   const voice = page.waitForRequest(/\/audio-ru/);
   await sheet.getByRole('group', { name: 'Audio language' }).getByText('Русский').click();
@@ -122,7 +143,7 @@ test('renews a token that ends while the episode plays, without a pause', async 
   // The first token is over. What is loaded from here on has to come with the newest one.
   const at = await seconds(page);
   const known = new Set(tokens);
-  await player(page).getByTestId('app-player-languages').click();
+  await (await control(page, 'app-player-languages')).click();
   await tracksSheet(page).getByRole('group', { name: 'Audio language' }).getByText('Русский').click();
   await expect.poll(() => [...tokens].some((token) => !known.has(token))).toBe(true);
   await page.keyboard.press('Escape');
@@ -157,7 +178,14 @@ test('works with the keyboard alone: find, play, change the subtitles', async ({
   await page.keyboard.press('Enter');
   const subtitles = tracksSheet(page).getByRole('group', { name: 'Subtitles' });
   await tabTo(subtitles);
+  const chosen = () =>
+    subtitles.evaluate((group) =>
+      [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')].findIndex((radio) => radio.checked),
+    );
+  const before = await chosen();
   await page.keyboard.press('ArrowDown');
+  await expect.poll(chosen).toBe(before + 1);
+  await expect(subtitles.getByRole('radio', { checked: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(player(page).getByTestId('app-player-languages')).toBeFocused();
   await playing(page);
@@ -178,6 +206,8 @@ test('follows, saves and comes back to both', async ({ page }) => {
   await page.getByLabel('Password', { exact: true }).fill('browser-test');
   await page.getByRole('button', { name: 'Sign in', exact: true }).last().click();
   await expect(page).toHaveURL(new RegExp(`${SHORT}$`));
+  // The saved state comes from the browser: the page is alive and a click does something.
+  await expect(save).toHaveAttribute('aria-pressed', 'true');
   const follow = page.getByTestId('app-series-follow');
   await follow.click();
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
@@ -192,14 +222,65 @@ test('shows the feed, moves through it and explains a closed episode in it', asy
   const at = page.getByTestId('app-feed');
   await expect(at).toBeVisible();
   const moves = async (text: string) => {
+    // The item that is left becomes inert and gives the focus up: the keys go to the one on screen.
+    await player(page).focus();
     await page.keyboard.press('ArrowDown');
-    await expect(player(page)).toBeVisible();
+    await expect(player(page)).toHaveAccessibleName(new RegExp(text));
     await expect(page.getByText(text).first()).toBeVisible();
   };
-  await player(page).focus();
   await moves('Letters to Osh');
   await playing(page);
   expect(await overflow(page)).toBe(0);
+  // The film, then an episode that is closed: it says why, and asks for no video.
+  await moves('Cold Harbour');
+  const media = mediaRequests(page);
+  await player(page).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(lockedSheet(page)).toBeVisible();
+  await expect(lockedSheet(page)).toContainText("can't be opened yet");
+  await expect(lockedSheet(page).getByTestId(/^app-unlock-/)).toHaveCount(0);
+  await expect(lockedSheet(page).getByRole('link', { name: 'All episodes' })).toHaveAttribute(
+    'href',
+    '/en/series/the-name-on-the-will-stub0004',
+  );
+  await page.waitForTimeout(1500);
+  // No right to load episode 9 of the fourth title is asked for (`episodeId` in stub-catalog.mts), so no file of it.
+  expect(media.filter((path) => path.includes('000001003009'))).toEqual([]);
+});
+
+test('starts the feed with the episode left in the middle, at its second', async ({ page }) => {
+  await page.goto(`${SHORT}/ep/1`);
+  await playing(page);
+  await expect.poll(() => seconds(page), { timeout: 20_000 }).toBeGreaterThan(12);
+  await (await control(page, 'app-player-toggle')).click();
+  await expect(player(page)).toHaveAttribute('data-status', 'paused');
+  await page.goto('/en/feed');
+  const resume = page.getByTestId('app-feed-continue');
+  await expect(resume).toContainText(/Continue: episode\s1 · 0:1\d/);
+  await resume.click();
+  await expect(page).toHaveURL(new RegExp(`${SHORT}/ep/1$`));
+  await playing(page);
+  expect(await seconds(page)).toBeGreaterThan(10);
+});
+
+test('says that the network is gone, keeps what is loaded and saves nothing it cannot send', async ({
+  page,
+  context,
+}) => {
+  await page.goto(SHORT);
+  const save = page.getByTestId('app-series-save');
+  await expect(save).toHaveAttribute('aria-pressed', 'false');
+  await context.setOffline(true);
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await expect(page.getByTestId('app-offline')).toContainText("You're offline");
+  await expect(save).toBeDisabled();
+  await expect(page.getByRole('heading', { level: 1, name: 'Letters to Osh' })).toBeVisible();
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByTestId('app-offline')).toBeEmpty();
+  await save.click();
+  await expect(save).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Saved to your list')).toBeVisible();
 });
 
 test('puts titles and links into the HTML, for readers without scripts', async ({ request }) => {

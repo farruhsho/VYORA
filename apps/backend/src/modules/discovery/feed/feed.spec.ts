@@ -1,10 +1,13 @@
 import { routes, type FeedItem } from '@platform/contracts';
 import type { TestApp } from '../../../../test/harness';
 import type { TestClient } from '../../../../test/harness/client';
+import { CacheService } from '../../../kernel/cache/cache.service';
 import { DAY, HOUR, addMs } from '../../../kernel/util/time';
+import { CATALOG_TAG } from '../../catalog/catalog.service';
 import { watch } from '../../engagement/catalog-rows.fixture-spec';
 import { UserDataContributors } from '../../users/users.types';
 import { SixTitles } from '../six-titles.fixture-spec';
+import { FeedFeedbackService } from './feed-feedback.service';
 import { FeedRanking } from './feed-ranking.service';
 
 const { catalog, engagement, users } = routes;
@@ -122,16 +125,49 @@ describe('the feed', () => {
     expect(ids(await titles.scroll(client))).not.toContain(episodeIds[0]);
   });
 
-  it('answers with popular titles when ranking does not work (NFR-AVAIL-03)', async () => {
+  it('answers with the popularity list when ranking does not work (NFR-AVAIL-03)', async () => {
     const { client } = await titles.guest();
+    const now = app.clock.now();
+    // Viewers of seven days: another order than the one of the dates and the counters.
+    await app.prisma.seriesStatsDaily.createMany({
+      data: (
+        [
+          ['border', 300],
+          ['vault', 200],
+          ['night', 100],
+        ] as const
+      ).map(([slug, distinctViewers]) => ({
+        seriesId: titles.id(slug),
+        date: new Date(now.toISOString().slice(0, 10)),
+        distinctViewers,
+        computedAt: now,
+      })),
+    });
+    await app.get(CacheService).invalidateTag(CATALOG_TAG);
     const rank = jest.spyOn(app.get(FeedRanking), 'rank').mockRejectedValue(new Error('The ranking is down'));
+    const firstOfEach = (items: readonly FeedItem[]) => [...new Set(titles.slugsOf(items))];
     try {
+      const trending = titles.slugsOf((await client.call(catalog.listTrending)).items);
+      expect(trending).toEqual(['border', 'vault', 'night', 'crystal', 'film']);
       const page = await client.call(catalog.getFeed);
-      expect(page.isPersonalized).toBe(false);
-      expect(page.items.length).toBeGreaterThan(3);
       expect(rank).toHaveBeenCalled();
+      expect(page.isPersonalized).toBe(false);
+      expect(firstOfEach(page.items)).toEqual(trending);
+
+      // Without the hidden titles of the person as well, the feed still answers.
+      const hidden = jest
+        .spyOn(app.get(FeedFeedbackService), 'excluded')
+        .mockRejectedValue(new Error('The database is busy'));
+      try {
+        expect(firstOfEach((await client.call(catalog.getFeed)).items)).toEqual(trending);
+        expect(hidden).toHaveBeenCalled();
+      } finally {
+        hidden.mockRestore();
+      }
     } finally {
       rank.mockRestore();
+      await app.prisma.seriesStatsDaily.deleteMany();
+      await app.get(CacheService).invalidateTag(CATALOG_TAG);
     }
   });
 

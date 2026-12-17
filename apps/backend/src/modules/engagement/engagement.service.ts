@@ -141,12 +141,16 @@ export class EngagementService {
               sign * ((a.entry.lastWatchedAt?.getTime() ?? 0) - (b.entry.lastWatchedAt?.getTime() ?? 0));
         return order || (a.row.id < b.row.id ? -1 : 1);
       });
-    const last = decodeCursor(query.cursor)?.[1];
-    const start = last === undefined ? 0 : sorted.findIndex(({ row }) => row.id === last) + 1;
+    // The cursor names the last row and its place: when that row was removed in between, the list goes on at the place.
+    const last = decodeCursor(query.cursor);
+    const found = last ? sorted.findIndex(({ row }) => row.id === last[1]) : -1;
+    const start = !last ? 0 : found >= 0 ? found + 1 : Number(last[0]);
     const page = toPage(
-      sorted.slice(start, start + query.limit + 1),
+      sorted
+        .slice(start, start + query.limit + 1)
+        .map((item, offset) => ({ ...item, index: start + offset })),
       query.limit,
-      ({ row }) => [null, row.id],
+      ({ row, index }) => [index, row.id],
       ({ row, entry }) => favoriteItem(entry, row.createdAt),
     );
     return { ...page, items: page.items.flat() };

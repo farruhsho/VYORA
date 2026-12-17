@@ -11,6 +11,7 @@ import 'package:app_mobile/player/feed_item.dart';
 import 'package:app_mobile/player/playback_service.dart';
 import 'package:app_mobile/player/playback_session.dart';
 import 'package:app_mobile/player/video_engine.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:video_player/video_player.dart' show Caption;
 
@@ -263,6 +264,53 @@ void main() {
     expect(engines.all.first.startedAt, const Duration(seconds: 65));
     expect(api.callsTo(_grant), hasLength(2));
     expect(engines.playing, 1);
+    await end(tester);
+  });
+
+  testWidgets('an error of the platform player while opening shows the problem, never an endless spinner', (
+    tester,
+  ) async {
+    engines.failure = PlatformException(code: 'VideoError', message: 'decoder');
+    open([item(0)]);
+    await settle(tester);
+    expect(feed.sessionOf(0)!.phase, PlaybackPhase.failed);
+    engines.failure = null;
+    await end(tester);
+  });
+
+  testWidgets('closing while the video starts leaves no player and no timer behind', (tester) async {
+    engines.gate = Completer<void>();
+    open([item(0), item(1)]);
+    await tester.pump();
+    feed.dispose();
+    engines.gate!.complete();
+    await settle(tester);
+    expect(engines.playing, 0);
+    expect(engines.alive, 0);
+    // The test fails by itself when a heartbeat or progress timer is still pending.
+  });
+
+  testWidgets('a long video moves to its next token before the old one ends, with one player more at most', (
+    tester,
+  ) async {
+    api.on(_grant, (call) => grantJson(call.params['episodeId']!, validFor: const Duration(seconds: 70)));
+    open([item(0), item(1)]);
+    await settle(tester);
+    final first = engines.of('e0');
+    expect(first.state.value.isPlaying, isTrue);
+
+    await tester.pump(const Duration(seconds: 11));
+    await settle(tester);
+    expect(api.callsTo(_grant).where((call) => call.params['episodeId'] == 'e0'), hasLength(2));
+    expect(engines.alive, lessThanOrEqualTo(FeedController.maxPlayers), reason: 'the neighbour made room');
+
+    first.change(position: const Duration(seconds: 20));
+    await settle(tester);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(first.isClosed, isTrue);
+    final second = engines.all.where((engine) => engine.url?.path == '/e0.m3u8' && !engine.isClosed).single;
+    expect(second.state.value.isPlaying, isTrue);
+    expect(engines.mostAlive, lessThanOrEqualTo(FeedController.maxPlayers));
     await end(tester);
   });
 

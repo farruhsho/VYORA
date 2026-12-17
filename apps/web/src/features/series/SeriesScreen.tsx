@@ -122,6 +122,7 @@ export function SeriesScreen({ series, related }: { series: SeriesDetails; relat
               icon={Bookmark}
               label={t(favorite.on ? 'viewer.savedState' : 'player.save')}
               pressed={favorite.on}
+              disabled={favorite.disabled}
               onClick={() => favorite.set(!favorite.on)}
               testId="app-series-save"
             />
@@ -129,6 +130,7 @@ export function SeriesScreen({ series, related }: { series: SeriesDetails; relat
               icon={follow.on ? Check : Plus}
               label={t(follow.on ? 'viewer.following' : 'viewer.follow')}
               pressed={follow.on}
+              disabled={follow.disabled}
               outline
               onClick={() => follow.set(!follow.on)}
               testId="app-series-follow"
@@ -145,7 +147,7 @@ export function SeriesScreen({ series, related }: { series: SeriesDetails; relat
         </KeyArt>
       </header>
 
-      <div className="mt-2 lg:mt-6">
+      <div className="lg:mt-6">
         <Tabs
           label={t('viewer.seriesSections')}
           items={tabs}
@@ -207,14 +209,17 @@ function Synopsis({ text, language }: { text: string; language: string }) {
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(true);
   return (
-    <div className="relative mt-3 max-w-reading">
+    /*
+     * The text decides the direction of the whole block, so "More" covers the end of its last line: an English synopsis
+     * on an Arabic page ends on the right. The paragraph has no `dir` of its own, or the block would take the button's.
+     */
+    <div className="relative mt-3 max-w-reading text-start" dir="auto">
       <p
         ref={(element) => {
           if (element && !open && element.scrollHeight <= element.clientHeight + 1 && long) setLong(false);
         }}
         className={clsx('text-body-lg', !open && 'line-clamp-2 lg:line-clamp-4')}
         lang={language}
-        dir="auto"
       >
         {text}
       </p>
@@ -222,10 +227,11 @@ function Synopsis({ text, language }: { text: string; language: string }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label={t('viewer.moreText')}
-          className="absolute end-0 bottom-0 from-base from-60% to-transparent ps-10 text-body-lg font-semibold text-accent-fg hit-area ltr:bg-linear-to-l rtl:bg-linear-to-r"
+          className="absolute end-0 bottom-0 from-base from-60% to-transparent ps-10 text-body-lg font-semibold text-accent-fg hit-area [&:dir(ltr)]:bg-linear-to-l [&:dir(rtl)]:bg-linear-to-r"
         >
           {t('common.more')}
+          {/* The spoken name starts with the visible word, so voice control finds it (WCAG 2.5.3). */}
+          <span className="sr-only">{`: ${t('viewer.moreText')}`}</span>
         </button>
       )}
     </div>
@@ -269,6 +275,7 @@ function Action({
   icon: Icon,
   label,
   pressed,
+  disabled,
   outline,
   onClick,
   testId,
@@ -276,6 +283,7 @@ function Action({
   icon: LucideIcon;
   label: string;
   pressed?: boolean;
+  disabled?: boolean;
   /** The sign itself changes, so it is not filled. */
   outline?: boolean;
   onClick: () => void;
@@ -285,9 +293,10 @@ function Action({
     <button
       type="button"
       aria-pressed={pressed}
+      disabled={disabled}
       onClick={onClick}
       data-testid={testId}
-      className="inline-flex min-h-13 flex-col items-center justify-center gap-1 rounded-control text-label-lg text-fg-muted transition-colors duration-(--vy-duration-fast) hover:text-fg aria-pressed:text-fg min-[24em]:flex-row min-[24em]:gap-2"
+      className="inline-flex min-h-13 flex-col items-center justify-center gap-1 rounded-control min-[24em]:min-h-11 text-label-lg text-fg-muted transition-colors duration-(--vy-duration-fast) hover:text-fg disabled:opacity-40 disabled:hover:text-fg-muted aria-pressed:text-fg min-[24em]:flex-row min-[24em]:gap-2"
     >
       <Icon
         size={20}

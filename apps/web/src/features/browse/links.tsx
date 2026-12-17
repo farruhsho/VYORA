@@ -117,23 +117,3 @@ export function PageLinks({
     </nav>
   );
 }
-
-/** Words of an editor about a genre, a collection or a language (V32 to V34). */
-export interface IntroText {
-  text: string;
-  language: string;
-  isMachineTranslated: boolean;
-}
-export function Intro({ text, language, isMachineTranslated }: IntroText) {
-  const { t } = useI18n();
-  return (
-    <div className="mt-4 max-w-reading">
-      <p className="text-body-lg whitespace-pre-line text-fg-muted" lang={language} dir="auto">
-        {text}
-      </p>
-      {isMachineTranslated && (
-        <p className="mt-1 text-body-sm text-fg-subtle">{t('common.autoTranslated')}</p>
-      )}
-    </div>
-  );
-}

@@ -14,6 +14,7 @@ import type {
   UnlockScope,
 } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import type { Tx } from '../../prisma/prisma.service';
 import { Registry } from '../../kernel/registry/registry';
 import type { ImageView, PublicationBlocker } from '../media/media.types';
@@ -99,6 +100,12 @@ export const APPROVAL_MISSING = 'APPROVAL_MISSING';
 export interface PublicationCheck {
   /** `at`: the moment the episode would go live. Absent: its scheduled moment, or now. */
   check(tx: Tx, episodeId: string, at?: Date): Promise<PublicationBlocker[]>;
+  /**
+   * Expression on `episodes e`: when the approval of the episode stopped counting while nobody approved it again, else
+   * NULL. A public episode that only lost viewers through a change stays online and waits in the queue with it. Written by
+   * the module that keeps the decisions.
+   */
+  readonly approvalVoidedAt?: Prisma.Sql;
 }
 /** Publication refuses to run while one of these is not registered, so a missing module never opens the gate. */
 export const REQUIRED_PUBLICATION_CHECKS = ['gates', 'production'] as const;
@@ -110,12 +117,14 @@ export class PublicationChecks extends Registry<PublicationCheck> {
   }
 }
 
-/** CUT: the episode has another video. DETAILS: numbers, rating, countries, label or original texts changed. */
+/** CUT: the episode has another video. DETAILS: what `EpisodeDetails` holds changed. */
 export interface EpisodeContentChange {
   episodeId: string;
   kind: 'CUT' | 'DETAILS';
   /** Hash of the cut that counts from now on. Null: unchanged. */
   cutHash: string | null;
+  /** DETAILS only: viewers can only lose something, through a stricter rating, fewer countries or more AI labels. */
+  isNarrowing?: boolean;
 }
 /** Hears of every change that people may have approved before. Part of the transaction of the change (BR-1003). */
 export interface EpisodeContentListener {
@@ -128,6 +137,32 @@ export class EpisodeContentListeners extends Registry<EpisodeContentListener> {
   }
 }
 
+export interface AiDisclosure {
+  video: boolean;
+  audio: boolean;
+  translation: boolean;
+  label: string | null;
+}
+
+/** What a reviewer approves about an episode besides its cut: what viewers read, and who may watch it where (BR-1003). */
+export interface EpisodeDetails {
+  kind: EpisodeKind;
+  seasonNumber: number;
+  episodeNumber: number;
+  creditsStartMs: number | null;
+  /** In the original language. */
+  title: string | null;
+  synopsis: string | null;
+  /** The rating of the episode when it has one, otherwise the rating of the series. */
+  rating: ContentRating;
+  countryRatings: Readonly<Record<string, ContentRating>>;
+  /** Countries sorted. */
+  geo: GeoRule;
+  isAiGenerated: boolean;
+  isSeriesAiGenerated: boolean;
+  aiDisclosure: AiDisclosure | null;
+}
+
 /** Everything a reviewer decides about except the cut itself, which belongs to media. */
 export interface PublicationFacts {
   episodeId: string;
@@ -137,9 +172,11 @@ export interface PublicationFacts {
   status: EpisodeStatus;
   publishAt: Date | null;
   videoAssetId: string | null;
+  /** Content hash of the current cut, read in the transaction. */
+  cutHash: string | null;
   originalLanguageCode: string;
   isAiGenerated: boolean;
-  aiDisclosure: { video: boolean; audio: boolean; translation: boolean; label: string | null } | null;
+  aiDisclosure: AiDisclosure | null;
   /** Rule of the episode when it has one, otherwise the rule of the series. */
   geo: GeoRule;
   /** Who sent it to review last, and when. */
@@ -147,7 +184,7 @@ export interface PublicationFacts {
   submittedAt: Date | null;
   /** Owner of the series, uploader of the cut and who submitted it. They produced the episode (ROLE-005). */
   makerIds: readonly string[];
-  /** Hash of numbers, rating, countries, label and original texts. */
+  /** Hash of the `EpisodeDetails`. */
   detailsHash: string;
 }
 
@@ -192,7 +229,7 @@ export interface SeriesView extends TextOrigin {
   freeEpisodeCount: number;
   premiumEligible: boolean;
   isAiGenerated: boolean;
-  aiDisclosure: { video: boolean; audio: boolean; translation: boolean; label: string | null } | null;
+  aiDisclosure: AiDisclosure | null;
   publishedEpisodeCount: number;
   /** Languages with a published track of a published episode. The original language comes first. */
   audioLanguages: { code: string; isOriginal: boolean; isAiVoice: boolean }[];

@@ -38,6 +38,8 @@ export interface PlayerPagerProps<Item> {
   embedded?: boolean;
 }
 
+const OWN_ARROWS = 'input, select, textarea, dialog, [contenteditable], [role="slider"], [role="listbox"], [role="menu"]';
+
 /**
  * Vertical film strip of the feed and of a series. The browser does the scrolling and the snapping; an item becomes
  * current when at least half of it is visible (FEED-002). Arrow keys and, on desktop, two buttons do the same.
@@ -117,6 +119,8 @@ export function PlayerPager<Item>({
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    // The arrows of a choice in an open sheet, a field or a slider are theirs: the next radio button, not the next video.
+    if (event.defaultPrevented || (event.target as Element).closest(OWN_ARROWS)) return;
     event.preventDefault();
     go(event.key === 'ArrowDown' ? 1 : -1);
   };

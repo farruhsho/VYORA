@@ -20,7 +20,6 @@ import type { UserActor } from '../../kernel/context/actor';
 import { CryptoService } from '../../kernel/crypto/crypto.service';
 import { PortsService, USER_DIRECTORY, type UserDirectoryPort } from '../../kernel/ports/ports';
 import { SettingsService } from '../../kernel/settings/settings.service';
-import { contentHash } from '../../kernel/util/canonical-json';
 import { iso, isoOrNull } from '../../kernel/util/time';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { isUniqueViolation } from '../../prisma/sqlstate';
@@ -175,7 +174,7 @@ export class SeriesService {
     const now = this.clock.now();
     const save = (slug: string) =>
       this.prisma.inTransaction(async (tx) => {
-        await this.requireReferences(tx, { ...request, ownerUserId });
+        await this.requireReferences(tx, actor, { ...request, ownerUserId });
         const { genreIds = [], aiDisclosure, completion, posterAssetId, coverAssetId } = request;
         await tx.series.create({
           data: {
@@ -235,9 +234,13 @@ export class SeriesService {
   ): Promise<AdminSeriesDetail> {
     await this.prisma.inTransaction(async (tx) => {
       const before = await this.lockForEdit(tx, actor, seriesId);
-      if (request.ownerUserId !== undefined && request.ownerUserId !== before.ownerUserId)
-        this.ownerOf(actor, request.ownerUserId);
-      await this.requireReferences(tx, request);
+      // Members of the production edit the title, but it stays with its owner.
+      const isOtherOwner = request.ownerUserId !== undefined && request.ownerUserId !== before.ownerUserId;
+      if (isOtherOwner && permissionScope(actor.permissions, 'content.edit') !== 'any')
+        throw new AppError('FORBIDDEN', { permission: 'content.edit' });
+      await this.requireReferences(tx, actor, request, before);
+      // Episodes show the rating, countries and AI labels of the series, so their reviewers approved those too.
+      const approved = await this.catalog.details(tx, { seriesId });
       const { contentType, rating, isAiGenerated, geo, countryRatings, genreIds } = request;
       const { completion, aiDisclosure, posterAssetId, coverAssetId, ownerUserId } = request;
       const data = {
@@ -265,7 +268,7 @@ export class SeriesService {
           data: countryRatings.map((country) => ({ seriesId, ...country })),
         });
       }
-      await this.voidApprovals(tx, before, { rating, geo });
+      await this.catalog.detailsChanged(tx, approved);
       this.audit.record(tx, {
         action: 'content.series.update',
         entityType: 'series',
@@ -320,29 +323,6 @@ export class SeriesService {
     });
     const staff = await this.views.staff([saved.reviewedById]);
     return toTranslation(saved, staff(saved.reviewedById));
-  }
-
-  /** Episodes without a rule of their own show the rating and the countries of the series, so they change with it. */
-  private async voidApprovals(
-    tx: Tx,
-    before: Series,
-    { rating, geo }: Pick<AdminUpdateSeriesRequest, 'rating' | 'geo'>,
-  ): Promise<void> {
-    const isOtherGeo =
-      geo !== undefined &&
-      (geo.mode !== before.geoMode || contentHash(geo.countryCodes) !== contentHash(before.geoCountryCodes));
-    const inherited = [
-      ...(rating !== undefined && rating !== before.rating ? [{ ratingOverride: null }] : []),
-      ...(isOtherGeo ? [{ geoMode: null }] : []),
-    ];
-    if (inherited.length === 0) return;
-    const episodes = await tx.episode.findMany({
-      where: { seriesId: before.id, deletedAt: null, OR: inherited },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-    });
-    for (const { id: episodeId } of episodes)
-      await this.catalog.contentChanged(tx, { episodeId, kind: 'DETAILS', cutHash: null });
   }
 
   /** It needs one published episode, a poster and a synopsis. A rating is always there. */
@@ -475,17 +455,24 @@ export class SeriesService {
     return actor.userId;
   }
 
-  private async requireReferences(tx: Tx, metadata: Metadata): Promise<void> {
+  /** Pictures only from the files that this person may reach, except those that the title already shows. */
+  private async requireReferences(
+    tx: Tx,
+    actor: UserActor,
+    metadata: Metadata,
+    current?: Pick<Series, 'posterAssetId' | 'coverAssetId'>,
+  ): Promise<void> {
     const { genreIds, posterAssetId, coverAssetId, ownerUserId } = metadata;
     if (genreIds && genreIds.length > 0) {
       if ((await tx.genre.count({ where: { id: { in: genreIds } } })) !== genreIds.length)
         throw issue('body.genreIds', 'Every genre must exist and may appear once');
     }
-    for (const [path, assetId] of [
-      ['body.posterAssetId', posterAssetId],
-      ['body.coverAssetId', coverAssetId],
+    for (const [path, assetId, before] of [
+      ['body.posterAssetId', posterAssetId, current?.posterAssetId],
+      ['body.coverAssetId', coverAssetId, current?.coverAssetId],
     ] as const) {
-      if (!assetId) continue;
+      if (!assetId || assetId === before) continue;
+      await this.assets.requireAccess(actor, assetId, ['content.edit']);
       const asset = await this.assets.requireReady(assetId, tx);
       if (asset.kind !== 'IMAGE') throw issue(path, 'This file is not a picture');
     }

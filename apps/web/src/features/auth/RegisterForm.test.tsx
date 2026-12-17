@@ -117,13 +117,39 @@ describe('RegisterForm', () => {
     expect(calls).toHaveLength(before);
   });
   it('leads back to the password when the API does not take it', async () => {
-    start(() => apiError('PASSWORD_REJECTED', 422, { details: { reasons: ['TOO_COMMON'] } }));
+    start(() => apiError('PASSWORD_REJECTED', 422, { details: { reason: 'TOO_COMMON' } }));
     await fill();
     press('Create account');
     await waitFor(() => expect(screen.getByLabelText('Password')).toBeInvalid());
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(/stolen passwords/);
     type('Password', 'three other words');
     await waitFor(() => expect(screen.getByLabelText('Password')).toBeValid());
+  });
+  it('on a phone, a refused password brings the focus to the field and not to the heading of the step', async () => {
+    wide(false);
+    start(() => apiError('PASSWORD_REJECTED', 422, { details: { reason: 'CONTAINS_EMAIL' } }));
+    await screen.findByLabelText('Email');
+    type('Email', 'aida@example.com');
+    type('Password', 'aida@example.com1');
+    press('Next');
+    choose('app-birth-month', 'March');
+    choose('app-birth-year', '1990');
+    press('Next');
+    fireEvent.click(boxes()[0]!);
+    fireEvent.click(boxes()[1]!);
+    const heading = screen.getByRole('heading', { name: 'Email and password' });
+    const focused: Element[] = [];
+    const log = (event: FocusEvent) => focused.push(event.target as Element);
+    document.addEventListener('focusin', log);
+    press('Create account');
+    const password = screen.getByLabelText('Password');
+    await waitFor(() => expect(password).toHaveFocus());
+    // A frame later the focus is still there, and the heading never had it: a screen reader names only the field.
+    await act(() => new Promise((done) => requestAnimationFrame(() => done(undefined))));
+    document.removeEventListener('focusin', log);
+    expect(password).toHaveFocus();
+    expect(focused).not.toContain(heading);
+    expect(password).toHaveAccessibleDescription(/your email/i);
   });
   it('says so when no new accounts are accepted', async () => {
     start(() => json({}), { ...CONFIG, registrationOpen: false });

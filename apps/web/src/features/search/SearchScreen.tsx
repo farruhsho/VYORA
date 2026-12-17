@@ -55,6 +55,7 @@ export function SearchScreen({
 
   const text = typed.trim().slice(0, LONGEST);
   const suggesting = text !== '' && text !== asked;
+  // `typed` comes from the search bar 250 ms after the last key (SCREENS V06), so this asks once per pause.
   const { data: suggestions } = useQuery({
     queryKey: ['search', 'suggest', text, locale.code],
     queryFn: ({ signal }) =>
@@ -108,8 +109,13 @@ export function SearchScreen({
                 <span className="relative block aspect-poster w-9 shrink-0 overflow-hidden rounded-frame bg-surface-2">
                   <MediaImage image={series.poster} alt="" sizes="36px" />
                 </span>
-                <span className="truncate" dir="auto">
-                  {series.title}
+                <span className="min-w-0">
+                  <span className="block truncate" dir="auto">
+                    {series.title}
+                  </span>
+                  {series.isAiGenerated && (
+                    <span className="block text-caption text-ai">{t('common.aiGenerated')}</span>
+                  )}
                 </span>
               </Link>
             </li>

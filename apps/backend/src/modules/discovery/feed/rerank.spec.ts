@@ -1,4 +1,4 @@
-import { decodeFeedCursor, encodeFeedCursor, markOf, type FeedCursor } from './feed-cursor';
+import { ShownEpisodes, decodeFeedCursor, encodeFeedCursor, markOf, type FeedCursor } from './feed-cursor';
 import { FIRST_PAGE, arrange, type FeedTail, type RankedItem } from './rerank';
 
 const item = (
@@ -119,30 +119,54 @@ describe('injections', () => {
 });
 
 describe('the cursor', () => {
+  const feedSessionId = '01890000-0000-7000-8000-00000000abcd';
+  const episodeIds = (count: number, from = 0) =>
+    Array.from({ length: count }, (_, index) => `episode ${from + index}`);
   const cursor: FeedCursor = {
     mode: 'FOR_YOU',
-    feedSessionId: '01890000-0000-7000-8000-00000000abcd',
+    feedSessionId,
     shown: 30,
     lastLocked: 12,
     recentSeries: ['a', 'b', 'c', 'd'].map(markOf),
-    episodes: Array.from({ length: 30 }, (_, index) => markOf(`episode ${index}`)),
+    episodes: ShownEpisodes.none(feedSessionId).with(episodeIds(30)),
   };
 
   it('comes back as it was sent', () => {
-    expect(decodeFeedCursor(encodeFeedCursor(cursor), 'FOR_YOU')).toEqual(cursor);
+    const back = decodeFeedCursor(encodeFeedCursor(cursor), 'FOR_YOU');
+    expect({ ...back, episodes: back.episodes.encode() }).toEqual({
+      ...cursor,
+      episodes: cursor.episodes.encode(),
+    });
+    expect(episodeIds(30).every((id) => back.episodes.has(id))).toBe(true);
   });
 
-  it('stays below the 512 characters of the contract however long somebody scrolls', () => {
-    const long = { ...cursor, shown: 5000, episodes: Array.from({ length: 5000 }, (_, i) => markOf(`${i}`)) };
-    expect(encodeFeedCursor(long).length).toBeLessThanOrEqual(512);
+  it('stays below the 512 characters of the contract and forgets nothing, however long somebody scrolls', () => {
+    const ids = episodeIds(5000);
+    const long = { ...cursor, shown: 5000, episodes: ShownEpisodes.none(feedSessionId).with(ids) };
+    const value = encodeFeedCursor(long);
+    expect(value.length).toBeLessThanOrEqual(512);
+    const { episodes } = decodeFeedCursor(value, 'FOR_YOU');
+    expect(ids.every((id) => episodes.has(id))).toBe(true);
+  });
+
+  it('rarely takes an episode for shown that was not', () => {
+    const shown = ShownEpisodes.none(feedSessionId).with(episodeIds(300));
+    const wrong = episodeIds(10_000, 300).filter((id) => shown.has(id)).length;
+    expect(wrong / 10_000).toBeLessThan(0.03);
+    // Another session takes other episodes for shown.
+    const other = ShownEpisodes.none('01890000-0000-7000-8000-00000000ffff').with(episodeIds(300));
+    const wrongThere = episodeIds(10_000, 300).filter((id) => other.has(id));
+    expect(wrongThere).not.toEqual(episodeIds(10_000, 300).filter((id) => shown.has(id)));
   });
 
   it('is refused when it was changed or belongs to another feed', () => {
-    for (const [value, mode] of [
+    const value = encodeFeedCursor(cursor);
+    for (const [changed, mode] of [
       ['nonsense', 'FOR_YOU'],
-      [encodeFeedCursor(cursor), 'TRENDING'],
+      [value, 'TRENDING'],
+      [value.slice(0, -1), 'FOR_YOU'],
     ] as const) {
-      expect(() => decodeFeedCursor(value, mode)).toThrow(
+      expect(() => decodeFeedCursor(changed, mode)).toThrow(
         expect.objectContaining({ code: 'VALIDATION_FAILED' }) as Error,
       );
     }

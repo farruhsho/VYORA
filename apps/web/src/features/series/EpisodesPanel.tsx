@@ -4,9 +4,10 @@ import type { EpisodeListItem, SeriesDetails, SeriesResume } from '@platform/con
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ChevronRight, Lock } from 'lucide-react';
 import Link from 'next/link';
+import { clsx } from 'clsx';
 import { useState } from 'react';
+import { EpisodeGrid, hasSeveralPrices } from '@/components/media/EpisodeGrid';
 import { EpisodeTile } from '@/components/media/EpisodeTile';
-import { hasSeveralPrices } from '@/components/media/EpisodeGrid';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { routes } from '@/config/routes';
@@ -15,12 +16,14 @@ import { track } from '@/lib/analytics/track';
 import type { Episodes } from './useEpisodes';
 
 const GRID = 'grid grid-cols-4 gap-0.5 sm:grid-cols-6 md:grid-cols-7 lg:grid-cols-9';
-/** Further ones are one tap away. Most series are shorter. */
-const FIRST = 72;
+const NUMBERS = 'grid-cols-6 gap-1 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-12';
+/** Up to here every episode is a still; a longer series gets numbered squares in ranges (QUALITY_BAR, SCREENS V08). */
+export const STILLS_UP_TO = 30;
 
 /**
  * Contact sheet of the series (V08, V09): the episode to go on with comes first, what was watched stands behind one
- * button, and the closed part has a heading with the reason instead of a lock on every sentence.
+ * button, and the closed part has a heading with the reason instead of a lock on every sentence. A long series is a
+ * grid of numbers in ranges, opened at the range of that episode.
  */
 export function EpisodesPanel({
   series,
@@ -28,6 +31,7 @@ export function EpisodesPanel({
   resume,
   denied,
   everything = false,
+  target,
 }: {
   series: SeriesDetails;
   query: UseQueryResult<Episodes>;
@@ -35,24 +39,36 @@ export function EpisodesPanel({
   denied?: string;
   /** The page with all episodes does not hide the watched ones. */
   everything?: boolean;
+  /** "Go to episode" (V09): a new object shows this episode, also when it was hidden. */
+  target?: { number: number };
 }) {
   const { t, path } = useI18n();
   const [showWatched, setShowWatched] = useState(everything);
-  const [showAll, setShowAll] = useState(false);
+  const [asked, setAsked] = useState(target);
+  if (asked !== target) {
+    setAsked(target);
+    if (target) setShowWatched(true);
+  }
   if (series.episodeCount === 0 || denied) return null;
+  const long = (query.data?.items.length ?? series.episodeCount) > STILLS_UP_TO;
 
   if (!query.data) {
     // The same grid without the state of this person. These links are in the HTML, and they work without any script.
     return (
-      <div className="pt-4">
+      <div className="pt-10">
         {query.isError && <ErrorState error={query.error} onRetry={() => void query.refetch()} compact />}
-        <ol className={GRID}>
-          {Array.from({ length: Math.min(series.episodeCount, FIRST) }, (_, index) => (
+        <ol className={long ? clsx('grid px-4 md:px-8', NUMBERS) : GRID}>
+          {Array.from({ length: Math.min(series.episodeCount, STILLS_UP_TO) }, (_, index) => (
             <li key={index}>
               <Link
                 href={path(routes.episode(series, index + 1))}
                 prefetch={false}
-                className="block aspect-cover bg-surface-2 px-2 pt-1 type-title-md text-fg-muted outline-offset-[-2px]! tabular-nums hover:bg-surface-3"
+                className={clsx(
+                  'bg-surface-2 type-title-md text-fg-muted tabular-nums hover:bg-surface-3',
+                  long
+                    ? 'grid aspect-square min-h-14 place-items-center rounded-control'
+                    : 'block aspect-cover px-2 pt-1 outline-offset-[-2px]!',
+                )}
               >
                 <span className="sr-only">{t('access.episode', { n: index + 1 })}</span>
                 <span aria-hidden>{index + 1}</span>
@@ -71,30 +87,35 @@ export function EpisodesPanel({
   // One episode alone is not worth a button.
   const hidden = !showWatched && start > 1 ? open.slice(0, start) : [];
   const shown = open.slice(hidden.length);
-  const limit = showAll ? items.length : FIRST;
   const severalPrices = hasSeveralPrices(closed);
+  const current = resume && resume.reason !== 'START' ? resume.number : undefined;
+  const select = (episode: EpisodeListItem) =>
+    track('episode_tile_click', {
+      seriesId: series.id,
+      episodeId: episode.id,
+      locked: !episode.access.canWatch,
+    });
   const tile = (episode: EpisodeListItem, index: number) => (
     <li key={episode.id}>
       <EpisodeTile
         episode={episode}
-        isCurrent={episode.number === resume?.number && resume.reason !== 'START'}
+        isCurrent={episode.number === current}
         showPrice={severalPrices}
         href={path(routes.episode(series, episode.number))}
-        onSelect={() =>
-          track('episode_tile_click', {
-            seriesId: series.id,
-            episodeId: episode.id,
-            locked: !episode.access.canWatch,
-          })
-        }
+        onSelect={() => select(episode)}
         priority={index < 4}
       />
     </li>
   );
 
   return (
-    <div className="pt-3">
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 px-4 md:px-8">
+    <div className="pt-1">
+      <div
+        className={clsx(
+          'flex flex-wrap items-center justify-between gap-x-4 px-4 md:px-8',
+          hidden.length > 0 ? 'min-h-11' : 'py-1',
+        )}
+      >
         <p className="text-body-sm text-fg-muted" data-testid="app-series-free">
           {freeEpisodeCount >= items.length
             ? t('viewer.allFree')
@@ -111,17 +132,27 @@ export function EpisodesPanel({
           />
         )}
       </div>
-      <ol className={GRID} data-testid="app-episode-grid">
-        {shown.slice(0, limit).map(tile)}
-        {closed.length > 0 && shown.length <= limit && (
-          <ClosedHeading series={series} closed={closed} severalPrices={severalPrices} />
-        )}
-        {closed.slice(0, Math.max(0, limit - shown.length)).map((episode) => tile(episode, 9))}
-      </ol>
-      {items.length - hidden.length > limit && (
-        <div className="flex justify-center pt-5">
-          <Button label={t('viewer.showAllEpisodes', { n: items.length })} onClick={() => setShowAll(true)} />
+      {long ? (
+        <div className="px-4 pt-1 md:px-8" data-testid="app-episode-grid">
+          <EpisodeGrid
+            episodes={hidden.length > 0 ? items.filter((episode) => !hidden.includes(episode)) : items}
+            currentNumber={current}
+            variant="number"
+            rangeSize={STILLS_UP_TO}
+            className={NUMBERS}
+            href={(episode) => path(routes.episode(series, episode.number))}
+            onSelect={select}
+            target={target}
+          />
         </div>
+      ) : (
+        <ol className={GRID} data-testid="app-episode-grid">
+          {shown.map(tile)}
+          {closed.length > 0 && (
+            <ClosedHeading series={series} closed={closed} severalPrices={severalPrices} />
+          )}
+          {closed.map((episode) => tile(episode, 9))}
+        </ol>
       )}
     </div>
   );

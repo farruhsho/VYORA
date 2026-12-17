@@ -17,16 +17,18 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 ## M2: Foundation (P0)
 - [x] Root workspace, lint/format config, dev Postgres script
 - [x] Backend foundation, wave 0 (config, Prisma, health, errors, settings, jobs, rate limits, audit, events, webhooks intake)
-- [~] Web foundation and viewer (W1-5)
-- [~] Mobile foundation and viewer (W1-6)
-- [x] Migrations 0001 to 0005 and the reference-data seed
+- [x] Web foundation and viewer (W1-5), walked in real Chrome against the real API (2026-12-18)
+- [~] Mobile foundation and viewer (W1-6): analyze and 154 tests green; not walked on a device yet
+- [x] Migrations 0001 to 0006 and the reference-data seed
+- [x] Integration of wave 1: modules registered, migration 0006, change requests, all checks green (`docs/TEST_RESULTS.md`)
+- [ ] Integrator leftovers of wave 1: `scripts/check-routes.mjs`, `analytics.rollup` per title (S-7), VERSION_CONFLICT (K-011)
 
 ## M3: Core platform (P0)
 - [x] Auth: register/login/refresh/logout, email verification, password reset, guest sessions, guest merge, RBAC
-- [~] Catalog: series, episodes, categories, languages, search
-- [~] Media: upload, FFmpeg HLS packaging, storage adapter, signed playback tokens
-- [~] Viewer: feed, player, series page, history/progress, favorites/likes
-- [~] Entitlement engine and episode unlocks
+- [x] Catalog: series, episodes, categories, languages, search (W1-2, W1-4)
+- [x] Media: upload, FFmpeg HLS packaging, storage adapter, signed playback tokens (W1-1; R2 and ClamAV not tested against the real services)
+- [x] Viewer: feed, player, series page, history/progress, favorites/likes (W1-3 to W1-5)
+- [~] Entitlement engine and episode unlocks: decision, free and locked episodes done (W1-3); unlocks by coins, ads and plans come with wave 2
 - [ ] Wallet and immutable ledger, coin packs, daily bonus, tasks, rewarded-ad verification
 - [ ] Premium subscriptions and payment webhooks (Stripe / Google Play / Apple), refunds
 

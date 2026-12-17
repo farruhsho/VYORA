@@ -11,7 +11,7 @@ import type {
 import { permissionScope } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
 import type { MediaAsset, MediaKind, StreamDriver, VideoAsset } from '@prisma/client';
-import { AppError, notFound } from '../../common/errors/app-error';
+import { AppError, isAppError, notFound } from '../../common/errors/app-error';
 import { AppConfig } from '../../config/app-config.service';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AuditService } from '../../kernel/audit/audit.service';
@@ -23,6 +23,7 @@ import { FilesService } from './files.service';
 import { ROLES_OF_CUT, requireUsable } from './media-assets.service';
 import { EPISODE_DIRECTORY, type EpisodeDirectoryPort, type EpisodeMediaFacts } from './media.types';
 import { audioTrackView, renderJobView, subtitleTrackView, videoAssetView } from './media-views';
+import { RenderService } from './render.service';
 import { RenderRequests } from './render/render-requests.service';
 import { TracksService } from './tracks.service';
 import { FileAccessService } from './upload/file-access.service';
@@ -63,6 +64,7 @@ export class EpisodeMediaService {
     private readonly files: FilesService,
     private readonly tracks: TracksService,
     private readonly requests: RenderRequests,
+    private readonly renders: RenderService,
   ) {}
 
   async get(
@@ -91,13 +93,20 @@ export class EpisodeMediaService {
       this.operations.once(tx, async () => {
         const episode = await this.lockEpisode(tx, episodeId);
         const known = await tx.videoAsset.findFirst({
-          where: { episodeId, contentHash: asset.contentSha256 },
+          where: {
+            episodeId,
+            contentHash: asset.contentSha256,
+            // Nothing is left of a cut whose file was removed, or that was replaced before its package was done.
+            source: { deletedAt: null },
+            NOT: { status: 'SUPERSEDED', readyAt: null },
+          },
           orderBy: { encodeVersion: 'desc' },
         });
         const video = known
           ? await this.useAgain(tx, episode, known)
           : await this.addCut(tx, actor, episode, asset, streamDriver);
         if (!known) await this.requests.video(tx, video, episode.projectId);
+        const replaced = await this.endOtherEncodes(tx, episodeId, video.id);
         await this.addOriginalSound(tx, episode, video, asset);
         await this.setFile(tx, episodeId, asset.id, 'MASTER_VIDEO', null, video.id);
         this.audit.record(tx, {
@@ -105,7 +114,11 @@ export class EpisodeMediaService {
           entityType: 'episode',
           entityId: episodeId,
           before: { videoAssetId: episode.currentVideoAssetId },
-          after: { videoAssetId: video.id, assetId: asset.id },
+          after: {
+            videoAssetId: video.id,
+            assetId: asset.id,
+            ...(replaced.length > 0 ? { replacedVideoAssetIds: replaced } : {}),
+          },
         });
         return this.videoView(tx, video.id, episodeId);
       }),
@@ -122,9 +135,11 @@ export class EpisodeMediaService {
     await this.requireEpisode(actor, episodeId, permissions);
     const asset = await this.requireFile(actor, assetId, KIND_OF_ROLE[role], permissions);
     await this.prisma.inTransaction(async (tx) => {
-      await this.lockEpisode(tx, episodeId);
+      const { originalLanguageCode } = await this.lockEpisode(tx, episodeId);
       await this.setFile(tx, episodeId, asset.id, role, languageCode, null);
-      if (role === 'POSTER') await this.episodes.setPoster(tx, episodeId, asset.id);
+      // Every viewer gets the one poster of the episode. A poster for another language stays a file of it.
+      const isForEveryone = languageCode === null || languageCode === originalLanguageCode;
+      if (role === 'POSTER' && isForEveryone) await this.episodes.setPoster(tx, episodeId, asset.id);
       this.audit.record(tx, {
         action: 'media.episode.set_file',
         entityType: 'episode',
@@ -230,9 +245,9 @@ export class EpisodeMediaService {
         if (video.source.status !== 'READY') {
           throw new AppError('INVALID_STATE', { currentState: `SOURCE_${video.source.status}` });
         }
-        const { episodeId, contentHash } = video;
+        // A master that waits for its package was chosen later than this cut, and must stay the one viewers get.
         const running = await tx.videoAsset.findFirst({
-          where: { episodeId, contentHash, status: { in: ['PENDING', 'PROCESSING'] } },
+          where: { episodeId: video.episodeId, status: { in: ['PENDING', 'PROCESSING'] } },
         });
         if (running) throw new AppError('INVALID_STATE', { currentState: running.status });
         const next = await this.addCut(tx, actor, episode, video.source, streamDriver);
@@ -283,7 +298,45 @@ export class EpisodeMediaService {
       durationMs: known.durationMs!,
       isSameCut: false,
     });
+    // A package that was outdated when it was done never got its check and its pictures. Done work is not repeated.
+    await this.requests.followUps(tx, ready, episode.projectId);
     return ready;
+  }
+
+  /**
+   * The master chosen last is the one viewers get: encodes of other masters end without a package. Returns their
+   * cuts.
+   */
+  private async endOtherEncodes(tx: Tx, episodeId: string, chosenId: string): Promise<string[]> {
+    const waiting = await tx.videoAsset.findMany({
+      where: { episodeId, id: { not: chosenId }, status: { in: ['PENDING', 'PROCESSING'] } },
+      select: { id: true },
+    });
+    const ids = waiting.map(({ id }) => id);
+    if (ids.length === 0) return ids;
+    await tx.videoAsset.updateMany({ where: { id: { in: ids } }, data: { status: 'SUPERSEDED' } });
+    // Not in this transaction: a finishing encode holds its job and waits for the lock on this episode.
+    this.prisma.afterCommit(tx, () => this.cancelEncodes(ids));
+    return ids;
+  }
+
+  private async cancelEncodes(videoAssetIds: readonly string[]): Promise<void> {
+    const jobs = await this.prisma.renderJob.findMany({
+      where: {
+        videoAssetId: { in: [...videoAssetIds] },
+        kind: 'HLS_VIDEO_PACKAGE',
+        status: { in: ['QUEUED', 'RUNNING'] },
+      },
+      select: { id: true },
+    });
+    for (const { id } of jobs) {
+      try {
+        await this.prisma.inTransaction((tx) => this.renders.cancel(tx, id));
+      } catch (error) {
+        // It ended in the meantime. Its package was recorded as replaced.
+        if (!isAppError(error, 'INVALID_STATE')) throw error;
+      }
+    }
   }
 
   private async addCut(

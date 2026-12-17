@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma, QcReport, QcResult } from '@prisma/client';
+import type { MediaAsset, Prisma, QcReport, QcResult, VideoAsset } from '@prisma/client';
 import { AppConfig } from '../../config/app-config.service';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { Clock } from '../../kernel/clock/clock';
@@ -15,7 +15,7 @@ import {
 import { PUBLISHABLE_STATES } from './tracks.service';
 
 /** Name of the set of limits a report was judged by. A change of BR-1010 or of a limit in the code raises it. */
-const THRESHOLDS_VERSION = 'br-1010/1';
+const THRESHOLDS_VERSION = 'br-1010/2';
 /** BR-1014 */
 export const LOUDNESS_TOLERANCE_LU = 1;
 
@@ -81,7 +81,8 @@ export class QcService {
           include: { source: true },
         })
       : null;
-    if (!episode || !video)
+    // The packages of a removed master are deleted.
+    if (!episode || !video || video.source.deletedAt !== null)
       return [blocker('G5_AUTOMATED_QC', 'VIDEO_MISSING', 'The episode has no finished video')];
 
     const blockers: PublicationBlocker[] = [];
@@ -109,12 +110,10 @@ export class QcService {
       tx.audioTrack.findFirst({
         where: { ...fits, kind: 'ORIGINAL' },
         orderBy: { version: 'desc' },
-        include: { sourceAsset: true },
       }),
       tx.subtitleTrack.findFirst({
         where: { ...fits, kind: { not: 'FORCED' } },
         orderBy: { version: 'desc' },
-        include: { file: true },
       }),
     ]);
     if (!audio) {
@@ -135,11 +134,35 @@ export class QcService {
         ),
       );
     }
-    const isTest = video.source.isTest || audio?.sourceAsset?.isTest || captions?.file?.isTest;
-    if (isTest && this.config.isProduction) {
+    if (this.config.isProduction && (await this.usesTestMaterial(tx, episodeId, video))) {
       blockers.push(blocker(null, 'TEST_MEDIA', 'The episode uses test material', video.id));
     }
     return blockers;
+  }
+
+  /**
+   * The master, the poster viewers get, the current files (posters, stems, pictures) and every track that an approval
+   * could publish.
+   */
+  private async usesTestMaterial(
+    tx: Tx,
+    episodeId: string,
+    video: VideoAsset & { source: MediaAsset },
+  ): Promise<boolean> {
+    if (video.source.isTest) return true;
+    const isTest = { isTest: true };
+    const tracks = {
+      episodeId,
+      state: { in: [...PUBLISHABLE_STATES] },
+      videoAsset: { contentHash: video.contentHash },
+    };
+    const [poster, files, audio, subtitles] = await Promise.all([
+      tx.episode.count({ where: { id: episodeId, poster: isTest } }),
+      tx.episodeAsset.count({ where: { episodeId, isCurrent: true, asset: isTest } }),
+      tx.audioTrack.count({ where: { ...tracks, sourceAsset: isTest } }),
+      tx.subtitleTrack.count({ where: { ...tracks, file: isTest } }),
+    ]);
+    return poster + files + audio + subtitles > 0;
   }
 }
 

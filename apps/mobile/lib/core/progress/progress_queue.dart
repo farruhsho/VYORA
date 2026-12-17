@@ -99,8 +99,8 @@ final class ProgressQueue {
 
   static const _key = 'progress.queue';
 
-  /// Far more than anybody watches offline; keeps a broken state from growing without end.
-  static const maxRecords = 2000;
+  /// What a client may keep (BR-763); the oldest go first.
+  static const maxRecords = ProgressBatchLimits.maxEvents;
 
   final _results = StreamController<ProgressBatchResult>.broadcast();
   late final Future<List<ProgressRecord>> _records = _load();
@@ -135,6 +135,15 @@ final class ProgressQueue {
     await _save();
   }
 
+  /// "Clear data on this device": what [owner] watched and did not send yet is not sent any more.
+  Future<void> forget(String owner) async {
+    final records = await _records;
+    // A batch on its way is answered first; its records are removed after that.
+    await _sending;
+    records.removeWhere((record) => record.owner == owner);
+    await _save();
+  }
+
   /// Sends everything that belongs to the current person. Without a connection the records stay.
   Future<void> flush() => _sending ??= _flush().whenComplete(() => _sending = null);
 
@@ -154,7 +163,7 @@ final class ProgressQueue {
         final result = await api().reportProgress(
           body: ProgressBatchRequest(events: [for (final record in batch) record.toEvent()]),
         );
-        _results.add(result);
+        if (!_results.isClosed) _results.add(result);
       } on ApiException catch (e, stack) {
         if (e.isTemporary || e.status == 401) return;
         // The server refuses the batch as a whole and would do so for ever.

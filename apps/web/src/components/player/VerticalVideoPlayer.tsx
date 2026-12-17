@@ -14,11 +14,13 @@ import {
 } from 'react';
 import { MediaImage } from '@/components/media/MediaImage';
 import { RatingMark } from '@/components/media/Rating';
+import { OfflineBanner } from '@/components/shell/OfflineBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconButton } from '@/components/ui/IconButton';
 import { Spinner } from '@/components/ui/Spinner';
 import { useI18n } from '@/i18n/provider';
 import { createEngine, withToken, type Engine, type PlayerErrorCode } from '@/lib/player/engine';
+import { useOnline } from '@/lib/utils/useOnline';
 import { Slider } from './Slider';
 import { useWatchClock, type WatchReport } from './useWatchClock';
 
@@ -94,6 +96,9 @@ const HIDE_AFTER = 3000;
 const SPINNER_AFTER = 500;
 /** The age mark is bright at the start of an episode, then steps back and stays. */
 const MARK_LOUD = 6000;
+
+/** Place of "You're offline" when the picture is covered: under the top bar, where the age mark stands otherwise. */
+export const OFFLINE_TOP = 'absolute inset-x-3 top-[calc(env(safe-area-inset-top,0px)+3.75rem)]';
 
 /** The layer lets taps through to the picture; only what is drawn on it takes them. */
 const fading = 'transition-opacity duration-(--vy-duration-fade) *:pointer-events-auto';
@@ -268,6 +273,23 @@ export function VerticalVideoPlayer({
     engine.current?.setAudio(grant?.audioTracks.find((track) => track.id === audioTrackId));
   }, [audioTrackId, grant]);
 
+  // Without a network the video stops where the loaded part ends (SCREENS V10 Off) and goes on when the network is back.
+  const online = useOnline();
+  const heldOffline = useRef(false);
+  const onOnline = useEffectEvent(() => {
+    const held = heldOffline.current;
+    heldOffline.current = false;
+    if (status === 'error' && failure === 'NETWORK') return setAttempt((n) => n + 1);
+    if (!held || !active || covered) return;
+    engine.current?.resume();
+    play();
+  });
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current) onOnline();
+    wasOnline.current = online;
+  }, [online]);
+
   const onHidden = useEffectEvent(() => {
     const element = video.current;
     if (document.visibilityState === 'hidden' && element && status !== 'poster') {
@@ -402,7 +424,14 @@ export function VerticalVideoPlayer({
         // A phone is taller than 9:16: the film fills it, as its poster does. A wider frame shows all of it.
         className="absolute inset-0 size-full object-cover [@container(min-aspect-ratio:5/8)]:object-contain"
         onPlaying={(event) => onPlaying(event.timeStamp)}
-        onWaiting={() => {
+        onWaiting={(event) => {
+          if (!navigator.onLine && active) {
+            // Nothing more can arrive: a pause instead of a spinner without an end.
+            heldOffline.current = true;
+            waitingSince.current = null;
+            event.currentTarget.pause();
+            return;
+          }
           waitingSince.current ??= performance.now();
           setStatus((old) => (old === 'playing' || old === 'poster' ? 'buffering' : old));
         }}
@@ -488,6 +517,7 @@ export function VerticalVideoPlayer({
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col px-3 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
           <div className="flex items-end gap-2">
             <div className="min-w-0 flex-1 pb-3">
+              {active && <OfflineBanner body={t('player.offlineBody')} className="pointer-events-auto mb-3" />}
               {cue.length > 0 && (
                 <div
                   className="text-center"
@@ -594,6 +624,7 @@ export function VerticalVideoPlayer({
 
       {status === 'error' && !covered && (
         <div className="absolute inset-0 grid place-items-center bg-locked">
+          {active && <OfflineBanner body={t('player.offlineBody')} className={OFFLINE_TOP} />}
           <EmptyState
             variant="error"
             title={t('player.errorTitle')}

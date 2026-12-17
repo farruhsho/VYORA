@@ -180,7 +180,8 @@ describe('changing the access settings (BR-100 to BR-113)', () => {
   });
 
   it('changes one episode at once, also in copies that are cached', async () => {
-    const { episodes } = await makeTitle(app, { episodes: 2 });
+    const early = addMs(app.clock.now(), DAY);
+    const { episodes } = await makeTitle(app, { episodes: 2, overrides: { 2: { earlyAccessUntil: early } } });
     const actor = await person();
     const params = { episodeId: episodes[0]!.id };
     expect(await decide(app, actor, episodes[0]!)).toMatchObject({ status: 'ALLOW' });
@@ -196,20 +197,64 @@ describe('changing the access settings (BR-100 to BR-113)', () => {
       episodesChanged: 1,
     });
     expect(await decide(app, actor, episodes[0]!)).toMatchObject({ status: 'LOCKED' });
-    const until = iso(addMs(app.clock.now(), DAY));
+    const second = { episodeId: episodes[1]!.id };
+    expect(await decide(app, actor, episodes[1]!)).toMatchObject({ opensAt: iso(early) });
+    const until = iso(addMs(early, DAY));
     await owner.client.call(admin.updateEpisodeAccess, {
-      params,
-      body: { earlyAccessUntil: until, dryRun: false, note: 'Early for subscribers' },
+      params: second,
+      body: { earlyAccessUntil: until, dryRun: false, note: 'One more day for subscribers' },
     });
-    expect(await decide(app, actor, episodes[0]!)).toMatchObject({
+    expect(await decide(app, actor, episodes[1]!)).toMatchObject({
       reason: 'EARLY_RELEASE',
       opensAt: until,
     });
     await owner.client.call(admin.updateEpisodeAccess, {
-      params,
-      body: { earlyAccessUntil: null, accessOverride: 'INHERIT', dryRun: false, note: 'Open again' },
+      params: second,
+      body: { earlyAccessUntil: null, accessOverride: 'INHERIT', dryRun: false, note: 'Open now' },
     });
-    expect(await decide(app, actor, episodes[0]!)).toMatchObject({ status: 'ALLOW', source: 'FREE' });
+    expect(await decide(app, actor, episodes[1]!)).toMatchObject({ status: 'ALLOW', source: 'FREE' });
+  });
+
+  it('keeps an episode that people could open out of an early release (BR-110, BR-250)', async () => {
+    const title = await makeTitle(app, { episodes: 12 });
+    const [first, twelve] = [title.episodes[0]!, title.episodes[11]!];
+    const buyer = await app.make.user();
+    await buyUnlock(app, buyer, twelve);
+    const week = iso(addMs(app.clock.now(), 7 * DAY));
+    const early = (episodeId: string, dryRun: boolean) =>
+      owner.client.fail(admin.updateEpisodeAccess, {
+        params: { episodeId },
+        body: { earlyAccessUntil: week, dryRun, note: 'Early for subscribers' },
+      });
+    for (const dryRun of [true, false]) {
+      expect(await early(twelve.id, dryRun)).toMatchObject({
+        status: 422,
+        code: 'VALIDATION_FAILED',
+        details: [{ path: 'body.earlyAccessUntil' }],
+      });
+    }
+    // Also an episode that was free, inside of a change of the whole series.
+    const series = await owner.client.fail(admin.updateSeriesAccess, {
+      params: { seriesId: title.id },
+      body: { episodes: [{ episodeId: first.id, earlyAccessUntil: week }], dryRun: false, note: 'Early' },
+    });
+    expect(series.code).toBe('VALIDATION_FAILED');
+    expect(await decide(app, actorOf(buyer), twelve)).toEqual({
+      status: 'ALLOW',
+      source: 'COIN_UNLOCK',
+      until: null,
+    });
+    expect(await decide(app, await person(), first)).toMatchObject({ status: 'ALLOW', source: 'FREE' });
+
+    // Nobody could open an episode before its first publication, so it may still begin early.
+    const coming = await makeEpisode(app, title, { episodeNumber: 13, sequenceIndex: 13 }, false);
+    await owner.client.call(admin.updateEpisodeAccess, {
+      params: { episodeId: coming.id },
+      body: { earlyAccessUntil: week, dryRun: false, note: 'Early for subscribers' },
+    });
+    expect(await app.prisma.episode.findUniqueOrThrow({ where: { id: coming.id } })).toMatchObject({
+      earlyAccessUntil: new Date(week),
+    });
   });
 
   it('refuses what makes no sense', async () => {

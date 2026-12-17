@@ -43,7 +43,10 @@ test('sends security headers with a fresh nonce, and the address of every langua
 test('shows the catalog to a guest, at phone and desktop width', async ({ page }) => {
   await page.goto('/en/discover');
   await expect(page.getByRole('heading', { name: 'Trending now' })).toBeVisible();
-  expect((await page.context().cookies()).map(({ name }) => name)).toContain(COOKIES.guestToken);
+  // The page is in the HTML at once; the guest session is asked for after the scripts start.
+  await expect
+    .poll(async () => (await page.context().cookies()).map(({ name }) => name))
+    .toContain(COOKIES.guestToken);
   for (const [name, width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     expect(await overflow(page)).toBe(0);

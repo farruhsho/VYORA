@@ -17,6 +17,7 @@ import { PortsService } from '../../kernel/ports/ports';
 import { StorageService } from '../../kernel/storage/storage.service';
 import { decodeCursor, toPage } from '../../kernel/util/pagination';
 import { addMs, iso } from '../../kernel/util/time';
+import { focusOf } from './media-views';
 import { ASSET_RIGHTS, type AssetRightsPort } from './media.types';
 import { READ_PERMISSIONS } from './permissions';
 import { FileAccessService } from './upload/file-access.service';
@@ -176,6 +177,7 @@ export class FilesService {
       validation: report.checks,
       rejectionReason: asset.status === 'REJECTED' ? (report.rejection?.message ?? null) : null,
       rights,
+      ...(asset.kind === 'IMAGE' ? { focus: focusOf(asset.focus) } : {}),
       uses,
       updatedAt: iso(asset.updatedAt),
     };

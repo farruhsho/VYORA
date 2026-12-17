@@ -23,7 +23,11 @@ export function configureHttpApp(app: NestExpressApplication): void {
   // One proxy in front: the edge. `req.ip` is the address it reports.
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.setGlobalPrefix(API_PREFIX.slice(1), { exclude: ['media/{*path}'] });
+  // Outside /api/v1: only the media gate and the signed download links of the development storage. The contract routes
+  // below /media (uploads, assets, episodes) keep the prefix.
+  app.setGlobalPrefix(API_PREFIX.slice(1), {
+    exclude: ['media/v1/{*path}', 'media/public/{*path}', 'media/download'],
+  });
 
   app.use(requestIdMiddleware);
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));

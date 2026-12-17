@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AudioTrack, AudioTrackKind, SubtitleKind, SubtitleTrack, TrackState } from '@prisma/client';
 import { AppError, notFound } from '../../common/errors/app-error';
+import { AppConfig } from '../../config/app-config.service';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { Clock } from '../../kernel/clock/clock';
 import { PortsService } from '../../kernel/ports/ports';
@@ -38,7 +39,7 @@ export const PUBLISHABLE_STATES = [
 type Row = Pick<
   AudioTrack,
   'id' | 'episodeId' | 'videoAssetId' | 'languageCode' | 'state' | 'version' | 'playlistPath' | 'approvedAt'
-> & { kind: string; isDefault: boolean };
+> & { kind: string; isDefault: boolean; sourceId: string | null };
 type Change = Partial<
   Pick<AudioTrack, 'state' | 'approvedById' | 'approvedAt' | 'autoApproved' | 'publishedAt' | 'unpublishedAt'>
 >;
@@ -48,6 +49,7 @@ type Change = Partial<
 export class TracksService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly config: AppConfig,
     private readonly clock: Clock,
     private readonly ports: PortsService,
     private readonly requests: RenderRequests,
@@ -205,6 +207,13 @@ export class TracksService {
 
   private async requirePublishable(tx: Tx, row: Row, type: TrackRef['type']): Promise<void> {
     if (!row.playlistPath) throw new AppError('INVALID_STATE', { currentState: 'NOT_PACKAGED' });
+    if (this.config.isProduction && row.sourceId !== null) {
+      const source = await tx.mediaAsset.findUnique({
+        where: { id: row.sourceId },
+        select: { isTest: true },
+      });
+      if (source?.isTest) throw new AppError('INVALID_STATE', { currentState: 'TEST_MEDIA' });
+    }
     const episode = (await this.episodes.find(row.episodeId, tx))!;
     const cut = await this.currentCut(tx, row.episodeId);
     const own = row.videoAssetId
@@ -291,11 +300,12 @@ export class TracksService {
   private async lock(tx: Tx, { type, id }: TrackRef): Promise<Row | null> {
     if (type === 'AUDIO') {
       await tx.$queryRaw`SELECT id FROM audio_tracks WHERE id = ${id}::uuid FOR UPDATE`;
-      return tx.audioTrack.findUnique({ where: { id } });
+      const audio = await tx.audioTrack.findUnique({ where: { id } });
+      return audio && { ...audio, sourceId: audio.sourceAssetId };
     }
     await tx.$queryRaw`SELECT id FROM subtitle_tracks WHERE id = ${id}::uuid FOR UPDATE`;
     const row: SubtitleTrack | null = await tx.subtitleTrack.findUnique({ where: { id } });
-    return row && { ...row, isDefault: false };
+    return row && { ...row, isDefault: false, sourceId: row.assetId };
   }
 
   private async write(tx: Tx, { type, id }: TrackRef, data: Change): Promise<void> {

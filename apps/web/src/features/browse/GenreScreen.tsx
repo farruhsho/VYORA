@@ -13,7 +13,7 @@ import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
 import { FilterBar } from './FilterBar';
 import { GENRE_PAGE, isPlain, type SortName } from './filters';
-import { GenreLinks, Intro, LanguageLinks, PageLinks, type IntroText } from './links';
+import { GenreLinks, LanguageLinks, PageLinks } from './links';
 import { PageHead, SeriesGrid } from './SeriesGrid';
 import { browseApi, useBrowseFilters, usePersonal } from './useBrowse';
 
@@ -24,7 +24,7 @@ const SORT_TEXT = {
 } as const satisfies Record<SortName, string>;
 
 /** V07 and V32: one genre, with links for every title and every page of the list. */
-export function GenreScreen({ published, intro }: { published: CatalogGenrePage; intro: IntroText | null }) {
+export function GenreScreen({ published }: { published: CatalogGenrePage }) {
   const { t, locale, path } = useI18n();
   const { values, filters, set, pending } = useBrowseFilters();
   const { genre: _genre, page, ...used } = filters;
@@ -49,7 +49,6 @@ export function GenreScreen({ published, intro }: { published: CatalogGenrePage;
         <PageHead title={t('viewer.genreTitle', { name })}>
           <p className="mt-1 text-body-md text-fg-muted">{t('viewer.titleCount', { n: data.totalCount })}</p>
         </PageHead>
-        {intro && page === 1 && <Intro {...intro} />}
       </div>
 
       {isPlain(filters) && page === 1 && data.popular.length > 3 && (

@@ -87,12 +87,15 @@ export function Enrolment({ enrolment, onClose }: { enrolment: TotpEnrollment; o
           <QrCode text={enrolment.otpauthUri} label={t('account.enrolQr')} />
           <div>
             <p className="text-body-sm text-fg-muted">{t('account.enrolKey')}</p>
-            <p className="mt-1 type-mono-md break-words select-all" dir="ltr" data-testid="app-setup-key">
+            <p
+              className="mt-1 type-mono-md [overflow-wrap:anywhere] select-all"
+              dir="ltr"
+              data-testid="app-setup-key"
+            >
               {enrolment.secret.replace(/(.{4})(?=.)/g, '$1 ')}
             </p>
             <div className="mt-2">
               <Button
-                size="sm"
                 label={t('account.enrolKeyCopy')}
                 onClick={() => {
                   navigator.clipboard.writeText(enrolment.secret).then(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/generated/app_localizations.dart';
 import '../theme/app_theme.dart';
 import 'app_button.dart';
 import 'app_feedback.dart';
@@ -162,6 +163,7 @@ final class AppLockedView {
   const AppLockedView({
     required this.kind,
     this.episodeNumber,
+    this.title,
     this.requiresAccount = false,
     this.price,
     this.balance,
@@ -170,12 +172,16 @@ final class AppLockedView {
     this.hasPlans = false,
     this.isWalletFrozen = false,
     this.opensAt,
+    this.freeEpisodeCount,
   });
 
   final AppLockKind kind;
 
   /// Null = a film.
   final int? episodeNumber;
+
+  /// Title of the episode or the film. Null: the sheet is named after the number.
+  final String? title;
 
   /// A guest sees the offers as information and signs up first (BR-203).
   final bool requiresAccount;
@@ -188,12 +194,18 @@ final class AppLockedView {
   final bool hasPlans;
   final bool isWalletFrozen;
   final DateTime? opensAt;
+
+  /// Said when no way in can be offered here: what is free instead.
+  final int? freeEpisodeCount;
 }
 
 enum AppLockedStatus { ready, loading, unlocking, offline }
 
-/// COMPONENTS 5.3. Shows what the resolver answered. It never decides about access, has no timers and no urgency, and "Not
-/// now" is always there.
+/// COMPONENTS 5.3 as QUALITY_BAR replaced it: the episode title at the start, a small lock with "Episode 11 is locked" and
+/// the balance, then one Lumen button and secondary ones with price and conditions inside. It shows what the resolver
+/// answered, never decides about access, has no timers and no urgency, and "Not now" is always there.
+///
+/// An offer whose handler is null has no screen behind it yet and is left out, so that no button leads nowhere.
 class AppLockedEpisodePanel extends StatelessWidget {
   const AppLockedEpisodePanel({
     required this.view,
@@ -206,6 +218,7 @@ class AppLockedEpisodePanel extends StatelessWidget {
     this.onSeePlans,
     this.onSignUp,
     this.onSignIn,
+    this.onFreeEpisodes,
     super.key,
   });
 
@@ -223,6 +236,9 @@ class AppLockedEpisodePanel extends StatelessWidget {
   final VoidCallback? onSeePlans;
   final VoidCallback? onSignUp;
   final VoidCallback? onSignIn;
+
+  /// The page with the episodes that can be watched.
+  final VoidCallback? onFreeEpisodes;
   final VoidCallback onDismiss;
 
   @override
@@ -230,41 +246,66 @@ class AppLockedEpisodePanel extends StatelessWidget {
     final t = context.tokens;
     final l10n = context.l10n;
     final view = this.view;
+    final state = view == null
+        ? null
+        : view.episodeNumber == null
+        ? l10n.lockedFilmTitle
+        : l10n.lockedTitle(view.episodeNumber!);
     final body = view == null ? null : _body(context, view);
+    final actions = view == null ? const <Widget>[] : _actions(context, view);
+    final isClosedForGood = switch (view?.kind) {
+      AppLockKind.region || AppLockKind.rating || AppLockKind.account => true,
+      _ => false,
+    };
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: Container(
-            width: AppComponentSizes.lockedEpisodeLockBadgeSize,
-            height: AppComponentSizes.lockedEpisodeLockBadgeSize,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: t.lockedEpisodeLockBadgeBg, shape: BoxShape.circle),
-            child: AppIconView(
-              AppIcons.lock,
-              size: AppComponentSizes.lockedEpisodeLockIconSize,
-              color: t.lockedEpisodeLockIcon,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.s4),
-        if (view != null)
+        if (view?.title case final title?)
           Semantics(
             header: true,
-            child: Text(
-              view.episodeNumber == null ? l10n.lockedFilmTitle : l10n.lockedTitle(view.episodeNumber!),
-              textAlign: TextAlign.center,
-              style: context.text.titleLg.copyWith(color: t.lockedEpisodeTitle),
+            child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.displayMd),
+          ),
+        if (state != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.s1),
+            child: Wrap(
+              spacing: AppSpacing.s4,
+              runSpacing: AppSpacing.s1,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  header: view?.title == null,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppSpacing.s2,
+                    children: [
+                      AppIconView(AppIcons.lock, size: AppSizes.iconSm, color: t.lockedEpisodeLockIcon),
+                      Flexible(
+                        child: Text(
+                          state,
+                          style: (view?.title == null ? context.text.titleLg : context.text.bodyMd).copyWith(
+                            color: view?.title == null ? t.lockedEpisodeTitle : t.lockedEpisodeBody,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_balance(context, view!) case final balance?)
+                  Text(
+                    balance,
+                    style: context.text.bodyMd.copyWith(
+                      color: t.lockedEpisodeTitle,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
             ),
           ),
         if (body != null) ...[
-          const SizedBox(height: AppSpacing.s2),
-          Text(
-            body,
-            textAlign: TextAlign.center,
-            style: context.text.bodyMd.copyWith(color: t.lockedEpisodeBody),
-          ),
+          const SizedBox(height: AppSpacing.s3),
+          Text(body, style: context.text.bodyMd.copyWith(color: t.lockedEpisodeBody)),
         ],
         if (status == AppLockedStatus.offline) ...[
           const SizedBox(height: AppSpacing.s4),
@@ -285,23 +326,40 @@ class AppLockedEpisodePanel extends StatelessWidget {
               ],
             ),
           )
-        else
+        else if (actions.isNotEmpty)
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: AppComponentSizes.lockedEpisodeCtaGap,
-            children: _actions(context, view),
+            children: actions,
           ),
         const SizedBox(height: AppSpacing.s2),
-        Center(
-          child: AppButton(label: l10n.actionNotNow, variant: AppButtonVariant.link, onPressed: onDismiss),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AppButton(
+            label: isClosedForGood ? l10n.actionClose : l10n.actionNotNow,
+            variant: AppButtonVariant.ghost,
+            size: AppButtonSize.lg,
+            onPressed: onDismiss,
+          ),
         ),
       ],
     );
   }
 
+  /// "Balance: 140 coins", only where coins are a way in.
+  String? _balance(BuildContext context, AppLockedView view) {
+    final balance = view.balance;
+    if (view.kind != AppLockKind.offers || view.price == null || balance == null || view.isWalletFrozen) {
+      return null;
+    }
+    if (view.requiresAccount || onUnlock == null && onGetCoins == null) return null;
+    return context.l10n.balanceLabel(AppFormat.of(context).coins(balance));
+  }
+
   String? _body(BuildContext context, AppLockedView view) {
     final l10n = context.l10n;
     final format = AppFormat.of(context);
+    final free = view.freeEpisodeCount;
     switch (view.kind) {
       case AppLockKind.region:
         return l10n.lockedRegion;
@@ -314,13 +372,23 @@ class AppLockedEpisodePanel extends StatelessWidget {
       case AppLockKind.earlyAccess:
         return view.opensAt == null ? l10n.lockedPremiumOnly : l10n.lockedEarly(format.date(view.opensAt!));
       case AppLockKind.offers:
-        if (view.requiresAccount) return l10n.lockedGuest;
         if (view.isWalletFrozen) return l10n.lockedWalletReview;
-        final (price, balance) = (view.price, view.balance);
-        if (price == null || balance == null) return null;
-        return l10n.lockedHave(format.coins(balance), format.coins(price));
+        if (view.requiresAccount && onSignUp != null && _opensAfterSignUp(view)) return l10n.lockedGuest;
+        if (_hasWayIn(view) || free == null || free <= 0) return null;
+        return l10n.lockedFreeEpisodes(free);
     }
   }
+
+  /// An offer that an account could take here: only then is signing up a way in.
+  bool _opensAfterSignUp(AppLockedView view) =>
+      (view.price != null && (onUnlock != null || onGetCoins != null)) ||
+      (view.ad != null && onWatchAd != null) ||
+      (view.hasPlans && onSeePlans != null);
+
+  bool _hasWayIn(AppLockedView view) =>
+      (view.price != null && view.balance != null && (onUnlock != null || onGetCoins != null)) ||
+      (view.ad != null && onWatchAd != null) ||
+      (view.hasPlans && onSeePlans != null);
 
   List<Widget> _actions(BuildContext context, AppLockedView view) {
     final l10n = context.l10n;
@@ -335,112 +403,94 @@ class AppLockedEpisodePanel extends StatelessWidget {
       AppButtonVariant variant = AppButtonVariant.secondary,
       AppIcon? icon,
       bool loading = false,
-      String? hint,
+      bool isStep = false,
+      List<String> notes = const [],
     }) => AppButton(
       label: label,
       variant: variant,
       size: AppButtonSize.lg,
       fullWidth: true,
       iconStart: icon,
+      iconEnd: isStep && variant != AppButtonVariant.primary ? AppIcons.forward : null,
       loading: loading,
-      hint: hint,
+      notes: notes,
+      hint: notes.isEmpty ? null : notes.join('. '),
       onPressed: canAct || loading ? onPressed : null,
     );
 
-    if (view.requiresAccount) {
+    // An account opens nothing by itself: without an offer behind it, the sheet does not ask for one.
+    if (view.requiresAccount && _opensAfterSignUp(view)) {
+      final signUp = onSignUp;
+      final signIn = onSignIn;
+      if (signUp == null || signIn == null) return const [];
       return [
-        wide(l10n.accountCreate, variant: AppButtonVariant.primary, onPressed: onSignUp),
-        wide(l10n.accountSignIn, onPressed: onSignIn),
+        wide(
+          l10n.accountCreate,
+          variant: AppButtonVariant.primary,
+          icon: AppIcons.profile,
+          onPressed: signUp,
+        ),
+        wide(l10n.accountSignIn, onPressed: signIn, isStep: true),
       ];
     }
     final price = view.price;
     final balance = view.balance;
     final ad = view.ad;
-    final hasCoinWay = price != null && balance != null && !view.isWalletFrozen;
-    return [
-      if (hasCoinWay)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.s1,
-          children: [
-            if (balance >= price)
-              wide(
-                l10n.unlockForCoins(format.coins(price)),
-                variant: AppButtonVariant.primary,
-                loading: isUnlocking,
-                onPressed: onUnlock == null ? null : () => onUnlock!(price),
-              )
-            else
-              wide(
-                l10n.unlockGetCoins,
-                variant: AppButtonVariant.primary,
-                onPressed: onGetCoins == null ? null : () => onGetCoins!(price - balance),
-              ),
-            if (view.approximatePrice case final amount?)
-              Text(
-                l10n.unlockApprox(amount),
-                textAlign: TextAlign.center,
-                style: context.text.bodySm.copyWith(color: context.tokens.textSecondary),
-              ),
-          ],
+    final canPay = price != null && balance != null && !view.isWalletFrozen;
+    final unlock = canPay && balance >= price ? onUnlock : null;
+    final getCoins = canPay && balance < price ? onGetCoins : null;
+    final watchAd = ad == null ? null : onWatchAd;
+    final hasCoinWay = unlock != null || getCoins != null;
+    final buttons = <Widget>[
+      if (unlock != null)
+        wide(
+          l10n.unlockForCoins(format.coins(price!)),
+          variant: AppButtonVariant.primary,
+          icon: AppIcons.unlocked,
+          loading: isUnlocking,
+          notes: [if (view.approximatePrice case final amount?) l10n.unlockApprox(amount)],
+          onPressed: () => unlock(price),
+        )
+      else if (getCoins != null)
+        wide(
+          l10n.unlockGetCoins,
+          variant: AppButtonVariant.primary,
+          icon: AppIcons.rewards,
+          isStep: true,
+          notes: [l10n.lockedHave(format.coins(balance!), format.coins(price!))],
+          onPressed: () => getCoins(price - balance),
         ),
-      if (ad != null)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.s1,
-          children: [
-            wide(
-              l10n.unlockWatchAd,
-              icon: AppIcons.watchAd,
-              variant: hasCoinWay ? AppButtonVariant.secondary : AppButtonVariant.primary,
-              hint: ad.blockedReason,
-              onPressed: ad.blockedReason == null ? onWatchAd : null,
-            ),
-            _AdNote(ad),
-          ],
+      if (watchAd != null)
+        wide(
+          l10n.unlockWatchAd,
+          icon: AppIcons.watchAd,
+          variant: hasCoinWay ? AppButtonVariant.secondary : AppButtonVariant.primary,
+          notes: _adNotes(l10n, ad!),
+          onPressed: ad.blockedReason == null ? watchAd : null,
         ),
-      if (view.hasPlans)
+      if (view.hasPlans && onSeePlans != null)
         wide(
           l10n.unlockPlans,
-          variant: !hasCoinWay && ad == null ? AppButtonVariant.primary : AppButtonVariant.premium,
+          variant: !hasCoinWay && watchAd == null ? AppButtonVariant.primary : AppButtonVariant.premium,
           icon: AppIcons.premium,
+          isStep: true,
           onPressed: onSeePlans,
         ),
     ];
+    if (buttons.isEmpty && onFreeEpisodes != null) {
+      buttons.add(wide(l10n.lockedSeeFree, onPressed: onFreeEpisodes, isStep: true));
+    }
+    return buttons;
   }
-}
 
-/// How many are left and how long one lasts, or why it is not possible now. Said before the ad, not after it.
-class _AdNote extends StatelessWidget {
-  const _AdNote(this.ad);
-
-  final AppAdOffer ad;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
+  /// How long one ad opens it and how many are left, or why not now. Said before the ad, not after it.
+  static List<String> _adNotes(AppLocalizations l10n, AppAdOffer ad) {
+    if (ad.blockedReason case final reason?) return [reason];
     final (left, limit) = (ad.left, ad.limit);
-    final lines = [
-      if (ad.blockedReason case final reason?)
-        reason
-      else ...[
-        if (ad.isPermanent)
-          l10n.unlockAdForever
-        else if (ad.hours case final hours?)
-          l10n.unlockAdHours(hours),
-        if (left != null && limit != null) l10n.unlockAdLeft('$left', '$limit'),
-      ],
+    return [
+      if (ad.isPermanent) l10n.unlockAdForever else if (ad.hours case final hours?) l10n.unlockAdHours(hours),
+      if (left != null && limit != null) l10n.unlockAdLeft('$left', '$limit'),
     ];
-    return Column(
-      children: [
-        for (final line in lines)
-          Text(
-            line,
-            textAlign: TextAlign.center,
-            style: context.text.bodySm.copyWith(color: context.tokens.textSecondary),
-          ),
-      ],
-    );
   }
 }
 

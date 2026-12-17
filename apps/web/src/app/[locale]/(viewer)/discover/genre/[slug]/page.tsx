@@ -2,14 +2,14 @@ import type { CatalogGenrePage } from '@platform/contracts';
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import { routes } from '@/config/routes';
-import { GENRE_PAGE, isPlain, readFilters, type ListFilters } from '@/features/browse/filters';
+import { GENRE_PAGE, readFilters, type ListFilters } from '@/features/browse/filters';
 import { GenreScreen } from '@/features/browse/GenreScreen';
-import { catalog, from, loadIntro } from '@/features/browse/load';
+import { catalog, from } from '@/features/browse/load';
 import { localizePath } from '@/i18n/locales';
 import { pageI18n } from '@/i18n/page';
 import { cached } from '@/lib/api/server';
 import { breadcrumbList, JsonLd } from '@/lib/seo/JsonLd';
-import { catalogMetadata, loadSeoPage, orNotFound, requireSlug } from '@/lib/seo/catalogPage';
+import { catalogMetadata, orNotFound, requireSlug } from '@/lib/seo/catalogPage';
 
 type Props = PageProps<'/[locale]/discover/genre/[slug]'>;
 
@@ -32,8 +32,6 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     path: filters.page > 1 ? `${path}?page=${filters.page}` : path,
     title: t('viewer.genreTitle', { name: genre.name }),
     description: t('viewer.genreDescription', { name: genre.name, n: genre.seriesCount }),
-    seo: await loadSeoPage('GENRE', genre.id, locale.code),
-    index: isPlain(filters),
     image: genre.cover,
   });
 }
@@ -54,7 +52,7 @@ export default async function GenrePage({ params, searchParams }: Props) {
           { label: page.genre.name },
         ])}
       />
-      <GenreScreen published={page} intro={await loadIntro('GENRE', page.genre.id, locale.code)} />
+      <GenreScreen published={page} />
     </>
   );
 }

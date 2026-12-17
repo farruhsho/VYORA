@@ -9,7 +9,9 @@ final class FakeEngines {
 
   /// The next opens wait for this, or fail with it.
   Completer<void>? gate;
-  VideoException? failure;
+
+  /// A [VideoException], or any error a platform plugin may throw.
+  Object? failure;
 
   int get alive => all.where((engine) => !engine.isClosed).length;
   int get playing => all.where((engine) => !engine.isClosed && engine.state.value.isPlaying).length;

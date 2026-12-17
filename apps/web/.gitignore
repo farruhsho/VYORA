@@ -2,6 +2,7 @@
 /coverage
 /.next/
 /.next-kit/
+/.next-*/
 /out/
 /build
 

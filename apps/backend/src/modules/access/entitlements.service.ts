@@ -82,10 +82,10 @@ export class EntitlementsService {
     return { entitlementId: saved.id, state: saved.state };
   }
 
-  /** Benefits of all live rows together, or the FREE plan (BR-610). */
+  /** Benefits of all live rows together, or the FREE plan (BR-610). A period stacked after another one waits (BR-223). */
   async effective(userId: string, at: Date, tx?: Tx): Promise<EffectivePlan> {
     const rows = await (tx ?? this.prisma).entitlement.findMany({
-      where: { userId, state: { in: [...LIVE_STATES] }, accessUntil: { gt: at } },
+      where: { userId, state: { in: [...LIVE_STATES] }, startsAt: { lte: at }, accessUntil: { gt: at } },
       orderBy: { accessUntil: 'desc' },
     });
     const free = await this.freePlan(tx);

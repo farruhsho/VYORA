@@ -15,7 +15,7 @@
   "buffering": "Loading video",
   "previous": "Previous episode",
   "next": "Next episode",
-  "nextIn": "Next episode in {n, number}",
+  "nextIn": "Next episode in\u00a0{n, number}",
   "like": "Like",
   "save": "Save",
   "share": "Share",
@@ -34,7 +34,7 @@
   "followingLocked": "The next episode is locked",
   "replay": "Watch again",
   "trailer": "Trailer",
-  "position": "Episode {n, number} of {total, number}",
+  "position": "Episode\u00a0{n, number} of {total, number}",
   "playNext": "Play now",
   "filmEnd": "The end",
   "seriesEnd": "That was the last episode",
@@ -43,5 +43,6 @@
   "moreStories": "Find another story",
   "fullScreen": "Full screen",
   "leaveFullScreen": "Leave full screen",
-  "nowPlaying": "{title}, episode {n, number}"
+  "nowPlaying": "{title}, episode {n, number}",
+  "offlineBody": "The episode stops where the loaded part ends, and goes on when the connection is back."
 }

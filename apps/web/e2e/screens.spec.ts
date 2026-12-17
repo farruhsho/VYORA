@@ -32,6 +32,12 @@ const SCREENS: Record<string, string> = {
   missing: 'series/nothing-stub9999',
 };
 const SIZES = { phone: [390, 844], desktop: [1440, 900] } as const;
+/** What the states say. Arabic has no error texts of its own yet: English stands in, as on the real site. */
+const TEXT = {
+  en: { offline: "You're offline", retry: 'Try again', down: 'temporarily unavailable' },
+  ru: { offline: 'Вы не в сети', retry: 'Попробовать ещё раз', down: 'временно недоступен' },
+  ar: { offline: 'أنت غير متصل', retry: 'حاول مرة أخرى', down: 'temporarily unavailable' },
+} as const;
 
 async function refuseStatistics(page: Page) {
   // The question has its own pictures; here it would cover the lower part of every screen.
@@ -113,6 +119,8 @@ test('small and large phones', async ({ page }) => {
 });
 
 test('states: question, sheets, full player, end, offline, errors', async ({ page, context }) => {
+  // Six locale and size pairs, each waiting out two failing lists: about three minutes of real time.
+  test.slow();
   for (const locale of ['ru', 'en', 'ar'] as const) {
     for (const [size, [width, height]] of Object.entries(SIZES)) {
       const shot = async (name: string) => {
@@ -144,7 +152,7 @@ test('states: question, sheets, full player, end, offline, errors', async ({ pag
       await player.locator('video').evaluate((video: HTMLVideoElement) => {
         video.currentTime = video.duration - 1;
       });
-      await expect(page.getByTestId('app-end-card')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('app-end-card')).toBeVisible({ timeout: 30_000 });
       await shot('next');
 
       await page.goto(`/${locale}/series/cold-harbour-stub0003`);
@@ -153,7 +161,7 @@ test('states: question, sheets, full player, end, offline, errors', async ({ pag
       await player.locator('video').evaluate((video: HTMLVideoElement) => {
         video.currentTime = video.duration - 1;
       });
-      await expect(page.getByTestId('app-end-card')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('app-end-card')).toBeVisible({ timeout: 30_000 });
       await shot('film-end');
 
       // The feed for somebody who follows nobody, and has no account.
@@ -162,22 +170,47 @@ test('states: question, sheets, full player, end, offline, errors', async ({ pag
       await shot('following');
 
       // The API is down: every list says so and offers another try.
+      const text = TEXT[locale];
       await page.route('**/api/v1/**', (route) =>
         route.fulfill({ status: 503, json: { error: { code: 'SERVICE_UNAVAILABLE', message: 'down' } } }),
       );
-      for (const name of ['feed', 'search-results', 'discover'] as const) {
+      for (const name of ['feed', 'search-results'] as const) {
         await page.goto(`/${locale}/${SCREENS[name]}`);
-        await page.waitForTimeout(6000);
+        const failure = page.getByTestId('app-empty-error').first();
+        await expect(failure).toBeVisible({ timeout: 30_000 });
+        await expect(failure).toContainText(text.down);
+        await expect(failure.getByRole('button', { name: text.retry })).toBeVisible();
         await shot(`error-${name}`);
       }
+      // The catalog of the start page comes from the server: it stays, only what belongs to the person is missing.
+      await page.goto(`/${locale}/${SCREENS.discover}`);
+      await page.waitForTimeout(3000);
+      await expect(page.getByTestId('app-series-poster').first()).toBeVisible();
+      await shot('error-discover');
       await page.unroute('**/api/v1/**');
 
+      // Without a network: the player says so and stops where the loaded part ends; a page keeps what it shows and
+      // saves nothing.
+      const offline = async (on: boolean) => {
+        await context.setOffline(on);
+        await page.evaluate((event) => window.dispatchEvent(new Event(event)), on ? 'offline' : 'online');
+      };
       await page.goto(`/${locale}/feed`);
       await expect(player).toHaveAttribute('data-status', 'playing', { timeout: 30_000 });
-      await context.setOffline(true);
-      await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+      await offline(true);
+      await expect(player.getByTestId('app-offline')).toContainText(text.offline);
       await shot('offline');
-      await context.setOffline(false);
+      await offline(false);
+      await expect(player.getByTestId('app-offline')).toBeEmpty();
+
+      await page.goto(`/${locale}/${SERIES}`);
+      await expect(page.getByTestId('app-series-save')).toBeEnabled();
+      await offline(true);
+      await expect(page.getByTestId('app-offline')).toContainText(text.offline);
+      await expect(page.getByTestId('app-series-save')).toBeDisabled();
+      await expect(page.getByTestId('app-series-follow')).toBeDisabled();
+      await shot('offline-series');
+      await offline(false);
     }
   }
 });

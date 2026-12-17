@@ -246,6 +246,7 @@
   "acceptTitle": "Our documents have changed",
   "acceptBody": "Open what is new and accept it to go on using your account.",
   "acceptSubmit": "Accept and continue",
+  "acceptMissing": "{n, plural, one {Tick the box to continue.} other {Tick both boxes to continue.}}",
   "acceptElse": "If you don't agree, you can still do this:",
   "suspendedTitle": "Your account is suspended",
   "suspendedUntil": "It works again from {date}.",

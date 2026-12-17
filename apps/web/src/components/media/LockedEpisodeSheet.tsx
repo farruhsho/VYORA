@@ -30,6 +30,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import type { Formatter } from '@/i18n/format';
 import { useI18n } from '@/i18n/provider';
 import type { Translator } from '@/i18n/translator';
+import { useOnline } from '@/lib/utils/useOnline';
 import { coverSize, faceOf, placeFace, type Placement } from './framing';
 import { MediaImage } from './MediaImage';
 
@@ -146,11 +147,18 @@ export function LockedEpisodeSheet(props: LockedEpisodeSheetProps) {
       place(open ? 0 : 1);
     };
     // The first frame shows the whole picture; then the sheet arrives and the picture makes room for it.
-    const frame = requestAnimationFrame(() => requestAnimationFrame(show));
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(show);
+    });
+    // A busy or hidden tab may paint no frame for a long time: the sheet still has to be there.
+    const late = setTimeout(show, 150);
     if (!first.current && was !== open) (open ? heading : opener).current?.focus({ preventScroll: true });
     if (first.current && open) heading.current?.focus({ preventScroll: true });
     first.current = false;
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(late);
+    };
   }, [open, measure, place]);
 
   // ---- dragging: 1:1 with the finger, resistance above the top, closes by distance or by speed ----
@@ -377,6 +385,7 @@ function Offers({
   onSignIn,
 }: LockedEpisodeSheetProps & { access: AccessResult }) {
   const { t, format } = useI18n();
+  const online = useOnline();
   const { decision, spendableCoins, isWalletFrozen } = access;
   const coins = (n: number) => t('common.coins', { n });
   const padding = 'px-5 max-[23.4em]:px-4';
@@ -486,6 +495,12 @@ function Offers({
   return (
     <div className={clsx('pt-4 max-h-[43em]:pt-3', padding)}>
       {lead && <p className="mb-3 text-body-md text-fg-muted">{lead}</p>}
+      {/* Money, ads and accounts fail closed without a network (SCREENS 0.2 Off): every way in waits, and says why. */}
+      {!online && (
+        <p className="mb-3 text-body-md text-fg-muted" role="status" data-testid="app-locked-offline">
+          {t(choices.length > 0 ? 'access.offline' : 'common.offlineTitle')}
+        </p>
+      )}
       {(priceChanged || isWalletFrozen) && (
         <div className="mb-3">
           {priceChanged && coinOffer && (
@@ -527,7 +542,7 @@ function Offers({
               {...choice}
               main={index === 0 && !choice.premium}
               loading={pending === id}
-              disabled={choice.disabled || (pending !== undefined && pending !== id)}
+              disabled={!online || choice.disabled || (pending !== undefined && pending !== id)}
               testId={`app-unlock-${id.toLowerCase()}`}
             />
           ))}
@@ -538,6 +553,7 @@ function Offers({
           <Switch
             checked={autoUnlock.enabled}
             onChange={autoUnlock.onChange}
+            disabled={!online}
             label={t('access.autoUnlock')}
             description={t('access.autoUnlockHelp')}
           />

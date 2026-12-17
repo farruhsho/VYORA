@@ -16,7 +16,7 @@ export function KeyArt({
 }: {
   poster: CatalogImage | null;
   cover: CatalogImage | null;
-  /** The upright poster on a phone: the start page. Otherwise the wide still, so more fits below it. */
+  /** The upright poster on a phone: the start page. Otherwise the wide still, so the episodes fit below it. */
   tall?: boolean;
   children: ReactNode;
   /** Small control at the lower end of the picture. */
@@ -28,7 +28,8 @@ export function KeyArt({
       <div
         className={clsx(
           'relative w-full overflow-hidden lg:absolute lg:inset-y-0 lg:end-0 lg:-z-10 lg:aspect-auto lg:h-full lg:max-h-none lg:w-[64%]',
-          tall ? 'aspect-[4/5] max-h-[56svh] sm:aspect-video' : 'aspect-[4/3] max-h-[50svh] sm:aspect-video',
+          // The wide still of a series page is 16:9 on a phone too, so the first row of episodes is on the first screen.
+          tall ? 'aspect-[4/5] max-h-[56svh] sm:aspect-video' : 'aspect-video max-h-[40svh]',
         )}
       >
         <div className="absolute inset-0 animate-page-picture">

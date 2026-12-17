@@ -41,6 +41,8 @@ export function AccountNotices({ me }: { me: Me }) {
                 : t('account.verifyBody', { email: me.email! })
             }
             action={{
+              // The banner keeps the small size of staff screens; a viewer needs 44 px (QUALITY_BAR 2).
+              size: 'md',
               label: t('auth.resend'),
               loading: resend.isPending,
               onClick: () => resend.mutate(),
@@ -52,7 +54,7 @@ export function AccountNotices({ me }: { me: Me }) {
           variant="info"
           title={t('account.updatedTitle')}
           body={t('account.updatedBody')}
-          action={{ label: t('account.updatedRead'), href: path(authPaths.acceptLegal(here)) }}
+          action={{ size: 'md', label: t('account.updatedRead'), href: path(authPaths.acceptLegal(here)) }}
         />
       )}
     </div>

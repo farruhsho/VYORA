@@ -29,11 +29,12 @@ import {
   type AccessFieldChange,
   type EpisodeAccessFacts,
   type EpisodeContentChange,
-  type GeoRule,
+  type EpisodeDetails,
   type PublicationBlocker,
   type PublicationFacts,
   type SeriesCounters,
 } from './catalog.types';
+import { DETAILS, detailsOf, disclosureOf, geoOf, isNarrowing } from './episode-details';
 
 const FACTS_TTL_SECONDS = 30;
 /** Lists and counts over many series carry this tag, copies of one series the tag of the series. */
@@ -97,6 +98,10 @@ export interface TransitionOptions {
   publishAt?: Date;
   reason?: string;
   reasonCode?: AdminReasonCode;
+  /** For the audit log, when the new state alone does not say what happened. */
+  action?: 'unschedule';
+  /** SCHEDULE_FAILED: the codes of the blockers, for the event that tells the owner and the approver (BR-1009). */
+  reasons?: string[];
 }
 
 /** What other modules may ask and change in the catalogue. The panel uses the services of this folder. */
@@ -214,7 +219,9 @@ export class CatalogService {
         { path: 'body.publishAt', code: 'custom', message: 'The moment must be in the future' },
       ]);
     }
-    if (NEEDS_APPROVAL.has(to)) await this.requirePublishable(tx, episodeId, opts.publishAt);
+    // Going live now needs rights now, also for an episode that was scheduled for later.
+    if (NEEDS_APPROVAL.has(to))
+      await this.requirePublishable(tx, episodeId, to === 'PUBLISHED' ? now : opts.publishAt);
     // An episode may go to review before the decisions of the reviewer exist, but not without sound or a quality check.
     if (to === 'READY_FOR_REVIEW')
       await this.requirePublishable(tx, episodeId, undefined, ({ code }) => code !== APPROVAL_MISSING);
@@ -245,8 +252,9 @@ export class CatalogService {
     });
     if (from === 'PUBLISHED' || to === 'PUBLISHED') await this.countPublished(tx, seriesId);
     if (to === 'PUBLISHED') await this.followFreeCount(tx, seriesId);
-    // Only a producer submits. Who cancels a schedule must not look like the producer (ROLE-005).
-    const action = from === 'SCHEDULED' && to === 'READY_FOR_REVIEW' ? 'reopen' : ACTIONS[to];
+    // Only a producer submits and only a reviewer approves. Who cancels a schedule must look like neither (ROLE-005).
+    const action =
+      opts.action ?? (from === 'SCHEDULED' && to === 'READY_FOR_REVIEW' ? 'reopen' : ACTIONS[to]);
     this.audit.record(tx, {
       action: `content.episode.${action}`,
       entityType: 'episode',
@@ -258,26 +266,75 @@ export class CatalogService {
     });
     const event = EVENTS[to];
     if (event) await this.outbox.publish(tx, event, { episodeId, seriesId });
+    if (to === 'SCHEDULE_FAILED') {
+      await this.outbox.publish(tx, 'episode.schedule-failed', {
+        episodeId,
+        seriesId,
+        reasons: opts.reasons ?? [],
+      });
+    }
     this.forget(tx, seriesId);
   }
 
   /**
-   * To call in the transaction of every change that a reviewer would want to see. The listeners void the approvals. An
-   * approved episode goes back to the queue; a scheduled one keeps its moment and fails there if nobody approved it
-   * again (BR-1009).
+   * To call in the transaction of every change that a reviewer would want to see. The listeners void the approvals. A
+   * public episode goes offline, because viewers would get what nobody approved, unless the change only took viewers
+   * away: then it stays and waits for the reviewer. An approved episode goes back to the queue; a scheduled one keeps
+   * its moment and fails there if nobody approved it again (BR-1001, BR-1003, BR-1009).
    */
   async contentChanged(tx: Tx, change: EpisodeContentChange): Promise<void> {
     const { episodeId, kind } = change;
     for (const listener of this.listeners.values()) await listener.changed(tx, change);
-    const { status } = await tx.episode.findUniqueOrThrow({
+    const { status, seriesId } = await tx.episode.findUniqueOrThrow({
       where: { id: episodeId },
-      select: { status: true },
+      select: { status: true, seriesId: true },
     });
-    if (kind === 'CUT' && status === 'PUBLISHED') {
-      // Viewers get the current cut, and nobody has approved this one.
-      await this.transitionEpisode(tx, episodeId, 'UNPUBLISHED', { reason: 'The video was replaced' });
+    if (status === 'PUBLISHED' && (kind === 'CUT' || !change.isNarrowing)) {
+      const reason = kind === 'CUT' ? 'The video was replaced' : 'The details changed after the approval';
+      await this.transitionEpisode(tx, episodeId, 'UNPUBLISHED', { reason });
     } else if (status === 'APPROVED') {
       await tx.episode.update({ where: { id: episodeId }, data: { status: 'READY_FOR_REVIEW' } });
+      this.audit.record(tx, {
+        action: 'content.episode.reopen',
+        entityType: 'episode',
+        entityId: episodeId,
+        before: { status },
+        after: { status: 'READY_FOR_REVIEW' },
+        reasonText: 'The content changed after the approval',
+      });
+      this.forget(tx, seriesId);
+    }
+  }
+
+  /** What reviewers approved about the episodes, to compare after a change: one series, or some episodes. */
+  async details(
+    tx: Tx,
+    of: { seriesId: string } | { episodeIds: readonly string[] },
+  ): Promise<Map<string, EpisodeDetails>> {
+    const rows = await tx.episode.findMany({
+      where: {
+        ...('seriesId' in of ? { seriesId: of.seriesId } : { id: { in: [...of.episodeIds] } }),
+        deletedAt: null,
+      },
+      include: DETAILS,
+      orderBy: { id: 'asc' },
+    });
+    return new Map(rows.map((row) => [row.id, detailsOf(row)]));
+  }
+
+  /** `before` from `details`, taken in the same transaction before the change. */
+  async detailsChanged(tx: Tx, before: ReadonlyMap<string, EpisodeDetails>): Promise<void> {
+    if (before.size === 0) return;
+    const after = await this.details(tx, { episodeIds: [...before.keys()] });
+    for (const [episodeId, was] of before) {
+      const is = after.get(episodeId);
+      if (!is || contentHash(is) === contentHash(was)) continue;
+      await this.contentChanged(tx, {
+        episodeId,
+        kind: 'DETAILS',
+        cutHash: null,
+        isNarrowing: isNarrowing(was, is),
+      });
     }
   }
 
@@ -312,16 +369,10 @@ export class CatalogService {
     if (lock && !(await lockEpisode(tx, episodeId))) return null;
     const episode = await tx.episode.findFirst({
       where: { id: episodeId, deletedAt: null },
-      include: {
-        series: { include: { productionProject: { select: { id: true } } } },
-        translations: true,
-        currentVideoAsset: { select: { createdById: true } },
-      },
+      include: { ...DETAILS, currentVideoAsset: { select: { createdById: true, contentHash: true } } },
     });
     if (!episode) return null;
-    const { series, translations, currentVideoAsset } = episode;
-    const original = translations.find(({ languageCode }) => languageCode === episode.originalLanguageCode);
-    const geo = geoOf(episode, series);
+    const { series, currentVideoAsset } = episode;
     const submission = await this.lastSubmission(tx, episodeId);
     const makerIds = [series.ownerUserId, currentVideoAsset?.createdById, submission?.userId].filter(
       (id): id is string => typeof id === 'string',
@@ -334,24 +385,15 @@ export class CatalogService {
       status: episode.status,
       publishAt: episode.publishAt,
       videoAssetId: episode.currentVideoAssetId,
+      cutHash: currentVideoAsset?.contentHash ?? null,
       originalLanguageCode: episode.originalLanguageCode,
       isAiGenerated: episode.isAiGenerated,
       aiDisclosure: disclosureOf(series.aiDisclosure),
-      geo,
+      geo: geoOf(episode, series),
       submittedById: submission?.userId ?? null,
       submittedAt: submission?.at ?? null,
       makerIds: [...new Set(makerIds)],
-      detailsHash: contentHash({
-        kind: episode.kind,
-        seasonNumber: episode.seasonNumber,
-        episodeNumber: episode.episodeNumber,
-        rating: episode.ratingOverride ?? series.rating,
-        geo,
-        creditsStartMs: episode.creditsStartMs,
-        isAiGenerated: episode.isAiGenerated,
-        title: original?.title ?? null,
-        synopsis: original?.synopsis ?? null,
-      }),
+      detailsHash: contentHash(detailsOf(episode)),
     };
   }
 
@@ -416,25 +458,6 @@ export class CatalogService {
 }
 
 const factsKey = (episodeId: string) => `episode-facts:${episodeId}`;
-
-export function disclosureOf(value: Prisma.JsonValue | null): PublicationFacts['aiDisclosure'] {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { aiVideo, aiAudio, aiTranslation, labelText } = value;
-  return {
-    video: aiVideo === true,
-    audio: aiAudio === true,
-    translation: aiTranslation === true,
-    label: typeof labelText === 'string' ? labelText : null,
-  };
-}
-
-export const geoOf = (
-  episode: { geoMode: GeoRule['mode'] | null; geoCountryCodes: string[] },
-  series: { geoMode: GeoRule['mode']; geoCountryCodes: string[] },
-): GeoRule =>
-  episode.geoMode === null
-    ? { mode: series.geoMode, countries: series.geoCountryCodes }
-    : { mode: episode.geoMode, countries: episode.geoCountryCodes };
 
 function toFacts(row: FactsRow, defaultPrice: number, now: Date): EpisodeAccessFacts {
   const { series } = row;

@@ -78,7 +78,7 @@ export function MergePrompt({ offer, onDone }: { offer: MergeOffer; onDone: () =
         <Banner
           variant={gone ? 'info' : 'danger'}
           body={describeError(t, decide.error).message}
-          action={gone ? undefined : { label: t('auth.mergeSkip'), onClick: onDone }}
+          action={gone ? undefined : { size: 'md', label: t('auth.mergeSkip'), onClick: onDone }}
         />
       )}
     </Dialog>

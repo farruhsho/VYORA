@@ -3,7 +3,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { card, details, episodeId, FILM, listItem, TITLES } from '../../../e2e/stub-catalog.mts';
 import { apiError, json, stubApi, type Call } from '../../../test/network';
+import { setOnline } from '../../../test/offline';
 import { renderAs } from '@/features/account/testing';
+import { EpisodesScreen } from './EpisodesScreen';
 import { SeriesScreen } from './SeriesScreen';
 
 const SERIES = TITLES[0]!;
@@ -44,6 +46,24 @@ function server(resume: Partial<SeriesResume> = {}, failure?: () => Response): C
 }
 const open = (title = SERIES) =>
   renderAs(null, <SeriesScreen series={details(title, 'en-US')} related={[card(TITLES[1]!)]} />);
+
+/** A series of `episodes` episodes, the first 8 free, nothing watched. */
+function longSeries(episodes: number) {
+  const title = { ...TITLES[3]!, episodes };
+  const calls = stubApi(({ route }) => {
+    if (route.includes('/viewer-state')) return new Promise<Response>(() => {});
+    if (route.includes('/episodes')) {
+      return json({
+        items: Array.from({ length: episodes }, (_, n) => listItem(title, n + 1, 'en-US', undefined)),
+        nextCursor: null,
+        totalCount: episodes,
+        freeEpisodeCount: title.free,
+      });
+    }
+    return undefined;
+  });
+  return { title, calls };
+}
 
 describe('SeriesScreen', () => {
   it('has every episode as a link before the list of this person is there', () => {
@@ -127,5 +147,78 @@ describe('SeriesScreen', () => {
       'href',
       expect.stringContaining(FILM.slug),
     );
+  });
+
+  it('shows a series of more than 30 episodes as numbers in ranges, without loading a still for each', async () => {
+    const { title } = longSeries(40);
+    open(title);
+    const grid = await screen.findByTestId('app-episode-grid');
+    expect(within(grid).getByRole('tab', { name: '1 to 30', selected: true })).toBeVisible();
+    expect(within(grid).getByTestId('app-episode-30')).toBeVisible();
+    expect(within(grid).queryByTestId('app-episode-31')).toBeNull();
+    expect(grid.querySelectorAll('img')).toHaveLength(0);
+    fireEvent.click(within(grid).getByRole('tab', { name: '31 to 40' }));
+    expect(within(grid).getByTestId('app-episode-40')).toHaveAttribute(
+      'href',
+      `/en/series/${title.slug}/ep/40`,
+    );
+  });
+
+  it('jumps to an episode beyond the first range, and only to one that exists', async () => {
+    const { title } = longSeries(90);
+    renderAs(null, <EpisodesScreen series={details(title, 'en-US')} />);
+    const field = screen.getByLabelText('Go to episode');
+    const go = screen.getByRole('button', { name: 'Go' });
+    fireEvent.change(field, { target: { value: '85' } });
+    // The list decides what exists: until it is here the button waits.
+    expect(go).toBeDisabled();
+    await screen.findByTestId('app-episode-grid');
+    fireEvent.click(go);
+    const tile = await screen.findByTestId('app-episode-85');
+    await waitFor(() => expect(tile).toHaveFocus());
+    expect(screen.queryByText('There is no episode with this number.')).toBeNull();
+    fireEvent.change(field, { target: { value: '91' } });
+    fireEvent.click(go);
+    expect(await screen.findByText('There is no episode with this number.')).toBeVisible();
+  });
+
+  it('says "saved" only after the server saved it', async () => {
+    let answer: (response: Response) => void = () => {};
+    stubApi(({ route }) => {
+      if (route.includes('/viewer-state')) {
+        return json({
+          isFavorite: false,
+          isFollowing: false,
+          notifyNewEpisodes: false,
+          isHidden: false,
+          resume: start,
+        });
+      }
+      if (route.includes('/me/favorites/')) return new Promise<Response>((done) => (answer = done));
+      return apiError('NOT_FOUND', 404);
+    });
+    open();
+    const save = screen.getByTestId('app-series-save');
+    await waitFor(() => expect(save).toHaveAttribute('aria-pressed', 'false'));
+    fireEvent.click(save);
+    await waitFor(() => expect(save).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.queryByText('Saved to your list')).toBeNull();
+    answer(json({ isFavorite: true, favoriteCount: 1 }));
+    expect(await screen.findByText('Saved to your list')).toBeVisible();
+  });
+
+  it('keeps save and follow still without a network, and says why', async () => {
+    const calls = server();
+    open();
+    const save = screen.getByTestId('app-series-save');
+    await waitFor(() => expect(save).toHaveAttribute('aria-pressed', 'false'));
+    setOnline(false);
+    expect(save).toBeDisabled();
+    expect(screen.getByTestId('app-series-follow')).toBeDisabled();
+    fireEvent.click(save);
+    expect(save).toHaveAttribute('aria-pressed', 'false');
+    expect(calls.filter(({ route }) => route.includes('/me/favorites/'))).toEqual([]);
+    setOnline(true);
+    expect(save).toBeEnabled();
   });
 });

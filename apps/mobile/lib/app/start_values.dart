@@ -20,7 +20,11 @@ final class StartValues {
     required this.language,
     required this.appVersion,
     this.httpClient,
+    this.isDataSaverOn = false,
   });
+
+  /// Kept on the device too, so that the first video already obeys it, also offline.
+  static const dataSaverKey = 'playback.dataSaver';
 
   final Environment environment;
   final ErrorReporter errors;
@@ -31,6 +35,7 @@ final class StartValues {
 
   /// Null = the one of the platform.
   final http.Client? httpClient;
+  final bool isDataSaverOn;
 
   static Future<StartValues> load(ErrorReporter errors) async {
     final environment = Environment.fromBuild();
@@ -46,6 +51,7 @@ final class StartValues {
           AppLanguage.bestMatch(PlatformDispatcher.instance.locales),
       // "0.1.0-dev": only the numbers are a version for the server.
       appVersion: package.version.split('-').first,
+      isDataSaverOn: await localStore.read(dataSaverKey) == 'true',
     );
   }
 }

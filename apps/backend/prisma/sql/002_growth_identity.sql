@@ -623,10 +623,12 @@ ALTER TABLE experiment_results ADD CONSTRAINT ck_experiment_results_counts CHECK
 ALTER TABLE expense_records DROP CONSTRAINT IF EXISTS ck_expense_records_country;
 ALTER TABLE expense_records ADD CONSTRAINT ck_expense_records_country CHECK (country_code IS NULL OR app_is_country(country_code));
 
--- Marketing gates: own artifact types; only they may have no project.
+-- Marketing gates: own artifact types. A row without a project is a marketing gate or a gate G5 to G8 of an uploaded episode.
 ALTER TABLE gate_approvals DROP CONSTRAINT IF EXISTS ck_gate_approvals_marketing;
 ALTER TABLE gate_approvals ADD CONSTRAINT ck_gate_approvals_marketing CHECK (
-  (project_id IS NOT NULL OR gate IN ('M1_BRAND_KIT', 'M2_BRAND_ASSET', 'M3_CAMPAIGN', 'M4_POST'))
+  (project_id IS NOT NULL
+    OR (episode_id IS NOT NULL AND gate IN ('G5_AUTOMATED_QC', 'G6_RIGHTS', 'G7_LANGUAGE_VERSION', 'G8_PUBLICATION'))
+    OR gate IN ('M1_BRAND_KIT', 'M2_BRAND_ASSET', 'M3_CAMPAIGN', 'M4_POST'))
   AND (gate = 'M1_BRAND_KIT') = (artifact_type = 'BRAND_KIT_VERSION')
   AND (gate = 'M2_BRAND_ASSET') = (artifact_type = 'BRAND_ASSET')
   AND (gate = 'M3_CAMPAIGN') = (artifact_type = 'MARKETING_CAMPAIGN')

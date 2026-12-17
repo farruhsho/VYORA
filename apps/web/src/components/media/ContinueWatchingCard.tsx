@@ -34,12 +34,9 @@ export function ContinueWatchingCard({
 
   return (
     <div className="relative w-37 md:w-55">
-      <Link
-        href={href}
-        onClick={onClick}
-        className="group block rounded-frame outline-offset-4"
-        aria-label={`${t('access.resume', { title: series.title, episode: spoken })}, ${line}`}
-      >
+      <Link href={href} onClick={onClick} className="group block rounded-frame outline-offset-4">
+        {/* Read as one sentence. Not an aria-label: the name has to contain the words people see (WCAG 2.5.3). */}
+        <span className="sr-only">{`${t('access.resume', { title: series.title, episode: spoken })}, ${line}`}</span>
         <span className="relative block aspect-poster overflow-hidden rounded-frame bg-surface-2">
           <MediaImage
             image={episode.thumbnail ?? series.poster}
@@ -68,10 +65,12 @@ export function ContinueWatchingCard({
             </span>
           )}
         </span>
-        <span className="mt-2 line-clamp-1 type-title-sm" dir="auto">
+        <span aria-hidden className="mt-2 line-clamp-1 type-title-sm" dir="auto">
           {series.title}
         </span>
-        <span className="mt-0.5 block text-caption text-fg-muted tabular-nums">{line}</span>
+        <span aria-hidden className="mt-0.5 block text-caption text-fg-muted tabular-nums">
+          {line}
+        </span>
       </Link>
       {onRemove && (
         <span className="absolute end-1 top-1">

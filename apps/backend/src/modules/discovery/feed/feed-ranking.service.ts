@@ -1,6 +1,7 @@
 import type { FeedMode, RankingWeights } from '@platform/contracts';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Clock } from '../../../kernel/clock/clock';
+import { MetricsService } from '../../../kernel/metrics/metrics.service';
 import { DAY, HOUR, addMs } from '../../../kernel/util/time';
 import type { SeriesView } from '../../catalog/catalog.types';
 import { EngagementService, isFan } from '../../engagement/engagement.service';
@@ -63,8 +64,11 @@ export interface FeedPlan {
 
 @Injectable()
 export class FeedRanking {
+  private readonly logger = new Logger(FeedRanking.name);
+
   constructor(
     private readonly clock: Clock,
+    private readonly metrics: MetricsService,
     private readonly viewers: Viewers,
     private readonly configs: RankingConfigs,
     private readonly feedback: FeedFeedbackService,
@@ -93,19 +97,26 @@ export class FeedRanking {
   }
 
   /**
-   * The feed when ranking does not work: the titles by their own counters, with nothing else that could fail
-   * (NFR-AVAIL-03). What the person hid stays hidden as long as that can still be read.
+   * The feed when ranking does not work: the popularity list of "Trending" (NFR-AVAIL-03). Every part of it that fails as
+   * well is left out and logged: then the titles stand in the order of their counters, and what the person hid can come
+   * back.
    */
   async fallback(viewer: DiscoveryViewer, visible: readonly SeriesView[]): Promise<FeedPlan> {
     const [excluded, states] = await Promise.all([
-      this.feedback.excluded(viewer.actor).catch(() => new Set<string>()),
-      this.watching.of(viewer.actor).catch(() => new Map<string, SeriesWatchState>()),
+      this.feedback
+        .excluded(viewer.actor)
+        .catch((error: unknown) => this.without('feed-feedback', error, new Set<string>())),
+      this.watching
+        .of(viewer.actor)
+        .catch((error: unknown) => this.without('watch-states', error, new Map<string, SeriesWatchState>())),
     ]);
     const understood = visible.filter((view) => matchesLanguages(view, {}, viewer.contentLanguages));
+    const eligible = (understood.length > 0 ? understood : visible).filter(({ id }) => !excluded.has(id));
+    const series = await this.popularity
+      .sort(eligible)
+      .catch((error: unknown) => this.without('popularity', error, orderByCounters(eligible)));
     return {
-      series: plain(
-        orderByCounters((understood.length > 0 ? understood : visible).filter(({ id }) => !excluded.has(id))),
-      ),
+      series: plain(series),
       states,
       weightsVersion: 0,
       isPersonalized: false,
@@ -241,6 +252,12 @@ export class FeedRanking {
       ),
     );
     return { ...RANKING_ONLY, series: plain(series), states, isPersonalized: false };
+  }
+
+  private without<T>(part: string, error: unknown, instead: T): T {
+    this.logger.error({ err: error, part }, 'The fallback feed goes on without this part');
+    this.metrics.error(error, { part: `feed-fallback-${part}` });
+    return instead;
   }
 }
 

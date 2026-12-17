@@ -62,16 +62,20 @@ export class AccessService {
     if (!facts || wasNeverPublic(facts)) throw notFound('episode');
     const at = this.clock.now();
     const early = decideWithoutGrants(viewer, facts, at);
+    const held = early === null ? await this.grants.of(viewer, [facts], at, tx) : null;
+    const verdict = early ?? decideWithGrants(viewer, facts, held?.byEpisode.get(episodeId) ?? NO_GRANTS, at);
     // A free episode needs no grant, but the plan of the person still decides about the picture.
-    const isNeeded = early === null || (early.status === 'ALLOW' && viewer.actor.kind === 'user');
-    const held = await this.grants.of(viewer, isNeeded ? [facts] : [], at, tx);
-    const verdict = early ?? decideWithGrants(viewer, facts, held.byEpisode.get(episodeId) ?? NO_GRANTS, at);
+    const planHeight = held
+      ? held.planHeight
+      : verdict.status === 'ALLOW'
+        ? await this.grants.planHeight(viewer, at, tx)
+        : null;
     const [decision] = await this.withOffers(viewer, [{ facts, verdict }], at, tx);
     const free = await this.entitlements.freePlan(tx);
     return {
       decision: decision!,
       facts,
-      maxHeight: Math.max(free.maxQualityHeight, held.planHeight ?? 0) as QualityHeight,
+      maxHeight: Math.max(free.maxQualityHeight, planHeight ?? 0) as QualityHeight,
     };
   }
 

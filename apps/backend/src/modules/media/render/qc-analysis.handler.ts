@@ -90,14 +90,15 @@ export class QcAnalysisHandler implements RenderHandler, OnModuleInit {
       ),
       spanCheck('video_black', black, MAX_BLACK_MS, 'Longest black part in ms'),
       spanCheck('video_frozen', frozen, MAX_FROZEN_MS, 'Longest frozen part in ms'),
+      // BR-1010 blocks it. The packages keep this offset, so viewers would get it as well.
       checkOf(
         'audio_video_offset',
-        offsetMs !== null && Math.abs(offsetMs) > MAX_OFFSET_MS ? 'WARN' : 'PASS',
+        offsetMs !== null && Math.abs(offsetMs) > MAX_OFFSET_MS ? 'FAIL' : 'PASS',
         offsetMs,
         MAX_OFFSET_MS,
         offsetMs === null
           ? 'The video file has no sound of its own'
-          : 'Start of the sound in the source in ms',
+          : 'Start of the sound after the start of the picture in the source, in ms',
       ),
     ];
     return {

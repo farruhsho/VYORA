@@ -94,7 +94,6 @@ export function DataExport() {
                         </div>
                         {ready ? (
                           <Button
-                            size="sm"
                             label={t('account.exportDownload')}
                             loading={download.isPending && download.variables === item.id}
                             onClick={() => download.mutate(item.id)}

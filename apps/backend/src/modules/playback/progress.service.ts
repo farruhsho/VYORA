@@ -16,10 +16,13 @@ import { lockProgress, ownerId, ownerOf, subjectOf, type Watcher } from './owner
 import { PlaybackReads, type WatchableEpisode } from './playback-reads.service';
 import { SESSION_FACTS, type ContinueCandidate, type SessionFacts, type ViewSource } from './playback.types';
 import {
+  CLOCK_TOLERANCE_MS,
   isCompletedAt,
   isLongEnough,
+  isRepeated,
   momentOf,
   refusalOf,
+  sessionMomentOf,
   watchedTime,
   type RejectReason,
   type ValidViewRule,
@@ -152,7 +155,7 @@ export class ProgressService implements WatchedEpisodesPort {
       );
       const fresh = reports.filter(
         ({ session, clientTs }) =>
-          session === null || !isRepeated(clientTs, session, views.get(session.id) ?? null),
+          session === null || !isRepeated(clientTs, session, views.get(session.id)?.endedAt ?? null),
       );
       for (const episodeId of episodeIds) {
         const own = fresh.filter((report) => report.episodeId === episodeId);
@@ -173,7 +176,7 @@ export class ProgressService implements WatchedEpisodesPort {
     return tx.watchHistory.findMany({
       where: {
         ...ownerOf(actor),
-        startedAt: { gte: new Date(oldest) },
+        startedAt: { gte: new Date(oldest - CLOCK_TOLERANCE_MS) },
         playbackSessionId: { in: sessions.map(({ id }) => id) },
       },
     });
@@ -237,9 +240,11 @@ export class ProgressService implements WatchedEpisodesPort {
     const first = reports[0]!;
     const last = reports.reduce((latest, report) => (report.at >= latest.at ? report : latest));
     const { episode } = first;
+    // The history of a session runs on the clock of its phone, so that a batch that comes again changes nothing.
+    const seen = reports.map(({ clientTs }) => sessionMomentOf(clientTs, session, now).getTime());
+    const earliest = session.createdAt.getTime() - CLOCK_TOLERANCE_MS;
     const startedAt =
-      before?.startedAt ??
-      new Date(Math.max(session.createdAt.getTime(), first.at.getTime() - first.watchedMs));
+      before?.startedAt ?? new Date(Math.min(now.getTime(), Math.max(earliest, seen[0]! - first.watchedMs)));
     const told = reports.reduce((sum, report) => sum + report.watchedMs, 0);
     const passed = now.getTime() - (before?.updatedAt ?? session.createdAt).getTime();
     const time = watchedTime(
@@ -248,7 +253,7 @@ export class ProgressService implements WatchedEpisodesPort {
       reports.every(({ clientTs }) => isPlausible(clientTs, session, now)),
     );
     const watchedMs = (before?.watchedMs ?? 0) + time.watchedMs;
-    const endedAt = before?.endedAt && before.endedAt > last.at ? before.endedAt : last.at;
+    const endedAt = new Date(Math.max(before?.endedAt?.getTime() ?? 0, startedAt.getTime(), ...seen));
     const suspicionReason =
       before?.suspicionReason ?? (time.isImpossible && !before?.validViewAt ? 'IMPOSSIBLE_SPEED' : null);
     const isView =
@@ -260,7 +265,7 @@ export class ProgressService implements WatchedEpisodesPort {
     const audioLanguageCode =
       last.audioLanguage ?? before?.audioLanguageCode ?? session.audioLanguageCode ?? null;
     const data = {
-      endedAt: endedAt < startedAt ? startedAt : endedAt,
+      endedAt,
       watchedMs,
       endPositionMs: last.positionMs,
       audioLanguageCode,
@@ -320,9 +325,3 @@ export class ProgressService implements WatchedEpisodesPort {
 /** A clock outside of these limits is wrong: the report was made after its session began and before it arrived. */
 const isPlausible = (clientTs: string, { createdAt }: SessionFacts, now: Date): boolean =>
   Date.parse(clientTs) >= createdAt.getTime() && Date.parse(clientTs) <= now.getTime();
-
-/** The row remembers the moment of the last counted report. With a plausible clock everything up to it was sent before. */
-const isRepeated = (clientTs: string, session: SessionFacts, view: WatchHistory | null): boolean =>
-  view?.endedAt != null &&
-  Date.parse(clientTs) >= session.createdAt.getTime() &&
-  Date.parse(clientTs) <= view.endedAt.getTime();

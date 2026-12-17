@@ -17,7 +17,7 @@ import 'package:go_router/go_router.dart';
 import '../support/app_harness.dart';
 import '../support/fixtures.dart';
 
-/// Pages for tests only; the app has no tabs until their screens exist.
+/// Two areas with plain pages, so that the shell is tested without the screens and their calls.
 AppPages _twoAreas() {
   GoRoute page(String path, {List<RouteBase> routes = const []}) => GoRoute(
     path: path,
@@ -38,7 +38,11 @@ AppPages _twoAreas() {
         page('/discover', routes: [page('inner')]),
       ],
     },
-    standalone: [...AppPages.current.standalone, page('/series/:slug')],
+    standalone: [
+      for (final route in AppPages.current.standalone)
+        if (route is! GoRoute || route.path != '/series/:slug') route,
+      page('/series/:slug'),
+    ],
   );
 }
 
@@ -107,7 +111,9 @@ void main() {
       await app.stop();
     });
 
-    testWidgets('a page for accounts without a sign-in page is simply not there', (tester) async {
+    testWidgets('a page for accounts that has no screen yet is not there, also not behind a sign-in', (
+      tester,
+    ) async {
       final app = AppHarness(tester);
       await app.start();
       await app.go('/wallet');
@@ -117,7 +123,10 @@ void main() {
   });
 
   testWidgets('the server closes an old version', (tester) async {
-    final app = AppHarness(tester)..answers['GET /app-config'] = (426, 'APP_UPDATE_REQUIRED');
+    final app = AppHarness(tester);
+    for (final call in ['GET /app-config', 'GET /feed']) {
+      app.answers[call] = (426, 'APP_UPDATE_REQUIRED');
+    }
     await app.start();
     expect(app.location, AppPaths.updateRequired);
     expect(app.scope.read(appGateProvider), AppGate.updateRequired);
@@ -146,7 +155,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('Language'), findsWidgets);
+    expect(find.text('For You'), findsWidgets, reason: 'the app started');
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 30));
   });

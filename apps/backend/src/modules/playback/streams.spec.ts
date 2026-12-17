@@ -50,6 +50,17 @@ describe('one device (ARCHITECTURE 10.2)', () => {
     expect((await phone.call(playback.listStreams)).items).toMatchObject([
       { playbackSessionId: one.playbackSessionId },
     ]);
+    // Only the lease of episode 2 ended: the player may swipe forward to it again.
+    const sessions = await app.prisma.playbackSession.findMany({
+      where: { id: { in: [one.playbackSessionId, two.playbackSessionId] } },
+      select: { id: true, endedAt: true, leaseExpiresAt: true },
+    });
+    expect(sessions.map(({ endedAt }) => endedAt)).toEqual([null, null]);
+    expect(sessions.find(({ id }) => id === two.playbackSessionId)!.leaseExpiresAt <= app.clock.now()).toBe(
+      true,
+    );
+    await beat(phone, two);
+    await beat(phone, one);
     // The session also still renews its token.
     const renewed = await play(phone, title.episodes[0]!, { playbackSessionId: one.playbackSessionId });
     expect(renewed.playbackSessionId).toBe(one.playbackSessionId);

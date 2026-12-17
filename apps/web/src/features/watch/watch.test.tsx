@@ -1,5 +1,5 @@
 import type { AccessDecision, AccessResult } from '@platform/contracts';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { episodeId, episodePage, id, listItem, TITLES } from '../../../e2e/stub-catalog.mts';
 import { apiError, json, stubApi, type Call } from '../../../test/network';
@@ -53,7 +53,9 @@ describe('WatchScreen', () => {
   it('knows the reason from the resolver when the list of episodes does not load', async () => {
     const calls = server({ status: 'DENY', reason: 'GEO_BLOCKED' }, 'fails');
     open(11);
-    expect(await screen.findByTestId('app-locked-sheet')).toBeVisible();
+    const sheet = await screen.findByTestId('app-locked-sheet');
+    await waitFor(() => expect(sheet).toHaveTextContent('Not available in your current region.'));
+    expect(within(sheet).getByRole('button', { name: 'Close' })).toBeVisible();
     expect(tokens(calls)).toEqual([]);
   });
 
@@ -63,5 +65,36 @@ describe('WatchScreen', () => {
     await waitFor(() => expect(tokens(calls).length).toBeGreaterThan(0));
     expect(tokens(calls)[0]!.route).toContain(episodeId(SERIES, 1));
     expect(screen.queryByTestId('app-locked-sheet')).toBeNull();
+  });
+
+  it('names the tab after the episode on screen, also back at the first one', async () => {
+    server({ status: 'ALLOW', source: 'FREE', until: null });
+    open(1);
+    const panel = await screen.findByRole('complementary', { name: 'Episodes' });
+    await waitFor(() => expect(document.title).toBe('The Last Platform, episode 1 · DASTOVIA'));
+    fireEvent.click(within(panel).getByTestId('app-episode-2'));
+    await waitFor(() => expect(document.title).toBe('The Last Platform, episode 2 · DASTOVIA'));
+    expect(window.location.pathname).toMatch(/\/ep\/2$/);
+    fireEvent.click(within(panel).getByTestId('app-episode-1'));
+    await waitFor(() => expect(document.title).toBe('The Last Platform, episode 1 · DASTOVIA'));
+    expect(window.location.pathname).toMatch(/\/ep\/1$/);
+  });
+
+  it('does not claim a like it does not know, and shows the answer of the server', async () => {
+    const likes: string[] = [];
+    stubApi(({ route }) => {
+      if (route.includes('/like')) {
+        likes.push(route);
+        return json({ isLiked: true, likeCount: 421 });
+      }
+      return apiError('NOT_FOUND', 404);
+    });
+    open(1);
+    const like = screen.getAllByTestId('app-like')[0]!;
+    expect(like).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(like);
+    await waitFor(() => expect(like).toHaveAttribute('aria-pressed', 'true'));
+    expect(likes).toHaveLength(1);
+    expect(likes[0]).toMatch(new RegExp(`^PUT .*/episodes/${episodeId(SERIES, 1)}/like$`));
   });
 });

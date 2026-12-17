@@ -1,19 +1,26 @@
 # DASTOVIA — Next steps (exact, in order)
 
-_Last updated: 2026-12-17 (chief architect, after the collected requests)._
+_Last updated: 2026-12-18 (integrator of wave 1)._
 
-1. **Finish wave 1** (W1-1 to W1-6 of `docs/IMPLEMENTATION_PLAN.md`). Each package ends with its own tests. Uncommitted files in the module folders belong to the engineer of that package.
-2. **Integrate wave 1** (plan, section 2): register modules, jobs and publication checks, check that the 73 routes of wave 0 are bound, build the rollup per title (S-7).
-3. **Hook up what the collected requests prepared** (plan, section 9):
-   - S-10: a new series uses `defaultFreeEpisodeCount()` and `series.free_episode_count_auto`. Today it gets 10 free episodes.
-   - S-12: `media.setAssetFocus` and `focus` in the answers of the catalog. Then take both out of `route-plan.ts`.
-   - S-13: `node tool/generate.mjs` in `apps/mobile`, then `flutter analyze` and `flutter test`.
-   - S-9: split the packages named in the plan before wave 2 starts.
-4. **Green run of everything**: `npm run db:verify`, lint, typecheck and tests of all workspaces, web build, Android debug build. Two heavy commands at a time, through `node scripts/heavy.mjs`.
-5. **Review wave 1** with `docs/REVIEW_CHECKLISTS.md`, fix, commit, push.
-6. **Wave 2, money** (W2-1 to W2-6). Read BR-521, BR-627, BR-727, BR-728 and D-022 to D-029 first: they are new.
-7. **Brief 7, after the series** (D-031 to D-034; status per item in `production/STATUS.md`): run `python production/dp.py run production/jobs/rang-pepel/character-refs.json --free-only` and let a person pick; free only (D-032): no grant, pipelines C and D are not run. Make the benchmark plan local-only, then, once episodes 1 to 3 are cut and the GPU is free, run `production/benchmarks/2026-12-film/` for A and B-local (3 takes per scene, blind scoring); test a local Qwen for planning if the disk allows (keep 12 GB free), write the comparison report and pick the production mix.
-8. Waves 3, 4 and 5 in the order of the plan. The founder's list of things only he can do is section 10 of the plan.
+1. **Free the dev database port** (docs/BLOCKERS.md): the process that holds 54329 has to stop, then `npm run db:start`. Until then use a private cluster: `APP_DEV_PG_PORT=54381 node scripts/dev-db.mjs` from an empty folder, and `DATABASE_URL=postgresql://app:app_dev_only@localhost:54381/app_test` for the tests.
+2. **Finish the integration of wave 1** (plan section 2):
+   - `scripts/check-routes.mjs` and its CI step (the four rules of plan section 2), and bind or exempt `admin.listAuditLogs` and `studio.listProjects`, which wave-0 staff pages call.
+   - `analytics.rollup` for `series_stats_daily` and `episode_stats_daily` in `modules/analytics/series-stats.*` (S-7); discovery reads it.
+   - Handlers of `rights.expire` and `rights.warn` (K-010).
+   - VERSION_CONFLICT (K-011): the exact schema and contract change is in the W1-2 report; then `SeriesService.update` and `EpisodesService.update` compare and raise the version under their row lock, with a test of two parallel PATCH requests.
+   - Contract fields of K-015 (`isLiked`, `likeCount`, `freeEpisodeCount`), Arabic `errors.json`, `X-Install-Id` from the web.
+3. **Walk the Android app** on an emulator against the same API and demo catalogue (W1-6), with screenshots in `docs/progress/wave-1/`.
+4. **Wave 2, money** (W2-1 to W2-6). Read BR-521, BR-627, BR-727, BR-728 and D-022 to D-029 first. Split the packages of S-9 before it starts.
+5. **Brief 7, after the series** (D-031 to D-034; status per item in `production/STATUS.md`): character references, the free benchmark arms A and B-local once the GPU and the disk allow, the comparison report.
+6. Waves 3, 4 and 5 in the order of the plan. The founder's list of things only he can do is section 10 of the plan.
+
+## Walk of a wave (real Chrome, real API)
+
+From the repository root, with the database server running:
+
+1. `npm run build -w @platform/backend`, then in `apps/web` `npm run build:kit`.
+2. A database whose name ends with `_test`: `DATABASE_URL=.../app_w1_walk_test npm run db:setup` with `NODE_ENV=development` (the development legal texts open the registration), then the demo catalogue: `node apps/backend/dist/cli/content/demo.js C:/project/vyora-lab/kit-cinematic --clips C:/project/vyora-lab/episodes/rang-pepel --clips C:/project/vyora-lab/outputs/recipe` (README in `apps/backend/src/cli/content`).
+3. In `apps/web`: `ACCOUNT_DATABASE_URL=<that database> ACCOUNT_SERIES=<address part of a series as the site shows it, e.g. demo-the-name-on-the-will-gtep5r> REAL_API_ENV_DIR=<folder with the .env of the API> npx playwright test -c playwright.real.config.ts`. The screens land in `docs/progress/wave-1/`.
 
 ## Local setup (Windows, no Docker)
 

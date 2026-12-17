@@ -5,7 +5,8 @@ import { CacheService } from '../../kernel/cache/cache.service';
 import { Clock } from '../../kernel/clock/clock';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MediaAssetsService } from '../media/media-assets.service';
-import { CATALOG_TAG, disclosureOf, seriesTag } from './catalog.service';
+import { CATALOG_TAG, seriesTag } from './catalog.service';
+import { disclosureOf } from './episode-details';
 import type {
   CollectionView,
   EpisodeView,

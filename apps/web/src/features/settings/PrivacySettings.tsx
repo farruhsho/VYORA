@@ -11,6 +11,7 @@ import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { QueryView } from '@/features/account/QueryView';
 import { asAction } from '@/features/account/request';
 import { authPaths } from '@/features/auth/addresses';
+import { REFUSAL_KEY } from '@/features/auth/refusal';
 import { allows, useConsents } from '@/features/legal/useConsents';
 import { useI18n } from '@/i18n/provider';
 import { apiFor } from '@/lib/api/client';
@@ -98,6 +99,9 @@ function Choices() {
   );
 }
 
+/** What clearing leaves in place: the 24-hour block of the age gate (BR-1401) is a rule, not the visitor's data. */
+const kept = (key: string) => !key.startsWith('app_') || key === REFUSAL_KEY;
+
 /** GUEST-005: what a visitor without an account left behind, on the server and in this browser. */
 function ClearDevice() {
   const { t, path } = useI18n();
@@ -107,7 +111,7 @@ function ClearDevice() {
     mutationFn: () => api.auth.deleteGuestSession(),
     onSuccess: () => {
       for (const store of [localStorage, sessionStorage]) {
-        for (const key of Object.keys(store)) if (key.startsWith('app_')) store.removeItem(key);
+        for (const key of Object.keys(store)) if (!kept(key)) store.removeItem(key);
       }
       window.location.assign(path('/'));
     },

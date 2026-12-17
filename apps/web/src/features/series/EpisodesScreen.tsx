@@ -10,13 +10,10 @@ import { Input } from '@/components/ui/Input';
 import { routes } from '@/config/routes';
 import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
-import { EpisodesPanel } from './EpisodesPanel';
+import { EpisodesPanel, STILLS_UP_TO } from './EpisodesPanel';
 import { denialOf } from './SeriesScreen';
 import { useEpisodes } from './useEpisodes';
 import { useSeriesState } from './useSeriesActions';
-
-/** From here a long series needs a way to jump. */
-const LONG = 30;
 
 /** V09 as a page: every episode, a way to jump to one, and a switch for the watched ones. */
 export function EpisodesScreen({ series }: { series: SeriesDetails }) {
@@ -26,17 +23,26 @@ export function EpisodesScreen({ series }: { series: SeriesDetails }) {
   const [hideWatched, setHideWatched] = useState(false);
   const [wanted, setWanted] = useState('');
   const [missing, setMissing] = useState(false);
+  /** A new object for each jump, also to the same number: the panel opens its range, then the tile gets the focus. */
+  const [target, setTarget] = useState<{ number: number }>();
   const denied = denialOf(query.error);
   const { id } = series;
   useEffect(() => track('episode_list_open', { seriesId: id, source: 'page' }), [id]);
 
+  // The list decides whether the episode exists. Its tile may still be in another range: it is there after this render.
   const jump = (event: FormEvent) => {
     event.preventDefault();
-    const tile = document.querySelector<HTMLElement>(`[data-testid="app-episode-${Number(wanted)}"]`);
-    setMissing(!tile);
+    const number = Number(wanted);
+    const exists = query.data?.items.some((episode) => episode.number === number) ?? false;
+    setMissing(!exists);
+    if (exists) setTarget({ number });
+  };
+  useEffect(() => {
+    if (!target) return;
+    const tile = document.querySelector<HTMLElement>(`[data-testid="app-episode-${target.number}"]`);
     tile?.scrollIntoView({ block: 'center' });
     tile?.focus({ preventScroll: true });
-  };
+  }, [target]);
 
   return (
     <div className="pb-10">
@@ -58,7 +64,7 @@ export function EpisodesScreen({ series }: { series: SeriesDetails }) {
         )}
         {!denied && (
           <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-3">
-            {series.episodeCount > LONG && (
+            {series.episodeCount > STILLS_UP_TO && (
               <form onSubmit={jump} className="flex items-end gap-2" noValidate>
                 <FormField
                   label={t('viewer.goToEpisode')}
@@ -70,7 +76,7 @@ export function EpisodesScreen({ series }: { series: SeriesDetails }) {
                     type="number"
                   />
                 </FormField>
-                <Button type="submit" label={t('viewer.go')} disabled={!wanted} />
+                <Button type="submit" label={t('viewer.go')} disabled={!wanted || !query.data} />
               </form>
             )}
             <Switch checked={hideWatched} onChange={setHideWatched} label={t('viewer.hideWatched')} />
@@ -85,6 +91,7 @@ export function EpisodesScreen({ series }: { series: SeriesDetails }) {
           resume={state.data?.resume ?? null}
           denied={denied}
           everything={!hideWatched}
+          target={target}
         />
       </div>
     </div>

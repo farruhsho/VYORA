@@ -17,6 +17,7 @@ import { SessionsService } from '../auth/sessions.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { CatalogReadService } from '../catalog/catalog-read.service';
 import { lockStreams, ownerId, ownerOf, subjectOf, type Watcher } from './owner';
+import { CLOCK_TOLERANCE_MS } from './progress-rules';
 
 /** Where a session plays. Browsers send no install id, so there the network address has to do. */
 interface Place {
@@ -106,7 +107,7 @@ export class StreamsService {
         where: {
           ...ownerOf(actor),
           playbackSessionId: sessionId,
-          startedAt: { gte: session.createdAt },
+          startedAt: { gte: addMs(session.createdAt, -CLOCK_TOLERANCE_MS) },
         },
       }),
       this.prisma.watchProgress.findFirst({

@@ -1,14 +1,15 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { apiError, json, stubApi } from '../../../test/network';
+import { setOnline } from '../../../test/offline';
 import { renderApp } from '../../../test/render';
 import { SessionProvider } from '@/lib/session/provider';
 import { ViewerFrame } from './ViewerFrame';
 
-const visit = () =>
+const visit = (offline = false) =>
   renderApp(
     <SessionProvider hasSession={false} hasGuest={false} allowGuest>
-      <ViewerFrame>
+      <ViewerFrame offline={offline}>
         <h1>Catalog</h1>
       </ViewerFrame>
     </SessionProvider>,
@@ -43,5 +44,30 @@ describe('ViewerFrame', () => {
     );
     visit();
     expect(await screen.findByTestId('app-consent')).toBeVisible();
+  });
+
+  it('says that the network is gone, keeps the page, and takes the note back with the network', () => {
+    stubApi(() => new Promise<Response>(() => {}));
+    window.history.replaceState(null, '', '/en/series/the-last-platform-stub0001');
+    visit(true);
+    const region = screen.getByTestId('app-offline');
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toBeEmptyDOMElement();
+    setOnline(false);
+    expect(region).toHaveTextContent("You're offline");
+    expect(region).toHaveTextContent('Saving, following and opening episodes work again');
+    expect(screen.getByRole('heading', { name: 'Catalog' })).toBeVisible();
+    setOnline(true);
+    expect(region).toBeEmptyDOMElement();
+    window.history.replaceState(null, '', '/en');
+  });
+
+  it('leaves the note to the player, where a banner above would push the picture away', () => {
+    stubApi(() => new Promise<Response>(() => {}));
+    window.history.replaceState(null, '', '/en/series/the-last-platform-stub0001/ep/1');
+    setOnline(false);
+    visit(true);
+    expect(screen.queryByTestId('app-offline')).toBeNull();
+    window.history.replaceState(null, '', '/en');
   });
 });

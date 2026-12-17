@@ -175,7 +175,8 @@ class _ScrollIntoViewState extends State<_ScrollIntoView> {
     if (!mounted) return;
     final position = Scrollable.maybeOf(context, axis: Axis.horizontal)?.position;
     final box = context.findRenderObject();
-    if (position == null || box == null) return;
+    // A page under another one is not laid out; its tabs are scrolled when it shows again.
+    if (position == null || box is! RenderBox || !box.hasSize) return;
     unawaited(position.ensureVisible(box, alignment: 0.5, duration: duration, curve: AppEasings.standard));
   });
 

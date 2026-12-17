@@ -89,6 +89,7 @@ export const image = (view: ImageView | null): CatalogImage | null =>
     width: view.width,
     height: view.height,
     dominantColor: view.dominantColor,
+    focus: view.focus,
   };
 
 /** Only for episodes of `CatalogIndex.episodes`, which all have a position in the series. */

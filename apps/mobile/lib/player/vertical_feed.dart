@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 
+import '../core/language/app_language.dart';
 import '../theme/app_theme.dart';
 import '../ui/app_button.dart';
 import '../ui/app_feedback.dart';
@@ -14,6 +15,7 @@ import '../ui/app_labels.dart';
 import '../ui/app_media_cards.dart';
 import 'feed_controller.dart';
 import 'feed_item.dart';
+import 'locked_stage.dart';
 import 'playback_service.dart';
 import 'playback_session.dart';
 import 'player_controls.dart';
@@ -56,6 +58,7 @@ class VerticalFeed extends StatefulWidget {
     this.actions = const FeedActions(),
     this.topBar,
     this.isSeries = false,
+    this.autoplayNext = true,
     this.onNearEnd,
     super.key,
   });
@@ -70,6 +73,9 @@ class VerticalFeed extends StatefulWidget {
   /// The items are the episodes of one series: the next one starts by itself.
   final bool isSeries;
 
+  /// False when the person turned off the next episode by itself: the end shows only "Next episode".
+  final bool autoplayNext;
+
   /// Two items before the end: load the next page.
   final VoidCallback? onNearEnd;
 
@@ -81,6 +87,8 @@ class _VerticalFeedState extends State<VerticalFeed> {
   late final PageController _pages = PageController(initialPage: widget.controller.index);
   late final AppLifecycleListener _lifecycle;
   bool _isForeground = true;
+  bool _isFollowScheduled = false;
+  final _toldMissingAudio = <String>{};
 
   FeedController get _controller => widget.controller;
 
@@ -91,6 +99,7 @@ class _VerticalFeedState extends State<VerticalFeed> {
       onHide: () => _setForeground(false),
       onShow: () => _setForeground(true),
     );
+    _controller.addListener(_followController);
   }
 
   void _setForeground(bool value) {
@@ -98,8 +107,14 @@ class _VerticalFeedState extends State<VerticalFeed> {
     _updateVisibility();
   }
 
-  // Flutter switches tickers off for everything behind an opaque page and in tabs that are not shown.
-  void _updateVisibility() => _controller.setVisible(_isForeground && TickerMode.of(context));
+  // Flutter switches tickers off for everything behind an opaque page and in tabs that are not shown. Such a list gives its
+  // players to the page on top; the background only pauses it.
+  void _updateVisibility() {
+    final isShown = TickerMode.of(context);
+    _controller
+      ..setShown(isShown)
+      ..setVisible(_isForeground && isShown);
+  }
 
   @override
   void didChangeDependencies() {
@@ -108,10 +123,49 @@ class _VerticalFeedState extends State<VerticalFeed> {
   }
 
   @override
+  void didUpdateWidget(VerticalFeed old) {
+    super.didUpdateWidget(old);
+    if (old.controller == widget.controller) return;
+    old.controller.removeListener(_followController);
+    widget.controller.addListener(_followController);
+    _updateVisibility();
+    _followController();
+  }
+
+  @override
   void dispose() {
+    _controller.removeListener(_followController);
     _lifecycle.dispose();
     _pages.dispose();
     super.dispose();
+  }
+
+  /// The controller can also move by itself, for example to an episode chosen in a sheet: the page follows it after the
+  /// frame, because a jump scrolls and must not happen during a build.
+  void _followController() {
+    if (_isFollowScheduled) return;
+    _isFollowScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _isFollowScheduled = false;
+      if (!mounted) return;
+      if (_pages.hasClients && _pages.page?.round() != _controller.index) {
+        _pages.jumpToPage(_controller.index);
+      }
+      _tellMissingAudio();
+    });
+  }
+
+  /// SCREENS V10 (J-15 F1): the episode lacks the preferred audio and plays in the original; the toast says why, once.
+  void _tellMissingAudio() {
+    final session = _controller.currentSession;
+    final language = session?.grant?.missingAudioLanguage;
+    if (session == null || language == null || !TickerMode.getNotifier(context).value) return;
+    if (!_toldMissingAudio.add(session.episodeId)) return;
+    final name = AppLanguage.values
+        .where((known) => known.locale.languageCode == language.split('-').first)
+        .firstOrNull
+        ?.nativeName;
+    AppToasts.show(context, AppToast(context.l10n.playerAudioMissing(name ?? language)));
   }
 
   void _pageChanged(int index) {
@@ -182,6 +236,7 @@ class _VerticalFeedState extends State<VerticalFeed> {
         isMuted: _controller.isMuted,
         isPaused: _controller.isPaused,
         isSeries: widget.isSeries,
+        autoplayNext: widget.autoplayNext,
         actions: widget.actions,
         lockedBuilder: widget.lockedBuilder,
         onTogglePlay: _controller.togglePlay,
@@ -204,6 +259,7 @@ class FeedPage extends StatelessWidget {
     required this.isSeries,
     required this.actions,
     required this.lockedBuilder,
+    this.autoplayNext = true,
     required this.onTogglePlay,
     required this.onToggleMute,
     required this.onRetry,
@@ -218,6 +274,7 @@ class FeedPage extends StatelessWidget {
   final bool isMuted;
   final bool isPaused;
   final bool isSeries;
+  final bool autoplayNext;
   final FeedActions actions;
   final Widget Function(BuildContext context, PlayerItem item) lockedBuilder;
   final VoidCallback onTogglePlay;
@@ -264,34 +321,18 @@ class FeedPage extends StatelessWidget {
     final phase = session?.phase;
     final isLocked = !item.isOpen || phase == PlaybackPhase.locked;
     final engine = session?.engine;
+    if (isLocked) {
+      return LockedStage(
+        key: ValueKey('locked-${item.episodeId}'),
+        item: item,
+        sheet: lockedBuilder(context, item),
+      );
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
         AppPicture(image: item.image, color: item.color ?? t.bgCanvas),
-        if (isLocked) ...[
-          ColoredBox(color: t.lockedEpisodeScrim),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                  AppSpacing.s4,
-                  AppSpacing.s16,
-                  AppSpacing.s4,
-                  AppSpacing.s4,
-                ),
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  padding: const EdgeInsets.all(AppComponentSizes.lockedEpisodePanelPadding),
-                  decoration: BoxDecoration(
-                    color: t.lockedEpisodePanelBg,
-                    borderRadius: BorderRadius.circular(AppComponentSizes.lockedEpisodePanelRadius),
-                  ),
-                  child: lockedBuilder(context, item),
-                ),
-              ),
-            ),
-          ),
-        ] else if (engine != null)
+        if (engine != null)
           _Playing(page: this, engine: engine, session: session!, withRail: withRail)
         else if (phase == PlaybackPhase.streamLimit)
           _Problem(page: this, session: session!)
@@ -369,13 +410,23 @@ class _PlayingState extends State<_Playing> {
   int? _countdown;
   Timer? _countdownTimer;
 
+  /// The rating mark is strong for the first seconds of each viewing, then quiet (B-08).
+  Timer? _ratingTimer;
+  bool _isRatingQuiet = false;
+
   FeedPage get _page => widget.page;
 
   @override
   void initState() {
     super.initState();
     widget.engine.state.addListener(_stateChanged);
+    _startRatingTimer();
     _startAutohide();
+  }
+
+  void _startRatingTimer() {
+    if (!widget.engine.state.value.isPlaying || _ratingTimer != null) return;
+    _ratingTimer = Timer(RatingMark.loudFor, () => setState(() => _isRatingQuiet = true));
   }
 
   @override
@@ -397,17 +448,19 @@ class _PlayingState extends State<_Playing> {
     widget.engine.state.removeListener(_stateChanged);
     _autohide?.cancel();
     _countdownTimer?.cancel();
+    _ratingTimer?.cancel();
     super.dispose();
   }
 
   bool _wasEnded = false;
 
   void _stateChanged() {
+    _startRatingTimer();
     final isEnded = widget.engine.state.value.isEnded;
     if (isEnded == _wasEnded) return;
     _wasEnded = isEnded;
     if (!isEnded) return _stopCountdown();
-    final mayStart = _page.isSeries && _page.isCurrent && _page.onNext != null;
+    final mayStart = _page.isSeries && _page.autoplayNext && _page.isCurrent && _page.onNext != null;
     if (!mayStart || MediaQuery.disableAnimationsOf(context) || MediaQuery.accessibleNavigationOf(context)) {
       return;
     }
@@ -495,6 +548,8 @@ class _PlayingState extends State<_Playing> {
                   ),
                 ),
               ),
+            if (_page.item.rating case final rating? when rating.isNotEmpty)
+              RatingMark(rating: rating, isQuiet: state.isPlaying && _isRatingQuiet),
             if (state.isBuffering && !_page.isPaused) const Center(child: PlayerSpinner()),
             if (state.isEnded && _page.onNext != null)
               Center(child: _nextCard(context))
@@ -812,6 +867,71 @@ class FeedCaption extends StatelessWidget {
             style: context.text.bodyMd.copyWith(color: t.playerText),
           ),
       ],
+    );
+  }
+}
+
+/// The age rating in the corner of the frame for as long as the film runs (BR-1402, B-08): its box is 30.5 % of the width and
+/// 16.5 % of the height, which is 5 % of any frame. Strong for the first seconds and while paused, then quiet.
+class RatingMark extends StatelessWidget {
+  const RatingMark({required this.rating, required this.isQuiet, super.key});
+
+  final String rating;
+  final bool isQuiet;
+
+  static const loudFor = Duration(seconds: 6);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final top = MediaQuery.paddingOf(context).top + AppSizes.topbarHeight + AppSpacing.s1;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth * 0.305;
+        final height = constraints.maxHeight * 0.165;
+        final fontSize = [
+          constraints.maxWidth * 0.13,
+          constraints.maxHeight * 0.075,
+        ].reduce((a, b) => a < b ? a : b);
+        return Stack(
+          children: [
+            PositionedDirectional(
+              start: AppSpacing.s3,
+              top: top,
+              child: IgnorePointer(
+                child: Semantics(
+                  label: context.l10n.ratingMark(rating),
+                  child: AnimatedOpacity(
+                    opacity: isQuiet ? 0.4 : 0.9,
+                    duration: AppMotion.adaptive(context, AppDurations.slow),
+                    child: Container(
+                      width: width,
+                      height: height,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        border: Border.all(color: t.playerText, width: 2),
+                        borderRadius: BorderRadius.circular(AppRadii.md),
+                      ),
+                      child: ExcludeSemantics(
+                        child: Text(
+                          rating,
+                          textDirection: TextDirection.ltr,
+                          style: context.text.numericLg.copyWith(
+                            color: t.playerText,
+                            fontSize: fontSize,
+                            height: 1,
+                            shadows: const [Shadow(color: Color(0xB3000000), blurRadius: 3)],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

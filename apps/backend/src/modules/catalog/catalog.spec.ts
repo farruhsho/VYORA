@@ -7,6 +7,7 @@ import { EPISODE_DIRECTORY, type EpisodeDirectoryPort } from '../media/media.typ
 import { CatalogModule } from './catalog.module';
 import { CatalogReadService } from './catalog-read.service';
 import { CatalogService } from './catalog.service';
+import { PublicationChecks } from './catalog.types';
 import { publishTitle } from './published-title.fixture-spec';
 
 const { admin } = routes;
@@ -338,15 +339,23 @@ describe('episodes', () => {
   });
 
   it('cannot be submitted while nobody can check the gates', async () => {
-    // This file runs without the studio. A missing check must never read as "nothing to complain about".
+    // The application registers the studio, which checks the gates. Here the catalogue runs with an empty set of
+    // checks, as if the studio were missing. A missing check must never read as "nothing to complain about".
     const { id: seriesId } = await newSeries(manager);
     const { id } = await newEpisode(manager, seriesId, 1);
-    const blockers = app.asSystem(() =>
-      app.prisma.inTransaction((tx) => app.get(CatalogService).publicationBlockers(tx, id)),
-    );
-    await expect(blockers).rejects.toThrow('"gates" is not registered');
-    const { status } = await manager.client.send(admin.submitEpisode, { params: { episodeId: id } });
-    expect(status).toBe(500);
+    const catalog = app.get(CatalogService) as unknown as { checks: PublicationChecks };
+    const registered = catalog.checks;
+    catalog.checks = new PublicationChecks();
+    try {
+      const blockers = app.asSystem(() =>
+        app.prisma.inTransaction((tx) => app.get(CatalogService).publicationBlockers(tx, id)),
+      );
+      await expect(blockers).rejects.toThrow('"gates" is not registered');
+      const { status } = await manager.client.send(admin.submitEpisode, { params: { episodeId: id } });
+      expect(status).toBe(500);
+    } finally {
+      catalog.checks = registered;
+    }
     expect(await app.prisma.episode.findUniqueOrThrow({ where: { id } })).toMatchObject({
       status: 'DRAFT',
     });

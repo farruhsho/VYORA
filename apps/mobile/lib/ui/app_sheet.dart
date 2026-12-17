@@ -23,30 +23,26 @@ Future<T?> showAppSheet<T>(
     return isOverVideo ? MediaTheme(child: sheet) : sheet;
   }
 
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
   if (context.isWide) {
-    return showGeneralDialog<T>(
-      context: context,
-      barrierDismissible: dismissible,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: context.tokens.overlayScrim,
-      transitionDuration: AppMotion.adaptive(context, AppDurations.moderate),
-      transitionBuilder: (context, animation, _, child) {
-        final towardsEnd = Directionality.of(context) == TextDirection.ltr ? 1.0 : -1.0;
-        return SlideTransition(
-          position: Tween(begin: Offset(towardsEnd, 0), end: Offset.zero).animate(
-            CurvedAnimation(parent: animation, curve: AppEasings.enter, reverseCurve: AppEasings.standard.flipped),
+    return navigator.push(
+      _SideSheetRoute<T>(
+        reduceMotion: MediaQuery.disableAnimationsOf(context),
+        barrierDismissible: dismissible,
+        barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+        barrierColor: context.tokens.overlayScrim,
+        pageBuilder: (context, _, _) => Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: SizedBox(
+            width: 440,
+            height: double.infinity,
+            child: themes.wrap(panel(context, fromSide: true)),
           ),
-          child: child,
-        );
-      },
-      pageBuilder: (context, _, _) => Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: SizedBox(width: 440, height: double.infinity, child: panel(context, fromSide: true)),
+        ),
       ),
     );
   }
-  final navigator = Navigator.of(context, rootNavigator: true);
-  final themes = InheritedTheme.capture(from: context, to: navigator.context);
   return navigator.push(
     AppSheetRoute<T>(
       reduceMotion: MediaQuery.disableAnimationsOf(context),
@@ -139,4 +135,37 @@ class AppSheetPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// From the side on wide screens: in 280 ms `enter`, out 200 ms with `standard` played backwards (QUALITY_BAR). Reduced motion
+/// fades in 100 ms instead.
+class _SideSheetRoute<T> extends RawDialogRoute<T> {
+  _SideSheetRoute({
+    required this.reduceMotion,
+    required super.pageBuilder,
+    required super.barrierDismissible,
+    required super.barrierLabel,
+    required super.barrierColor,
+  }) : super(
+         transitionDuration: reduceMotion ? AppDurations.fadeReduced : AppDurations.moderate,
+         transitionBuilder: (context, animation, _, child) {
+           if (reduceMotion) return FadeTransition(opacity: animation, child: child);
+           final towardsEnd = Directionality.of(context) == TextDirection.ltr ? 1.0 : -1.0;
+           return SlideTransition(
+             position: Tween(begin: Offset(towardsEnd, 0), end: Offset.zero).animate(
+               CurvedAnimation(
+                 parent: animation,
+                 curve: AppEasings.enter,
+                 reverseCurve: AppEasings.standard.flipped,
+               ),
+             ),
+             child: child,
+           );
+         },
+       );
+
+  final bool reduceMotion;
+
+  @override
+  Duration get reverseTransitionDuration => reduceMotion ? AppDurations.fadeReduced : AppDurations.base;
 }

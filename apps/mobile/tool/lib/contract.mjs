@@ -358,7 +358,7 @@ function emitUnion(type) {
 }
 
 function emitApi(operations) {
-  const out = [HEAD, "import 'dart:typed_data';\n\nimport '../core/api/api_route.dart';\nimport '../core/api/json.dart';\nimport 'models.g.dart';\n"];
+  const out = [HEAD, "import '../core/api/api_route.dart';\nimport '../core/api/json.dart';\nimport 'models.g.dart';\n"];
   out.push(`/// Every route a viewer app may call, grouped like the contract: \`api.playback.reportProgress(...)\`.
 final class Api {
   const Api(this._caller);
@@ -374,6 +374,8 @@ ${operations.map(([domain]) => `  ${pascal(domain)}Api get ${domain} => ${pascal
     for (const op of list) out.push(emitOperation(op));
     out.push('}\n');
   }
+  // Only routes that send files use bytes; the viewer's routes may have none.
+  if (out.some((part) => part.includes('Uint8List'))) out[1] = `import 'dart:typed_data';\n\n${out[1]}`;
   return out.join('\n');
 }
 

@@ -33,6 +33,8 @@ export interface ClipOptions {
   /** Source filter of the picture. */
   picture?: string;
   hasSound?: boolean;
+  /** The sound starts this much later than the picture. */
+  soundDelayMs?: number;
   kbps?: number;
   /** Puts the index to the front, as exports for streaming do. */
   isStreamable?: boolean;
@@ -59,6 +61,7 @@ export class Clips {
     rate = 30,
     picture = 'testsrc2',
     hasSound = true,
+    soundDelayMs = 0,
     kbps = 2000,
     isStreamable = false,
   }: ClipOptions = {}): Promise<Buffer> {
@@ -66,6 +69,7 @@ export class Clips {
     const file = this.name('mp4');
     await ffmpeg(
       ...['-v', 'error', '-f', 'lavfi', '-i', `${picture}${separator}size=${width}x${height}:rate=${rate}`],
+      ...(hasSound && soundDelayMs > 0 ? ['-itsoffset', String(soundDelayMs / 1000)] : []),
       ...(hasSound ? ['-f', 'lavfi', '-i', SOUND(220)] : []),
       ...['-t', String(seconds), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p'],
       ...['-b:v', `${kbps}k`, '-minrate', `${kbps}k`, '-maxrate', `${kbps}k`, '-bufsize', `${kbps}k`],

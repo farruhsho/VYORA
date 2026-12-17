@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
 import { localeFromSegment, LOCALES, splitLocale } from '@/i18n/locales';
+import { catalogMetadata } from './catalogPage';
 import { serializeJsonLd } from './JsonLd';
 import { pageMetadata, rootMetadata } from './metadata';
 
@@ -36,6 +37,21 @@ describe('pageMetadata', () => {
   it('adds the public name once', () => {
     expect(rootMetadata().title).toMatchObject({ template: `%s · ${BRAND.name}` });
   });
+});
+
+it('keeps catalog pages out of search until the index gate can pass them, with their own address', () => {
+  const page = catalogMetadata({
+    locale: ru,
+    path: '/series/the-letter-ab12cd',
+    title: 'The letter',
+    description: null,
+    image: { url: 'https://media.example.com/p.webp', width: 720, height: 1280, dominantColor: null },
+  });
+  expect(page.robots).toEqual({ index: false, follow: true });
+  expect(page.alternates?.canonical).toBe('https://www.example.com/ru/series/the-letter-ab12cd');
+  expect(page.openGraph?.images).toEqual([
+    { url: 'https://media.example.com/p.webp', width: 720, height: 1280, alt: 'The letter' },
+  ]);
 });
 
 it('JSON-LD cannot leave its script block', () => {

@@ -109,14 +109,15 @@ function Form({ config, next, reason }: { config: AuthConfig; next: string; reas
     ...asForm,
     onError: (error) => {
       if (isCode(error, 'REGISTRATION_REFUSED')) rememberRefusal();
-      if (isCode(error, 'PASSWORD_REJECTED')) {
-        setStep(0);
-        focusFirstError(form.current);
-      }
+      if (isCode(error, 'PASSWORD_REJECTED')) setStep(0);
     },
   });
 
   const refusal = passwordRefusal(t, register.error);
+  // After the commit that marks the field, and after the step heading took the focus if that came first.
+  useEffect(() => {
+    if (refusal) focusFirstError(form.current);
+  }, [refusal]);
   const problems: (string | boolean | undefined)[][] = [
     [!isEmail(email) && t('auth.emailInvalid'), newPasswordError(t, password, config.password)],
     [!birthMonthOf(birth)],
@@ -280,7 +281,7 @@ function Section({
     if (
       isCurrent &&
       !seen.current &&
-      !heading.current?.parentElement?.querySelector('[aria-invalid="true"]')
+      !heading.current?.closest('section')?.querySelector('[aria-invalid="true"]')
     ) {
       heading.current?.focus();
     }

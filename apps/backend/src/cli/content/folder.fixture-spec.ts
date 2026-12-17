@@ -34,6 +34,11 @@ export class ImportFolder {
     await writeFile(file, content);
   }
 
+  /** Another cut of an episode, as a producer delivers it after a correction. */
+  async video(name: string, seconds: number): Promise<void> {
+    await this.write(name, await this.clips.video({ seconds }));
+  }
+
   manifest(manifest: unknown): Promise<void> {
     return this.write(MANIFEST_FILE, JSON.stringify(manifest, null, 2));
   }
@@ -60,7 +65,7 @@ export const MANIFEST: ManifestInput = {
     slug: 'the-last-door',
     contentType: 'SERIES',
     originalLanguage: 'ru',
-    freeEpisodeCount: 1,
+    freeEpisodeCount: 2,
     rating: 'AGE_13',
     isAiGenerated: true,
     translations: {

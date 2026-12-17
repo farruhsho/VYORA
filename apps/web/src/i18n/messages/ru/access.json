@@ -24,7 +24,7 @@
   "coinDebt": "Долг: {coins}",
   "walletReview": "Кошелёк на проверке",
   "balanceError": "Баланс недоступен",
-  "lockedTitle": "Серия {n, number} закрыта",
+  "lockedTitle": "Серия\u00a0{n, number} закрыта",
   "lockedPremiumOnly": "Этот сериал доступен с Премиумом.",
   "lockedEarly": "С Премиумом можно смотреть уже сейчас. За монеты и рекламу серия откроется {date}.",
   "unlockFor": "Открыть за {coins}",
@@ -59,7 +59,7 @@
   "film": "Фильм",
   "guestPrice": "С аккаунтом: {way, select, both {{coins} или одна реклама} coins {{coins}} other {одна реклама}}",
   "unavailableFilm": "Этот фильм недоступен",
-  "openEpisode": "Открыть серию {n, number}",
+  "openEpisode": "Открыть серию\u00a0{n, number}",
   "openFilm": "Открыть фильм",
   "unlockForever": "Открывается навсегда. На балансе останется: {coins}",
   "keepsProgress": "Прогресс с этого устройства сохранится",
@@ -67,5 +67,6 @@
   "noWayYetFilm": "Открыть этот фильм пока нельзя.",
   "backToSeries": "Все серии",
   "backToFilm": "О фильме",
-  "rating": "Возрастное ограничение {sign}"
+  "rating": "Возрастное ограничение {sign}",
+  "offline": "Вы не в сети. Способы открыть серию вернутся вместе с сетью."
 }

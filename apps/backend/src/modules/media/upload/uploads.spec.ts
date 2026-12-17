@@ -331,6 +331,39 @@ describe('uploads', () => {
       expect(response.headers.get('content-type')).toBe('image/webp');
       expect(response.headers.get('cache-control')).toContain('immutable');
     });
+
+    it('carry the place of the face once somebody marked it', async () => {
+      const asset = await test.upload(creator.client, 'IMAGE', await clips.picture());
+      const assets = test.app.get(MediaAssetsService);
+      expect(asset.focus).toBeNull();
+      expect((await assets.images([asset.id])).get(asset.id)?.focus).toBeNull();
+
+      const focus = { head: 0.12, brows: 0.2, lips: 0.31, chin: 0.36 };
+      await test.app.prisma.mediaAsset.update({ where: { id: asset.id }, data: { focus } });
+      await expect(
+        creator.client.call(media.getAsset, { params: { assetId: asset.id } }),
+      ).resolves.toMatchObject({
+        focus,
+      });
+      expect((await assets.images([asset.id])).get(asset.id)?.focus).toEqual(focus);
+
+      // The views read the mark as it is stored, because the database keeps only marks from the head down.
+      const upsideDown = test.app.prisma.mediaAsset.update({
+        where: { id: asset.id },
+        data: { focus: { head: 0.4, chin: 0.2 } },
+      });
+      await expect(upsideDown).rejects.toThrow('ck_media_assets_focus');
+    });
+
+    it('are the only files with a place of the face', async () => {
+      const asset = await test.upload(creator.client, 'SUBTITLE', captions([[0, 1, 'Hello']]));
+      expect(asset).not.toHaveProperty('focus');
+      const marked = test.app.prisma.mediaAsset.update({
+        where: { id: asset.id },
+        data: { focus: { head: 0.1 } },
+      });
+      await expect(marked).rejects.toThrow('ck_media_assets_focus');
+    });
   });
 
   describe('files of other people', () => {

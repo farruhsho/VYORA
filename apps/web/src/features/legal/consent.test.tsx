@@ -1,9 +1,11 @@
 import type { ConsentState } from '@platform/contracts';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, stubApi, type Call } from '../../../test/network';
 import { person, renderAs } from '../account/testing';
+import { REFUSAL_KEY } from '../auth/refusal';
 import { PrivacySettings } from '../settings/PrivacySettings';
+import { AcceptDocuments } from './AcceptDocuments';
 import { ConsentPrompt } from './ConsentPrompt';
 import { allows } from './useConsents';
 
@@ -116,5 +118,56 @@ describe('PrivacySettings', () => {
         { purpose: 'DO_NOT_SELL_SHARE', granted: false },
       ],
     });
+  });
+  it('clears what a guest left on this device, but not the closed age gate (BR-1401)', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    const until = String(Date.now() + 86_400_000);
+    localStorage.setItem(REFUSAL_KEY, until);
+    localStorage.setItem('app_feed_position', '4');
+    sessionStorage.setItem('app_last_series', 'x');
+    localStorage.setItem('other_site_key', 'kept');
+    const calls = stubApi(({ route }) => (route.startsWith('DELETE') ? json(null, 204) : json(state(false))));
+    try {
+      renderAs(null, <PrivacySettings />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Clear data on this device' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Clear the data on this device?' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Clear data on this device' }));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('/en'));
+      expect(calls.map(({ route }) => route)).toContain('DELETE /api/v1/guest-sessions/current');
+      expect(localStorage.getItem('app_feed_position')).toBeNull();
+      expect(sessionStorage.getItem('app_last_series')).toBeNull();
+      expect(localStorage.getItem(REFUSAL_KEY)).toBe(until);
+      expect(localStorage.getItem('other_site_key')).toBe('kept');
+    } finally {
+      localStorage.clear();
+      sessionStorage.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('AcceptDocuments', () => {
+  it('says in words what is missing, sends nothing until the box is ticked, then the exact versions', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    const calls = stubApi(() => json({}));
+    const documents = [{ docType: 'TERMS' as const, version: '2.0', blocking: true }];
+    renderAs(
+      person({ pendingDocuments: documents }),
+      <AcceptDocuments documents={documents} next="/en/my-list" />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Accept and continue' }));
+    const box = screen.getByRole('checkbox', { name: /^I accept the Terms of Service/ });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tick the box to continue.');
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(writes(calls)).toEqual([]);
+    fireEvent.click(box);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept and continue' }));
+    await waitFor(() =>
+      expect(writes(calls)).toEqual([{ documents: [{ docType: 'TERMS', version: '2.0' }], locale: 'en-US' }]),
+    );
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/en/my-list'));
   });
 });

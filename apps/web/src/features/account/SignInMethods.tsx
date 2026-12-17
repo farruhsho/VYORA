@@ -51,18 +51,17 @@ export function SignInMethods({ security }: { security: SecurityOverview }) {
                   : t('account.passwordSet')}
             </p>
           </div>
-          <Button size="sm" label={t('account.passwordChange')} href={path('/settings/account#password')} />
+          <Button label={t('account.passwordChange')} href={path('/settings/account#password')} />
         </li>
         {security.linkedAccounts.map(({ provider, email, linkedAt }) => (
           <li key={provider} className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 py-3">
             <div className="min-w-0 flex-1">
               <p className="text-body-md">{PROVIDER[provider]}</p>
-              <p className="text-body-sm break-words text-fg-muted">
+              <p className="text-body-sm [overflow-wrap:anywhere] text-fg-muted">
                 {email ?? t('account.linkedSince', { date: format.date(linkedAt) })}
               </p>
             </div>
             <Button
-              size="sm"
               label={t('account.unlink')}
               ariaLabel={t('account.unlinkOf', { provider: PROVIDER[provider] })}
               loading={unlink.isPending && unlink.variables === provider}

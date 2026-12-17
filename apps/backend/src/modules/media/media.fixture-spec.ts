@@ -1,6 +1,5 @@
 import { routes, type MediaAsset, type UploadKind } from '@platform/contracts';
 import { Injectable, Module } from '@nestjs/common';
-import { NestApplication } from '@nestjs/core';
 import { createHash, randomUUID } from 'node:crypto';
 import { TestApp, type SignedIn, type TestAppOptions, type TestClient } from '../../../test/harness';
 import type { DomainEvents } from '../../kernel/events/domain-events';
@@ -141,13 +140,8 @@ export class MediaTestApp {
   private constructor(readonly app: TestApp) {}
 
   static async start({ imports = [], ...options }: TestAppOptions = {}): Promise<MediaTestApp> {
-    const restore = keepApiPrefix();
-    try {
-      const all = [MediaModule, RightsModule, ModulesAbove, ...imports];
-      return new MediaTestApp(await TestApp.start({ ...options, imports: all }));
-    } finally {
-      restore();
-    }
+    const all = [MediaModule, RightsModule, ModulesAbove, ...imports];
+    return new MediaTestApp(await TestApp.start({ ...options, imports: all }));
   }
 
   close(): Promise<void> {
@@ -272,25 +266,6 @@ export class MediaTestApp {
       subtitles: source.subtitles.map((track) => ({ ...track, url: here(track.url) })),
     };
   }
-}
-
-/**
- * `http-app.ts` takes every path below `media/` out of `/api/v1`, and with the gate also the contract routes such as
- * `/media/uploads`. Only the gate and signed downloads belong outside. Remove this when `http-app.ts` says so itself.
- */
-function keepApiPrefix(): () => void {
-  const original = NestApplication.prototype.setGlobalPrefix;
-  const spy = jest.spyOn(NestApplication.prototype, 'setGlobalPrefix').mockImplementation(function (
-    this: NestApplication,
-    prefix,
-    options,
-  ) {
-    const exclude = (options?.exclude ?? []).flatMap((item) =>
-      item === 'media/{*path}' ? ['media/v1/{*path}', 'media/public/{*path}', 'media/download'] : [item],
-    );
-    return original.call(this, prefix, { ...options, exclude });
-  });
-  return () => spy.mockRestore();
 }
 
 export async function fetchText(url: string): Promise<string> {

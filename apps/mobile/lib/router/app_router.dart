@@ -33,6 +33,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       if (state.uri.path == '/') return pages.start;
+      // An address without a screen shows "not available"; asking for a sign-in first would lead nowhere.
+      if (!exists(state.uri.toString())) return null;
       final target = guardRoute(
         state.uri,
         gate: ref.read(appGateProvider),

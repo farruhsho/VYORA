@@ -305,18 +305,25 @@ on(catalog.getFeed, ({ query, caller }) => {
     [3, 9],
     [4, 1],
   ];
-  const items = order.map(([n, number]): FeedItem => {
+  // An episode this person left in the middle comes first, as the real feed does (BR-905).
+  const last = [...person.watched.keys()].at(-1);
+  const left = last === undefined ? undefined : episodeOf(last);
+  const resume = left && resumeOf(caller, left.title);
+  const going = resume?.reason === 'CONTINUE' ? resume : undefined;
+  if (left && going) order.unshift([left.title.n, going.number]);
+  const items = order.map(([n, number], position): FeedItem => {
     const title = TITLES[n]!;
     const series = card(title, query.locale);
     const episode = ref(title, number, query.locale);
     const access = accessState(title, number);
+    const continues = position === 0 && going !== undefined;
     return {
-      kind: access.canWatch ? 'VIDEO' : 'LOCKED',
+      kind: continues ? 'CONTINUE' : access.canWatch ? 'VIDEO' : 'LOCKED',
       series,
       episode: { ...episode, isTrailer: false },
       caption: inLocale(title.synopsis, query.locale),
       access,
-      resumePositionMs: null,
+      resumePositionMs: continues ? going.positionMs : null,
       nextEpisodeNumber: number < title.episodes ? number + 1 : null,
       likeCount: 420 + n,
       isLiked: person.likes.has(episode.id),

@@ -87,11 +87,11 @@ function Identity({ me }: { me: Me }) {
     <header className="flex flex-wrap items-center gap-x-6 gap-y-4">
       <Avatar name={me.displayName} size="xl" />
       <div className="min-w-0 flex-1 basis-60">
-        <h1 className="type-display-md break-words" dir="auto">
+        <h1 className="type-display-md [overflow-wrap:anywhere]" dir="auto">
           {me.displayName}
         </h1>
         {me.email && (
-          <p className="mt-1 text-body-md break-words text-fg-muted">
+          <p className="mt-1 text-body-md [overflow-wrap:anywhere] text-fg-muted">
             <bdi>{me.email}</bdi>
           </p>
         )}

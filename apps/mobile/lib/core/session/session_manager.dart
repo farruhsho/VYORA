@@ -108,11 +108,8 @@ final class SessionManager extends ValueNotifier<SessionState> implements ApiCre
     }
   }
 
-  SessionGuest _asGuest(String id, {ApiErrorCode? endedBecause}) => SessionGuest(
-    id,
-    endedBecause: endedBecause,
-    isSignInUnreadable: _unreadable.contains(_accountKey),
-  );
+  SessionGuest _asGuest(String id, {ApiErrorCode? endedBecause}) =>
+      SessionGuest(id, endedBecause: endedBecause, isSignInUnreadable: _unreadable.contains(_accountKey));
 
   /// After the key store gave no answer: asks once more, when the person wants it and when the app comes back to the
   /// front. True when it answered.

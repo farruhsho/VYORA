@@ -35,13 +35,16 @@ final _connectionProvider = Provider<({SessionManager session, Api api, Stream<A
   final start = ref.watch(startValuesProvider);
   final install = InstallIdentity(secure: start.secureStore, local: start.localStore);
   final failures = StreamController<ApiException>.broadcast(sync: true);
+  // Kept here, because calls that started before a dispose may still ask for it.
+  var language = ref.read(languageProvider).code;
+  ref.listen(languageProvider, (_, next) => language = next.code);
   late final Api api;
   final session = SessionManager(
     secure: start.secureStore,
     install: install,
     errors: start.errors,
     auth: () => api.auth,
-    uiLocale: () => ref.read(languageProvider).code,
+    uiLocale: () => language,
   );
   final client = ApiClient(
     baseUrl: start.environment.apiBaseUrl,
@@ -51,9 +54,9 @@ final _connectionProvider = Provider<({SessionManager session, Api api, Stream<A
       ApiHeaders.clientPlatform: _clientPlatform,
       ApiHeaders.appVersion: start.appVersion,
       ApiHeaders.installId: await install.id,
-      'Accept-Language': ref.read(languageProvider).code,
+      'Accept-Language': language,
     },
-    onFailure: failures.add,
+    onFailure: (error) => failures.isClosed ? null : failures.add(error),
     onCall: start.environment.isDev
         ? (route, status, took) => debugPrint('[api] $route $status ${took.inMilliseconds} ms')
         : null,
@@ -87,11 +90,13 @@ final onlineProvider = NotifierProvider<ValueMirror<bool>, bool>(
 );
 
 final progressQueueProvider = Provider<ProgressQueue>((ref) {
+  final api = ref.watch(apiProvider);
+  final session = ref.watch(sessionManagerProvider);
   final queue = ProgressQueue(
     store: ref.watch(localStoreProvider),
-    api: () => ref.read(apiProvider).playback,
+    api: () => api.playback,
     errors: ref.watch(errorReporterProvider),
-    owner: () => ref.read(sessionProvider).ownerKey,
+    owner: () => session.value.ownerKey,
   );
   ref.onDispose(queue.dispose);
   return queue;
@@ -114,6 +119,9 @@ enum AppGate {
   /// Until the account changes.
   accountSuspended,
 
+  /// The account waits for its deletion: it can be restored or left (BR-1430).
+  pendingDeletion,
+
   /// Before coins or money move.
   termsChanged,
 }
@@ -127,7 +135,8 @@ final class AppGateController extends Notifier<AppGate> {
     ref.onDispose(failures.cancel);
     ref.listen(sessionProvider, (old, next) {
       final isOtherPerson = old?.ownerKey != next.ownerKey;
-      if (isOtherPerson && (state == AppGate.accountSuspended || state == AppGate.termsChanged)) {
+      const personal = [AppGate.accountSuspended, AppGate.pendingDeletion, AppGate.termsChanged];
+      if (isOtherPerson && personal.contains(state)) {
         state = AppGate.open;
       }
     });
@@ -139,14 +148,18 @@ final class AppGateController extends Notifier<AppGate> {
       ApiErrorCode.appUpdateRequired => AppGate.updateRequired,
       ApiErrorCode.regionNotServed => AppGate.regionNotServed,
       ApiErrorCode.accountSuspended => AppGate.accountSuspended,
+      ApiErrorCode.accountPendingDeletion => AppGate.pendingDeletion,
       ApiErrorCode.legalAcceptanceRequired => AppGate.termsChanged,
       _ => null,
     };
     if (gate != null) state = gate;
   }
 
-  /// After the new terms were accepted.
+  /// After the new terms were accepted, or the account was restored.
   void open() => state = AppGate.open;
+
+  /// What the server said in an answer, not in a refusal: for example the status of the account after a sign-in.
+  void close(AppGate gate) => state = gate;
 }
 
 /// Makes the value of a [ValueListenable] a provider.

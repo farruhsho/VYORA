@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineOptions } from '@/lib/player/engine';
+import { setOnline } from '../../../test/offline';
 import { renderApp } from '../../../test/render';
 import { PlayerPager } from './PlayerPager';
 import { VerticalVideoPlayer, type PlayerGrant, type VerticalVideoPlayerProps } from './VerticalVideoPlayer';
@@ -185,6 +186,41 @@ describe('VerticalVideoPlayer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tap for sound' }));
     expect(props.onMutedChange).toHaveBeenLastCalledWith(false);
   });
+  it('without a network stops at the end of what is loaded, says why, and goes on when it is back', async () => {
+    const { player, video, playFrom, update } = await setup();
+    update({ grant: grant() });
+    await settle();
+    playFrom(5, 9);
+    setOnline(false);
+    expect(screen.getByTestId('app-offline')).toHaveTextContent("You're offline");
+    // The buffer is used up: a pause, not a spinner that never ends.
+    fireEvent.waiting(video);
+    expect(video.pause).toHaveBeenCalledTimes(1);
+    expect(player).toHaveAttribute('data-status', 'paused');
+    vi.mocked(video.play).mockClear();
+    setOnline(true);
+    expect(screen.getByTestId('app-offline')).toBeEmptyDOMElement();
+    expect(engines[0]!.resume).toHaveBeenCalledTimes(1);
+    expect(video.play).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(player).toHaveAttribute('data-status', 'playing');
+  });
+  it('tries again by itself when the network that it lost comes back', async () => {
+    const { update } = await setup();
+    update({ grant: grant() });
+    await settle();
+    setOnline(false);
+    act(() => engines[0]!.options.onError('NETWORK'));
+    expect(screen.getByText("You're offline")).toBeVisible();
+    setOnline(true);
+    await settle();
+    expect(engines).toHaveLength(2);
+  });
+  it('says nothing about the network in a neighbour that is not on screen', async () => {
+    await setup({ active: false, preload: true });
+    setOnline(false);
+    expect(screen.queryByTestId('app-offline')).toBeNull();
+  });
   it('stops under an overlay and has no controls there', async () => {
     const { video, update } = await setup();
     update({ grant: grant() });
@@ -224,5 +260,33 @@ describe('PlayerPager', () => {
     expect(scrollTo).toHaveBeenCalledTimes(2);
     view.rerender(pager(6));
     expect(onNearEnd).toHaveBeenCalled();
+  });
+
+  it('leaves the arrow keys to a choice in an open sheet of the current item', () => {
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo as typeof Element.prototype.scrollTo;
+    renderApp(
+      <PlayerPager
+        label="Feed"
+        items={['a', 'b', 'c']}
+        itemKey={(item) => item}
+        index={1}
+        onIndexChange={() => {}}
+        renderItem={(item, slot) =>
+          slot.active && (
+            <dialog open>
+              <input type="radio" name="subtitles" aria-label={`${item} off`} defaultChecked />
+              <input type="radio" name="subtitles" aria-label={`${item} English`} />
+            </dialog>
+          )
+        }
+      />,
+    );
+    scrollTo.mockClear();
+    const radio = screen.getByRole('radio', { name: 'b off' });
+    expect(fireEvent.keyDown(radio, { key: 'ArrowDown' })).toBe(true);
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('list', { name: 'Feed' }), { key: 'ArrowDown' });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 });

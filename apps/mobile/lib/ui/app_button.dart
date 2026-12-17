@@ -26,6 +26,7 @@ class AppButton extends StatelessWidget {
     this.hint,
     this.confirm,
     this.autofocus = false,
+    this.notes = const [],
     super.key,
   });
 
@@ -41,6 +42,7 @@ class AppButton extends StatelessWidget {
     this.hint,
     this.confirm,
     this.autofocus = false,
+    this.notes = const [],
     super.key,
   }) : variant = AppButtonVariant.primary;
 
@@ -65,6 +67,10 @@ class AppButton extends StatelessWidget {
   /// Asks first.
   final AppConfirm? confirm;
   final bool autofocus;
+
+  /// Price, duration and conditions under the label, inside the button, so they are read before the tap (QUALITY_BAR 3).
+  /// The label then starts at the edge instead of the centre.
+  final List<String> notes;
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +113,16 @@ class AppButton extends StatelessWidget {
             decorationColor: colors.foreground,
           ),
         );
+        if (notes.isNotEmpty) {
+          return _withNotes(
+            context,
+            colors,
+            labelText,
+            iconSize: iconSize,
+            minHeight: minHeight,
+            states: states,
+          );
+        }
         final (spinnerSize, spinnerGap) = size == AppButtonSize.lg ? (16.0, 8.0) : (12.0, 4.0);
         final isRtl = Directionality.of(context) == TextDirection.rtl;
         final content = Row(
@@ -164,6 +180,60 @@ class AppButton extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _withNotes(
+    BuildContext context,
+    _ButtonColors colors,
+    Text label, {
+    required double iconSize,
+    required double minHeight,
+    required Set<WidgetState> states,
+  }) {
+    final startIcon = iconStart ?? (variant == AppButtonVariant.premium ? AppIcons.premium : null);
+    final noteColor = onPressed == null ? colors.foreground : colors.foreground.withValues(alpha: 0.8);
+    return AnimatedScale(
+      scale: states.contains(WidgetState.pressed) ? 0.98 : 1,
+      duration: AppMotion.adaptive(context, AppDurations.instant),
+      child: Container(
+        width: fullWidth ? double.infinity : null,
+        constraints: BoxConstraints(minHeight: minHeight),
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.s4,
+          AppSpacing.s3,
+          AppSpacing.s3,
+          AppSpacing.s3,
+        ),
+        decoration: BoxDecoration(
+          color: colors.background,
+          borderRadius: BorderRadius.circular(AppComponentSizes.buttonRadius),
+          border: colors.border == null
+              ? null
+              : Border.all(color: colors.border!, width: AppComponentSizes.buttonBorderWidth),
+        ),
+        child: Row(
+          spacing: AppSpacing.s3,
+          children: [
+            if (startIcon != null)
+              loading
+                  ? AppSpinner(size: iconSize - 4, color: colors.foreground)
+                  : AppIconView(startIcon, size: iconSize, color: colors.icon),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(label.data!, style: label.style),
+                  for (final note in notes) Text(note, style: context.text.bodySm.copyWith(color: noteColor)),
+                ],
+              ),
+            ),
+            if (trailing case final trailing?) trailing,
+            if (iconEnd case final icon?) AppIconView(icon, size: iconSize, color: colors.icon),
+          ],
+        ),
+      ),
     );
   }
 

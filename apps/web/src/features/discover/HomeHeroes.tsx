@@ -54,7 +54,8 @@ export function HomeHeroes({ heroes }: { heroes: readonly HomeHero[] }) {
             {tagline}
           </p>
         )}
-        <div className="mt-4 grid grid-cols-[1fr_auto] gap-3 sm:flex">
+        {/* Side by side while both labels fit on one line, as in English; a longer label puts "Details" below. */}
+        <div className="mt-4 flex flex-wrap gap-3 max-sm:*:grow">
           <Button
             label={film ? t('viewer.playFilm') : t('viewer.playEpisode', { n: 1 })}
             variant="primary"

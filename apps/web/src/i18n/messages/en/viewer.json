@@ -26,8 +26,8 @@
   "shareFailed": "Copying didn't work. The address is {url}",
   "seriesSections": "Parts of this page",
   "moreText": "Show the whole description",
-  "playEpisode": "Watch episode {n, number}",
-  "continueEpisode": "Continue: episode {n, number}",
+  "playEpisode": "Watch episode\u00a0{n, number}",
+  "continueEpisode": "Continue: episode\u00a0{n, number}",
   "playFilm": "Watch the film",
   "continueFilm": "Continue the film",
   "comingOn": "Coming {date}",
@@ -141,5 +141,7 @@
   "popularNow": "Popular now",
   "episodeRange": "Episodes {from, number}–{to, number}",
   "regionTitle": "{brand} isn't in your country yet",
-  "regionBody": "We can't show stories where you are now. If you already have an account, sign in: it stays yours when you travel."
+  "regionBody": "We can't show stories where you are now. If you already have an account, sign in: it stays yours when you travel.",
+  "offlineBody": "You see what was loaded before. Saving, following and opening episodes work again when you are back online.",
+  "continueAt": "Continue: episode\u00a0{n, number} · {time}"
 }

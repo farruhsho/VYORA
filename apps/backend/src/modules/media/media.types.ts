@@ -1,4 +1,4 @@
-import type { MediaRightsInput, MediaRightsRecord } from '@platform/contracts';
+import type { ImageFocus, MediaRightsInput, MediaRightsRecord } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
 import type {
   AudioTrackKind,
@@ -44,6 +44,8 @@ export interface ImageView {
   height: number;
   /** `#rrggbb` */
   dominantColor: string | null;
+  /** Where the main face stands. Null: nobody marked it, so a title stands under the picture. */
+  focus: ImageFocus | null;
 }
 
 export interface VideoAssetView {

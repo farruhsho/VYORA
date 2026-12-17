@@ -60,6 +60,34 @@ export function momentOf(clientTs: string, session: SessionTimes | null, now: Da
   return new Date(Math.min(now.getTime(), Math.max(told, earliest)));
 }
 
+/** A phone clock that is off by less than this keeps the order of its own reports in the history of its session. */
+export const CLOCK_TOLERANCE_MS = MAX_LIVE_DELAY_MS;
+
+/**
+ * The moment of a report in the history of its session: the clock of the phone, so that a batch that comes again can be
+ * recognised by it (BR-760). Unlike `momentOf` it may be a little ahead of the server. A clock that is further off is held
+ * at the limit, and then a repeated batch cannot be told from a new one.
+ */
+export function sessionMomentOf(
+  clientTs: string,
+  { createdAt }: Pick<SessionTimes, 'createdAt'>,
+  now: Date,
+): Date {
+  const earliest = createdAt.getTime() - CLOCK_TOLERANCE_MS;
+  return new Date(Math.min(now.getTime() + CLOCK_TOLERANCE_MS, Math.max(Date.parse(clientTs), earliest)));
+}
+
+/** A report that is not later than the last one that the history of its session holds was sent before. */
+export function isRepeated(
+  clientTs: string,
+  { createdAt }: Pick<SessionTimes, 'createdAt'>,
+  endedAt: Date | null,
+): boolean {
+  const told = Date.parse(clientTs);
+  // A moment at the lower limit may stand for any earlier one, so it proves nothing.
+  return endedAt !== null && told > createdAt.getTime() - CLOCK_TOLERANCE_MS && told <= endedAt.getTime();
+}
+
 /**
  * Time of a session that counts (BR-462): what the player says, but not more than has passed on the server since its last
  * report. Much more than that is not a person watching.

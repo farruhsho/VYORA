@@ -11,11 +11,11 @@ import { HomeRails } from '@/features/discover/HomeRails';
 import { localeFromCode } from '@/i18n/locales';
 import { useI18n } from '@/i18n/provider';
 import { usePreferences } from '@/lib/session/preferences';
-import { GenreLinks, Intro, type IntroText } from './links';
+import { GenreLinks } from './links';
 import { PageHead } from './SeriesGrid';
 
 /** V34: everything that has sound or subtitles in one language. */
-export function LanguageScreen({ page, intro }: { page: CatalogLanguagePage; intro: IntroText | null }) {
+export function LanguageScreen({ page }: { page: CatalogLanguagePage }) {
   const { t, locale, path } = useI18n();
   const router = useRouter();
   const { preferences, update } = usePreferences();
@@ -54,7 +54,6 @@ export function LanguageScreen({ page, intro }: { page: CatalogLanguagePage; int
             </p>
           )}
         </PageHead>
-        {intro && <Intro {...intro} />}
         {!empty && (
           <div className="mt-5 flex flex-wrap gap-3">
             <Button

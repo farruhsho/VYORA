@@ -17,6 +17,7 @@ import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { AppError, notFound } from '../../../common/errors/app-error';
 import { AuditService } from '../../../kernel/audit/audit.service';
+import { Clock } from '../../../kernel/clock/clock';
 import type { UserActor } from '../../../kernel/context/actor';
 import { PortsService, USER_DIRECTORY, type UserDirectoryPort } from '../../../kernel/ports/ports';
 import { SettingsService } from '../../../kernel/settings/settings.service';
@@ -59,6 +60,7 @@ const PRODUCTION_GATES: readonly ProductionGate[] = [
 export class PublicationService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly clock: Clock,
     private readonly ports: PortsService,
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
@@ -184,7 +186,9 @@ export class PublicationService {
   ): Promise<AdminPublicationReview> {
     await this.prisma.inTransaction(async (tx) => {
       const { facts, cut } = await this.lockVersion(tx, episodeId, version);
-      const isChanged = await this.approve(tx, actor, facts, cut, { version, trackIds, comment });
+      // Now, also for an episode that was scheduled for later: its licence may start in between.
+      const at = this.clock.now();
+      const isChanged = await this.approve(tx, actor, facts, cut, { version, trackIds, comment, at });
       if (facts.status !== 'PUBLISHED') {
         await this.catalog.transitionEpisode(tx, episodeId, 'PUBLISHED', reasonOf(comment));
       } else if (isChanged) {
@@ -223,7 +227,10 @@ export class PublicationService {
       const blockers = await this.catalog.publicationBlockers(tx, episodeId);
       const to =
         blockers.length === 0 ? 'APPROVED' : blockers.every(isApproval) ? 'READY_FOR_REVIEW' : 'DRAFT';
-      await this.catalog.transitionEpisode(tx, episodeId, to, { reason: 'The schedule was cancelled' });
+      await this.catalog.transitionEpisode(tx, episodeId, to, {
+        reason: 'The schedule was cancelled',
+        action: 'unschedule',
+      });
     });
     return this.review(actor, episodeId);
   }

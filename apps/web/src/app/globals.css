@@ -84,6 +84,19 @@
   [lang] {
     font-family: var(--vy-font-sans);
   }
+  /*
+   * A name in another script keeps to the side of the page: an English title on an Arabic page lines up on the right
+   * with everything around it and still reads left to right. Running text and fields keep the side of their own
+   * language, which reads better. Chrome knows only the prefixed value.
+   */
+  [dir='auto']:not(input, textarea, p:not([class*='type-'])) {
+    text-align: -webkit-match-parent;
+  }
+  @supports (text-align: match-parent) {
+    [dir='auto']:not(input, textarea, p:not([class*='type-'])) {
+      text-align: match-parent;
+    }
+  }
   button:not(:disabled),
   [role='option'],
   summary {

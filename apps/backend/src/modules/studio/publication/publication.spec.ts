@@ -1,7 +1,10 @@
 import { routes } from '@platform/contracts';
 import { randomUUID } from 'node:crypto';
+import { OutboxService } from '../../../kernel/events/outbox.service';
 import { HOUR, addMs } from '../../../kernel/util/time';
 import { CatalogReadService } from '../../catalog/catalog-read.service';
+import { CatalogService } from '../../catalog/catalog.service';
+import { EPISODE_DIRECTORY, type EpisodeDirectoryPort } from '../../media/media.types';
 import { GatesService } from '../../studio-core/gates.service';
 import { UploadedEpisodes } from './uploaded-episode.fixture-spec';
 
@@ -340,6 +343,75 @@ describe('scheduled episodes', () => {
     await uploads.publish(episodeId);
     const decisions = await app.prisma.gateApproval.count({ where: { episodeId, gate: 'G8_PUBLICATION' } });
     expect(decisions).toBe(1);
+    // Who cancels a schedule approved nothing.
+    const entries = await app.prisma.auditLog.findMany({
+      where: {
+        entityId: episodeId,
+        action: { in: ['content.episode.unschedule', 'content.episode.approve'] },
+      },
+    });
+    expect(entries).toEqual([
+      expect.objectContaining({ action: 'content.episode.unschedule', actorUserId: manager.user.id }),
+    ]);
+  });
+
+  it('go back to the queue when they change after the approval', async () => {
+    const { app, creator, manager } = uploads;
+    const episodeId = await uploads.ready();
+    await uploads.schedule(episodeId, at());
+    await manager.client.call(admin.unscheduleEpisode, { params: { episodeId } });
+    await creator.client.call(admin.putEpisodeTranslation, {
+      params: { episodeId, languageCode: 'en-US' },
+      body: { title: 'Another title', synopsis: '', reviewState: 'DRAFT' },
+    });
+    expect(await uploads.row(episodeId)).toMatchObject({ status: 'READY_FOR_REVIEW' });
+    const entry = await app.prisma.auditLog.findFirstOrThrow({
+      where: { entityId: episodeId, action: 'content.episode.reopen' },
+    });
+    expect(entry).toMatchObject({
+      actorUserId: creator.user.id,
+      reasonText: 'The content changed after the approval',
+    });
+  });
+
+  it('go live now only with the rights of now', async () => {
+    const { app, manager } = uploads;
+    const episodeId = await uploads.ready();
+    // Corrected after the rights were verified: the licence covers the moment, but not today.
+    await uploads.licenceFrom(episodeId, addMs(app.clock.now(), HOUR));
+    await uploads.schedule(episodeId, at());
+    const { contentHash } = await uploads.review(episodeId);
+    const error = await manager.client.fail(admin.publishEpisode, {
+      params: { episodeId },
+      body: { contentHash, trackIds: [] },
+    });
+    expect(error).toMatchObject({ code: 'GATE_NOT_PASSED', details: { gate: 'G6_RIGHTS' } });
+    expect(await uploads.row(episodeId)).toMatchObject({ status: 'SCHEDULED', publishedAt: null });
+  });
+
+  it('fail at their moment when the series loses its AI label or a country its rating', async () => {
+    const { app, creator } = uploads;
+    const aiDisclosure = { aiVideo: true, aiAudio: false, aiTranslation: false, labelText: null };
+    const series = await uploads.series({ rating: 'AGE_18', isAiGenerated: true, aiDisclosure });
+    const episodeId = await uploads.ready({ seriesId: series.id, isAiGenerated: true });
+    const { contentHash } = await uploads.review(episodeId);
+    await uploads.schedule(episodeId, at());
+    await creator.client.call(admin.updateSeries, {
+      params: { seriesId: series.id },
+      body: { aiDisclosure: null, countryRatings: [{ countryCode: 'KG', rating: 'ALL' }] },
+    });
+    expect(await uploads.approvals(episodeId)).toEqual(['G5_AUTOMATED_QC', 'G6_RIGHTS']);
+    const review = await uploads.review(episodeId);
+    expect(review.contentHash).not.toBe(contentHash);
+    expect(review.blockers).toEqual([
+      {
+        gate: 'G6_RIGHTS',
+        message: 'The episode is marked as made with AI, but the title has no AI disclosure',
+      },
+    ]);
+    await uploads.wait(2 * HOUR);
+    await app.jobs.runCron('catalog.publish-due');
+    expect(await uploads.row(episodeId)).toMatchObject({ status: 'SCHEDULE_FAILED', publishedAt: null });
   });
 
   it('need a moment in the future', async () => {
@@ -355,6 +427,79 @@ describe('scheduled episodes', () => {
 });
 
 describe('a published episode', () => {
+  it('goes offline when somebody shows it to more people than the reviewer allowed (BR-1001)', async () => {
+    const { app, creator, manager } = uploads;
+    const series = await uploads.series({ rating: 'AGE_18', posterAssetId: await uploads.poster() });
+    const episodeId = await uploads.ready({ seriesId: series.id });
+    await uploads.publish(episodeId);
+    await manager.client.call(admin.publishSeries, { params: { seriesId: series.id } });
+
+    const changed = await creator.client.call(admin.updateEpisode, {
+      params: { episodeId },
+      body: { ratingOverride: 'ALL' },
+    });
+    expect(changed).toMatchObject({ status: 'UNPUBLISHED', ratingOverride: 'ALL' });
+    const facts = (await app.get(CatalogService).episodeFacts([episodeId])).get(episodeId);
+    expect(facts).toMatchObject({ status: 'UNPUBLISHED', seriesStatus: 'PUBLISHED' });
+    expect(await uploads.approvals(episodeId)).toEqual(['G5_AUTOMATED_QC', 'G6_RIGHTS']);
+    // Back only through the producer and a reviewer who saw the new rating.
+    await creator.client.call(admin.submitEpisode, { params: { episodeId } });
+    expect((await uploads.publish(episodeId)).episode).toMatchObject({
+      status: 'PUBLISHED',
+      ratingOverride: 'ALL',
+    });
+  });
+
+  it('goes offline when its series shows it to more people, unless it has a rule of its own', async () => {
+    const { creator } = uploads;
+    const series = await uploads.series({ rating: 'AGE_18' });
+    const inherits = await uploads.ready({ seriesId: series.id });
+    const own = await uploads.episode({ seriesId: series.id, episodeNumber: 2 });
+    await creator.client.call(admin.updateEpisode, {
+      params: { episodeId: own },
+      body: { ratingOverride: 'AGE_18' },
+    });
+    await uploads.settle();
+    await creator.client.call(admin.submitEpisode, { params: { episodeId: own } });
+    await uploads.verifyRights(own);
+    for (const episodeId of [inherits, own]) await uploads.publish(episodeId);
+
+    await creator.client.call(admin.updateSeries, {
+      params: { seriesId: series.id },
+      body: { rating: 'ALL' },
+    });
+    expect(await uploads.row(inherits)).toMatchObject({ status: 'UNPUBLISHED' });
+    expect(await uploads.approvals(inherits)).toEqual(['G5_AUTOMATED_QC', 'G6_RIGHTS']);
+    // Nothing that its viewers see changed.
+    expect(await uploads.row(own)).toMatchObject({ status: 'PUBLISHED' });
+    expect(await uploads.approvals(own)).toEqual(['G5_AUTOMATED_QC', 'G6_RIGHTS', 'G8_PUBLICATION']);
+  });
+
+  it('stays online when a change only takes viewers away, and waits for a new decision', async () => {
+    const { creator, manager } = uploads;
+    const series = await uploads.series();
+    const episodeId = await uploads.ready({ seriesId: series.id });
+    await uploads.publish(episodeId);
+    const queued = async () => {
+      const query = { seriesId: series.id, limit: 100 };
+      const { items } = await manager.client.call(admin.listPublishingQueue, { query });
+      return items.find(({ episode }) => episode.id === episodeId);
+    };
+    expect(await queued()).toBeUndefined();
+
+    const changed = await creator.client.call(admin.updateEpisode, {
+      params: { episodeId },
+      body: { ratingOverride: 'AGE_16', geo: { mode: 'ALLOW_LIST', countryCodes: ['KG'] } },
+    });
+    expect(changed).toMatchObject({ status: 'PUBLISHED', ratingOverride: 'AGE_16' });
+    expect(await uploads.approvals(episodeId)).toEqual(['G5_AUTOMATED_QC', 'G6_RIGHTS']);
+    expect(await queued()).toMatchObject({ kind: 'EPISODE', blockers: 0, submittedAt: expect.any(String) });
+
+    const review = await uploads.publish(episodeId);
+    expect(review.gates.at(-1)).toMatchObject({ gate: 'G8_PUBLICATION', state: 'APPROVED' });
+    expect(await queued()).toBeUndefined();
+  });
+
   it('can be taken offline and back without a new approval', async () => {
     const { manager } = uploads;
     const episodeId = await uploads.ready();
@@ -459,6 +604,65 @@ describe('the rights checklist', () => {
   });
 });
 
+describe('gate G5', () => {
+  const hashOf = async (videoAssetId: string) =>
+    (await uploads.app.prisma.videoAsset.findUniqueOrThrow({ where: { id: videoAssetId } })).contentHash!;
+
+  it('ignores a late report about a cut that was replaced', async () => {
+    const { app, creator } = uploads;
+    const episodeId = await uploads.episode();
+    await uploads.settle();
+    const first = (await uploads.row(episodeId)).currentVideoAssetId!;
+    const second = await uploads.cut(episodeId);
+    await uploads.settle();
+    // The check of the first cut reports again, as after a retry.
+    const job = await app.prisma.renderJob.findFirstOrThrow({
+      where: { videoAssetId: first, kind: 'QC_ANALYSIS' },
+    });
+    const finished = {
+      renderJobId: job.id,
+      status: 'SUCCEEDED' as const,
+      localizationJobId: null,
+      stageRunId: null,
+    };
+    await app.asSystem(() =>
+      app.prisma.inTransaction((tx) => app.get(OutboxService).publish(tx, 'render.finished', finished)),
+    );
+    await uploads.settle();
+    const valid = await app.prisma.gateApproval.findMany({ where: { episodeId, invalidatedAt: null } });
+    expect(valid).toEqual([
+      expect.objectContaining({ gate: 'G5_AUTOMATED_QC', artifactHash: await hashOf(second) }),
+    ]);
+    await creator.client.call(admin.submitEpisode, { params: { episodeId } });
+  });
+
+  it('comes back with a cut that the producer chooses again', async () => {
+    const { app, creator } = uploads;
+    const episodeId = await uploads.episode();
+    await uploads.settle();
+    const first = (await uploads.row(episodeId)).currentVideoAssetId!;
+    await uploads.cut(episodeId);
+    await uploads.settle();
+    // What the media module does with a file that was uploaded before: the row comes back without a new check.
+    const cut = {
+      videoAssetId: first,
+      contentHash: await hashOf(first),
+      durationMs: 60_000,
+      isSameCut: false,
+    };
+    await app.asSystem(() =>
+      app.prisma.inTransaction((tx) =>
+        app.get<EpisodeDirectoryPort>(EPISODE_DIRECTORY).setCurrentVideo(tx, episodeId, cut),
+      ),
+    );
+    const valid = await app.prisma.gateApproval.findMany({ where: { episodeId, invalidatedAt: null } });
+    expect(valid).toEqual([
+      expect.objectContaining({ gate: 'G5_AUTOMATED_QC', artifactHash: cut.contentHash }),
+    ]);
+    await creator.client.call(admin.submitEpisode, { params: { episodeId } });
+  });
+});
+
 describe('gates', () => {
   it('refuse a decision about a version that is gone', async () => {
     const { app, manager } = uploads;
@@ -526,7 +730,84 @@ describe('gates', () => {
   });
 });
 
+/** The 39 routes of this package (IMPLEMENTATION_PLAN W1-2). */
+const PACKAGE_ROUTES = [
+  ...(
+    [
+      'listSeries',
+      'createSeries',
+      'getSeries',
+      'updateSeries',
+      'putSeriesTranslation',
+      'publishSeries',
+      'unpublishSeries',
+      'deleteSeries',
+      'listEpisodes',
+      'createEpisode',
+      'getEpisode',
+      'updateEpisode',
+      'putEpisodeTranslation',
+      'submitEpisode',
+      'unpublishEpisode',
+      'deleteEpisode',
+      'listPublishingQueue',
+      'getPublicationReview',
+      'verifyRightsChecklist',
+      'publishEpisode',
+      'scheduleEpisode',
+      'unscheduleEpisode',
+      'requestEpisodeChanges',
+      'listGenres',
+      'createGenre',
+      'updateGenre',
+      'deleteGenre',
+      'reorderGenres',
+      'listCollections',
+      'createCollection',
+      'getCollection',
+      'updateCollection',
+      'setCollectionSeries',
+      'deleteCollection',
+      'getHomeRails',
+      'setHomeRails',
+    ] as const
+  ).map((name) => admin[name]),
+  studio.getRightsChecklist,
+  studio.setRightsChecklist,
+  studio.submitRightsChecklist,
+];
+
 describe('permissions', () => {
+  it('let nobody without a role of the staff use a route of the package', async () => {
+    expect(new Set(PACKAGE_ROUTES.map(({ id }) => id)).size).toBe(39);
+    const { app } = uploads;
+    const viewer = await app.make.signedIn();
+    const guest = app.client();
+    // Refused before the input is read, so any address of the right form will do.
+    const paramsOf = (path: string) =>
+      Object.fromEntries(
+        [...path.matchAll(/:(\w+)/g)].map(([, name]) => [
+          name,
+          name === 'languageCode' ? 'en-US' : randomUUID(),
+        ]),
+      );
+    const answers: string[] = [];
+    for (const route of PACKAGE_ROUTES) {
+      const input = { params: paramsOf(route.path) } as never;
+      const [asGuest, asViewer] = [await guest.send(route, input), await viewer.client.send(route, input)];
+      answers.push(`${route.id} ${asGuest.status} ${asViewer.status}`);
+    }
+    expect(answers).toEqual(PACKAGE_ROUTES.map(({ id }) => `${id} 401 403`));
+    const changes = await app.prisma.auditLog.count({
+      where: {
+        actorUserId: viewer.user.id,
+        result: 'SUCCESS',
+        OR: [{ action: { startsWith: 'content.' } }, { action: { startsWith: 'studio.' } }],
+      },
+    });
+    expect(changes).toBe(0);
+  });
+
   it('keep the producer away from the decisions', async () => {
     const { creator, manager } = uploads;
     const episodeId = await uploads.ready();
@@ -553,6 +834,69 @@ describe('permissions', () => {
     const answers = await Promise.all(refused);
     expect(answers.map(({ status }) => status)).toEqual([403, 403, 403, 403, 403, 403, 403, 403, 401]);
     expect(await uploads.row(episodeId)).toMatchObject({ status: 'READY_FOR_REVIEW' });
+  });
+
+  it('keep a title with its owner while the members of its production edit it', async () => {
+    const { app, creator } = uploads;
+    const series = await uploads.series();
+    const member = await app.make.staff('creator');
+    await app.prisma.productionProject.create({
+      data: {
+        seriesId: series.id,
+        title: 'A shared title',
+        originalLanguageCode: 'en-US',
+        ownerId: creator.user.id,
+        members: { create: { userId: member.user.id, role: 'WRITER' } },
+      },
+    });
+    const params = { seriesId: series.id };
+    expect(
+      await member.client.call(admin.updateSeries, { params, body: { completion: 'COMPLETED' } }),
+    ).toMatchObject({
+      completion: 'COMPLETED',
+    });
+    const taken = await member.client.fail(admin.updateSeries, {
+      params,
+      body: { ownerUserId: member.user.id },
+    });
+    expect(taken).toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    expect(await app.prisma.series.findUniqueOrThrow({ where: { id: series.id } })).toMatchObject({
+      ownerUserId: creator.user.id,
+    });
+  });
+
+  it('show only the pictures that the editor may reach', async () => {
+    const { app, manager } = uploads;
+    const foreign = await uploads.poster();
+    const other = await app.make.staff('creator');
+    const { id: seriesId } = await other.client.call(admin.createSeries, {
+      body: { originalLanguageCode: 'en-US', title: 'Not his', rating: 'AGE_13', isAiGenerated: false },
+    });
+    const params = { seriesId };
+    expect(
+      await other.client.fail(admin.updateSeries, { params, body: { posterAssetId: foreign } }),
+    ).toMatchObject({
+      status: 404,
+    });
+    expect(
+      await other.client.fail(admin.createSeries, {
+        body: {
+          originalLanguageCode: 'en-US',
+          title: 'Not his either',
+          rating: 'AGE_13',
+          isAiGenerated: false,
+          coverAssetId: foreign,
+        },
+      }),
+    ).toMatchObject({ status: 404 });
+    // Staff may choose any file. The owner of the title keeps it when he saves the title again.
+    await manager.client.call(admin.updateSeries, { params, body: { posterAssetId: foreign } });
+    expect(
+      await other.client.call(admin.updateSeries, {
+        params,
+        body: { posterAssetId: foreign, rating: 'AGE_16' },
+      }),
+    ).toMatchObject({ rating: 'AGE_16' });
   });
 
   it('hide the checklist of other people', async () => {

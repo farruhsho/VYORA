@@ -39,33 +39,36 @@ export function ContentLanguages({
       {value.length > 0 ? (
         <ol className="divide-y divide-line-subtle border-y border-line-subtle">
           {value.map((code, index) => (
-            <li key={code} className="flex min-h-14 items-center gap-2">
+            // With large text the three buttons move under the name together instead of widening the page.
+            <li key={code} className="flex min-h-14 flex-wrap items-center gap-x-2">
               <span className="w-6 shrink-0 text-body-sm text-fg-subtle tabular-nums" aria-hidden>
                 {index + 1}
               </span>
               <span lang={code} className="min-w-0 flex-1 text-body-md">
                 {nameOf(code)}
               </span>
-              <IconButton
-                icon={ArrowUp}
-                label={t('account.languageUp', { language: nameOf(code) })}
-                disabled={index === 0}
-                onClick={() => move(index, -1)}
-              />
-              <IconButton
-                icon={ArrowDown}
-                label={t('account.languageDown', { language: nameOf(code) })}
-                disabled={index === value.length - 1}
-                onClick={() => move(index, 1)}
-              />
-              <IconButton
-                icon={X}
-                label={t('common.remove', { name: nameOf(code) })}
-                onClick={() => {
-                  onChange(value.filter((other) => other !== code));
-                  setSaid(t('account.languageRemoved', { language: nameOf(code) }));
-                }}
-              />
+              <span className="ms-auto flex gap-2">
+                <IconButton
+                  icon={ArrowUp}
+                  label={t('account.languageUp', { language: nameOf(code) })}
+                  disabled={index === 0}
+                  onClick={() => move(index, -1)}
+                />
+                <IconButton
+                  icon={ArrowDown}
+                  label={t('account.languageDown', { language: nameOf(code) })}
+                  disabled={index === value.length - 1}
+                  onClick={() => move(index, 1)}
+                />
+                <IconButton
+                  icon={X}
+                  label={t('common.remove', { name: nameOf(code) })}
+                  onClick={() => {
+                    onChange(value.filter((other) => other !== code));
+                    setSaid(t('account.languageRemoved', { language: nameOf(code) }));
+                  }}
+                />
+              </span>
             </li>
           ))}
         </ol>

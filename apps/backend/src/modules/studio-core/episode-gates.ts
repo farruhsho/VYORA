@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Clock } from '../../kernel/clock/clock';
 import type { DomainEvents } from '../../kernel/events/domain-events';
 import { OnDomainEvent } from '../../kernel/events/outbox.service';
@@ -17,9 +18,8 @@ import {
 import { QcService } from '../media/qc.service';
 import { RenderService } from '../media/render.service';
 import { StreamService } from '../media/stream.service';
-import { RightsService } from '../rights/rights.service';
 import { GatesService } from './gates.service';
-import { RightsChecklistService, uncovered } from './rights-checklist.service';
+import { RightsChecklistService } from './rights-checklist.service';
 import { ArtifactSources, type ArtifactRef } from './studio-core.types';
 
 /** The cut of an episode and its rights checklist: what the gates G5, G6 and G8 of an episode decide about. */
@@ -34,7 +34,6 @@ export class EpisodeGates implements OnModuleInit, PublicationCheck, EpisodeCont
     private readonly stream: StreamService,
     private readonly renders: RenderService,
     private readonly qc: QcService,
-    private readonly rights: RightsService,
     private readonly gates: GatesService,
     private readonly checklists: RightsChecklistService,
     private readonly sources: ArtifactSources,
@@ -42,14 +41,19 @@ export class EpisodeGates implements OnModuleInit, PublicationCheck, EpisodeCont
     private readonly listeners: EpisodeContentListeners,
   ) {}
 
+  /** The last G8 decision was voided and none came after it. Public episodes keep their row, so the queue finds them. */
+  readonly approvalVoidedAt = Prisma.sql`(SELECT max(g.invalidated_at) FROM gate_approvals g
+    WHERE g.episode_id = e.id AND g.gate = 'G8_PUBLICATION' AND g.decision = 'APPROVED'
+    HAVING bool_and(g.invalidated_at IS NOT NULL))`;
+
   onModuleInit(): void {
     this.checks.register('gates', this);
     this.listeners.register('gates', this);
     this.sources.register('VIDEO_ASSET', {
-      current: async (tx, { id, episodeId }) => {
-        const facts = episodeId && (await this.catalog.publicationFacts(tx, episodeId));
-        const video = facts && (await this.stream.video(id));
-        return video ? { hash: video.contentHash, makerIds: facts.makerIds } : null;
+      // Only the cut that viewers would get counts, so a report about an older one changes nothing.
+      current: async (tx, { episodeId }) => {
+        const facts = episodeId ? await this.catalog.publicationFacts(tx, episodeId) : null;
+        return facts?.cutHash ? { hash: facts.cutHash, makerIds: facts.makerIds } : null;
       },
     });
     this.sources.register('RIGHTS_CHECKLIST', {
@@ -102,11 +106,12 @@ export class EpisodeGates implements OnModuleInit, PublicationCheck, EpisodeCont
 
     const now = this.clock.now();
     const moment = at ?? (facts.publishAt && facts.publishAt > now ? facts.publishAt : now);
-    const coverage = await this.rights.coverage({ type: 'EPISODE', episodeId }, moment);
-    const outside = coverage.ok ? uncovered(facts.geo, coverage.territories) : null;
-    if (!coverage.ok || outside !== null) {
-      const message = outside ?? coverage.problems.join('; ');
-      blockers.push({ gate: 'G6_RIGHTS', code: 'RIGHTS_NOT_COVERED', message, subjectId: null });
+    // What the system checks by itself must still hold when the episode goes live, not only when somebody verified it.
+    const problems = await this.checklists.problems(facts, moment);
+    for (const [code, keys] of PROBLEMS) {
+      const labels = problems.filter(({ key }) => keys.includes(key)).map(({ label }) => label);
+      if (labels.length > 0)
+        blockers.push({ gate: 'G6_RIGHTS', code, message: labels.join('; '), subjectId: null });
     }
     const checklist = await this.checklists.latest(tx, episodeId);
     const isVerified =
@@ -138,7 +143,10 @@ export class EpisodeGates implements OnModuleInit, PublicationCheck, EpisodeCont
     return blockers;
   }
 
-  /** Another cut voids the quality check and the approval. Other details void only the approval (BR-1003). */
+  /**
+   * Another cut voids the quality check and the approval. Other details void only the approval (BR-1003). A cut that
+   * comes back brings its quality report along: G5 is about the content, and nothing checks it a second time.
+   */
   async changed(tx: Tx, { episodeId, kind, cutHash }: EpisodeContentChange): Promise<void> {
     if (kind === 'DETAILS') {
       await this.gates.invalidate(
@@ -167,6 +175,10 @@ export class EpisodeGates implements OnModuleInit, PublicationCheck, EpisodeCont
         episodeId,
         languageCode: null,
       });
+    const facts = await this.catalog.publicationFacts(tx, episodeId, false);
+    const report = facts?.videoAssetId ? await this.qc.latestOfVideo(facts.videoAssetId, tx) : null;
+    if (facts?.videoAssetId && facts.cutHash && report)
+      await this.recordQuality(tx, facts, facts.videoAssetId, facts.cutHash, report);
   }
 
   /** Gate G5 is the decision of the quality check itself. */
@@ -185,20 +197,35 @@ export class EpisodeGates implements OnModuleInit, PublicationCheck, EpisodeCont
     }
     await this.prisma.inTransaction(async (tx) => {
       const facts = await this.catalog.publicationFacts(tx, video.episodeId);
-      if (!facts) return;
-      await this.gates.recordSystem(tx, {
-        gate: 'G5_AUTOMATED_QC',
-        artifact: {
-          type: 'VIDEO_ASSET',
-          id: video.id,
-          hash: video.contentHash,
-          projectId: facts.projectId,
-          episodeId: video.episodeId,
-          languageCode: null,
-        },
-        passed: report.result !== 'FAIL',
-        evidenceId: report.id,
-      });
+      if (facts) await this.recordQuality(tx, facts, video.id, video.contentHash, report);
+    });
+  }
+
+  private recordQuality(
+    tx: Tx,
+    facts: PublicationFacts,
+    videoAssetId: string,
+    hash: string,
+    report: { id: string; result: string },
+  ): Promise<void> {
+    return this.gates.recordSystem(tx, {
+      gate: 'G5_AUTOMATED_QC',
+      artifact: {
+        type: 'VIDEO_ASSET',
+        id: videoAssetId,
+        hash,
+        projectId: facts.projectId,
+        episodeId: facts.episodeId,
+        languageCode: null,
+      },
+      passed: report.result !== 'FAIL',
+      evidenceId: report.id,
     });
   }
 }
+
+/** Blockers of gate G6 from the items of the checklist that the system checks by itself (BR-1015 a, f; BR-1336). */
+const PROBLEMS: readonly [code: string, keys: readonly string[]][] = [
+  ['RIGHTS_NOT_COVERED', ['assetRights', 'territories']],
+  ['AI_DISCLOSURE_MISSING', ['aiDisclosure']],
+];

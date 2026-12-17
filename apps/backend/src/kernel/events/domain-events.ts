@@ -12,6 +12,8 @@ export interface DomainEvents {
   'episode.published': { episodeId: string; seriesId: string };
   'episode.unpublished': { episodeId: string; seriesId: string };
   'episode.removed': { episodeId: string; seriesId: string };
+  /** A scheduled release did not happen. `reasons` are the codes of the publication blockers (BR-1009). */
+  'episode.schedule-failed': { episodeId: string; seriesId: string; reasons: string[] };
   'episode.completed': {
     userId: string | null;
     guestSessionId: string | null;

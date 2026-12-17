@@ -1,10 +1,18 @@
 import type {
+  ImageFocus,
   MediaAudioTrack,
   MediaSubtitleTrack,
   MediaVideoAsset,
   RenderJob as RenderJobContract,
 } from '@platform/contracts';
-import type { AudioTrack, RenderJob, SubtitleTrack, VideoAsset, VideoRendition } from '@prisma/client';
+import type {
+  AudioTrack,
+  Prisma,
+  RenderJob,
+  SubtitleTrack,
+  VideoAsset,
+  VideoRendition,
+} from '@prisma/client';
 import { iso, isoOrNull } from '../../kernel/util/time';
 import type { RenderOutput } from './media.types';
 
@@ -100,3 +108,6 @@ export const renderJobView = (
     cancelRequestedAt: isoOrNull(job.cancelRequestedAt),
   };
 };
+
+/** Where the face stands in a picture. The database keeps only marks of this shape (ck_media_assets_focus). */
+export const focusOf = (value: Prisma.JsonValue | null): ImageFocus | null => value as ImageFocus | null;

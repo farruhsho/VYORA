@@ -5,7 +5,8 @@ import { genRequestId } from '../common/middleware/request-id';
 import { currentContext } from '../kernel/context/request-context';
 import type { AppConfig } from './app-config.service';
 
-const MEDIA_TOKEN = /^(\/media\/v\d+\/)[^/]+/;
+// Express matches paths without regard to case, so /MEDIA/V1/<token> reaches the router too.
+const MEDIA_TOKEN = /^(\/media\/v\d+\/)[^/]+/i;
 
 /** The path for a log line: no query, because it can hold a token or an address, and no playback token. */
 export const loggedPath = (url: string): string => url.split('?', 1)[0]!.replace(MEDIA_TOKEN, '$1[token]');
