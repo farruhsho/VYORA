@@ -64,8 +64,20 @@ def pinned_key():
     return keys[0]
 
 
+SHOT_DIRS = ("keys", "clips", "lips", "selects", "finished")
+
+
+def shoot_started(e):
+    """An episode whose shoot has begun (keys, clips, lips, selects or finished holds a file) is a record of what was shot.
+    Its shots.json keeps the passports it was shot with: reported, not compared (D-034, 2026-12-18: e01 was shot before
+    Jorn's passport was corrected to his locked picture)."""
+    d = f"{EP}/{e}"
+    return any(os.path.isdir(f"{d}/{k}") and os.listdir(f"{d}/{k}") for k in SHOT_DIRS)
+
+
 def load_locks():
-    """Every identity lock text, word for word, with cross-file equality checks."""
+    """Every identity lock text, word for word, with cross-file equality checks.
+    Returns (locks, cast.json, notes); notes name the passports a shot episode keeps that differ from today's text."""
     series = rd(f"{REPO}/docs/series/rang-pepel/series.json")
     cast = rd(f"{CAST}/cast.json")
     props = rd(f"{EP}/props.json")
@@ -77,11 +89,22 @@ def load_locks():
         assert c["block"] == hero[i]["block"], f"{i}: block differs between series.json and cast.json"
         L[i] = dict(id=i, name_ru=c["nameRu"], age=c["age"], block=c["block"], marks=hero[i]["marks_sentence"],
                     side=hero[i]["marks_side"], wardrobe=hero[i]["wardrobe"])
-    for e, d in shots.items():
-        for c in d["cast"]:
+    # Supporting cast (series.json supportingCast, written by build.mjs): no cast.json entry; props.json holds the portrait prompt.
+    for c in series.get("supportingCast", []):
+        i = c["id"]
+        assert i not in L, f"{i}: in both cast and supportingCast of series.json"
+        assert c["portraitPrompt"] == props["pictures"][f"{i}/front"], f"{i}: portraitPrompt differs between series.json and props.json"
+        L[i] = dict(id=i, name_ru=c["nameRu"], age=c["age"], block=c["block"], marks=None, side=None, wardrobe=None)
+    notes = []
+    order = [e for e in shots if not shoot_started(e)] + [e for e in shots if shoot_started(e)]
+    for e in order:
+        shot = shoot_started(e)
+        for c in shots[e]["cast"]:
             blk = c["look"] + ", " + c["wardrobe"]
             if c["id"] in L:
-                assert L[c["id"]]["block"] == blk, f"{c['id']}: block in {e}/shots.json differs"
+                if L[c["id"]]["block"] != blk:
+                    assert shot, f"{c['id']}: block in {e}/shots.json differs"
+                    notes.append(f"{e} is shot: {e}/shots.json keeps the {c['id']} passport it was shot with (not compared)")
                 assert L[c["id"]]["age"] == c["age"], f"{c['id']}: age in {e}/shots.json differs"
             else:
                 L[c["id"]] = dict(id=c["id"], name_ru=c["nameRu"], age=c["age"], block=blk, marks=None, side=None, wardrobe=None)
@@ -90,7 +113,7 @@ def load_locks():
     L["shepherd"]["front_prompt"] = props["pictures"]["shepherd/front"]
     for i, v in L.items():
         assert v["age"] >= 18, f"{i} is not an adult"
-    return L, cast
+    return L, cast, notes
 
 
 HEAD_TAIL = ("Head and shoulders only, hands outside the frame, nothing glowing and no badge on the clothes. Seamless light "
@@ -117,8 +140,11 @@ SIDE_FRONT = {  # where the marks are when the face is towards the camera (cast.
     "gast": "The thin pale scar through the eyebrow is on the right side of the picture, exactly as in image 1. His eyes are natural ice-blue and do not glow.",
 }
 CHECK_HANDS = "count the fingers: four fingers and one thumb, the thumb folded, no extra knuckles"
+SFACE_PY = f"{LAB}/repos/lipsync-env/.venv/Scripts/python.exe"   # has OpenCV with SFace (the ComfyUI venv has no cv2)
+SFACE_HEROES = ("aren", "mira", "gast", "jorn", "ida")              # the characters cast/scripts/qc.py measures (2026-12-18)
+SFACE_SKIP = ("ring", "chain", "brooch", "hand_fist", "hand_mark", "fan")   # views without a face
 SFACE = ("Before picking, measure the candidates against front.png: \"{py} {cast}/scripts/qc.py tries s4[1-4]\" "
-         "(SFace cosine, same person above 0.363; it reads cast/_tries, aren/mira/gast only).")
+         "(SFace cosine, same person above 0.363; it reads cast/_tries, aren/mira/gast/jorn/ida).")
 
 
 def secs(nrefs, w, h):
@@ -197,13 +223,13 @@ def specs(L):
         "his signature: polite mouth, cold eyes; lips closed; eyes natural ice-blue and NOT glowing; scar on the right side of the picture", ["e01 s04a", "e02 s03b, s11c"])
 
     # ---------------- Jorn Held, 38 (front.png only today) ----------------
-    jt = "the face, shaved head, beard, braids, leather coat and shoulder plates exactly as front.png (including the gold shield badge on the sleeve, as shot in e01: see open decision 2)"
+    jt = "the face, shaved head, beard, braids, leather coat and shoulder plates exactly as front.png (including the gold shield badge on the sleeve, the Gold rank insignia of the passport, as shot in e01: D-034)"
     add("jorn", "three_quarter", "image.edit", 1088, 1440, ["jorn/front.png"],
         f"{SAME_JORN} Three-quarter view: head and shoulders turned about 45 degrees towards the left side of the picture, eyes looking the same way, neutral expression, mouth closed. {J}. {HEAD_TAIL_GUEST}",
         jt + "; turned towards the left edge of the picture, as he looks in every shot", ["e01 s02b, s08a", "e02 s04a, s07a, s09b", "e03 s10a"])
     add("jorn", "profile", "image.edit", 1088, 1440, ["jorn/front.png"],
         f"{SAME_JORN} Strict 90-degree side profile: the whole head and body are turned sideways and he looks at the left edge of the picture, only one eye is visible, forehead, nose, lips and chin make one clean outline against the background. {J}. {HEAD_TAIL_GUEST}",
-        jt + "; the braid seen from the side hangs as in front.png", ["e01 s02a (from the side)"])
+        jt + "; the braids seen from the side hang as in front.png", ["e01 s02a (from the side)"])
     add("jorn", "full_body", "image.edit", 1088, 1920, ["jorn/front.png"],
         f"{SAME_JORN} Full-length costume photograph for a dark fantasy film, from the top of the head to the boots, space above the head and below the boots, standing, facing the camera, arms relaxed at the sides. {J}. The long dark crimson leather coat with its tails, the bronze shoulder plates and the wide brown belt exactly as in image 1, heavy leather boots. Natural adult proportions of a huge, broad-shouldered man. Hand-made fantasy costume, no modern clothes. Seamless light grey studio background and floor, large soft light, 50mm lens, photorealistic, no text.",
         jt + "; the coat has tails (e02 s06a); huge but natural proportions, not a cartoon giant; " + CHECK_HANDS, ["e02 s05a, s06a, s08a (wide and action)"])
@@ -212,13 +238,13 @@ def specs(L):
         "the rank mark ON THE BACK OF THE RIGHT HAND (the passport), shield-shaped, gold; " + CHECK_HANDS, ["e01 s02a (palm on the Crystal)", "e01 s10c (the glow dies)", "e02 s04b, s10a"])
     add("jorn", "hair_beard", "image.edit", 1088, 1440, ["jorn/front.png"],
         f"{SAME_JORN} Hair and beard reference: rear three-quarter view, he has turned his back half to the camera and his face away towards the left edge of the picture: the shaved head, the copper-red beard seen past the cheek and the braids hanging over the shoulder exactly as in image 1, their length, thickness and how they are tied clearly visible. {J}. {HEAD_TAIL_GUEST}",
-        "the braids as in front.png and the e01 keyframes (see open decision 3: the passport says ONE short beard braid, the locked picture shows long braids at the sides of the beard)", ["every shot from behind or the side"])
+        "two long thin braids at the sides of the beard, as in front.png, the e01 keyframes and the passport (D-034)", ["every shot from behind or the side"])
     add("jorn", "wardrobe_back", "image.edit", 1088, 1920, ["jorn/front.png"],
         f"{SAME_JORN} Full-length costume photograph from behind for a dark fantasy film, from the top of the head to the boots, space above the head and below the boots, standing with his back to the camera, arms relaxed at the sides. {J}. The long dark crimson leather coat with its tails, the bronze shoulder plates and the wide brown belt exactly as in image 1, heavy leather boots. Natural adult proportions of a huge, broad-shouldered man. Hand-made fantasy costume, no modern clothes. Seamless light grey studio background and floor, large soft light, 50mm lens, photorealistic, no text.",
         jt, ["e02 s06a (coat tails)", "every shot from behind"])
     add("jorn", "detail_skin_fabric", "image.edit", 1088, 1440, ["jorn/front.png"],
         f"Extreme close-up of the face of the man in image 1, exactly the same face and skin: the ruddy freckled skin with its pores, the copper-red beard hair by hair, one braid with its tie, the ear, and at the lower edge the dark crimson leather of the coat with the edge of a bronze shoulder plate, its scratches and rivets. {J}. {MACRO_TAIL}",
-        "freckles and pores real, beard hair by hair; the ear as in front.png (open decision 3: no notch is visible in front.png although the passport has one)", ["every close-up (skin and fabric reference)"])
+        "freckles and pores real, beard hair by hair; the ear whole, as in front.png (D-034: no notch)", ["every close-up (skin and fabric reference)"])
     for view, text, what, used in (
             ("roar", "a roar of triumph thrown to the stands: head thrown back a little, mouth wide open, teeth visible, eyes narrowed, the beard lifted by the open jaw, veins standing out on the neck", "teeth one natural row; the beard and braids unchanged", ["e01 s02a", "e02 s07a, s08a"]),
             ("drained", "drained and stunned, he has just understood that he was spared: face wet with sweat, mouth closed, eyes wide and looking up, brows lifted, all the anger gone", "lips closed; eyes not distorted", ["e02 s10a"]),
@@ -227,7 +253,7 @@ def specs(L):
             f"{expr('m', text)} {SAME_JORN} {J}. {HEAD_TAIL_GUEST}", jt + "; " + what, used)
 
     # ---------------- Ida Velm, 61 (front.png only today) ----------------
-    it = "the face, white bun with two black lacquer pins, plum silk robe and black sash exactly as front.png (including the gold shield badge on the sleeve, as shot in e01: see open decision 2)"
+    it = "the face, white bun with two black lacquer pins, plum silk robe and black sash exactly as front.png (including the gold shield badge on the sleeve, the Gold rank insignia of the passport, as shot in e01: D-034)"
     add("ida", "three_quarter", "image.edit", 1088, 1440, ["ida/front.png"],
         f"{SAME['w']} Three-quarter view: head and shoulders turned about 45 degrees towards the left side of the picture, eyes looking the same way, neutral expression, mouth closed. {I}. {HEAD_TAIL_GUEST}",
         it + "; turned towards the left edge of the picture, as she looks in every shot", ["e01 s06a, s10a", "e02 s02a, s11a"])
@@ -340,7 +366,7 @@ def build(L, model):
         outs = [f"{CAST}/_tries/{hero}_{view}_s{s}.png" for s in seeds]
         wf_name = f"{hero}-{view}.json"
         workflows[wf_name] = workflow(prompt, list(files.values()), w, h, hero, view, seeds)
-        sface = SFACE.format(py=VENV_PY, cast=CAST) + " " if hero in ("aren", "mira", "gast") and kind == "image.edit" and view not in ("ring", "chain", "brooch", "hand_fist") else ""
+        sface = SFACE.format(py=SFACE_PY, cast=CAST) + " " if hero in SFACE_HEROES and kind == "image.edit" and view not in SFACE_SKIP else ""
         t = {
             "id": tid, "project": "rang-pepel", "kind": kind,
             "skill": SKILL_CAST if kind == "image.t2i" else SKILL_REFS,
@@ -552,7 +578,9 @@ def main():
     ap.add_argument("--check", action="store_true", help="check the existing file, do not rebuild")
     ap.add_argument("--model", default=None, help="exact registry key in needs.model of the image tasks (default: the pinned FLUX.2 klein 4B fp8 key read from registry.json); 'none' lets the profile decide")
     a = ap.parse_args()
-    L, _ = load_locks()
+    L, _, notes = load_locks()
+    for n in notes:
+        print("NOTE", n)
     pin = pinned_key()
     model = pin if a.model is None else (None if a.model == "none" else a.model)
     workflows = None

@@ -51,7 +51,7 @@ The live state is in `{BIBLE}/CHARACTER_BIBLE.md` once it exists. Trust that fil
 5. Measure every candidate against the front (SFace, same person above 0.363). `{SERIES}/cast/scripts/qc.py tries` handles `_tries/<hero>_<view>_s<seed>.png`. For other files, use a folder with `f_0000.png` and `{PYL} {SERIES}/e01/work/clipqc.py <id> <folder>`. Reference values measured for this cast: three-quarter 0.73-0.80, full body 0.81-0.86, expressions 0.64-0.84, profile 0.48-0.55. **A profile scores low by nature.** Judge it by eye.
 6. Look at every candidate at full size. Check the marks (scar side, streak, mole, brooch shape), hands and fabric. Choose 1 of 4 and record why.
 7. Repair, never redraw. Leftover red cuts: `{PYL} {SERIES}/cast/scripts/repair.py ruler frame.png ruler.png`, read the ends of the cut, then `repair.py heal frame.png out.png "x,y x,y" 8` (2 s on the CPU, keeps the emotion). Glowing eyes: a FLUX edit of the eyes, then `repair.py eyes frame.png edit.png out.png`. Editing the whole head brings back the neutral face, so never do it on an emotion.
-8. Write the `.json` beside the picture, add the entry to `cast.json`, and add a `sha256`. Update `qc.json` (`qc.py set` for the three heroes).
+8. Write the `.json` beside the picture, add the entry to `cast.json`, and add a `sha256`. Update `qc.json` (`qc.py set` measures Aren, Mira, Gast, Jorn and Ida and keeps the keys it does not compute, such as `proof_frames`).
 9. Make the composed sheets for people to look at: `{PYL} {T}/sheet.py {SERIES}/cast/<id>/expressions_sheet.jpg 4 360 anger.png fear.png contempt.png awe.png ...`.
 
 ## Prompt template

@@ -10,13 +10,13 @@ Written 2026-12-17 for founder brief 7 ("Advanced character production") and bri
 |---|---|---|
 | Story, passports ("blocks"), episode 1 scenes | `docs/series/rang-pepel/series.json` (README.md is built from it by `build.mjs`) | series bible |
 | Locked references: files, prompts, seeds, sha256, mark rules, known faults, SFace numbers | `LAB/cast/cast.json` (written by `cast/scripts/make_cast_json.py`), `LAB/cast/qc.json` | cast stage |
-| Passports of Jorn, Ida and the shepherd, props | `LAB/props.json`, the "Гости" section of `LAB/e0N/script.md` | shoot |
+| Passports of Jorn, Ida and the shepherd, props | `series.json` `supportingCast` (from `build.mjs`), `LAB/props.json`, `LAB/scripts/common.py`, the "Гости" section of `LAB/e0N/script.md` | shoot |
 | Shots and the references each shot uses | `LAB/e01/shots.json`, `LAB/e02/shots.json`, `LAB/e03/shots.json` | shoot |
 | Voices | `LAB/voices/voices.json`, `LAB/voices/<id>/anchor.wav`, `LAB/voices/scripts/` | voice stage |
 | Licences | `LAB/LICENSES.md` | every stage appends |
 | Jobs that make the missing references | `production/jobs/rang-pepel/character-refs.json` (built by `build_character_refs.py`) | this document |
 
-`build_character_refs.py` checks on every run that each passport is identical in `series.json`, `cast.json`, every `shots.json` and `props.json`. On 2026-12-17 it passed for all six characters.
+`build_character_refs.py` checks on every run that each passport is identical in `series.json`, `cast.json`, every `shots.json` and `props.json`. On 2026-12-17 it passed for all six characters. Since 2026-12-18 (D-034) an episode whose shoot has started (`keys`, `clips`, `lips`, `selects` or `finished` holds a file) keeps the passports it was shot with: the check prints a note for it and does not compare it. Episode 1 keeps Jorn's and Ida's text of 2026-12-17.
 
 ## 2. Cast at a glance and age check
 
@@ -214,8 +214,10 @@ Both were made on 2026-12-17 by the e01 shoot from the `props.json` prompt word 
 **Identity lock text (word for word):**
 
 ```text
-Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small bright green eyes, a shaved head, a thick copper-red beard tied into one short braid, a notch missing from the left ear, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper
+Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper
 ```
+
+**Corrected on 2026-12-18 to the locked picture (D-034):** two long thin beard braids instead of one short braid, the ear notch removed, pale grey-green eyes instead of bright green; the Gold rank insignia on the sleeve added. The badge is on the picture-right sleeve (his own left), so the block says "right sleeve" (rule 1 of section 3). Episode 1 was shot with the old text and keeps it.
 
 **What the locked picture shows (`cast/jorn/front.png`, 74bf0a61795f5e4c…, checked at full size):** shaved head, ruddy freckled skin, full copper-red beard that is NOT tied into one braid; two long thin braids hang at the sides of the beard; no ear notch visible on either ear; eyes pale grey-green; crimson leather coat with bronze shoulder plates and a wide brown belt; a glowing gold shield-shaped badge on the left sleeve (picture right) and no mark on a hand. The chosen e01 key s02b_s3 carries the same braid and the same sleeve badge. See open decisions 2 and 3.
 
@@ -235,7 +237,7 @@ Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a 
 | Body proportions | words only | "huge and broad-shouldered, square heavy face on a thick neck": the biggest body in the cast |
 | Signature characteristics | defined | shaved head, copper-red beard and braids, freckles, bronze shoulder plates on crimson leather, the hammer |
 
-**Identity-QC list (Jorn):** same face as `front.png` (SFace is not wired for him yet: `qc.py` covers aren/mira/gast only); beard and braids as `front.png`; head shaved; freckles present; shoulder plates bronze; the sleeve badge as decided (decision 2); the shield mark on the back of the right hand where a hand mark is in the story (e01 s02a, s10c); fingers counted on the hammer grip; beard lip sync tested first (e01 script rule 6); teeth one natural row in the roar.
+**Identity-QC list (Jorn):** same face as `front.png` (SFace: `cast/scripts/qc.py`, wired for him on 2026-12-18); beard and braids as `front.png`; head shaved; freckles present; shoulder plates bronze; the sleeve badge as decided (decision 2); the shield mark on the back of the right hand where a hand mark is in the story (e01 s02a, s10c); fingers counted on the hammer grip; beard lip sync tested first (e01 script rule 6); teeth one natural row in the roar.
 
 ### 5.2 Ида Вельм (Ida Velm), 61
 
@@ -244,8 +246,10 @@ Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a 
 **Identity lock text (word for word):**
 
 ```text
-Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold
+Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold
 ```
+
+**Changed on 2026-12-18 (D-034):** the Gold rank insignia on the sleeve added, picture right as in `front.png`, so "right sleeve" in the block (rule 1 of section 3). Episode 1 keeps the old text.
 
 **What the locked picture shows (`cast/ida/front.png`, 03e4ca37ab5f7763…):** matches the passport (white bun, two black pins with round black ends, plum silk robe with a black sash, fine wrinkles), except that the shield mark is a gold badge on the left sleeve (picture right) instead of the back of the right hand. The chosen e01 key s06a_s2 carries the same badge and her signature accessory, an open black lacquer fan.
 
@@ -265,7 +269,7 @@ Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, l
 | Body proportions | words only | "small round face"; no build words |
 | Signature characteristics | defined | snow-white high bun with two black lacquer pins, plum silk with wide sleeves and black sash, black lacquer fan, narrow eyes under thin arched brows |
 
-**Identity-QC list (Ida):** same face as `front.png` (manual: not in `qc.py`); bun high and smooth with exactly two black pins; robe plum, never pink or blue; fan black lacquer, one design; the badge as decided (decision 2); an old hand matching her face, fingers counted around the fan; real wrinkles, no smoothing.
+**Identity-QC list (Ida):** same face as `front.png` (SFace: `cast/scripts/qc.py`, wired for her on 2026-12-18); bun high and smooth with exactly two black pins; robe plum, never pink or blue; fan black lacquer, one design; the badge as decided (decision 2); an old hand matching her face, fingers counted around the fan; real wrinkles, no smoothing.
 
 ## 6. Minor roles and crowd voices
 
@@ -275,9 +279,9 @@ Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, l
 
 ## 7. Open decisions for the founder (or the director the founder names)
 
-1. **Mira's brooch: four leaves or one?** The locked `front.png` and `cast.json` have four leaves with small stones; the e03 script asks for ONE leaf with the veins of her hand mark, and to fix the portrait before shooting Mira, or else to crop the brooch as it is and use it in every frame. Changing it now means re-editing every Mira reference with the brooch; keeping four leaves costs nothing. The job `mira-brooch` makes one-leaf candidates and waits for the gate task `rang-pepel/cast/decision/1` in `production/jobs/rang-pepel/character-refs.json`: approve the gate for one leaf; reject it if four leaves stay (the job then never runs) and crop `front.png`.
-2. **Jorn's and Ida's sleeve badges.** Both locked portraits, and the chosen e01 keyframes, show a glowing gold shield badge on the left sleeve; the passports put the mark on the back of the right hand. Recommendation: read the badge as the Gold rank insignia on the sleeve, keep it for continuity, and keep the hand mark as written (jobs `jorn-hand_mark`, `ida-hand_mark`). The marks dying in e01 s10c must then also dim the badge, or the badge must be kept out of that frame.
-3. **Jorn: passport vs picture.** The passport says one short beard braid, a notch in the left ear and bright green eyes; the locked picture has two long braids at the sides of the beard, no visible notch and pale grey-green eyes. Clips are already shot from the picture. Recommendation: keep the picture and correct the passport text (in `props.json`, the scripts and the shoot's generator) in one recorded change, so prompts stop asking for what the picture does not have.
+1. **Mira's brooch: four leaves or one?** The locked `front.png` and `cast.json` have four leaves with small stones; the e03 script asks for ONE leaf with the veins of her hand mark, and to fix the portrait before shooting Mira, or else to crop the brooch as it is and use it in every frame. Changing it now means re-editing every Mira reference with the brooch; keeping four leaves costs nothing. The job `mira-brooch` makes one-leaf candidates and waits for the gate task `rang-pepel/cast/decision/1` in `production/jobs/rang-pepel/character-refs.json`: approve the gate for one leaf; reject it if four leaves stay (the job then never runs) and crop `front.png`. **Decided 2026-12-18 (D-034): four leaves stay.** The e03 script and shots now describe the brooch as in the portrait (four veined silver leaves with small clear stones at the centre); the gate is still to be rejected by a person (`dp.py reject`), so `mira-brooch` never runs.
+2. **Jorn's and Ida's sleeve badges.** Both locked portraits, and the chosen e01 keyframes, show a glowing gold shield badge on the left sleeve; the passports put the mark on the back of the right hand. Recommendation: read the badge as the Gold rank insignia on the sleeve, keep it for continuity, and keep the hand mark as written (jobs `jorn-hand_mark`, `ida-hand_mark`). The marks dying in e01 s10c must then also dim the badge, or the badge must be kept out of that frame. **Decided 2026-12-18 (D-034):** the badge is the Gold rank insignia and stays; both passports now carry "a glowing golden shield-shaped Gold rank insignia on the right sleeve" (picture right); the hand marks stay as written.
+3. **Jorn: passport vs picture.** The passport says one short beard braid, a notch in the left ear and bright green eyes; the locked picture has two long braids at the sides of the beard, no visible notch and pale grey-green eyes. Clips are already shot from the picture. Recommendation: keep the picture and correct the passport text (in `props.json`, the scripts and the shoot's generator) in one recorded change, so prompts stop asking for what the picture does not have. **Decided and applied 2026-12-18 (D-034)** in every copy except episode 1, which is shot.
 4. **Voice ages.** The designed voice ids say Mira 30 (design prompt 32) for a 28-year-old, Jorn 45 for a 38-year-old, Ida 65 for a 61-year-old. They are locked and in use; no change proposed, recorded so nobody "fixes" them silently.
 5. **Gast's scar colour.** It is pinkish in `front.png`; prompts ask for pale. No change proposed.
 6. **Heights.** No height is fixed for anyone. When two characters share a frame (Mira and Aren in e01 s03, Jorn over Aren in e02), the generator decides. If it matters, fix relative heights once (e.g. Jorn tallest, then Aren) and add the sentence to the two-person shot prompts.
@@ -285,7 +289,7 @@ Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, l
 ## 8. Lock rules and change control
 
 - A locked reference (`cast/<id>/<view>.png`, listed in `cast.json` with its sha256) is never overwritten. `production/jobs/rang-pepel/pick.py` refuses to replace one without `--replace "reason"` and logs the old sha256. A replacement needs the founder's written approval, recorded in `docs/DECISIONS.md`.
-- The passport, marks sentence and side rule above never change silently; a change is one recorded edit applied everywhere at once (`series.json` + `build.mjs`, `cast.json`, `props.json`, every `shots.json`). `build_character_refs.py` fails when the copies differ.
+- The passport, marks sentence and side rule above never change silently; a change is one recorded edit applied everywhere at once (`series.json` + `build.mjs`, `cast.json`, `props.json`, `LAB/scripts/common.py` with `e0N.py`, the jobs in `character-refs.json` (rebuild them), this document, every `shots.json` and `script.md` of an episode not yet shot). An episode whose shoot has started keeps the text it was shot with. `build_character_refs.py` fails when the copies differ.
 - New references join the lock only after a human pick; the cast owner then adds them to `cast.json` (its generator `make_cast_json.py` lists views by name and needs the new names).
 - Wardrobe changes are new references (like `wardrobe_cloak`), never edits of the old ones.
 - Injuries and visible changes that the story makes (Aren's mark glowing, marks dying, sweat, tears, ash) are scene states, written in the shot prompt; they never enter a reference.

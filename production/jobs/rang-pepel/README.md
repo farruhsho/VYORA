@@ -45,7 +45,7 @@ C:/project/vyora-lab/comfyui/.venv/Scripts/python.exe production/jobs/rang-pepel
 
 ## Pick, approve, reject
 
-For each task, look at the 4 candidates at full size. For Aren, Mira and Gast, first run `cast/scripts/qc.py tries s4[1-4]` with the ComfyUI venv python: SFace to `front.png`, same person above 0.363. Then go through the task's "what" and the character's identity-QC list in the Bible.
+For each task, look at the 4 candidates at full size. For Aren, Mira, Gast, Jorn and Ida, first run `cast/scripts/qc.py tries s4[1-4]` with the lipsync env python (`LAB/repos/lipsync-env/.venv/Scripts/python.exe`; it has OpenCV, the ComfyUI venv does not): SFace to `front.png`, same person above 0.363. Then go through the task's "what" and the character's identity-QC list in the Bible.
 
 ```
 python -I production/jobs/rang-pepel/pick.py production/jobs/rang-pepel/character-refs.json rang-pepel/cast/refs/jorn-three_quarter 42 --by "<name>"

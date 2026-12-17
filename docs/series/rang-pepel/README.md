@@ -67,6 +67,58 @@ Severin Gast, a 52-year-old man, long narrow face with hollow cheeks and a sharp
 Studio character reference portrait of Severin Gast, a 52-year-old man, long narrow face with hollow cheeks and a sharp straight nose, very pale skin, ice-blue eyes, slicked-back silver-white hair, a neat short silver beard, a thin vertical scar cutting through the right eyebrow, wearing an immaculate floor-length white coat with gold embroidery and a stiff high collar, a heavy gold chain across the chest, a glowing golden eight-pointed star mark on the back of the right hand, colour palette of ivory, gold and ice blue. Front view, head and shoulders, looking straight into the camera, neutral expression, mouth closed, whole face visible, plain pure white seamless background, soft even diffused light, no harsh shadows, sharp focus on the eyes, natural skin texture with visible pores, photorealistic, 85mm lens, no text.
 ```
 
+## Второстепенные роли
+
+Паспорта так же обязательны, как паспорта героев, и дословно совпадают с `props.json`, `scripts/common.py` и `shots.json` ещё не снятых серий. Все персонажи взрослые.
+
+### Йорн Хельд, 38. Ранг: Золото, лучший боец города
+
+Хвастается в серии 1. В серии 2 его посылают убить Арена, и Арен его щадит. В серии 3 просит прощения. Густой хриплый бас, простая уличная речь.
+
+Паспорт (вставлять без изменений):
+
+```text
+Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper
+```
+
+Промпт портрета (`props.json`, `jorn/front`):
+
+```text
+Studio character reference portrait of Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper. Front view, head and shoulders, neutral expression, mouth closed, plain seamless background, soft even light, photorealistic, 85mm lens, no text.
+```
+
+### Ида Вельм, 61. Ранг: Золото, глава знатного дома
+
+Смеётся за веером в серии 1, кричит «Вор!» в серии 2 и первой встаёт, когда Арен щадит Йорна. Сухой старческий голос с трещиной.
+
+Паспорт (вставлять без изменений):
+
+```text
+Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold
+```
+
+Промпт портрета (`props.json`, `ida/front`):
+
+```text
+Studio character reference portrait of Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold. Front view, head and shoulders, neutral expression, mouth closed, plain seamless background, soft even light, photorealistic, 85mm lens, no text.
+```
+
+### Старый пастух, 78. Ранг: Без ранга
+
+Эпизод в памяти серии 3: одно слово шёпотом, «Источник…».
+
+Паспорт (вставлять без изменений):
+
+```text
+The old shepherd, a 78-year-old man, broad weathered brown face with deep wrinkles, heavy grey eyebrows, dark wet eyes, a long white beard full of snow, wearing a rough sheepskin hood pushed back on his shoulders, colour palette of cream, brown and snow white
+```
+
+Промпт портрета (`props.json`, `shepherd/front`):
+
+```text
+Studio character reference portrait of The old shepherd, a 78-year-old man, broad weathered brown face with deep wrinkles, heavy grey eyebrows, dark wet eyes, a long white beard full of snow, wearing a rough sheepskin hood pushed back on his shoulders, colour palette of cream, brown and snow white. Front view, head and shoulders, neutral expression, mouth closed, plain seamless background, soft even light, photorealistic, 85mm lens, no text.
+```
+
 ## Серия 1, сцены 1-6 (6 × 5 секунд)
 
 ### Сцена 1. Падение

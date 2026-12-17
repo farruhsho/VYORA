@@ -27,8 +27,32 @@ const CAST = [
     block: 'Severin Gast, a 52-year-old man, long narrow face with hollow cheeks and a sharp straight nose, very pale skin, ice-blue eyes, slicked-back silver-white hair, a neat short silver beard, a thin vertical scar cutting through the right eyebrow, wearing an immaculate floor-length white coat with gold embroidery and a stiff high collar, a heavy gold chain across the chest, a glowing golden eight-pointed star mark on the back of the right hand, colour palette of ivory, gold and ice blue',
   },
 ]
+// Supporting cast (CHARACTER_BIBLE.md sections 2, 5 and 6). Their passports are as binding as the heroes' blocks and are the
+// same text, word for word, as C:/project/vyora-lab/episodes/rang-pepel/props.json, scripts/common.py and every shots.json
+// not yet shot (production/jobs/rang-pepel/build_character_refs.py compares them). 2026-12-18, D-034: Jorn's passport follows
+// his locked front.png; Jorn and Ida wear the Gold rank insignia on the sleeve, picture right in both portraits, so "right"
+// in the block (cast.json left_right_rule: FLUX reads left and right of a block as sides of the picture).
+const SUPPORTING = [
+  {
+    id: 'jorn', nameRu: 'Йорн Хельд', age: 38, rank: 'Золото, лучший боец города',
+    role: 'Хвастается в серии 1. В серии 2 его посылают убить Арена, и Арен его щадит. В серии 3 просит прощения. Густой хриплый бас, простая уличная речь.',
+    block: 'Jorn Held, a 38-year-old man, huge and broad-shouldered, square heavy face on a thick neck, ruddy freckled skin, small pale grey-green eyes, a shaved head, a thick copper-red beard with two long thin braids hanging at the sides of the beard, wearing a dark crimson leather coat with bronze shoulder plates and a wide brown belt, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of crimson, bronze and copper',
+  },
+  {
+    id: 'ida', nameRu: 'Ида Вельм', age: 61, rank: 'Золото, глава знатного дома',
+    role: 'Смеётся за веером в серии 1, кричит «Вор!» в серии 2 и первой встаёт, когда Арен щадит Йорна. Сухой старческий голос с трещиной.',
+    block: 'Ida Velm, a 61-year-old East Asian woman, small round face with fine wrinkles, light golden skin, narrow dark brown eyes under thin arched eyebrows, smooth snow-white hair in a high bun held by two black lacquer pins, wearing a plum purple silk robe with wide sleeves and a black sash, a glowing golden shield-shaped Gold rank insignia on the right sleeve, a glowing golden shield-shaped mark on the back of the right hand, colour palette of plum purple, black and gold',
+  },
+  {
+    id: 'shepherd', nameRu: 'Старый пастух', age: 78, rank: 'Без ранга',
+    role: 'Эпизод в памяти серии 3: одно слово шёпотом, «Источник…».',
+    block: 'The old shepherd, a 78-year-old man, broad weathered brown face with deep wrinkles, heavy grey eyebrows, dark wet eyes, a long white beard full of snow, wearing a rough sheepskin hood pushed back on his shoulders, colour palette of cream, brown and snow white',
+  },
+]
 const block = Object.fromEntries(CAST.map((c) => [c.id, c.block]))
 const portrait = (c) => `Studio character reference portrait of ${c.block}. Front view, head and shoulders, looking straight into the camera, neutral expression, mouth closed, whole face visible, plain pure white seamless background, soft even diffused light, no harsh shadows, sharp focus on the eyes, natural skin texture with visible pores, photorealistic, 85mm lens, no text.`
+// The portrait prompt of props.json "<id>/front", word for word.
+const guestPortrait = (c) => `Studio character reference portrait of ${c.block}. Front view, head and shoulders, neutral expression, mouth closed, plain seamless background, soft even light, photorealistic, 85mm lens, no text.`
 
 const SCENES = [
   {
@@ -114,6 +138,12 @@ ${SEASON.map(([t, p, c], i) => `${i + 1}. **${t}.** ${p} *Крючок: ${c}*`).
 
 ${CAST.map((c) => `### ${c.nameRu}, ${c.age}. Ранг: ${c.rank}\n\n${c.role}\n\nПаспорт (вставлять без изменений):\n\n${code(c.block)}\n\nРеференс-портрет для PuLID:\n\n${code(portrait(c))}`).join('\n\n')}
 
+## Второстепенные роли
+
+Паспорта так же обязательны, как паспорта героев, и дословно совпадают с \`props.json\`, \`scripts/common.py\` и \`shots.json\` ещё не снятых серий. Все персонажи взрослые.
+
+${SUPPORTING.map((c) => `### ${c.nameRu}, ${c.age}. Ранг: ${c.rank}\n\n${c.role}\n\nПаспорт (вставлять без изменений):\n\n${code(c.block)}\n\nПромпт портрета (\`props.json\`, \`${c.id}/front\`):\n\n${code(guestPortrait(c))}`).join('\n\n')}
+
 ## Серия 1, сцены 1-6 (6 × 5 секунд)
 
 ${SCENES.map((s, i) => `### Сцена ${i + 1}. ${s.title}\n\n${s.whatRu}\n\n**${s.lineRu}**\n\nЗвук: ${s.soundRu}\n\nFLUX:\n\n${code(s.flux)}\n\nWan 2.1 / 2.2 (I2V):\n\n${code(s.wan)}`).join('\n\n')}
@@ -122,11 +152,16 @@ ${SCENES.map((s, i) => `### Сцена ${i + 1}. ${s.title}\n\n${s.whatRu}\n\n**
 
 ${code('static image, frozen frame, slideshow, morphing face, changing clothes, extra fingers, deformed hands, extra limbs, duplicate person, text, subtitles, watermark, cartoon, plastic skin, oversaturated, blurry, flicker')}
 `
+for (const c of [...CAST, ...SUPPORTING]) {
+  if (!Number.isInteger(c.age) || c.age < 25) throw new Error(`${c.id}: every character is an adult of 25 or older`)
+  if (!c.block.includes(`a ${c.age}-year-old`)) throw new Error(`${c.id}: the passport does not carry the age ${c.age}`)
+}
 writeFileSync(here('README.md'), md)
 writeFileSync(here('series.json'), JSON.stringify({
   slug: 'rang-pepel', titleRu: 'РАНГ: ПЕПЕЛ', style: STYLE, hall: HALL, crystal: CRYSTAL,
   season: SEASON.map(([title, plot, hook], i) => ({ episode: i + 1, title, plot, hook })),
-  cast: CAST.map((c) => ({ ...c, portraitPrompt: portrait(c) })), episode1: SCENES,
+  cast: CAST.map((c) => ({ ...c, portraitPrompt: portrait(c) })),
+  supportingCast: SUPPORTING.map((c) => ({ ...c, portraitPrompt: guestPortrait(c) })), episode1: SCENES,
 }, null, 2) + '\n')
 
 for (const s of SCENES) {
