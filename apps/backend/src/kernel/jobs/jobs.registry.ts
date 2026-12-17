@@ -14,6 +14,8 @@ export interface QueuePayloads {
   'billing.sync': { store: string; transactionId: string };
   'billing.checkout-poll': { checkoutSessionId: string };
   'billing.renew': { subscriptionId: string };
+  'billing.refund': { refundId: string };
+  'billing.receipt': { receiptId: string };
   'ads.verify': { adSessionId: string };
   'finance.import': { importId: string };
   'admin.export': { exportId: string };
@@ -125,6 +127,9 @@ export const QUEUES: { readonly [Q in QueueName]: QueueSpec } = {
   'billing.checkout-poll': queue('scheduler', 3, 1, 60, 5, { policy: 'short' }),
   // No retry: the next cron run checks the state at the provider before it charges again.
   'billing.renew': queue('scheduler', 2, 1, 2 * MIN, 0, { policy: 'singleton' }),
+  // Every run asks for the state of our reference first, so a retry never sends the same refund twice (BR-726).
+  'billing.refund': queue('scheduler', 2, 1, 2 * MIN, 8, { policy: 'singleton', backoffSeconds: 60 }),
+  'billing.receipt': queue('scheduler', 2, 4, 60, 8, { backoffSeconds: 60 }),
   'ads.verify': queue('scheduler', 3, 1, 60, 5, { backoffSeconds: 10 }),
   'finance.import': queue('scheduler', 1, 5, 10 * MIN, 3),
   'admin.export': queue('scheduler', 1, 5, 15 * MIN, 3),

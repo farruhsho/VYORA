@@ -1,0 +1,463 @@
+'use client';
+
+import type { FeedFeedbackKind, FeedItem, FeedMode, FeedPage } from '@platform/contracts';
+import { catalogRoutes } from '@platform/contracts/dist/routes/catalog.routes';
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
+import { ChevronRight, Ellipsis, EyeOff, Search, ThumbsDown } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PlayerPager, type PagerSlot } from '@/components/player/PlayerPager';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { IconButton } from '@/components/ui/IconButton';
+import { Sheet } from '@/components/ui/Sheet';
+import { LoadingRegion } from '@/components/ui/Skeleton';
+import { Spinner } from '@/components/ui/Spinner';
+import { Tabs } from '@/components/ui/Tabs';
+import { useToast } from '@/components/ui/Toast';
+import { routes } from '@/config/routes';
+import { authPaths } from '@/features/auth/addresses';
+import { useFavorite, useFollow, useLike, useShare } from '@/features/series/useSeriesActions';
+import { ActionRail } from '@/features/watch/ActionRail';
+import { NextEpisodeCard, TheEndCard } from '@/features/watch/EndCards';
+import { EpisodeStage } from '@/features/watch/EpisodeStage';
+import { usePlayerSettings, type PlayerSettings } from '@/features/watch/usePlayerSettings';
+import { useI18n } from '@/i18n/provider';
+import { track } from '@/lib/analytics/track';
+import { apiFor } from '@/lib/api/client';
+import { useSession } from '@/lib/session/provider';
+import { CALM, useMediaQuery } from '@/lib/utils/useMediaQuery';
+
+const api = apiFor({ catalog: catalogRoutes });
+const MODES = ['FOLLOWING', 'FOR_YOU', 'TRENDING'] as const satisfies readonly FeedMode[];
+
+/** Where each strip stands, so that coming back from a series shows the same picture. Lives as long as the page. */
+const places = new Map<FeedMode, number>();
+
+type Entry = FeedItem & { page: FeedPage };
+
+/** V02: endless full-screen episodes. One swipe is one item; what cannot be watched says why (BR-912). */
+export function FeedScreen() {
+  const { t, locale, path } = useI18n();
+  const session = useSession();
+  const asked = useSearchParams().get('mode');
+  const mode = MODES.find((known) => known.toLowerCase() === asked) ?? 'FOR_YOU';
+  const [allLanguages, setAllLanguages] = useState(false);
+  const needsAccount = mode === 'FOLLOWING' && session.status === 'guest';
+
+  const feed = useInfiniteQuery({
+    queryKey: ['feed', mode, locale.code, allLanguages],
+    queryFn: ({ pageParam, signal }) =>
+      api.catalog.getFeed(
+        { query: { mode, locale: locale.code, allLanguages, cursor: pageParam } },
+        { signal },
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: session.ready && !needsAccount,
+    // A new answer is a new order: the strip would change under the finger.
+    staleTime: Infinity,
+    gcTime: 30 * 60_000,
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.immersive = 'feed';
+    return () => {
+      delete document.documentElement.dataset.immersive;
+    };
+  }, []);
+
+  const items = useMemo<Entry[]>(() => {
+    const seen = new Set<string>();
+    return (feed.data?.pages ?? []).flatMap((page) =>
+      page.items.flatMap((item) => {
+        if (seen.has(item.episode.id)) return [];
+        seen.add(item.episode.id);
+        return [{ ...item, page }];
+      }),
+    );
+  }, [feed.data]);
+
+  const error = session.status === 'error' ? session.error : feed.error;
+  let body: ReactNode;
+  if (needsAccount) {
+    body = (
+      <Message>
+        <EmptyState
+          title={t('viewer.followingGuestTitle')}
+          body={t('viewer.followingGuestBody')}
+          action={{
+            label: t('viewer.createAccount'),
+            variant: 'primary',
+            href: path(authPaths.register(path(routes.feed(mode)), 'follow')),
+          }}
+        />
+      </Message>
+    );
+  } else if (items.length > 0) {
+    body = (
+      <Strip
+        key={`${mode}-${allLanguages}`}
+        mode={mode}
+        items={items}
+        more={feed.hasNextPage && !feed.isFetching && !feed.isError ? feed.fetchNextPage : undefined}
+      />
+    );
+  } else if (error) {
+    body = (
+      <Message>
+        <ErrorState
+          error={error}
+          onRetry={() => (session.status === 'error' ? session.retry() : void feed.refetch())}
+        />
+      </Message>
+    );
+  } else if (feed.data) {
+    body = (
+      <Message>
+        {mode === 'FOLLOWING' ? (
+          <EmptyState
+            title={t('viewer.followingEmptyTitle')}
+            body={t('viewer.followingEmptyBody')}
+            action={{ label: t('viewer.discoverTitle'), href: path(routes.discover) }}
+          />
+        ) : (
+          <EmptyState
+            title={t('viewer.feedEmptyTitle')}
+            body={t('viewer.feedEmptyBody')}
+            action={
+              allLanguages
+                ? { label: t('viewer.discoverTitle'), href: path(routes.discover) }
+                : { label: t('viewer.allLanguages'), onClick: () => setAllLanguages(true) }
+            }
+            secondaryAction={{ label: t('viewer.addLanguage'), href: path('/settings/language') }}
+          />
+        )}
+      </Message>
+    );
+  } else {
+    body = (
+      <LoadingRegion className="grid size-full place-items-center bg-locked">
+        <Spinner size={32} />
+      </LoadingRegion>
+    );
+  }
+
+  return (
+    <div className="md:flex md:justify-center md:pt-2">
+      <h1 className="sr-only">{t('nav.forYou')}</h1>
+      <div
+        className="bg-canvas max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:bottom-[calc(var(--vy-size-tabbar-height)+env(safe-area-inset-bottom,0px))] md:me-18 md:h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] md:bg-transparent"
+        data-testid="app-feed"
+      >
+        <div className="relative h-full md:aspect-cover">
+          {body}
+          {/* One bar for the whole strip: it stays while the pictures pass below it. */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-center pt-[env(safe-area-inset-top,0px)] *:pointer-events-auto">
+            <Tabs
+              label={t('viewer.feedModes')}
+              variant="media"
+              value={mode}
+              items={MODES.map((id) => ({
+                id,
+                label: t(
+                  id === 'FOR_YOU'
+                    ? 'nav.forYou'
+                    : id === 'FOLLOWING'
+                      ? 'viewer.feedFollowing'
+                      : 'viewer.tabTrending',
+                ),
+              }))}
+              onChange={(next) => window.history.replaceState(null, '', path(routes.feed(next as FeedMode)))}
+            />
+            <span className="absolute end-1 md:hidden">
+              <IconButton
+                icon={Search}
+                variant="player"
+                label={t('nav.search')}
+                href={path(routes.search())}
+              />
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A state in place of the strip. */
+function Message({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid size-full place-items-center overflow-y-auto bg-surface-1 pt-14 md:rounded-(--vy-radius-lg)">
+      {children}
+    </div>
+  );
+}
+
+function Strip({ mode, items, more }: { mode: FeedMode; items: Entry[]; more: (() => void) | undefined }) {
+  const { t } = useI18n();
+  const settings = usePlayerSettings();
+  const [index, setIndex] = useState(() => Math.min(places.get(mode) ?? 0, items.length - 1));
+  const current = items[index]!;
+  const since = useRef(0);
+
+  const go = useCallback(
+    (target: number) => {
+      setIndex((old) => {
+        if (target < 0 || target >= items.length || target === old) return old;
+        places.set(mode, target);
+        return target;
+      });
+    },
+    [items.length, mode],
+  );
+
+  const onShown = useEffectEvent(() => {
+    track('feed_impression', {
+      seriesId: current.series.id,
+      episodeId: current.episode.id,
+      position: index,
+      mode,
+      feedSessionId: current.page.feedSessionId,
+      weightsVersion: current.page.weightsVersion,
+    });
+    since.current = Date.now();
+  });
+  const shown = current.episode.id;
+  useEffect(() => onShown(), [shown]);
+
+  return (
+    <PlayerPager
+      label={t('nav.forYou')}
+      items={items}
+      itemKey={(item) => item.episode.id}
+      index={index}
+      onIndexChange={(next) => {
+        track('feed_swipe', {
+          direction: next > index ? 'NEXT' : 'PREVIOUS',
+          dwellMs: Date.now() - since.current,
+        });
+        go(next);
+      }}
+      onNearEnd={more}
+      aside={<Actions key={current.episode.id} item={current} onGone={() => go(index + 1)} />}
+      renderItem={(item, slot) => (
+        <FeedEpisode
+          {...slot}
+          item={item}
+          settings={settings}
+          isLast={item === items.at(-1)}
+          onNext={() => go(items.indexOf(item) + 1)}
+        />
+      )}
+    />
+  );
+}
+
+function Actions({ item, onGone }: { item: Entry; onGone: () => void }) {
+  const { t, path } = useI18n();
+  const { series, episode } = item;
+  const toast = useToast();
+  const [menu, setMenu] = useState(false);
+  const like = useLike({ seriesId: series.id, episodeId: episode.id }, item.isLiked);
+  const favorite = useFavorite(series.id, item.isFavorite);
+  const share = useShare();
+  const feedback = useFeedback();
+  const send = (kind: FeedFeedbackKind) => {
+    setMenu(false);
+    feedback.mutate(
+      { seriesId: series.id, kind },
+      { onSuccess: () => toast.show({ message: t('viewer.feedbackThanks') }) },
+    );
+    onGone();
+  };
+  // The count came with the list, so it has to follow the tap.
+  const count = Math.max(0, item.likeCount + (like.on ? 1 : 0) - (item.isLiked ? 1 : 0));
+
+  return (
+    <>
+      <ActionRail
+        series={series}
+        like={{ ...like, count }}
+        favorite={favorite}
+        onShare={() =>
+          void share({
+            url: path(
+              episode.number === null ? routes.series(series) : routes.episode(series, episode.number),
+            ),
+            title: series.title,
+            seriesId: series.id,
+            episodeId: episode.id,
+          })
+        }
+      />
+      <IconButton
+        icon={Ellipsis}
+        variant="rail"
+        label={t('viewer.moreActions')}
+        hasPopup="dialog"
+        expanded={menu}
+        onClick={() => setMenu(true)}
+      />
+      <Sheet open={menu} onClose={() => setMenu(false)} title={series.title} media>
+        <div className="-mx-2 grid">
+          <MenuRow
+            icon={ThumbsDown}
+            label={t('viewer.notInterested')}
+            onClick={() => send('NOT_INTERESTED')}
+          />
+          <MenuRow icon={EyeOff} label={t('viewer.hideSeries')} onClick={() => send('HIDE_SERIES')} />
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+function MenuRow({
+  icon: Icon,
+  label,
+  onClick,
+}: {
+  icon: typeof EyeOff;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-13 items-center gap-4 rounded-control px-2 text-start text-body-lg hover:bg-hover"
+    >
+      <Icon size={20} strokeWidth={1.75} className="shrink-0 text-fg-muted" aria-hidden />
+      {label}
+    </button>
+  );
+}
+
+function useFeedback() {
+  return useMutation({
+    mutationFn: (body: { seriesId: string; kind: FeedFeedbackKind }) =>
+      api.catalog.sendFeedFeedback({ body }),
+    onSuccess: (_done, body) => track('feed_feedback', body),
+  });
+}
+
+function FeedEpisode({
+  item,
+  settings,
+  isLast,
+  onNext,
+  ...slot
+}: PagerSlot & { item: Entry; settings: PlayerSettings; isLast: boolean; onNext: () => void }) {
+  const { t, path } = useI18n();
+  const router = useRouter();
+  const calm = useMediaQuery(CALM);
+  const { series, episode, nextEpisodeNumber: next } = item;
+  const film = series.contentType === 'FILM';
+  const ids = { seriesId: series.id, episodeId: episode.id };
+  const like = useLike(ids, item.isLiked);
+  const follow = useFollow(series.id, item.isFollowing);
+  const feedback = useFeedback();
+  const [ended, setEnded] = useState(false);
+  if (ended && !slot.active) setEnded(false);
+
+  const seriesPath = path(routes.series(series));
+  const nextPath = next === null ? undefined : path(routes.episode(series, next));
+  const what = film
+    ? t('access.film')
+    : episode.number === null
+      ? t('player.trailer')
+      : t('access.episode', { n: episode.number });
+
+  const card = !ended ? undefined : nextPath && next !== null ? (
+    <NextEpisodeCard
+      number={next}
+      title={null}
+      still={series.poster}
+      auto={settings.autoplay && !calm}
+      onNext={(automatic) => {
+        if (automatic) track('autoplay_next', { ...ids, cancelled: false });
+        else track('next_episode_click', ids);
+        router.push(nextPath);
+      }}
+      onCancel={() => {
+        track('autoplay_next', { ...ids, cancelled: true });
+        setEnded(false);
+      }}
+    />
+  ) : (
+    <TheEndCard
+      title={t(film ? 'player.filmEnd' : 'player.seriesEnd')}
+      primary={
+        isLast
+          ? { label: t('player.moreStories'), href: path(routes.discover) }
+          : { label: t('viewer.nextStory'), onClick: onNext }
+      }
+      secondary={{ label: t(film ? 'access.backToFilm' : 'access.backToSeries'), href: seriesPath }}
+    />
+  );
+
+  return (
+    <EpisodeStage
+      {...slot}
+      series={series}
+      episode={{
+        id: episode.id,
+        number: episode.number,
+        title: episode.title,
+        still: episode.thumbnail,
+        canWatch: item.access.canWatch,
+      }}
+      settings={settings}
+      source="feed"
+      keepChrome
+      top={<span className="block h-14" />}
+      rail={
+        <span className="contents md:hidden">
+          <Actions item={item} onGone={onNext} />
+        </span>
+      }
+      onLike={() => !like.on && like.set(true)}
+      onEnded={() => setEnded(true)}
+      card={card}
+      onDismissLock={() => {
+        track('locked_card_dismiss', ids);
+        feedback.mutate({ seriesId: series.id, kind: 'DISMISS_LOCKED' });
+        onNext();
+      }}
+      caption={
+        <>
+          <div className="flex items-center gap-3">
+            <Link href={seriesPath} className="min-w-0 truncate type-title-lg" dir="auto">
+              {series.title}
+            </Link>
+            {!follow.on && <Button size="sm" label={t('viewer.follow')} onClick={() => follow.set(true)} />}
+          </div>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-md text-media-fg-muted">
+            {what}
+            {series.isAiGenerated && <Badge variant="ai" label={t('common.aiGenerated')} onMedia />}
+          </p>
+          {item.caption && (
+            <p className="mt-1 line-clamp-2 text-body-md" dir="auto">
+              {item.caption}
+            </p>
+          )}
+          {nextPath && (
+            <Link
+              href={nextPath}
+              onClick={() => track('next_episode_click', ids)}
+              className="-mx-1 inline-flex min-h-11 items-center gap-1 rounded-control px-1 text-label-lg"
+              data-testid="app-next-episode"
+            >
+              {t('player.next')}
+              <ChevronRight size={20} strokeWidth={2} className="flip-rtl" aria-hidden />
+            </Link>
+          )}
+        </>
+      }
+    />
+  );
+}

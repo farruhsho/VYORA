@@ -397,7 +397,6 @@ interface RoleSpec {
   readonly isSystem: boolean;
 }
 
-/** Every role is a staff role and requires MFA (ROLE-003). A viewer has no role; premium is an entitlement (ROLE-001). */
 /**
  * Who decides a request of BR-853. The service that starts the action cannot choose another permission, so a finance
  * manager never ends up deciding a finance action.
@@ -418,6 +417,7 @@ export const APPROVAL_PERMISSIONS = {
   NOTIFICATION_CAMPAIGN: 'notifications.campaign.manage',
 } as const satisfies Record<ApprovalAction, PermissionKey>;
 
+/** Every role is a staff role and requires MFA (ROLE-003). A viewer has no role; premium is an entitlement (ROLE-001). */
 export const ROLES = {
   /** At least one account holds it (LAST_OWNER). Staff without this role cannot act on an owner's account (BR-860). */
   owner: { name: 'Owner', isSystem: true, description: 'Full control, all money settings and reports' },

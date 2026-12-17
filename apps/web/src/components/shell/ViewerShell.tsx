@@ -108,7 +108,7 @@ export function ViewerShell({
         <header
           className={clsx(
             'sticky top-0 z-(--vy-z-sticky) flex h-(--vy-size-topbar-height) shrink-0 items-center gap-3 bg-base/96 px-4 md:px-8',
-            immersive && 'max-md:hidden',
+            immersive ? 'max-md:hidden' : 'max-md:in-data-immersive:hidden',
           )}
         >
           <Link
@@ -135,6 +135,7 @@ export function ViewerShell({
           className={clsx(
             pin,
             'inset-x-0 bottom-0 z-(--vy-z-header) border-t border-line-subtle bg-surface-1 pb-safe md:hidden',
+            'in-data-[immersive=full]:hidden',
           )}
           data-testid="app-tabbar"
         >

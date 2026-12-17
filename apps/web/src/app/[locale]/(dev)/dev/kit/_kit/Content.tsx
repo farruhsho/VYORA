@@ -7,8 +7,7 @@ import { EpisodeTile } from '@/components/media/EpisodeTile';
 import { CoinPrice, MoneyPrice } from '@/components/media/PriceTag';
 import { Rail } from '@/components/media/Rail';
 import { SeriesPoster } from '@/components/media/SeriesPoster';
-import { Button } from '@/components/ui/Button';
-import { Hero } from '@/features/discover/Hero';
+import { HomeHeroes } from '@/features/discover/HomeHeroes';
 import { useI18n } from '@/i18n/provider';
 import { episodes, seriesCards } from './fixtures';
 import { Row, Section } from './Section';
@@ -24,23 +23,16 @@ const WALLET = {
 } as const;
 
 export function Content({ text }: { text: KitText }) {
-  const { t, format } = useI18n();
+  const { format } = useI18n();
   const cards = seriesCards(text);
   const list = episodes(text, 12);
   const [current, setCurrent] = useState(4);
   const [removed, setRemoved] = useState(false);
   return (
     <Section id="content" title={text.content}>
-      <Hero hero={{ series: cards[3] }}>
-        <p className="max-w-[16ch] type-display-xl text-balance">{cards[3].title}</p>
-        <p className="mt-3 text-body-lg text-media-fg-muted">
-          {cards[3].genres[0].name} · {t('access.episodeCount', { n: cards[3].episodeCount })}
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Button label={text.watch} variant="primary" size="lg" href="#player" />
-          <Button label={text.addToList} size="lg" variant="secondary" />
-        </div>
-      </Hero>
+      <HomeHeroes
+        heroes={[cards[3], cards[1]].map((series) => ({ series, tagline: null, trailer: null }))}
+      />
       <Rail title={text.railNew} seeAllHref="#content">
         {[...cards, ...cards.map((card) => ({ ...card, id: `${card.id}-b` }))].map((card) => (
           <SeriesPoster key={card.id} series={card} href="#content" />
@@ -86,7 +78,7 @@ export function Content({ text }: { text: KitText }) {
           }}
         />
       </Rail>
-      <div className="grid grid-cols-3 gap-3 px-4 sm:grid-cols-4 md:grid-cols-6 md:px-8">
+      <div className="grid max-w-190 grid-cols-4 gap-0.5 px-4 md:grid-cols-6 md:px-8">
         {list.slice(2, 8).map((episode) => (
           <EpisodeTile
             key={episode.id}

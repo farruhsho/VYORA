@@ -7,27 +7,26 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 - [x] git init, monorepo layout, founder brief saved
 
 ## M1: Discovery and architecture
-- [~] Research: competitors, OSS repos (11 + extras), video/image AI APIs, audio/LLM/lip-sync APIs, monetization/stores/ads, infrastructure
-- [~] `docs/RESEARCH_REPORT.md`
-- [~] `docs/PRODUCT_REQUIREMENTS.md` and `docs/BUSINESS_RULES.md`
-- [~] Brand, naming check, logo/app icon, design tokens package
-- [~] Navigation, screen specs, components and user flows
-- [~] Prisma schema, integrity SQL, contracts package, ARCHITECTURE.md, DATABASE.md, IMPLEMENTATION_PLAN.md
-- [~] Adversarial architecture review and fixes
+- [x] Research: competitors, OSS repos, video/image AI APIs, audio/LLM/lip-sync APIs, monetization, infrastructure, ad and payment providers, Kyrgyz law, financial model
+- [x] `docs/RESEARCH_REPORT.md`, `docs/PRODUCT_REQUIREMENTS.md`, `docs/BUSINESS_RULES.md` (2.1)
+- [~] Brand: name, rules, tokens done; final logo files in progress
+- [x] Navigation, screen specs, components and user flows
+- [x] Prisma schema, integrity SQL, contracts package, ARCHITECTURE.md, DATABASE.md, IMPLEMENTATION_PLAN.md
+- [x] Adversarial architecture review and fixes; collected requests of research, law, finance and tools (ARCHITECTURE 27 and 28)
 
 ## M2: Foundation (P0)
-- [ ] Root workspace, lint/format config, dev Postgres script
-- [ ] Backend skeleton (config, Prisma, health, errors, request id, Swagger, throttling)
-- [ ] Web skeleton (Next.js, Tailwind 4 + tokens, API client)
-- [ ] Mobile skeleton (Riverpod, go_router, theme from tokens, API client)
-- [ ] Initial migration and reference-data seed
+- [x] Root workspace, lint/format config, dev Postgres script
+- [x] Backend foundation, wave 0 (config, Prisma, health, errors, settings, jobs, rate limits, audit, events, webhooks intake)
+- [~] Web foundation and viewer (W1-5)
+- [~] Mobile foundation and viewer (W1-6)
+- [x] Migrations 0001 to 0005 and the reference-data seed
 
 ## M3: Core platform (P0)
-- [ ] Auth: register/login/refresh/logout, email verification, password reset, guest sessions, guest merge, RBAC
-- [ ] Catalog: series, episodes, categories, languages, search
-- [ ] Media: upload, FFmpeg HLS packaging, storage adapter, signed playback tokens
-- [ ] Viewer: feed, player, series page, history/progress, favorites/likes
-- [ ] Entitlement engine and episode unlocks
+- [x] Auth: register/login/refresh/logout, email verification, password reset, guest sessions, guest merge, RBAC
+- [~] Catalog: series, episodes, categories, languages, search
+- [~] Media: upload, FFmpeg HLS packaging, storage adapter, signed playback tokens
+- [~] Viewer: feed, player, series page, history/progress, favorites/likes
+- [~] Entitlement engine and episode unlocks
 - [ ] Wallet and immutable ledger, coin packs, daily bonus, tasks, rewarded-ad verification
 - [ ] Premium subscriptions and payment webhooks (Stripe / Google Play / Apple), refunds
 

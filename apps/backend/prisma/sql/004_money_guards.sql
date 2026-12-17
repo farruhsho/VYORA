@@ -119,6 +119,7 @@ CREATE OR REPLACE FUNCTION app_refunds_guard() RETURNS trigger LANGUAGE plpgsql 
 DECLARE
   p record;
   v_paid_back bigint;
+  v_disputed bigint;
   v_coins bigint;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
@@ -136,17 +137,20 @@ BEGIN
     END IF;
   END IF;
 
-  SELECT gross_minor, currency, coins_credited, is_test INTO p FROM payments WHERE id = NEW.payment_id FOR UPDATE;
+  SELECT gross_minor, currency, coins_credited, is_test, captured_at INTO p FROM payments WHERE id = NEW.payment_id FOR UPDATE;
   IF p.is_test <> NEW.is_test THEN
     RAISE EXCEPTION 'refunds: test flag differs from the payment' USING ERRCODE = 'VY006';
   END IF;
-  SELECT coalesce(sum(r.amount_minor) FILTER (WHERE r.status IN ('PENDING', 'SUCCEEDED')
-                                                AND r.kind IN ('REFUND', 'CHARGEBACK', 'VOIDED_PURCHASE')), 0),
+  SELECT coalesce(sum(r.amount_minor) FILTER (WHERE r.status IN ('PENDING', 'SUCCEEDED') AND r.kind IN ('REFUND', 'VOIDED_PURCHASE')), 0),
+         coalesce(sum(r.amount_minor) FILTER (WHERE r.status IN ('PENDING', 'SUCCEEDED') AND r.kind = 'CHARGEBACK'), 0),
          coalesce(sum(r.coins_clawed_back), 0)
-    INTO v_paid_back, v_coins FROM refunds r WHERE r.payment_id = NEW.payment_id AND r.id <> NEW.id;
-  -- Only refunds that we start are limited. What a store or a bank has already taken is a fact and must be recorded.
-  IF TG_OP = 'INSERT' AND NEW.refund_reference IS NOT NULL
-     AND (NEW.currency <> p.currency OR v_paid_back + NEW.amount_minor > p.gross_minor) THEN
+    INTO v_paid_back, v_disputed, v_coins FROM refunds r WHERE r.payment_id = NEW.payment_id AND r.id <> NEW.id;
+  -- All refunds of a payment together never exceed the captured money, whoever reports them: we, a store or a bank. A refund
+  -- that we start also counts the disputes. Only a dispute may come on top of a refund: the bank does take that money twice,
+  -- and it must be recorded, so that finance can contest it.
+  IF TG_OP = 'INSERT' AND NEW.kind IN ('REFUND', 'VOIDED_PURCHASE') AND NEW.status <> 'FAILED'
+     AND (NEW.currency <> p.currency OR v_paid_back + NEW.amount_minor + CASE WHEN NEW.refund_reference IS NULL THEN 0 ELSE v_disputed END
+                                        > CASE WHEN p.captured_at IS NULL THEN 0 ELSE p.gross_minor END) THEN
     RAISE EXCEPTION 'refunds: more than was paid' USING ERRCODE = 'VY006';
   END IF;
   IF v_coins + NEW.coins_clawed_back NOT BETWEEN 0 AND p.coins_credited THEN

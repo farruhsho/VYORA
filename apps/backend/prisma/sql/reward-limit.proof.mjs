@@ -11,9 +11,13 @@ if (!/^[a-z0-9_]+_test$/.test(db)) {
   console.error('Give a scratch database: --db app_<name>_test');
   process.exit(2);
 }
-const port = Number(process.env.APP_DEV_PG_PORT ?? 54329);
+// The server of DATABASE_URL (CI), or the local development server. Only the host and the account are taken from it.
+const server = new URL(
+  process.env.DATABASE_URL ?? `postgres://app:app_dev_only@localhost:${process.env.APP_DEV_PG_PORT ?? 54329}`,
+);
+const urlOf = (name) => Object.assign(new URL(server), { pathname: `/${name}`, search: '' }).href;
 const open = async () => {
-  const c = new pg.Client({ connectionString: `postgres://app:app_dev_only@localhost:${port}/${db}` });
+  const c = new pg.Client({ connectionString: urlOf(db) });
   await c.connect();
   return c;
 };
@@ -87,7 +91,7 @@ const verifiedAttempt = async (
     `insert into rewarded_unlocks (id, user_id, scope, series_id, episode_id, requested_episode_id, platform, network, policy_id,
        daily_limit, weekly_limit, title_daily_limit, cooldown_seconds, duration_mode, duration_hours, idempotency_key, created_at,
        expires_at, is_test)
-     values ($1, $2, 'EPISODE', $3, $4, $4, 'ANDROID', 'ADMOB', $5, $6, $10, $11, $12, 'PERIOD', 48, $9, $7, $8, true)`,
+     values ($1, $2, 'EPISODE', $3, $4, $4, 'ANDROID', 'ADMOB', $5, $6, $10, $11, $12, 'PERIOD', $13, $9, $7, $8, true)`,
     [
       unlock,
       user,
@@ -101,6 +105,7 @@ const verifiedAttempt = async (
       rules.weekly_limit,
       rules.title_daily_limit,
       rules.cooldown_seconds,
+      rules.duration_hours,
     ],
   );
   await q(
@@ -231,8 +236,8 @@ try {
     const unlock = id();
     await q(
       `insert into rewarded_unlocks (id, user_id, scope, series_id, episode_id, platform, network, policy_id, daily_limit, duration_mode,
-         duration_hours, idempotency_key, expires_at) values ($1, $2, 'EPISODE', $3, $4, 'WEB', 'GAM_WEB', $5, 15, 'PERIOD', 48, 'k', now() + interval '30 minutes')`,
-      [unlock, user, series, episodes[0], policy.id],
+         duration_hours, idempotency_key, expires_at) values ($1, $2, 'EPISODE', $3, $4, 'WEB', 'GAM_WEB', $5, 15, 'PERIOD', $6, 'k', now() + interval '30 minutes')`,
+      [unlock, user, series, episodes[0], policy.id, policy.duration_hours],
     );
     await assert.rejects(complete(db0, unlock), (e) => e.code === 'VY006');
     await refused(`update rewarded_unlocks set status = 'UNLOCKED' where id = $1`, [unlock], 'VY006');
@@ -374,8 +379,8 @@ try {
       q(
         `insert into rewarded_unlocks (id, user_id, scope, series_id, episode_id, platform, network, policy_id, daily_limit,
            duration_mode, duration_hours, idempotency_key, expires_at)
-         values ($1::uuid, $2, 'EPISODE', $3, $4, 'ANDROID', 'ADMOB', $5, 15, 'PERIOD', 48, $1::uuid::text, now() + interval '1 hour')`,
-        [id(), user, series, e, policy.id],
+         values ($1::uuid, $2, 'EPISODE', $3, $4, 'ANDROID', 'ADMOB', $5, 15, 'PERIOD', $6, $1::uuid::text, now() + interval '1 hour')`,
+        [id(), user, series, e, policy.id, policy.duration_hours],
       );
     await start(episodes[0]);
     await assert.rejects(start(episodes[1]), (e) => e.code === '23505');

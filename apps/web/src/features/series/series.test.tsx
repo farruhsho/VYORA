@@ -1,0 +1,131 @@
+import type { SeriesResume, SeriesViewerState } from '@platform/contracts';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { card, details, episodeId, FILM, listItem, TITLES } from '../../../e2e/stub-catalog.mts';
+import { apiError, json, stubApi, type Call } from '../../../test/network';
+import { renderAs } from '@/features/account/testing';
+import { SeriesScreen } from './SeriesScreen';
+
+const SERIES = TITLES[0]!;
+const start: SeriesResume = {
+  episodeId: episodeId(SERIES, 1),
+  number: 1,
+  positionMs: 0,
+  durationMs: 24_000,
+  reason: 'START',
+};
+function server(resume: Partial<SeriesResume> = {}, failure?: () => Response): Call[] {
+  let isFavorite = false;
+  return stubApi(({ route }) => {
+    if (route.includes('/viewer-state')) {
+      return json({
+        isFavorite,
+        isFollowing: false,
+        notifyNewEpisodes: false,
+        isHidden: false,
+        resume: { ...start, ...resume },
+      } satisfies SeriesViewerState);
+    }
+    if (route.includes('/episodes')) {
+      if (failure) return failure();
+      return json({
+        items: Array.from({ length: 12 }, (_, n) => listItem(SERIES, n + 1, 'en-US', undefined)),
+        nextCursor: null,
+        totalCount: 12,
+        freeEpisodeCount: 10,
+      });
+    }
+    if (route.includes('/me/favorites/')) {
+      isFavorite = route.startsWith('PUT');
+      return json({ isFavorite, favoriteCount: 1 });
+    }
+    return undefined;
+  });
+}
+const open = (title = SERIES) =>
+  renderAs(null, <SeriesScreen series={details(title, 'en-US')} related={[card(TITLES[1]!)]} />);
+
+describe('SeriesScreen', () => {
+  it('has every episode as a link before the list of this person is there', () => {
+    stubApi(() => new Promise(() => {}));
+    open();
+    expect(screen.getByRole('heading', { level: 1, name: 'The Last Platform' })).toBeVisible();
+    expect(screen.getByTestId('app-series-watch')).toHaveAttribute('href', `/en/series/${SERIES.slug}/ep/1`);
+    expect(screen.getAllByRole('link').some((link) => link.getAttribute('href')?.endsWith('/ep/12'))).toBe(
+      true,
+    );
+  });
+
+  it('goes on where the person stopped, and hides what is watched behind one button', async () => {
+    server({ number: 6, episodeId: episodeId(SERIES, 6), positionMs: 9000, reason: 'CONTINUE' });
+    open();
+    await waitFor(() =>
+      expect(screen.getByTestId('app-series-watch')).toHaveAttribute(
+        'href',
+        `/en/series/${SERIES.slug}/ep/6`,
+      ),
+    );
+    const grid = await screen.findByTestId('app-episode-grid');
+    expect(within(grid).queryByTestId('app-episode-1')).toBeNull();
+    fireEvent.click(screen.getByTestId('app-show-watched'));
+    expect(within(grid).getByTestId('app-episode-1')).toBeVisible();
+  });
+
+  it('names the closed episodes once, with a way to the reason', async () => {
+    server();
+    open();
+    const grid = await screen.findByTestId('app-episode-grid');
+    expect(within(grid).getByText(/Episodes 11–12/)).toBeVisible();
+    expect(within(grid).getByRole('link', { name: /How to open/i })).toHaveAttribute(
+      'href',
+      `/en/series/${SERIES.slug}/ep/11`,
+    );
+    expect(screen.getByTestId('app-series-free')).toHaveTextContent('10');
+  });
+
+  it('says that the region is refused, and does not offer to watch', async () => {
+    server({}, () => apiError('GEO_BLOCKED', 403));
+    open();
+    expect(await screen.findByTestId('app-series-denied')).toBeVisible();
+    expect(screen.queryByTestId('app-series-watch')).toBeNull();
+  });
+
+  it('saves at once, and takes it back when the API refuses', async () => {
+    let fail = false;
+    const calls: string[] = [];
+    stubApi(({ route }) => {
+      if (route.includes('/viewer-state')) {
+        return json({
+          isFavorite: false,
+          isFollowing: false,
+          notifyNewEpisodes: false,
+          isHidden: false,
+          resume: start,
+        });
+      }
+      if (!route.includes('/me/favorites/')) return apiError('NOT_FOUND', 404);
+      calls.push(route);
+      return fail ? apiError('SERVICE_UNAVAILABLE', 503) : json({ isFavorite: true, favoriteCount: 1 });
+    });
+    open();
+    const save = screen.getByTestId('app-series-save');
+    await waitFor(() => expect(save).toHaveAttribute('aria-pressed', 'false'));
+    fireEvent.click(save);
+    await waitFor(() => expect(save).toHaveAttribute('aria-pressed', 'true'));
+    expect(calls[0]).toMatch(/^PUT /);
+    fail = true;
+    fireEvent.click(save);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(save).toHaveAttribute('aria-pressed', 'true'));
+  });
+
+  it('shows a film without episodes', () => {
+    stubApi(() => new Promise(() => {}));
+    open(FILM);
+    expect(screen.queryByRole('tab', { name: 'Episodes' })).toBeNull();
+    expect(screen.getByTestId('app-series-watch')).toHaveAttribute(
+      'href',
+      expect.stringContaining(FILM.slug),
+    );
+  });
+});

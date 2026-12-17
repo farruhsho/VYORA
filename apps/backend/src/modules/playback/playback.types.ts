@@ -1,8 +1,7 @@
-import type { AccessSource, NetworkMode } from '@platform/contracts';
-import type { GuestActor, UserActor } from '../../kernel/context/actor';
+import type { AccessSource } from '@platform/contracts';
+import type { Prisma } from '@prisma/client';
 
-/** People who can have progress, history and streams. */
-export type Watcher = GuestActor | UserActor;
+export type { Watcher } from './owner';
 
 /** One row per unfinished series, last watched first. The side of `discovery`: ids and times, no texts. */
 export interface ContinueCandidate {
@@ -12,12 +11,23 @@ export interface ContinueCandidate {
   lastWatchedAt: Date;
 }
 
-/** What a running session remembers for the progress of the person. */
-export interface SessionFacts {
-  id: string;
-  episodeId: string;
-  accessSource: AccessSource;
-  networkMode: NetworkMode;
-  issuedAt: Date;
-  isStaffPreview: boolean;
-}
+/** What a session remembers for the progress of the person. */
+export const SESSION_FACTS = {
+  id: true,
+  episodeId: true,
+  accessSource: true,
+  audioLanguageCode: true,
+  countryCode: true,
+  isStaffPreview: true,
+  issuedAt: true,
+  leaseExpiresAt: true,
+  endedAt: true,
+  createdAt: true,
+} as const satisfies Prisma.PlaybackSessionSelect;
+export type SessionFacts = Prisma.PlaybackSessionGetPayload<{ select: typeof SESSION_FACTS }>;
+
+/** A visit that ended before this was a swipe past the title, not a start (BR-904). */
+export const STARTED_MS = 3_000;
+
+/** Sources of BR-202 whose view counts. A staff preview never does. */
+export type ViewSource = Exclude<AccessSource, 'STAFF_PREVIEW'>;

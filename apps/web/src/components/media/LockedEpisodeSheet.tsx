@@ -1,22 +1,49 @@
 'use client';
 
-import type { AccessOffer, AccessResult } from '@platform/contracts';
-import { Clapperboard, Lock } from 'lucide-react';
+import type { AccessOffer, AccessResult, CatalogImage } from '@platform/contracts';
+import {
+  ChevronRight,
+  Coins,
+  Crown,
+  Lock,
+  LogIn,
+  TvMinimalPlay,
+  UserRoundPlus,
+  type LucideIcon,
+} from 'lucide-react';
+import { clsx } from 'clsx';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import { Banner } from '@/components/ui/Banner';
-import { Button, type ButtonProps } from '@/components/ui/Button';
+import { Button } from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Choice';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { Sheet } from '@/components/ui/Sheet';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { Spinner } from '@/components/ui/Spinner';
 import type { Formatter } from '@/i18n/format';
 import { useI18n } from '@/i18n/provider';
 import type { Translator } from '@/i18n/translator';
+import { coverSize, faceOf, placeFace, type Placement } from './framing';
+import { MediaImage } from './MediaImage';
 
 export interface LockedEpisodeSheetProps {
+  /** Fills the frame behind the sheet. */
+  cover: CatalogImage | null;
   open: boolean;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
   /** Null for a film. */
   episodeNumber: number | null;
+  /** Title of the episode or of the film. Null: the sheet is named after its number. */
+  title: string | null;
+  /** How many episodes are free: said when there is no way to open the others. */
+  freeEpisodeCount?: number;
   /** Answer of `playback.getEpisodeAccess`. Undefined while it loads. This sheet never decides about access (BR-200). */
   access: AccessResult | undefined;
   error?: unknown;
@@ -25,74 +52,323 @@ export interface LockedEpisodeSheetProps {
   pending?: AccessOffer['type'];
   /** After PRICE_CHANGED: says that nothing was charged. `access` already holds the new price. */
   priceChanged?: boolean;
-  /** The price on the button. The server refuses when it has changed. */
-  onUnlockCoins: (expectedPrice: number) => void;
+  /**
+   * The price on the button. The server refuses when it has changed. This and the next handlers are optional: an offer
+   * without one has no screen behind it yet and is left out, so no button leads nowhere.
+   */
+  onUnlockCoins?: (expectedPrice: number) => void;
   /** Coins that are missing. */
-  onGetCoins: (shortfall: number) => void;
+  onGetCoins?: (shortfall: number) => void;
   /** Also called for CONSENT_REQUIRED: ask for the consent, then show the ad. */
-  onWatchAd: () => void;
-  onGetPremium: () => void;
-  onSignUp: () => void;
-  onSignIn: () => void;
+  onWatchAd?: () => void;
+  onGetPremium?: () => void;
+  onSignUp?: () => void;
+  onSignIn?: () => void;
+  /** Page with the episodes that can be watched. */
+  seriesHref?: string;
   /** Left out for minors and when the feature is off. */
   autoUnlock?: { enabled: boolean; onChange: (enabled: boolean) => void };
 }
 
-type Offers = { [T in AccessOffer['type']]?: Extract<AccessOffer, { type: T }> };
+const USUAL_RATIO = 9 / 16;
+/** A flick, in pixels per millisecond. */
+const FLICK = 0.5;
+const CLOSE_PAST = 0.4;
 
 /**
- * The locked episode (V11). It offers what the resolver returned, in the order of BR-204: coins, one rewarded ad, a
- * plan. The price is part of each button, "Not now" is always there, and nothing counts down to push anybody.
+ * The locked episode (V11, QUALITY_BAR). It fills the frame of the player: the still of the episode, and over its lower
+ * part a sheet with what the resolver returned, in the order of BR-204: coins, one rewarded ad, a plan. The price and
+ * the conditions stand inside of each button, "Not now" is always there, and nothing counts down to push anybody.
+ *
+ * The picture moves together with the sheet, so that the face stays visible above it. Both follow the finger.
  */
 export function LockedEpisodeSheet(props: LockedEpisodeSheetProps) {
-  const { open, onClose, episodeNumber, access, error, onRetry } = props;
+  const { cover, open, onOpenChange, episodeNumber, title, access, error, onRetry } = props;
   const { t } = useI18n();
+  const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const picture = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLElement>(null);
+  const placement = useRef<Placement>({ scale: 1, shift: 0 });
+  const focus = cover?.focus;
+  const ratio = cover?.width && cover.height ? cover.width / cover.height : USUAL_RATIO;
+
   const denied = access?.decision.status === 'DENY';
-  const title = denied
-    ? t('access.unavailableTitle')
+  const state = denied
+    ? t(episodeNumber === null ? 'access.unavailableFilm' : 'access.unavailableTitle')
     : episodeNumber === null
       ? t('access.lockedFilm')
       : t('access.lockedTitle', { n: episodeNumber });
 
+  /** 0 = the sheet is open, 1 = it has gone and the picture has the whole frame. */
+  const place = useCallback((progress: number) => {
+    const { scale, shift } = placement.current;
+    if (!picture.current) return;
+    picture.current.style.transform = `translateY(${shift * (1 - progress)}px) scale(${scale + (1 - scale) * progress})`;
+  }, []);
+  const measure = useCallback(() => {
+    const frame = root.current;
+    if (!frame || !picture.current || !sheet.current) return;
+    const size = { width: frame.clientWidth, height: frame.clientHeight };
+    if (size.width === 0) return;
+    const full = coverSize(size, ratio);
+    Object.assign(picture.current.style, {
+      width: `${full.width}px`,
+      height: `${full.height}px`,
+      marginInlineStart: `${-full.width / 2}px`,
+    });
+    placement.current = placeFace({ ...size, sheet: sheet.current.offsetHeight }, full, faceOf(focus));
+  }, [focus, ratio]);
+
+  const isOpen = useRef(open);
+  const onResize = useEffectEvent(() => {
+    measure();
+    place(isOpen.current ? 0 : 1);
+  });
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => onResize());
+    observer.observe(root.current!);
+    observer.observe(sheet.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  const opener = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    const was = isOpen.current;
+    isOpen.current = open;
+    measure();
+    const show = () => {
+      root.current?.setAttribute('data-state', open ? 'open' : 'closed');
+      place(open ? 0 : 1);
+    };
+    // The first frame shows the whole picture; then the sheet arrives and the picture makes room for it.
+    const frame = requestAnimationFrame(() => requestAnimationFrame(show));
+    if (!first.current && was !== open) (open ? heading : opener).current?.focus({ preventScroll: true });
+    if (first.current && open) heading.current?.focus({ preventScroll: true });
+    first.current = false;
+    return () => cancelAnimationFrame(frame);
+  }, [open, measure, place]);
+
+  // ---- dragging: 1:1 with the finger, resistance above the top, closes by distance or by speed ----
+  const drag = useRef<{ id: number; from: number; start: number; y: number; points: [number, number][] }>(
+    null,
+  );
+  const follow = (y: number) => {
+    const progress = Math.min(1, Math.max(0, y / sheet.current!.offsetHeight));
+    sheet.current!.style.transform = `translateY(${y}px)`;
+    scrim.current!.style.opacity = String(0.48 * (1 - progress));
+    place(progress);
+  };
+  const onPointerDown = (event: PointerEvent) => {
+    if (drag.current || !open) return;
+    const now = new DOMMatrix(getComputedStyle(sheet.current!).transform).m42;
+    drag.current = {
+      id: event.pointerId,
+      from: event.clientY,
+      start: now,
+      y: now,
+      points: [[event.timeStamp, event.clientY]],
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    root.current!.setAttribute('data-dragging', '');
+    follow(now);
+  };
+  const onPointerMove = (event: PointerEvent) => {
+    const { current } = drag;
+    if (!current || current.id !== event.pointerId) return;
+    current.points = [...current.points.slice(-4), [event.timeStamp, event.clientY]];
+    const y = current.start + event.clientY - current.from;
+    current.y = y < 0 ? -(-y * 90 * 0.55) / (90 + 0.55 * -y) : y;
+    follow(current.y);
+  };
+  const onPointerEnd = (event: PointerEvent) => {
+    const { current } = drag;
+    if (!current || current.id !== event.pointerId) return;
+    drag.current = null;
+    const [from, to] = [current.points[0]!, current.points.at(-1)!];
+    const speed = to[0] > from[0] ? (to[1] - from[1]) / (to[0] - from[0]) : 0;
+    const past = current.y > sheet.current!.offsetHeight * CLOSE_PAST && speed > -0.11;
+    const close = event.type === 'pointerup' && (speed > FLICK || past);
+    root.current!.removeAttribute('data-dragging');
+    // The transition starts from where the finger let go.
+    void sheet.current!.offsetHeight;
+    sheet.current!.style.transform = '';
+    scrim.current!.style.opacity = '';
+    if (close) onOpenChange(false);
+    else place(0);
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      onOpenChange(false);
+    }
+    if (event.key !== 'Tab') return;
+    const stops = [
+      ...sheet.current!.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled)'),
+    ];
+    const edge = event.shiftKey ? stops[0] : stops.at(-1);
+    const focused = document.activeElement;
+    if (focused !== edge && !(event.shiftKey && focused === heading.current)) return;
+    event.preventDefault();
+    (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
+  };
+
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title={title}
-      variant="bottom"
-      media
-      hideTitle
-      testId="app-locked-sheet"
+    <div
+      ref={root}
+      data-state="closed"
+      className={clsx(
+        'group/locked absolute inset-0 overflow-hidden bg-canvas text-fg',
+        'data-dragging:*:transition-none!',
+      )}
+      data-theme="dark"
     >
-      <div className="flex flex-col items-center pt-3 text-center">
-        <span className="grid size-(--vy-locked-episode-lock-badge-size) place-items-center rounded-full bg-(--vy-locked-episode-lock-badge-bg)">
-          <Lock size={28} strokeWidth={1.75} className="text-(--vy-locked-episode-lock-icon)" aria-hidden />
-        </span>
-        {/* The dialog already has this name. */}
-        <p className="mt-4 type-title-lg" aria-hidden>
-          {title}
-        </p>
+      <div
+        ref={picture}
+        aria-hidden
+        className={clsx(
+          'absolute start-1/2 top-0 origin-top will-change-transform',
+          'transition-transform duration-(--vy-duration-base) ease-standard',
+          'group-data-[state=open]/locked:duration-(--vy-duration-moderate) group-data-[state=open]/locked:ease-enter',
+          'motion-reduce:transition-none',
+        )}
+      >
+        <MediaImage image={cover} alt="" sizes="(min-width: 840px) 60vh, 120vw" priority />
+      </div>
+      <div
+        ref={scrim}
+        aria-hidden
+        onClick={() => open && onOpenChange(false)}
+        className={clsx(
+          'absolute inset-0 bg-black opacity-0 transition-opacity duration-(--vy-duration-base) ease-standard',
+          'group-data-[state=open]/locked:opacity-[0.48] group-data-[state=open]/locked:duration-(--vy-duration-moderate) group-data-[state=open]/locked:ease-enter',
+          !open && 'pointer-events-none',
+        )}
+      />
+
+      <div
+        inert={open}
+        className={clsx(
+          'absolute inset-x-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] opacity-0 transition-opacity duration-(--vy-duration-fade)',
+          'group-data-[state=closed]/locked:opacity-100',
+        )}
+      >
+        <Button
+          ref={opener}
+          variant="primary"
+          size="lg"
+          fullWidth
+          iconStart={Lock}
+          label={
+            episodeNumber === null ? t('access.openFilm') : t('access.openEpisode', { n: episodeNumber })
+          }
+          onClick={() => onOpenChange(true)}
+          testId="app-locked-reopen"
+        />
+      </div>
+
+      <section
+        ref={sheet}
+        role="dialog"
+        aria-labelledby={title ? `${id}-state ${id}-title` : `${id}-title`}
+        data-testid="app-locked-sheet"
+        inert={!open}
+        onKeyDown={onKeyDown}
+        className={clsx(
+          'invisible absolute inset-x-0 bottom-0 max-h-[calc(100%-3.5rem)] translate-y-full overflow-y-auto overscroll-contain rounded-t-sheet bg-surface-2 pb-safe shadow-e4 will-change-transform',
+          'transition-[transform,visibility,opacity] duration-(--vy-duration-base) ease-standard',
+          'group-data-[state=open]/locked:visible group-data-[state=open]/locked:translate-y-0 group-data-[state=open]/locked:duration-(--vy-duration-moderate) group-data-[state=open]/locked:ease-enter',
+          'motion-reduce:translate-y-0 motion-reduce:opacity-0 motion-reduce:duration-100! motion-reduce:group-data-[state=open]/locked:opacity-100',
+        )}
+      >
+        <div
+          className="cursor-grab touch-none px-5 pt-2.5 max-[23.4em]:px-4"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerEnd}
+          onPointerCancel={onPointerEnd}
+        >
+          <span className="mx-auto block h-1 w-9 rounded-full bg-line-strong" aria-hidden />
+          <h2
+            ref={heading}
+            id={`${id}-title`}
+            tabIndex={-1}
+            dir="auto"
+            className="mt-3 type-display-md text-balance hyphens-auto outline-none [overflow-wrap:break-word] max-h-[43em]:mt-2"
+          >
+            {title ?? state}
+          </h2>
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 text-body-md text-fg-muted">
+            {title && (
+              <span id={`${id}-state`} className="flex items-center gap-2">
+                <Lock size={18} strokeWidth={2} className="shrink-0 text-accent-fg" aria-hidden />
+                {state}
+              </span>
+            )}
+            {access && <Balance access={access} />}
+          </div>
+        </div>
         {error && !access ? (
           <ErrorState error={error} onRetry={onRetry} compact />
         ) : access ? (
           <Offers {...props} access={access} />
         ) : (
-          <LoadingRegion className="mt-6 grid w-full gap-3">
-            <Skeleton shape="row" />
-            <Skeleton shape="row" />
+          <LoadingRegion className="grid gap-2 px-5 pt-4 max-[23.4em]:px-4">
+            <Skeleton className="h-16 rounded-control" />
+            <Skeleton className="h-16 rounded-control" />
           </LoadingRegion>
         )}
-      </div>
-    </Sheet>
+        <div className="flex flex-wrap justify-between px-2 py-1">
+          <Button
+            variant="ghost"
+            size="lg"
+            label={t(denied ? 'common.close' : 'access.notNow')}
+            onClick={() => onOpenChange(false)}
+          />
+        </div>
+      </section>
+    </div>
   );
 }
+
+function Balance({ access }: { access: AccessResult }) {
+  const { t } = useI18n();
+  const { decision, spendableCoins } = access;
+  const coins = 'offers' in decision && decision.offers.some((offer) => offer.type === 'COINS');
+  if (!coins || spendableCoins === null) return null;
+  return (
+    <span className="ms-auto whitespace-nowrap text-fg tabular-nums">
+      {t('access.youHave', { coins: t('common.coins', { n: spendableCoins }) })}
+    </span>
+  );
+}
+
+interface Choice {
+  id: AccessOffer['type'] | 'GET_COINS' | 'SIGN_UP' | 'SIGN_IN';
+  icon: LucideIcon;
+  label: string;
+  /** Price, duration and conditions: they are read before the tap. */
+  notes: (string | undefined)[];
+  onClick: () => void;
+  disabled?: boolean;
+  premium?: boolean;
+}
+
+type OfferMap = { [T in AccessOffer['type']]?: Extract<AccessOffer, { type: T }> };
 
 function Offers({
   access,
   pending,
   priceChanged,
   autoUnlock,
-  onClose,
+  freeEpisodeCount,
+  episodeNumber,
+  seriesHref,
   onUnlockCoins,
   onGetCoins,
   onWatchAd,
@@ -103,134 +379,162 @@ function Offers({
   const { t, format } = useI18n();
   const { decision, spendableCoins, isWalletFrozen } = access;
   const coins = (n: number) => t('common.coins', { n });
-  const quiet = (
-    <div className="mt-1">
-      <Button variant="ghost" label={t('access.notNow')} onClick={onClose} />
-    </div>
-  );
+  const padding = 'px-5 max-[23.4em]:px-4';
 
   if (decision.status === 'ALLOW') {
-    return <p className="mt-2 text-body-md text-fg-muted">{t('access.opening')}</p>;
+    return (
+      <p
+        className={clsx('flex items-center gap-3 pt-4 pb-2 text-body-md text-fg-muted', padding)}
+        role="status"
+      >
+        <Spinner size={20} />
+        {t('access.opening')}
+      </p>
+    );
   }
   if (decision.status === 'DENY') {
     return (
-      <>
-        <p className="mt-2 text-body-md text-fg-muted">{t(`errors.${decision.reason}`)}</p>
-        <div className="mt-6">
-          <Button label={t('common.close')} onClick={onClose} />
-        </div>
-      </>
+      <p className={clsx('pt-3 pb-2 text-body-md text-fg-muted', padding)}>
+        {t(`errors.${decision.reason}`)}
+      </p>
     );
   }
 
-  const offers: Offers = Object.fromEntries(decision.offers.map((offer) => [offer.type, offer]));
+  const offers: OfferMap = Object.fromEntries(decision.offers.map((offer) => [offer.type, offer]));
   const { COINS: coinOffer, REWARDED_AD: adOffer, PREMIUM: premiumOffer } = offers;
-  const affordable = coinOffer && spendableCoins !== null && spendableCoins >= coinOffer.price;
-  const adBlock = adOffer && adBlockText(adOffer, t, format);
-
+  const choices: Choice[] = [];
   const lead =
-    decision.status === 'LOCKED_PREMIUM'
-      ? decision.reason === 'EARLY_RELEASE' && decision.opensAt
+    decision.status !== 'LOCKED_PREMIUM'
+      ? undefined
+      : decision.reason === 'EARLY_RELEASE' && decision.opensAt
         ? t('access.lockedEarly', { date: format.date(decision.opensAt, 'dayLong') })
-        : t('access.lockedPremiumOnly')
-      : decision.requiresAccount
-        ? t('access.lockedGuest')
-        : coinOffer && spendableCoins !== null
-          ? affordable
-            ? t('access.youHave', { coins: coins(spendableCoins) })
-            : t('access.youNeed', { coins: coins(spendableCoins), price: coins(coinOffer.price) })
-          : undefined;
+        : t('access.lockedPremiumOnly');
 
-  const buttons: (ButtonProps & { id: AccessOffer['type'] | 'SIGN_UP' | 'SIGN_IN' })[] = [];
   if (decision.requiresAccount) {
-    buttons.push(
-      { id: 'SIGN_UP', label: t('access.createAccount'), onClick: onSignUp },
-      { id: 'SIGN_IN', label: t('access.signIn'), onClick: onSignIn },
-    );
-  } else {
-    if (coinOffer && !isWalletFrozen) {
-      buttons.push(
-        affordable
-          ? {
-              id: 'COINS',
-              label: t('access.unlockFor', { coins: coins(coinOffer.price) }),
-              onClick: () => onUnlockCoins(coinOffer.price),
-            }
-          : {
-              id: 'COINS',
-              label: t('access.getCoins'),
-              onClick: () => onGetCoins(coinOffer.price - (spendableCoins ?? 0)),
-            },
+    // An account opens nothing by itself: without an offer behind it the sheet does not ask for one.
+    if (decision.offers.length > 0 && onSignUp && onSignIn) {
+      choices.push(
+        {
+          id: 'SIGN_UP',
+          icon: UserRoundPlus,
+          label: t('access.createAccount'),
+          notes: [
+            coinOffer || adOffer
+              ? t('access.guestPrice', {
+                  coins: coinOffer ? coins(coinOffer.price) : '',
+                  way: coinOffer && adOffer ? 'both' : coinOffer ? 'coins' : 'ad',
+                })
+              : undefined,
+            t('access.keepsProgress'),
+          ],
+          onClick: onSignUp,
+        },
+        { id: 'SIGN_IN', icon: LogIn, label: t('access.signIn'), notes: [], onClick: onSignIn },
       );
     }
-    if (adOffer) {
-      buttons.push({
+  } else {
+    if (coinOffer && !isWalletFrozen) {
+      const left = (spendableCoins ?? 0) - coinOffer.price;
+      if (left >= 0 && onUnlockCoins) {
+        choices.push({
+          id: 'COINS',
+          icon: Coins,
+          label: t('access.unlockFor', { coins: coins(coinOffer.price) }),
+          notes: [
+            t('access.unlockForever', { coins: coins(left) }),
+            coinOffer.approximateMoney
+              ? t('access.approx', { money: format.money(coinOffer.approximateMoney) })
+              : undefined,
+          ],
+          onClick: () => onUnlockCoins(coinOffer.price),
+        });
+      } else if (left < 0 && onGetCoins) {
+        choices.push({
+          id: 'GET_COINS',
+          icon: Coins,
+          label: t('access.getCoins'),
+          notes: [t('access.youNeed', { price: coins(coinOffer.price), missing: coins(-left) })],
+          onClick: () => onGetCoins(-left),
+        });
+      }
+    }
+    if (adOffer && onWatchAd) {
+      const blocked = adBlockText(adOffer, t, format);
+      choices.push({
         id: 'REWARDED_AD',
-        iconStart: Clapperboard,
+        icon: TvMinimalPlay,
         label: t('access.watchAd'),
+        notes: blocked ? [blocked] : adTerms(adOffer, t, format),
         onClick: onWatchAd,
-        disabled: adBlock !== undefined,
-        describedBy: 'app-ad-note',
+        disabled: blocked !== undefined,
       });
     }
-    if (premiumOffer) {
-      buttons.push({
+    if (premiumOffer && onGetPremium) {
+      choices.push({
         id: 'PREMIUM',
-        variant: 'premium',
-        label: t(premiumOffer.fromTier === 'PREMIUM' ? 'access.getPremium' : 'access.seePlans'),
+        icon: Crown,
+        label: t('access.seePlans'),
+        notes: isNamedPlan(premiumOffer.fromTier)
+          ? [t('access.planFrom', { plan: t(`access.plan${premiumOffer.fromTier}`) })]
+          : [],
         onClick: onGetPremium,
+        premium: true,
       });
     }
   }
 
   return (
-    <>
-      {lead && <p className="mt-2 max-w-sm text-body-md text-fg-muted">{lead}</p>}
+    <div className={clsx('pt-4 max-h-[43em]:pt-3', padding)}>
+      {lead && <p className="mb-3 text-body-md text-fg-muted">{lead}</p>}
       {(priceChanged || isWalletFrozen) && (
-        <div className="mt-4 w-full text-start">
+        <div className="mb-3">
           {priceChanged && coinOffer && (
             <Banner variant="info" body={t('access.priceChanged', { coins: coins(coinOffer.price) })} />
           )}
           {isWalletFrozen && <Banner variant="warning" body={t('errors.WALLET_FROZEN')} />}
         </div>
       )}
-      <div className="mt-6 grid w-full gap-(--vy-locked-episode-cta-gap)">
-        {buttons.map(({ id, ...button }, index) => (
-          <div key={id} className="grid gap-1.5">
-            <Button
-              size="lg"
-              fullWidth
-              variant={index === 0 && id !== 'PREMIUM' ? 'primary' : 'secondary'}
-              testId={`app-unlock-${id.toLowerCase()}`}
-              {...button}
+      {choices.length === 0 ? (
+        <>
+          <p className="text-body-md text-fg-muted" data-testid="app-locked-reason">
+            {episodeNumber === null
+              ? t('access.noWayYetFilm')
+              : t('access.noWayYet', {
+                  free: freeEpisodeCount ?? 0,
+                  episodes:
+                    freeEpisodeCount === 1
+                      ? t('access.episode', { n: 1 })
+                      : t('viewer.episodeRange', { from: 1, to: freeEpisodeCount ?? 0 }),
+                })}
+          </p>
+          {seriesHref && (
+            <div className="pt-4">
+              <Button
+                fullWidth
+                size="lg"
+                label={t(episodeNumber === null ? 'access.backToFilm' : 'access.backToSeries')}
+                iconEnd={ChevronRight}
+                href={seriesHref}
+              />
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="grid gap-2">
+          {choices.map(({ id, ...choice }, index) => (
+            <OfferButton
+              key={id}
+              {...choice}
+              main={index === 0 && !choice.premium}
               loading={pending === id}
-              disabled={button.disabled || (pending !== undefined && pending !== id)}
+              disabled={choice.disabled || (pending !== undefined && pending !== id)}
+              testId={`app-unlock-${id.toLowerCase()}`}
             />
-            {id === 'COINS' && affordable && coinOffer?.approximateMoney && (
-              <span className="text-caption text-fg-subtle">
-                {t('access.approx', { money: format.money(coinOffer.approximateMoney) })}
-              </span>
-            )}
-            {id === 'REWARDED_AD' && adOffer && (
-              <span id="app-ad-note" className="text-caption text-fg-subtle">
-                {adBlock ?? adTerms(adOffer, t, format)}
-              </span>
-            )}
-            {id === 'PREMIUM' && premiumOffer && isNamedPlan(premiumOffer.fromTier) && (
-              <span className="text-caption text-fg-subtle">
-                {t('access.planFrom', { plan: t(`access.plan${premiumOffer.fromTier}`) })}
-              </span>
-            )}
-          </div>
-        ))}
-      </div>
-      {decision.requiresAccount && coinOffer && (
-        <p className="mt-4 max-w-sm text-body-sm text-fg-subtle">
-          {t('access.guestPrice', { coins: coins(coinOffer.price), ad: adOffer ? 'yes' : 'no' })}
-        </p>
+          ))}
+        </div>
       )}
-      {autoUnlock && coinOffer && !decision.requiresAccount && (
-        <div className="mt-4 w-full border-t border-line-subtle pt-2 text-start">
+      {autoUnlock && coinOffer && !decision.requiresAccount && onUnlockCoins && (
+        <div className="mt-3 border-t border-line-subtle pt-1">
           <Switch
             checked={autoUnlock.enabled}
             onChange={autoUnlock.onChange}
@@ -239,29 +543,106 @@ function Offers({
           />
         </div>
       )}
-      {quiet}
-    </>
+    </div>
+  );
+}
+
+/**
+ * One shape for every offer: the sign says what you pay with, the text has the price and the conditions. Only the first
+ * one is Lumen and acts at once; the others lead to a next step and carry a chevron.
+ */
+function OfferButton({
+  icon: Icon,
+  label,
+  notes,
+  main,
+  premium,
+  loading,
+  disabled,
+  onClick,
+  testId,
+}: Omit<Choice, 'id'> & { main: boolean; loading: boolean; testId: string }) {
+  const id = useId();
+  const lines = notes.filter((note) => note !== undefined);
+  return (
+    <button
+      type="button"
+      // The offer is the name, its conditions are the description: a list of buttons stays short to hear.
+      aria-labelledby={id}
+      aria-describedby={lines.length > 0 ? lines.map((_, index) => `${id}-${index}`).join(' ') : undefined}
+      disabled={disabled}
+      aria-busy={loading || undefined}
+      onClick={() => !loading && onClick()}
+      data-testid={testId}
+      className={clsx(
+        'grid w-full grid-cols-[1.5rem_1fr_1.25rem] items-center gap-x-3 rounded-control border px-3.5 py-2.5 text-start tabular-nums max-h-[43em]:py-2 max-[23.4em]:px-3',
+        'transition-[scale,background-color] duration-(--vy-duration-base) ease-enter active:scale-[0.98] active:duration-(--vy-duration-instant)',
+        disabled
+          ? 'border-(--vy-button-disabled-border) bg-(--vy-button-disabled-bg) text-fg-muted active:scale-100'
+          : main
+            ? 'border-transparent bg-accent text-fg-on-accent hover:bg-accent-hover active:bg-accent-pressed'
+            : 'border-line bg-surface-3 hover:bg-surface-raised active:bg-surface-raised',
+      )}
+    >
+      {loading ? (
+        <Spinner size={24} />
+      ) : (
+        <Icon
+          size={24}
+          strokeWidth={1.75}
+          aria-hidden
+          className={clsx(!main && !disabled && (premium ? 'text-premium' : 'text-fg-muted'))}
+        />
+      )}
+      <span id={id} className="type-title-md">
+        {label}
+      </span>
+      {!main && !disabled ? (
+        <ChevronRight size={20} strokeWidth={2} className="flip-rtl text-fg-subtle" aria-hidden />
+      ) : (
+        <span />
+      )}
+      {lines.map((note, index) => (
+        <span
+          key={note}
+          id={`${id}-${index}`}
+          className={clsx('col-span-2 col-start-2 text-body-sm', !main && 'text-fg-muted')}
+        >
+          {note}
+        </span>
+      ))}
+    </button>
   );
 }
 
 const isNamedPlan = (tier: string): tier is 'BASIC' | 'STANDARD' | 'PREMIUM' =>
   tier === 'BASIC' || tier === 'STANDARD' || tier === 'PREMIUM';
 
-type AdOffer = NonNullable<Offers['REWARDED_AD']>;
+type AdOffer = NonNullable<OfferMap['REWARDED_AD']>;
 
 /** What one ad gives, before anybody watches it: how much, for how long, and what is left of today (BR-214). */
-function adTerms({ scope, duration, quota }: AdOffer, t: Translator, format: Formatter): string {
-  return [
-    scope === 'SEASON' ? t('access.adForSeason') : scope === 'BUNDLE' ? t('access.adForBundle') : undefined,
+function adTerms(
+  { scope, duration, quota }: AdOffer,
+  t: Translator,
+  format: Formatter,
+): (string | undefined)[] {
+  const time =
     duration.mode === 'PERIOD'
       ? t('access.adFor', { n: duration.hours })
       : duration.mode === 'FIXED_END'
         ? t('access.adUntil', { date: format.date(duration.endsAt, 'dateTime') })
-        : undefined,
-    quota ? t('access.adsLeft', { left: quota.remainingToday, limit: quota.dailyLimit }) : undefined,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+        : undefined;
+  return [
+    scope === 'SEASON' ? t('access.adForSeason') : scope === 'BUNDLE' ? t('access.adForBundle') : undefined,
+    time,
+    quota
+      ? t('access.adsLeft', {
+          left: quota.remainingToday,
+          limit: quota.dailyLimit,
+          time: format.date(quota.resetsAt, 'time'),
+        })
+      : undefined,
+  ];
 }
 
 /** Why no ad can be watched now. A missing consent does not block: the click asks for it. */

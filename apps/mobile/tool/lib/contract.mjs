@@ -42,7 +42,12 @@ export function contractFiles(contract) {
   const picked = DOMAINS.map((domain) => {
     if (!routes[domain]) throw new Error(`The contract has no domain "${domain}"`);
     const list = Object.entries(routes[domain]).filter(
-      ([, r]) => typeof r.auth === 'string' && (r.format ?? 'json') === 'json' && !WEB_ONLY(r),
+      ([, r]) =>
+        typeof r.auth === 'string' &&
+        (r.format ?? 'json') === 'json' &&
+        !WEB_ONLY(r) &&
+        // Not built yet: a call would answer 404, so the app cannot even write it (IMPLEMENTATION_PLAN 8).
+        !contract.UNBOUND_ROUTE_IDS.has(r.id),
     );
     return [domain, list];
   }).filter(([, list]) => list.length);

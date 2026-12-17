@@ -1,29 +1,29 @@
 /**
  * A tiny stand-in for the API, for the browser tests only: `node e2e/api-stub.mts`. It exists so that cookies, the
- * session refresh, the guards and the proxy are tested in a real browser without a database. The types come from the
- * contract, so a changed contract breaks the compilation of this file.
+ * session refresh, the guards, the proxy and every viewer screen are tested in a real browser without a database. The
+ * types, the input checks and the checks of the answers come from the contract, so a changed contract breaks this file.
  *
  * Accounts: `viewer@example.test` and `staff@example.test` (asks for the code 000000). Any password but `wrong`.
+ * It is the media server too: photoreal test stills and short HLS episodes from `npm run kit:media`.
  */
 import type {
   AdminAuditRecord,
-  CatalogLanding,
-  HomePage,
   Me,
   PermissionName,
   ProjectSummary,
-  SeriesCard,
   SessionList,
   SessionSummary,
   SignInResult,
 } from '@platform/contracts';
 import { COOKIES, HEADERS } from '@platform/contracts/dist/common.js';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
-
-const PORT = Number(process.env.STUB_PORT ?? 4010);
-const NOW = Date.now();
-const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
-const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ago, id, inLocale, STUB_PORT, TITLES } from './stub-catalog.mts';
+import { answerRoute, Refusal, type Caller, type Reply } from './stub-router.mts';
+import { acceptsToken, personOf } from './stub-viewer.mts';
 
 type Account = 'viewer' | 'staff';
 const PERMISSIONS: Record<Account, PermissionName[]> = {
@@ -57,70 +57,6 @@ const me = (account: Account): Me => ({
   deletionScheduledFor: null,
 });
 
-const TITLES = [
-  'The Last Platform',
-  'Letters to Osh',
-  'Cold Harbour',
-  'The Name on the Will',
-  'Ash and Amber',
-];
-const series = (n: number): SeriesCard => ({
-  id: id(100 + n),
-  contentType: 'SERIES',
-  slug: `stub-${n}`,
-  title: TITLES[n]!,
-  poster: {
-    url: `/dev/media/stills/poster-${n + 1}.webp`,
-    width: 720,
-    height: 1280,
-    dominantColor: '#20242b',
-  },
-  cover: { url: `/dev/media/stills/cover-${n + 1}.webp`, width: 1080, height: 608, dominantColor: '#20242b' },
-  isAiGenerated: true,
-  genres: [{ slug: 'mystery', name: 'Mystery' }],
-  rating: 'AGE_13',
-  completion: 'ONGOING',
-  episodeCount: 40 + n,
-  accessTier: 'STANDARD',
-  badges: n === 0 ? ['NEW'] : [],
-  audioLanguages: ['en-US'],
-  subtitleLanguages: ['en-US', 'ru'],
-});
-const all = TITLES.map((_, n) => series(n));
-const home: HomePage = {
-  heroes: [{ series: all[1]!, tagline: 'Every envelope opens a door.', trailer: null }],
-  rails: [
-    { id: 'trending', kind: 'TRENDING', title: 'Trending now', subtitle: null, path: null, items: all },
-    {
-      id: 'new',
-      kind: 'NEW_RELEASES',
-      title: 'New this week',
-      subtitle: null,
-      path: null,
-      items: [...all].reverse(),
-    },
-  ],
-};
-
-const landing: CatalogLanding = {
-  hero: home.heroes[0]!,
-  rails: home.rails,
-  languages: [
-    ['en-US', 'English', 5],
-    ['ru', 'Русский', 3],
-    ['ar', 'العربية', 1],
-  ].map(([code, nativeName, count]) => ({
-    code: String(code),
-    englishName: String(nativeName),
-    nativeName: String(nativeName),
-    direction: code === 'ar' ? 'RTL' : 'LTR',
-    audioSeriesCount: Number(count) - 1,
-    subtitleSeriesCount: Number(count),
-    isUiLanguage: true,
-  })),
-  freeEpisodeCount: 3,
-};
-
 const ACTIONS = ['series.publish', 'wallet.adjust', 'role.assign', 'settings.update'];
 const audit: AdminAuditRecord[] = Array.from({ length: 12 }, (_, n) => ({
   id: id(300 + n),
@@ -139,10 +75,10 @@ const audit: AdminAuditRecord[] = Array.from({ length: 12 }, (_, n) => ({
   flagged: n === 3,
 }));
 
-const projects: ProjectSummary[] = TITLES.slice(0, 3).map((title, n) => ({
+const projects: ProjectSummary[] = TITLES.slice(0, 3).map(({ name }, n) => ({
   id: id(400 + n),
   contentType: 'SERIES',
-  title,
+  title: inLocale(name, 'en-US'),
   logline: null,
   seriesId: null,
   status: 'ACTIVE',
@@ -168,17 +104,15 @@ const devices: SessionSummary[] = ['Chrome on Windows', 'Pixel 9'].map((deviceNa
   isCurrent: n === 0,
 }));
 
-interface Reply {
-  status?: number;
-  body?: unknown;
-  cookies?: string[];
-}
 const failure = (status: number, code: string): Reply => ({
   status,
   body: { error: { code, message: code } },
 });
 const cookie = (name: string, value: string, seconds: number, readable = false) =>
   `${name}=${value}; Path=/; SameSite=Lax; Max-Age=${seconds}${readable ? '' : '; HttpOnly'}`;
+
+/** Who the progress and the saved titles belong to. A guest who signs in keeps them, as in the real API (BR-702). */
+const PERSON = 'stub_person';
 
 /** A refresh token works once, as in the real API (AUTH-004). */
 let rotation = 0;
@@ -213,12 +147,14 @@ async function answer(request: IncomingMessage): Promise<Reply> {
   const jar = Object.fromEntries((request.headers.cookie ?? '').split('; ').map((part) => part.split('=')));
   const body = await read(request);
   const account = jar[COOKIES.accessToken] as Account | undefined;
+  const person = jar[PERSON] ?? randomUUID();
+  const caller: Caller = { account, isGuest: jar[COOKIES.guestToken] !== undefined, key: person };
 
   if (route === 'POST /guest-sessions') {
     return {
       status: 201,
       body: { id: id(9), token: null },
-      cookies: [cookie(COOKIES.guestToken, 'guest', 900)],
+      cookies: [cookie(COOKIES.guestToken, 'guest', 900), cookie(PERSON, person, 86_400)],
     };
   }
   if (route === 'POST /auth/login') {
@@ -244,15 +180,16 @@ async function answer(request: IncomingMessage): Promise<Reply> {
       ? signedIn(token.split('.')[0] as Account)
       : failure(401, 'REFRESH_TOKEN_INVALID');
   }
-  if (route === 'GET /landing') return { body: landing };
-  if (route === 'GET /home')
-    return jar[COOKIES.guestToken] || account ? { body: home } : failure(401, 'UNAUTHORIZED');
+  // For the tests only: what this person sent as statistics.
+  if (route === 'GET /stub/events') return { body: personOf(caller).events };
+  const answered = await answerRoute(request, url, body, caller);
+  if (answered) return answered;
 
   if (!account) return failure(401, 'TOKEN_EXPIRED');
   if (route === 'GET /me') return { body: me(account) };
   if (route === 'GET /me/sessions') return { body: { items: devices, limit: 5 } satisfies SessionList };
   if (route === 'POST /auth/logout') {
-    const gone = Object.values(COOKIES).map((name) => cookie(name, '', 0));
+    const gone = [...Object.values(COOKIES), PERSON].map((name) => cookie(name, '', 0));
     return { status: 204, cookies: gone };
   }
   if (account !== 'staff') return failure(403, 'PERMISSION_DENIED');
@@ -267,9 +204,51 @@ async function answer(request: IncomingMessage): Promise<Reply> {
   return failure(404, 'NOT_FOUND');
 }
 
+const MEDIA_ROOT = fileURLToPath(new URL('../.kit-media/', import.meta.url));
+const MEDIA_TYPES: Record<string, string> = {
+  '.m3u8': 'application/vnd.apple.mpegurl',
+  '.ts': 'video/mp2t',
+  '.vtt': 'text/vtt; charset=utf-8',
+  '.webp': 'image/webp',
+};
+/** `/stills/…` is public. HLS lives under `/media/v1/{token}/…`, and a token that is over is refused. */
+async function media(pathname: string): Promise<{ status: number; type?: string; body?: Buffer }> {
+  let parts = pathname.split('/').filter(Boolean);
+  if (parts[0] === 'media') {
+    if (!acceptsToken(parts[2] ?? '')) return { status: 403 };
+    parts = parts.slice(3);
+  }
+  const file = path.join(MEDIA_ROOT, ...parts);
+  const type = MEDIA_TYPES[path.extname(file)];
+  if (!type || !file.startsWith(MEDIA_ROOT)) return { status: 404 };
+  try {
+    return { status: 200, type, body: await readFile(file) };
+  } catch {
+    return { status: 404 };
+  }
+}
+
 createServer((request, response) => {
-  void answer(request).then(({ status = 200, body, cookies = [] }) => {
-    response.writeHead(status, { 'Content-Type': 'application/json', 'Set-Cookie': cookies });
-    response.end(body === undefined ? undefined : JSON.stringify(body));
-  });
-}).listen(PORT, '127.0.0.1', () => console.log(`API stub on http://127.0.0.1:${PORT}`));
+  const { pathname } = new URL(request.url ?? '/', 'http://stub');
+  if (!pathname.startsWith('/api/')) {
+    void media(pathname).then(({ status, type, body }) => {
+      response.writeHead(status, {
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'no-store',
+        ...(type && { 'Content-Type': type }),
+      });
+      response.end(body);
+    });
+    return;
+  }
+  void answer(request)
+    .catch((error: unknown): Reply => {
+      if (error instanceof Refusal) return failure(error.status, error.code);
+      console.error(error);
+      return failure(500, 'INTERNAL_ERROR');
+    })
+    .then(({ status = 200, body, cookies = [] }) => {
+      response.writeHead(status, { 'Content-Type': 'application/json', 'Set-Cookie': cookies });
+      response.end(body === undefined ? undefined : JSON.stringify(body));
+    });
+}).listen(STUB_PORT, '127.0.0.1', () => console.log(`API stub on http://127.0.0.1:${STUB_PORT}`));

@@ -16,6 +16,7 @@ import { ageBandOf, ageInYears, assumedBirthDate } from './age';
 import { AccountCreationSteps, REGISTRATION_POLICY, type RegistrationPolicyPort } from './auth.types';
 import { DevicesService } from './devices.service';
 import { EmailLinksService } from './email-links.service';
+import { GuestsService } from './guests.service';
 import { PasswordService } from './password.service';
 import type { IssuedTokens } from './sessions.service';
 import { PROVIDER_ENUM, SignInService, type SignInStep } from './sign-in.service';
@@ -49,6 +50,7 @@ export class RegistrationService {
     private readonly settings: SettingsService,
     private readonly passwords: PasswordService,
     private readonly devices: DevicesService,
+    private readonly guests: GuestsService,
     private readonly links: EmailLinksService,
     private readonly signIn: SignInService,
     private readonly tickets: SignInTickets,
@@ -143,6 +145,7 @@ export class RegistrationService {
   /** Switch, legal documents and age gate. */
   private async enter(person: Person): Promise<Gate> {
     await this.settings.requireFlag('registrations');
+    await this.guests.requireServedCountry();
     const required = await this.requiredDocuments();
     if (required.length === 0) throw new AppError('FEATURE_DISABLED', { feature: 'registrations' });
     const isMissing = required.some(

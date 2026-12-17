@@ -23,6 +23,7 @@ Object.assign(process.env, {
   JWT_ACCESS_SECRET: secret('access').toString('hex'),
   PLAYBACK_TOKEN_SECRET: secret('playback').toString('hex'),
   IP_HASH_SECRET: secret('ip').toString('hex'),
+  WEB_SERVER_TOKEN: secret('web-server').toString('hex'),
   CREDENTIALS_MASTER_KEY: secret('master').toString('base64'),
   COOKIE_SECURE: 'false',
   PUBLIC_WEB_URL: 'http://web.test',

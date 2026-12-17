@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-label="DASTOVIA">
+  <title>DASTOVIA symbol</title>
+  <!-- Drawn for 16 px, without a tile. -->
+  <g fill="#F3ECDF">
+    <path id="D" d="M8 1L1 1L1 15L8 15C11.866 15 15 11.866 15 8C15 4.134 11.866 1 8 1ZM11.051 9.154C10.368 11.787 7.915 13.568 5.2 13.4L4.2 13.4L8 2.6C10.455 3.773 11.734 6.521 11.051 9.154Z"/>
+  </g>
+</svg>

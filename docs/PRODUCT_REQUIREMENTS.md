@@ -199,7 +199,7 @@ Format: preconditions, then numbered steps, then **S** (success) and **F#** (fai
   3. Opening a series resumes at the server position for the latest episode (BR-762 conflict rule).
 - S: within 5 s of login, device B shows the same continue-watching row, unlocks, premium status and coin balance as device A.
 - F1: device limit exceeded (BR-1420). Show the device list and let the user sign out another device.
-- F2: refresh-token reuse detected (token theft). Revoke all sessions of the account and force re-login (security event).
+- F2: refresh-token reuse detected (token theft). End this session with all its tokens (AUTH-004), write a security event and send an email. The other devices stay signed in; the person can sign them out from there.
 
 **J-06 Password recovery**
 - Steps: request reset by email, then a one-time link (single use, TTL 30 min), then a new password (strength check, breached-password check optional P2), then all other sessions are revoked.
@@ -209,7 +209,7 @@ Format: preconditions, then numbered steps, then **S** (success) and **F#** (fai
 **J-07 Unlock an episode with coins (CJ-05)**
 - Pre: viewer is logged in; episode locked; coin unlock is enabled for the series.
 - Steps:
-  1. Locked screen shows `price=50 coins`, spendable balance, and buttons: Unlock (coins), Watch one ad (if offered, with duration and remaining unlocks of today), Get a plan.
+  1. Locked screen shows `price=40 coins`, spendable balance, and buttons: Unlock (coins), Watch one ad (if offered, with duration and remaining unlocks of today), Get a plan.
   2. User taps Unlock. Client sends `POST /episodes/{id}/unlock {expected_price, idempotency_key}`.
   3. In one DB transaction the server: locks the wallet; re-runs the resolver; validates the price; debits bonus coins first, then purchased (BR-310); inserts `episode_unlock`; writes ledger rows; commits.
   4. Response: `{unlocked:true, balance_after, playback_token}`. Playback starts.
@@ -234,7 +234,7 @@ Format: preconditions, then numbered steps, then **S** (success) and **F#** (fai
 **J-09 Open an episode or a film with one rewarded ad (CJ-06, CJ-07, CJ-22)**
 - Pre: viewer is logged in; the title is locked and offers ad unlock; fewer than 15 unlocks used today.
 - Steps:
-  1. The locked screen says what the ad opens, for how long, and how many unlocks are left: "Watch one ad to open episode 12 for 48 hours. 9 of 15 left today."
+  1. The locked screen says what the ad opens, for how long, and how many unlocks are left: "Watch one ad to open episode 12 for 72 hours. 9 of 15 left today."
   2. User taps it. Client calls `POST /ads/rewarded/sessions`. The server checks access, rules, limits and provider, and returns the session with its signed values.
   3. The client shows the ad and reports what it saw (`SHOWN`, `EARNED`, `DISMISSED` ...). This never opens anything.
   4. The ad network calls our server. The server checks the signature [S7], the session and that the event is new, then takes one unlock of the day and opens the content in one transaction (BR-214, BR-216).
@@ -591,9 +591,9 @@ Each row: ID | Priority | Requirement. Acceptance criteria are inline after the 
 | ID | Pri | Requirement |
 |---|---|---|
 | ACC-001 | P0 | Single server-side access resolver used by every client and the playback token issuer (BR-201). No client-side access decisions. |
-| ACC-002 | P0 | Default: episodes 1-10 free, 11+ locked, configurable per series and per episode (BR-100..112). |
+| ACC-002 | P0 | Default: the first episodes are free, at most 10 and at most 60 % of the season, the rest is locked; configurable per series and per episode (BR-100..112). |
 | ACC-003 | P0 | Unlock methods: coins, one verified rewarded ad, plans, promotional access, admin grant, with the precedence in BR-202. The viewer sees cost and conditions of each before choosing. |
-| ACC-004 | P0 | An unlock by coins, promotion or staff is permanent per user and episode, across languages and devices (BR-250). An unlock by an ad lasts as long as the rule says, 48 h by default, and the end is shown (BR-218). |
+| ACC-004 | P0 | An unlock by coins, promotion or staff is permanent per user and episode, across languages and devices (BR-250). An unlock by an ad lasts as long as the rule says, 72 h by default, and the end is shown (BR-218). |
 | ACC-005 | P0 | Concurrency-safe unlock (unique user+episode; one debit) (BR-357). |
 | ACC-006 | P1 | Auto-unlock next episode with coins (opt-in, default off) (BR-215). |
 | ACC-007 | P2 | Bulk unlock (next N episodes or whole series) with a configurable discount. |
@@ -977,7 +977,7 @@ Each item is now a requirement of this PRD. "Decision" is the default adopted. I
 
 Only money, legal, brand or irreversible items. Engineering defaults are already decided in this document.
 
-1. **Prices**: price points of Basic, Standard and Premium with trial policy, per country (KGS for Kyrgyzstan); coin pack ladder (default proposal in BUSINESS_RULES.md BR-405); default episode price (proposal 50 coins) and film price.
+1. **Prices**: price points of Basic, Standard and Premium with trial policy, per country (KGS for Kyrgyzstan); coin pack ladder (default proposal in BUSINESS_RULES.md BR-405); default episode price (40 coins, D-024) and film price.
 2. **Legal entity and web merchant model**: contract with a Kyrgyz payment provider (recommended order in [research/payments-kyrgyzstan-2026-12.md](research/payments-kyrgyzstan-2026-12.md)); tax status and rates from an accountant; EU OSS VAT registration or merchant of record before selling to the EU (MR-07, MR-48). DMCA agent registration needs the entity.
 3. **Launch markets**: legal review for RU, KZ, UZ data localization and mainland China (MR-27). The US needs a state-by-state age-assurance review, given Texas SB2420 is enforceable as of Jul 2026 [S19].
 4. **Minimum age**: proposal 13+ platform with 16+/18+ content gating. Alternative: 16+ or 18+ platform (simpler compliance, smaller audience).
@@ -987,7 +987,7 @@ Only money, legal, brand or irreversible items. Engineering defaults are already
 8. **Family Sharing** for subscriptions (default off) and **US storefront web-checkout link-outs** (default off).
 9. **AI budget**: platform monthly AI budget. Default is 0, which blocks all paid generation until set (BR-1201).
 10. **Brand**: DASTOVIA remains provisional until trademark and domain checks.
-11. **Rewarded unlocks**: confirm 48 hours of access and the reset time zone (Asia/Bishkek is prepared; UTC applies until it is set).
+11. **Rewarded unlocks**: confirm 72 hours of access and the reset time zone (Asia/Bishkek is prepared; UTC applies until it is set).
 12. **Plans**: confirm what Free, Basic, Standard and Premium include (start values in BR-601).
 13. **Store seller accounts**: Google Play does not list Kyrgyzstan for merchant accounts in the source we read, and Apple is unclear. A seller entity in a supported country may be needed for sales in the apps.
 14. **Ad accounts**: AdMob for the apps; Google Ad Manager or AppLixir for the web.

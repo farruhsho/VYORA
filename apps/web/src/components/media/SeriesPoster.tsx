@@ -5,6 +5,7 @@ import { clsx } from 'clsx';
 import Link from 'next/link';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { useI18n } from '@/i18n/provider';
+import { LinkPending } from './LinkPending';
 import { MediaImage } from './MediaImage';
 
 const BADGE: Record<
@@ -26,6 +27,7 @@ export interface SeriesPosterProps {
   /** 0 to 1 of the episode the person is in. */
   progress?: number;
   href: string;
+  onClick?: () => void;
   priority?: boolean;
 }
 
@@ -36,6 +38,7 @@ export function SeriesPoster({
   rank,
   progress,
   href,
+  onClick,
   priority,
 }: SeriesPosterProps) {
   const { t, format } = useI18n();
@@ -52,6 +55,7 @@ export function SeriesPoster({
   return (
     <Link
       href={href}
+      onClick={onClick}
       data-testid="app-series-poster"
       className={clsx(
         'group relative rounded-frame outline-offset-4',
@@ -76,6 +80,7 @@ export function SeriesPoster({
           row ? 'w-14 shrink-0' : 'w-full',
         )}
       >
+        <LinkPending />
         <MediaImage
           image={series.poster}
           alt=""

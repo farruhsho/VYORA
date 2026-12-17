@@ -21,7 +21,7 @@ import {
 } from '@platform/contracts';
 import type { AdFormat, AdRuleType, Prisma, PrismaClient } from '@prisma/client';
 import { GENRES, LANGUAGE_NAMES } from './catalog-data';
-import { AD_PROVIDERS, PAYMENT_PROVIDERS, PLANS } from './commerce-data';
+import { AD_PROVIDERS, PAYMENT_PROVIDERS, PAYMENT_ROUTES, PLANS } from './commerce-data';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -163,6 +163,20 @@ async function seedCommerce(db: Db): Promise<void> {
   });
   await db.adProvider.createMany({ data: [...AD_PROVIDERS], skipDuplicates: true });
   await db.paymentProvider.createMany({ data: [...PAYMENT_PROVIDERS], skipDuplicates: true });
+  const providers = new Map(
+    (await db.paymentProvider.findMany({ select: { id: true, key: true } })).map(({ id, key }) => [key, id]),
+  );
+  await db.paymentRoute.createMany({
+    data: PAYMENT_ROUTES.flatMap(({ providerKey, ...route }) =>
+      (['COIN_PACK', 'SUBSCRIPTION'] as const).map((productType) => ({
+        ...route,
+        productType,
+        providerId: providers.get(providerKey)!,
+        isEnabled: false,
+      })),
+    ),
+    skipDuplicates: true,
+  });
 
   await db.subscriptionPlan.createMany({ data: [...PLANS], skipDuplicates: true });
   const plans = await db.subscriptionPlan.findMany({

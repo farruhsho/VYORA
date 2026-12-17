@@ -41,6 +41,10 @@ jobs:
       - run: npm run build:packages
       - run: npx prisma generate
         working-directory: apps/backend
+      - name: Schema and SQL sources apply twice, and 15 unlocks a day hold with 40 connections
+        run: |
+          npm run -s db:check -- --keep --db app_proof_test
+          node apps/backend/prisma/sql/reward-limit.proof.mjs --db app_proof_test
       - run: npx prisma migrate deploy
         working-directory: apps/backend
       - run: npm run db:verify -w @platform/backend
@@ -51,8 +55,8 @@ jobs:
       - run: npm run test:e2e -w @platform/backend --if-present
       - run: npm run build -w @platform/backend
       - run: npm run build -w @platform/web
-      - name: Dependency audit (production deps, high+)
-        run: npm audit --omit=dev --audit-level=high
+      - name: Dependency audit (production packages, high and critical)
+        run: npm run -s audit:prod
 
   flutter:
     name: Mobile (analyze, test, Android build)

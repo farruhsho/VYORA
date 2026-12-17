@@ -73,14 +73,15 @@ export const AD_PROVIDERS = [
     network: 'GAM_WEB',
     verificationMethod: 'NONE',
     priority: 20,
-    policyNotes: 'No server proof was seen yet, so this network cannot unlock content',
+    policyNotes: 'No server proof was seen yet, so this network unlocks no content (BR-503, BR-521)',
   },
   {
     platform: 'WEB',
     network: 'YANDEX_WEB',
     verificationMethod: 'NONE',
     priority: 30,
-    policyNotes: 'Browser event only, no server proof: never unlocks content (BR-503)',
+    policyNotes:
+      'Browser event only, no server proof: unlocks no content unless the owner accepts that risk (BR-521)',
   },
 ] as const satisfies readonly Prisma.AdProviderCreateManyInput[];
 
@@ -93,7 +94,7 @@ export const PAYMENT_PROVIDERS: readonly Prisma.PaymentProviderCreateManyInput[]
     key: 'freedom-pay',
     displayName: 'Freedom Pay',
     store: 'GATEWAY',
-    adapterKey: 'freedom-pay',
+    adapterKey: 'freedompay',
     methods: ['VISA', 'MASTERCARD', 'ELCARD'],
     supportsThreeDs: true,
     supportsRefunds: true,
@@ -102,6 +103,8 @@ export const PAYMENT_PROVIDERS: readonly Prisma.PaymentProviderCreateManyInput[]
     currencies: ['KGS'],
     countries: ['KG'],
     docsUrl: 'https://freedompay.kg/docs-en/merchant-api/pay',
+    notes:
+      'First choice for cards. Its callback is signed with MD5 only, so a payment counts after the status request shows our order, amount and currency (BR-416).',
   },
   {
     key: 'finik',
@@ -111,16 +114,31 @@ export const PAYMENT_PROVIDERS: readonly Prisma.PaymentProviderCreateManyInput[]
     methods: ['BANK_QR', 'VISA'],
     currencies: ['KGS'],
     countries: ['KG'],
+    docsUrl: 'https://www.finik.kg/documentation/web-sdk/integration/',
+    notes:
+      'Second choice, for QR payments from bank apps. No refund request and no status request were found in its public documentation: ask before the contract.',
   },
   {
     key: 'kicb',
     displayName: 'KICB',
     store: 'GATEWAY',
     adapterKey: 'kicb',
+    methods: ['VISA', 'MASTERCARD', 'ELCARD'],
+    supportsThreeDs: true,
     currencies: ['KGS'],
     countries: ['KG'],
+    docsUrl: 'https://kicb.net/en/corporate/acquiring/internet-acquiring/',
+    notes: 'Reserve bank, if Freedom Pay refuses or is blocked. Refunds only by a written request.',
   },
-  { key: 'stripe', displayName: 'Stripe', store: 'STRIPE', adapterKey: 'stripe' },
+  {
+    key: 'stripe',
+    displayName: 'Stripe',
+    store: 'STRIPE',
+    adapterKey: 'stripe',
+    docsUrl: 'https://stripe.com/global',
+    notes:
+      'Waits. Stripe opens no accounts for companies in Kyrgyzstan (checked in December 2026). It needs a company in another country.',
+  },
   {
     key: 'apple-app-store',
     displayName: 'App Store',
@@ -136,5 +154,22 @@ export const PAYMENT_PROVIDERS: readonly Prisma.PaymentProviderCreateManyInput[]
     adapterKey: 'google-play',
     methods: ['STORE_ACCOUNT'],
     supportsRecurring: true,
+    docsUrl: 'https://support.google.com/googleplay/android-developer/answer/9306917',
+    notes:
+      'Waits. Google Play publishes apps of companies in Kyrgyzstan, but does not let them sell in the app (checked in December 2026).',
   },
 ];
+
+/**
+ * Where each provider would be offered, in order of preference. Every row is off: the owner switches a country, a platform
+ * and a product on after the contract is signed and the connection test has passed (BR-417).
+ */
+export const PAYMENT_ROUTES = [
+  { providerKey: 'freedom-pay', countryCode: 'KG', platform: 'WEB', priority: 10 },
+  { providerKey: 'finik', countryCode: 'KG', platform: 'WEB', priority: 20 },
+  { providerKey: 'kicb', countryCode: 'KG', platform: 'WEB', priority: 30 },
+  { providerKey: 'apple-app-store', countryCode: 'ZZ', platform: 'IOS', priority: 10 },
+  { providerKey: 'google-play', countryCode: 'ZZ', platform: 'ANDROID', priority: 10 },
+] as const satisfies readonly (Omit<Prisma.PaymentRouteCreateManyInput, 'providerId' | 'productType'> & {
+  providerKey: string;
+})[];

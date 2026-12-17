@@ -31,5 +31,17 @@
   "stopOthers": "Stop other streams",
   "missingAudio": "{language} audio isn't available for this episode.",
   "range": "{from, number} to {to, number}",
-  "followingLocked": "The next episode is locked"
+  "followingLocked": "The next episode is locked",
+  "replay": "Watch again",
+  "trailer": "Trailer",
+  "position": "Episode {n, number} of {total, number}",
+  "playNext": "Play now",
+  "filmEnd": "The end",
+  "seriesEnd": "That was the last episode",
+  "seriesDone": "The story is complete.",
+  "seriesGoesOn": "More episodes are on the way.",
+  "moreStories": "Find another story",
+  "fullScreen": "Full screen",
+  "leaveFullScreen": "Leave full screen",
+  "nowPlaying": "{title}, episode {n, number}"
 }

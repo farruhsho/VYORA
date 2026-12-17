@@ -7,7 +7,6 @@ import type {
   EpisodeKind,
   EpisodeStatus,
   GeoAvailabilityMode,
-  ProductionGate,
   SeriesAccessTier,
   SeriesCompletion,
   SeriesStatus,
@@ -69,6 +68,8 @@ export interface AccessFieldChange {
   set: {
     accessTier?: SeriesAccessTier;
     freeEpisodeCount?: number;
+    /** True: the number follows BR-101. False: a person chose it. */
+    freeEpisodeCountAuto?: boolean;
     accessOverride?: AccessOverride;
     adUnlockScope?: UnlockScope;
     /** The default price of a series, or the own price of an episode. Null: inherited. */
@@ -96,7 +97,8 @@ export type { PublicationBlocker };
 export const APPROVAL_MISSING = 'APPROVAL_MISSING';
 
 export interface PublicationCheck {
-  check(tx: Tx, episodeId: string): Promise<PublicationBlocker[]>;
+  /** `at`: the moment the episode would go live. Absent: its scheduled moment, or now. */
+  check(tx: Tx, episodeId: string, at?: Date): Promise<PublicationBlocker[]>;
 }
 /** Publication refuses to run while one of these is not registered, so a missing module never opens the gate. */
 export const REQUIRED_PUBLICATION_CHECKS = ['gates', 'production'] as const;
@@ -106,6 +108,47 @@ export class PublicationChecks extends Registry<PublicationCheck> {
   constructor() {
     super('PublicationChecks');
   }
+}
+
+/** CUT: the episode has another video. DETAILS: numbers, rating, countries, label or original texts changed. */
+export interface EpisodeContentChange {
+  episodeId: string;
+  kind: 'CUT' | 'DETAILS';
+  /** Hash of the cut that counts from now on. Null: unchanged. */
+  cutHash: string | null;
+}
+/** Hears of every change that people may have approved before. Part of the transaction of the change (BR-1003). */
+export interface EpisodeContentListener {
+  changed(tx: Tx, change: EpisodeContentChange): Promise<void>;
+}
+@Injectable()
+export class EpisodeContentListeners extends Registry<EpisodeContentListener> {
+  constructor() {
+    super('EpisodeContentListeners');
+  }
+}
+
+/** Everything a reviewer decides about except the cut itself, which belongs to media. */
+export interface PublicationFacts {
+  episodeId: string;
+  seriesId: string;
+  projectId: string | null;
+  kind: EpisodeKind;
+  status: EpisodeStatus;
+  publishAt: Date | null;
+  videoAssetId: string | null;
+  originalLanguageCode: string;
+  isAiGenerated: boolean;
+  aiDisclosure: { video: boolean; audio: boolean; translation: boolean; label: string | null } | null;
+  /** Rule of the episode when it has one, otherwise the rule of the series. */
+  geo: GeoRule;
+  /** Who sent it to review last, and when. */
+  submittedById: string | null;
+  submittedAt: Date | null;
+  /** Owner of the series, uploader of the cut and who submitted it. They produced the episode (ROLE-005). */
+  makerIds: readonly string[];
+  /** Hash of numbers, rating, countries, label and original texts. */
+  detailsHash: string;
 }
 
 // ---- read side for discovery -------------------------------------------------------------------

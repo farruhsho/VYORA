@@ -3,7 +3,7 @@ import { BRAND } from '@platform/contracts/dist/brand';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
-import { localeFromSegment, LOCALES } from '@/i18n/locales';
+import { localeFromSegment, LOCALES, splitLocale } from '@/i18n/locales';
 import { serializeJsonLd } from './JsonLd';
 import { pageMetadata, rootMetadata } from './metadata';
 
@@ -56,6 +56,8 @@ it('robots.txt opens the site in production only', async () => {
 
 it('the sitemap lists every language of the public pages and no other page', async () => {
   const urls = (await sitemap()).map(({ url }) => url);
-  expect(urls).toHaveLength(LOCALES.length * 2);
+  const paths = new Set(urls.map((url) => splitLocale(new URL(url).pathname).path));
+  expect([...paths]).toEqual(['/discover', '/discover/trending', '/discover/explore']);
+  expect(urls).toHaveLength(LOCALES.length * paths.size);
   expect(urls.filter((url) => /admin|studio|login|settings/.test(url))).toEqual([]);
 });

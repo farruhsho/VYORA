@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-label="DASTOVIA">
+  <title>DASTOVIA</title>
+  <!-- Drawn for 16 px. Use it at this size only. -->
+  <rect width="16" height="16" rx="3" fill="#F59E1F"/>
+  <g fill="#100E0C">
+    <path id="D" d="M8 2L2 2L2 14L8 14C11.314 14 14 11.314 14 8C14 4.686 11.314 2 8 2ZM10.4 8.796C9.884 10.931 7.996 12.451 5.8 12.5L4.8 12.5L8 3.4C9.931 4.446 10.916 6.661 10.4 8.796Z"/>
+  </g>
+</svg>

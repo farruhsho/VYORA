@@ -5,12 +5,24 @@ import { renderApp } from '../../../test/render';
 import { PlayerPager } from './PlayerPager';
 import { VerticalVideoPlayer, type PlayerGrant, type VerticalVideoPlayerProps } from './VerticalVideoPlayer';
 
-const engines: { options: EngineOptions; resume: () => void; destroy: () => void; setActive: () => void }[] =
-  [];
+const engines: {
+  options: EngineOptions;
+  resume: () => void;
+  renew: () => void;
+  destroy: () => void;
+  setActive: () => void;
+}[] = [];
 vi.mock('@/lib/player/engine', async (original) => ({
   ...(await original<typeof import('@/lib/player/engine')>()),
   createEngine: vi.fn(async (options: EngineOptions) => {
-    const engine = { options, setActive: vi.fn(), setAudio: vi.fn(), resume: vi.fn(), destroy: vi.fn() };
+    const engine = {
+      options,
+      setActive: vi.fn(),
+      setAudio: vi.fn(),
+      resume: vi.fn(),
+      renew: vi.fn(),
+      destroy: vi.fn(),
+    };
     engines.push(engine);
     return engine;
   }),
@@ -130,11 +142,22 @@ describe('VerticalVideoPlayer', () => {
     update({ grant: grant('two') });
     expect(engine!.options.token()).toBe('two');
     expect(engine!.resume).toHaveBeenCalledTimes(1);
+    expect(engine!.renew).not.toHaveBeenCalled();
     expect(engines).toHaveLength(1);
     // The new token is refused too: now the person hears about it.
     act(() => engine!.options.onError('TOKEN'));
     expect(onError).toHaveBeenCalledWith('TOKEN');
     expect(screen.getByText('Your viewing session expired.')).toBeVisible();
+  });
+  it('hands a renewed token to the running player without a pause', async () => {
+    const { video, player, update } = await setup();
+    update({ grant: grant() });
+    await settle();
+    update({ grant: grant('two') });
+    expect(engines[0]!.renew).toHaveBeenCalledTimes(1);
+    expect(engines[0]!.resume).not.toHaveBeenCalled();
+    expect(video.pause).not.toHaveBeenCalled();
+    expect(player).toHaveAttribute('data-status', 'playing');
   });
   it('starts again where it stopped after an error', async () => {
     const { video, playFrom, update } = await setup();
@@ -157,7 +180,7 @@ describe('VerticalVideoPlayer', () => {
     );
     update({ grant: grant() });
     await settle();
-    expect(props.onMutedChange).toHaveBeenCalledWith(true);
+    expect(props.onMutedChange).toHaveBeenCalledWith(true, 'browser');
     update({ muted: true });
     fireEvent.click(screen.getByRole('button', { name: 'Tap for sound' }));
     expect(props.onMutedChange).toHaveBeenLastCalledWith(false);

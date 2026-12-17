@@ -1,8 +1,8 @@
 # DASTOVIA: implementation plan
 
-_2026-12-17. Waves 1 to 5 on top of wave 0 (backend kernel, web and mobile foundation). Scope: [MVP_SCOPE.md](MVP_SCOPE.md). Design: [ARCHITECTURE.md](ARCHITECTURE.md). Rules: [BUSINESS_RULES.md](BUSINESS_RULES.md)._
+_2026-12-17, amended the same day after the architecture review (ARCHITECTURE 27). Waves 1 to 5 on top of wave 0 (backend kernel, web and mobile foundation). Scope: [MVP_SCOPE.md](MVP_SCOPE.md). Design: [ARCHITECTURE.md](ARCHITECTURE.md). Rules: [BUSINESS_RULES.md](BUSINESS_RULES.md)._
 
-**In short.** 30 packages in 5 waves, 6 per wave. The contract has 863 routes: 595 are built, 268 stay unbound with a reason (section 8). Each package has one owner, its own paths, and acceptance criteria that a reviewer can run. Where this plan and ARCHITECTURE.md or the contract differ, those two win.
+**In short.** 30 packages in 5 waves, 6 per wave; four large ones have two parts, each for one engineer. The contract has 866 routes: 602 are built, 264 stay unbound with a reason (section 8). Each package has one owner, its own paths, and acceptance criteria that a reviewer can run. Where this plan and ARCHITECTURE.md or the contract differ, those two win.
 
 Contents: [1 Rules](#1-rules-for-every-package) · [2 Integrator](#2-work-of-the-integrator) · [3 Overview](#3-overview) · [4 Packages](#4-packages) · [5 The 24 tests](#5-the-24-tests-of-brief-6) · [6 Release gate](#6-release-gate) · [7 Test vectors and legal points](#7-test-vectors-legal-points-packages-to-install) · [8 Unbound routes](#8-unbound-routes) · [9 Requests](#9-requests-to-schema-contract-and-architecture) · [10 Founder](#10-what-only-the-founder-can-do) · [11 Risks](#11-risks)
 
@@ -13,21 +13,27 @@ Contents: [1 Rules](#1-rules-for-every-package) · [2 Integrator](#2-work-of-the
 3. **A new sub-folder is its own Nest module** (`modules/studio/shots/shots.module.ts`). It never edits the module file of a neighbour. `changeRequests` names the class to register.
 4. **`area: web` can include a backend half.** Then the rules of both areas apply: database tests for the module, a real browser for the screens. Without that half the screen does not count as done.
 5. **Web files.** Only the wiring owner of a wave edits `src/config`, `src/components` and the shared text files. Others use their own route group, their `features` folder and their own text file in `en` and `ru`. Lines for the navigation and the address list go into `changeRequests`.
-6. **Unbound means invisible.** No client calls a route of section 8, and no text promises its function. The menu entry stays `ready: false`.
+6. **Unbound means invisible.** No client calls a route of section 8, and no text promises its function. The menu entry stays `ready: false`. The typed client of the contracts leaves these routes out.
 7. **Personal data.** A module that stores it registers `UserDataContributors` (export and erase). A module with data of guests also registers `GuestMergeContributors`. Both have a test.
-8. **Money, rewards, access.** One transaction, row lock, idempotency key, append-only ledger. A test with real parallel connections, not with mocks.
+8. **Money, rewards, access.** One transaction, row lock, idempotency key, append-only ledger. A test with real parallel connections, not with mocks. An idempotent route names the place of its key in `@Route`; a staff action without a key column uses `StaffOperationsService.once` (ARCHITECTURE 4.3). Whoever grants, refunds or opens something by hand takes `app_lock_four_eyes` before reading the sums of BR-853.
 9. **Without credentials** an adapter answers `AWAITING_CONFIGURATION`. Doubles live in test code and speak the real format. No flag anywhere skips a check of a signature, payment or ad.
-10. **Tests of brief 6** carry their number in the title: `[B6-07] the same event 40 times uses one slot`. Reviewers work with [REVIEW_CHECKLISTS.md](REVIEW_CHECKLISTS.md). The database of a package is called `app_<package>_test`, for example `app_w1_1_test`.
+10. **Tests of brief 6** carry their number in the title: `[B6-07] the same event 40 times uses one slot`. Reviewers work with [REVIEW_CHECKLISTS.md](REVIEW_CHECKLISTS.md). The test harness makes a database per test file (`app_s_…_test`) and removes it; a database that a package makes by hand is called `app_<package>_test`, for example `app_w1_1_test`.
 
 ## 2. Work of the integrator
 
 At the end of each wave, besides the steps of the workflow:
 
 1. Register modules, jobs, publication checks and menu entries from the `changeRequests`.
-2. **Routes.** In wave 1 create `packages/contracts/src/route-plan.ts` from the route lists of this document (route → package or U number, and `CURRENT_WAVE`) and `scripts/check-routes.mjs`. The check fails when: a route of a finished wave is not bound, a bound route is not in the plan, a route has two owners, or code in `apps/web/src` or `apps/mobile/lib` calls a route that is not bound yet. It runs in CI. Raise `CURRENT_WAVE` with each wave. OpenAPI lists only bound routes; the others answer 404 in the normal error format.
+2. **Routes.** `packages/contracts/src/route-plan.ts` exists and holds the routes of section 8 by group. The start-up test fails when a bound route is in that list. In wave 1 add `scripts/check-routes.mjs`, which reads the route lists of this document. It fails when: a route of a finished wave is not bound, a route is neither in a package nor in section 8, a route has two owners, or code in `apps/web/src` or `apps/mobile/lib` calls a route that is not bound yet. It runs in CI with the number of the last finished wave. OpenAPI lists only bound routes; the others answer 404 in the normal error format.
 3. **Wave 1 also checks wave 0**: the 73 routes of the list below are bound, and TV-34 passes. What is missing is repaired here.
 4. **Prepare the next wave** before it starts: install the packages of section 7, create the text files named in `owns` as `{}` in `en` and `ru` and register them, create missing route groups.
 5. The menu test compares `ready` with the pages that exist. It must ignore folder names in parentheses.
+6. The requests of section 9 that name a wave are tasks of that wave, with the integrator as owner.
+
+**Repairs of wave 1.** Found by the review after the packages had started:
+
+- `analytics.rollup` does not exist yet, and `AnalyticsService.seriesStats` is missing. W1-4 needs both for the ranking. The integrator builds the part for `series_stats_daily` and `episode_stats_daily` in `modules/analytics/series-stats.*`: views, starts, completions and saves per title and day, without test rows. The other reports stay in W3-2, which finds these files there.
+- Public pages send `WEB_SERVER_TOKEN` (ARCHITECTURE 20.2), otherwise all visitors share one limit.
 
 **Routes of wave 0 (73)**
 
@@ -49,7 +55,7 @@ A stranger finds a series, watches, signs up and continues on another device, on
 | 1 | [W1-1 Media: from upload to a protected HLS stream](#w1-1) | backend | A clip plays through the signed address in a browser | - | 17 |
 | 2 | [W1-2 Catalog, publication and the gates an uploaded episode needs](#w1-2) | backend | An uploaded episode goes live only after its gates | W1-1 | 39 |
 | 3 | [W1-3 Access decision, playback and progress](#w1-3) | backend | A free episode plays, a locked one answers with its reason | W1-1, W1-2 | 15 |
-| 4 | [W1-4 Discovery, search, favourites and the content importer](#w1-4) | backend | A filled catalogue with photoreal demo titles | W1-1, W1-2, W1-3 | 30 |
+| 4 | [W1-4 Discovery, search, favourites and the content importer](#w1-4) | backend | A filled catalogue with photoreal demo titles | W1-1, W1-2, W1-3, rollup of the integrator | 30 |
 | 5 | [W1-5 Web viewer: from the first visit to the last second](#w1-5) | web, wiring | The whole viewer journey in Chrome | W1-1, W1-2, W1-3, W1-4 | - |
 | 5 | [W1-6 Android viewer: the same journey in the app](#w1-6) | mobile | The same journey in the Android app | W1-1, W1-2, W1-3, W1-4 | - |
 
@@ -61,7 +67,7 @@ A locked episode opens with one verified ad, with coins or with a plan. The owne
 |---|---|---|---|---|---|
 | 1 | [W2-1 Wallet, ledger and coin unlock](#w2-1) | backend | Coins open episode 11 once | W1-2, W1-3 | 5 |
 | 2 | [W2-2 Rewarded ads: one verified ad, one unlock, fifteen a day](#w2-2) | backend | Ad 15 opens, ad 16 is refused | W1-3, W2-1 | 15 |
-| 3 | [W2-3 Billing: coin packs, plans, Freedom Pay, renewals, refunds](#w2-3) | backend | A test purchase, renewal and refund against a fake bank | W1-3, W2-1, W2-2 | 30 |
+| 3 | [W2-3 Billing: coin packs, plans, Freedom Pay, renewals, refunds](#w2-3) | backend | A test purchase, renewal and refund against a fake bank | W1-3, W2-1, W2-2 | 35 |
 | 4 | [W2-4 Web: locked episode, wallet, shop and plans](#w2-4) | web, wiring | The locked sheet, wallet, shop and plans | W1-5, W2-1, W2-2, W2-3 | - |
 | 4 | [W2-5 Owner control: prices, limits, plans, providers, switches](#w2-5) | web | The owner changes 15 to 12 and it works at once | W1-2, W2-1, W2-2, W2-3 | 13 |
 | 4 | [W2-6 Android: rewarded ad, coins and plans in the app](#w2-6) | mobile | The ad flow in the app with a fake SDK | W1-6, W2-1, W2-2, W2-3 | - |
@@ -73,7 +79,7 @@ The owner sees what comes in and what it costs. The team runs content, users, su
 | Step | Package | Area | Visible result | Needs | Routes |
 |---|---|---|---|---|---|
 | 1 | [W3-1 Finance: money in, money out, money on the account](#w3-1) | web | Captured, settled and received money side by side | W2-2, W2-3, W2-5 | 24 |
-| 2 | [W3-2 Owner dashboard, analytics and exports](#w3-2) | web | The first page of the owner, with exports | W1-4, W2-2, W2-3, W3-1 | 16 |
+| 2 | [W3-2 Owner dashboard, analytics and exports](#w3-2) | web | The first page of the owner, with exports | W1-4, W2-2, W2-3, W3-1 | 17 |
 | 1 | [W3-3 People, roles, corrections and the role matrix](#w3-3) | web | A user page with corrections, and the role matrix | W2-1, W2-5 | 25 |
 | 1 | [W3-4 Security center and system health](#w3-4) | web | Security center and health page | W2-2 | 16 |
 | 1 | [W3-5 Content desk: upload, rights, gates and removal in the panel](#w3-5) | web, wiring | Upload to published without a command line | W1-2, W1-4, W2-1 | 8 |
@@ -85,7 +91,7 @@ One episode goes from idea to published inside the product, with gates, costs an
 
 | Step | Package | Area | Visible result | Needs | Routes |
 |---|---|---|---|---|---|
-| 1 | [W4-1 AI gateway: one door, budgets, retries, cost of every attempt](#w4-1) | backend | A local model makes a picture at cost 0 | W1-1, W2-5 | 37 |
+| 1 | [W4-1 AI gateway: one door, budgets, retries, cost of every attempt](#w4-1) | backend | A local model makes a picture at cost 0 | W1-1, W2-5 | 38 |
 | 2 | [W4-2 Story: idea, bible, screenplay, scenes](#w4-2) | web, wiring | A series from idea to scenes, also by hand | W1-2, W4-1 | 41 |
 | 3 | [W4-3 Characters: one face for the whole series, one voice, a written consent](#w4-3) | web | A locked character with impact list | W4-1, W4-2 | 33 |
 | 4 | [W4-4 Picture: storyboard, shots, takes and the quality board](#w4-4) | web | Takes side by side, one chosen and approved | W4-1, W4-2, W4-3 | 22 |
@@ -107,7 +113,16 @@ Posters, trailer, campaign and public pages. Then proof: attack, load, restore, 
 
 **Step** is the natural order inside a wave. With four places at once, packages of a later step start on the types of the earlier ones (rule 2). **Wiring** marks the owner of the shared web files.
 
-**Shortest way to the closed test** (MVP_SCOPE: free episodes, no payments): wave 1, then W3-3, W3-5, W3-6, W5-5 and the security half of W5-6. These cover all gate lines marked T that do not wait for the founder. These packages need wave 2 only for coins, prices and refunds. If the founder wants this order, those parts wait and the rest is built first.
+**Packages in two parts.** Four packages are too large for one engineer and one review. Their parts have separate files, so they can run one after the other or side by side once the types stand. W1-2 and W1-5 were already running when the review asked for this: there, a part that the first run does not finish is a package of its own in the next run, not a long list of repairs.
+
+| Package | Part a | Part b |
+|---|---|---|
+| W1-2 | Series, seasons, episodes, films, gates, publication | Genres, collections, home rails, languages (`modules/catalog/taxonomy/**`) |
+| W1-5 | Shell, home, feed, series, player, locked sheet, registration and sign-in, the journey test | Search, browse, library, profile, settings, legal pages, age gate, consent |
+| W2-3 | Products, prices, checkout, Freedom Pay, coin purchase, refund, disputes | Plans, renewal, failed payments, change of plan, cancellation (`modules/billing/subscriptions/**`) |
+| W4-2 | Projects and the stage engine (`modules/studio-core/**`), tested with a fake stage | Story: bible, scripts, scenes and their screens |
+
+**Shortest way to the closed test** (MVP_SCOPE: free episodes, no payments): wave 1, then W3-2 without the money block and without exports, W3-3, the event list and the health page of W3-4, W3-5, W3-6, W5-5, the signed build and the app links of W5-4, and the security half of W5-6. A closed test without W3-2 answers no question, because nobody sees who came back. These packages need wave 2 only for coins, prices and refunds; in this order those parts wait. Gate lines 1, 2, 8, 9 (viewers, without income), 13, 14 and 16 can then close, except for what the founder must bring: a mail account, hosting and the approval of the series.
 
 **If time runs out, cut in this order:** W5-2 except links and package download, the AI screens of W4-6, W3-4 except the event list, PDF export in W3-2, film posters in more than two languages. Never cut a test of section 5.
 
@@ -269,7 +284,7 @@ ProgressService.continueCandidates(actor: GuestActor | UserActor, limit: number)
 
 **Acceptance**
 
-1. One table-driven test per row of the decision table, and TV-01, TV-02, TV-03, TV-18, TV-19, TV-20, TV-21, TV-22, TV-47.
+1. One table-driven test per row of the decision table, and TV-01, TV-02, TV-03, TV-20, TV-21, TV-22, TV-47. Of TV-18 and TV-19 only the decision for the entitlement states GRACE, ON_HOLD and EXPIRED: the messages of the stores belong to U-01.
 2. **Test 13.** A guessed media path, the token of a free episode used on a locked one, an expired token, the token of another person and the token route for a locked episode all refuse. No response leaks a media address.
 3. A device beyond `max_streams` gets `STREAM_LIMIT`. `stopOtherStreams` frees the place within one heartbeat.
 4. Watching on device A to 0:42 and opening device B continues at 0:42. A repeated batch changes nothing. A position past the end is refused.
@@ -318,12 +333,14 @@ export interface ImportManifest {                  // <folder>/manifest.json, ch
 
 - **Real content stops before G8.** Without `--demo` the importer leaves episodes `READY_FOR_REVIEW`, and the owner approves them. Only `--demo` approves by itself, as a test account and with `is_test` media, and it refuses to run in production.
 - Demo catalogue: `node apps/backend/dist/cli/content/demo.js <kit folder>` builds it from the licensed kit (`C:/project/vyora-lab/kit-cinematic`). One series of 12 short episodes with 10 free, so 11 and 12 are locked. One series of 5 with `freeEpisodeCount` 3, the shape of the launch series. One film. Photoreal stills with slow camera movement and the music of the kit, subtitles in Russian and English, "Demo" in every title. No drawn or flat pictures (founder feedback 2026-12-16).
+- The founder does not accept moved stills as a demo of the product. They only fill the catalogue for development. As soon as finished footage of «РАНГ: ПЕПЕЛ» or another real clip exists, the demo catalogue uses it first.
+- `seriesStats` is empty for a new title. Then the formula of BR-903 works with its other signals, and the order is stable.
 - The launch series «РАНГ: ПЕПЕЛ» comes through the same importer when its footage is finished (docs/series/rang-pepel).
 
 **Acceptance**
 
 1. `demo.js` fills an empty database. A second run changes nothing. With `NODE_ENV=production` it refuses. SQL shows `is_test = true` on every demo asset.
-2. TV-25 gives exactly the stated order. The same snapshot gives the same feed twice. The second page repeats nothing.
+2. Of two titles with the same age and the same number of starts, the one that more people watch to the end stands above the other (with rows written by `analytics.rollup`). TV-25 gives exactly the stated order. The same snapshot gives the same feed twice. The second page repeats nothing.
 3. A guest, a 13-year-old, a person in a blocked country and one with a plan each get the right cards and lock states from `getFeed`, `getSeries` and `listEpisodes`.
 4. Search finds by Russian and by English title. An empty result returns suggestions, not an error.
 5. When ranking throws, the feed answers with the popularity list (NFR-AVAIL-03).
@@ -349,7 +366,7 @@ A stranger opens the site on a phone or a computer, finds a series, watches it i
 - `/` sends to `/discover` until W5-3 builds the landing page.
 - The rating mark stands in the corner of the player frame, at least 5 % of the screen (B-08 of KG_LEGAL_READINESS). The AI label comes from `aiDisclosure`.
 - Nothing may promise what is unbound: no Rewards tab, no bell, no "we will notify you" at Follow, no "Why am I seeing this", no referral.
-- SCREENS V11 still draws "0/3 ads". BR-214 and BR-216 win: one ad, and "14 of 15 left today".
+- One ad opens one title, and the sheet says "14 of 15 left today" (SCREENS V11, BR-214, BR-216).
 
 **Acceptance**
 
@@ -459,9 +476,9 @@ A verified rewarded ad opens one episode or film, and the sixteenth of the day i
 // RewardedUnlocksService, RewardPoliciesService: ARCHITECTURE 9.4. RiskService: ARCHITECTURE 5
 start(user: UserActor, cmd: StartRewardedUnlock): Promise<AdSessionCreated>;
 report(user: UserActor, adSessionId: string, event: AdSessionReportRequest): Promise<AdSession>;
-complete(proof: VerifiedAdEvent): Promise<{ outcome: 'UNLOCKED' | 'ALREADY_DONE' | 'ALREADY_UNLOCKED' | 'LIMIT_REACHED' | 'OFFER_ENDED' | 'REJECTED' }>;
+complete(proof: VerifiedAdEvent): Promise<{ outcome: 'UNLOCKED' | 'ALREADY_DONE' | 'ALREADY_UNLOCKED' | 'LIMIT_REACHED' | 'WEEKLY_LIMIT_REACHED' | 'TITLE_LIMIT_REACHED' | 'COOLDOWN' | 'OFFER_ENDED' | 'REJECTED' }>;
 quota(userId: string, at: Date, tx?: Tx): Promise<AccessRewardQuota>;
-reverse(tx: Tx, unlockId: string, cmd: { approvalId: string | null; reason: OverrideReason }): Promise<void>;
+reverse(tx: Tx, unlockId: string, cmd: { approvalId: string; reason: OverrideReason; actor: UserActor }): Promise<void>;   // executor of UNLOCK_REVOKE
 RewardPoliciesService.resolve(countryCode: string | null, platform: ClientPlatform, at: Date): Promise<RewardPolicyView>;
 RewardPoliciesService.publish(tx: Tx, next: NewRewardPolicy, reason: OverrideReason): Promise<RewardPolicyView>;
 RiskService.score(input: { userId: string; deviceId: string | null; signal: RiskSignal }): Promise<{ score: number; blocked: boolean }>;
@@ -479,16 +496,21 @@ RiskService.raise(tx: Tx, flag: { userId?: string; deviceId?: string; kind: Risk
 - Tests sign callbacks with a test key pair in the exact format of the network, so the real verification code runs. There is no switch that skips the signature.
 - Coin ads stay off (`ads.coin_rewards.enabled = false`), so `ads` does not import `rewards` in the MVP. A request with the coin purpose gets `FEATURE_DISABLED`.
 - No network with a proven callback exists for the web. The resolver lists no ad offer there (TV-44), and the web client says nothing about ads.
-- Kyrgyz law: no ads on days of mourning (B-16). Until setting S-3 exists, the flag `ads` is the switch.
+- Kyrgyz law: no ads on days of mourning (B-16). The setting `ads.days_without_ads` lists the days (BR-513).
+- A network without a server proof opens nothing (BR-521). `updateAdProvider` takes `clientAttestedAllowed` only from a person with the role `owner`, writes person and time, and A20 shows the level and the warning of BR-521. The database checks the same.
+- The limits are those of the reward country of the account, the offer is that of the country of the request (BR-217).
+- `reverseRewardedUnlock` always goes through `ApprovalsService.requestOrDecide`. The owner decides at once and the record is flagged.
+- A20 names the first reason why an offer is hidden in a country: rule off, day without ads, no network, network not approved, emergency stop.
 
 **Acceptance**
 
-1. TV-35 to TV-46 through the service and over HTTP.
+1. TV-35 to TV-46, TV-55, TV-59 and TV-60 through the service and over HTTP.
 2. **Tests 1 to 12, 14 and 15**, one test each with its number in the title. Test 6: 40 connections, exactly 15 unlocked. Test 7: the same event 40 times, one slot. Test 8: wrong key, changed parameter and missing signature leave no webhook row and one security event each. Tests 11 and 12: the counter belongs to the account.
 3. A rewarded unlock and a coin unlock of one episode at the same moment: one wins, and the person loses neither coins nor a slot for nothing.
 4. `node apps/backend/prisma/sql/reward-limit.proof.mjs` still gives 15.
 5. Everybody except the owner gets 403 for every change of a reward policy. The owner needs a fresh confirmation, and the audit row holds before and after.
 6. Without credentials a network reports `AWAITING_CONFIGURATION` and no offer appears. Production refuses a test ad unit.
+7. TV-64: the report of the browser alone opens nothing. After the owner allowed the network it opens one episode, uses a slot, keeps the state CLIENT_ATTESTED and is a separate number in every report. Switching it off stops the next one.
 
 **Tests:** `modules/ads/**/*.spec.ts`; titles `[B6-01]` to `[B6-12]`, `[B6-14]`, `[B6-15]`.
 
@@ -501,8 +523,8 @@ Coins and plans are bought on a page of the bank, and only an answer of the bank
 - **Priority, area:** P2, backend
 - **Owns:** `apps/backend/src/modules/billing/**`
 - **Depends on:** W1-3, W2-1, W2-2
-- **Read:** ARCHITECTURE 11; BR-400 to BR-417, BR-600 to BR-626, BR-700 to BR-725; research/payments-kyrgyzstan-2026-12.md 4.1
-- **Jobs:** `billing.sync`, `billing.checkout-poll`, `billing.checkout-due`, `billing.renew-due`, `billing.renew`, `billing.reconcile`
+- **Read:** ARCHITECTURE 11; BR-400 to BR-417, BR-600 to BR-626, BR-700 to BR-726; research/payments-kyrgyzstan-2026-12.md 4.1
+- **Jobs:** `billing.sync`, `billing.checkout-poll`, `billing.checkout-due`, `billing.renew-due`, `billing.renew`, `billing.refund`, `billing.receipt`, `billing.reconcile`
 
 **Exported services**
 
@@ -511,36 +533,50 @@ Coins and plans are bought on a page of the bank, and only an answer of the bank
 BillingService.applyPurchase(truth: PurchaseTruth, boundUserId: string): Promise<{ paymentId: string; credited: number; duplicate: boolean }>;
 BillingService.applySubscription(truth: SubscriptionTruth, boundUserId: string): Promise<{ subscriptionId: string; state: EntitlementState }>;
 BillingService.applyRefund(truth: RefundTruth): Promise<{ refundId: string; duplicate: boolean }>;
+BillingService.previewPlanChange(user: UserActor, planId: string): Promise<SubscriptionPlanChangePreview>;
+BillingService.applyDispute(tx: Tx, cmd: { paymentId: string; state: 'OPENED' | 'WON' | 'LOST'; amount: Money; reference: string; actor: { type: ActorType; id: string | null } }): Promise<{ refundId: string }>;
 PaymentProvidersService.optionsFor(ctx: { countryCode: string | null; platform: ClientPlatform; productType: ProductType; currency: string }): Promise<PaymentOption[]>;
 // FreedomPayAdapter implements HostedCheckoutAdapter, adapterKey 'freedompay', store 'GATEWAY'
-// new: electronic receipt for every payment by the public (B-11). A port until a cash register service is chosen
+// new: electronic receipt for every payment by the public (B-11), kept in `fiscal_receipts`. A port until a cash register service is chosen
 export interface FiscalReceiptPort {
   status(): Promise<IntegrationStatus>;
   issue(cmd: { paymentId: string; amount: Money; title: string; buyerEmail: string | null; kind: 'SALE' | 'REFUND' }): Promise<{ receiptNumber: string; url: string | null }>;
 }
 ```
 
-**Routes (30)**
+**Routes (35)**
 
-- `monetization` (10): listCoinPacks, listPlans, createCoinCheckout, getCheckout, listPayments, getPayment, getEntitlements, createSubscriptionCheckout, cancelSubscription, resumeSubscription
+- `monetization` (12): listCoinPacks, listPlans, createCoinCheckout, getCheckout, listPayments, getPayment, getEntitlements, createSubscriptionCheckout, previewPlanChange, changePlan, cancelSubscription, resumeSubscription
 - `admin` (11): listProducts, createProduct, updateProduct, createProductPrice, endProductPrice, listPlans, createPlan, updatePlan, listPaymentProviders, updatePaymentProvider, setPaymentRoutes
-- `finance` (9): listSubscriptions, getSubscription, listPayments, getPayment, verifyPayment, getRefundPreview, refundPayment, listRefunds, getRefund
+- `finance` (12): listSubscriptions, getSubscription, listPayments, getPayment, verifyPayment, getRefundPreview, refundPayment, listRefunds, getRefund, listDisputes, recordDispute, closeDispute
 
 **Decisions**
 
 - Only Freedom Pay is built. Stripe, Apple and Google are backlog (U-01), because no company of ours can open those accounts today. Their webhook routes answer `INTEGRATION_AWAITING_CONFIGURATION`.
 - The signature of Freedom Pay is MD5 and proves little. The status request and the comparison of amount, currency and reference decide.
 - Prices in som are rows of `price_points`, not code. A product without a price in the currency of the buyer is not offered.
-- A refund above `admin.four_eyes.refund_threshold_usd` becomes an approval.
+- Freedom Pay (`adapterKey` `freedompay`), Finik and KICB are seeded with switched-off routes for Kyrgyzstan. The callback of Freedom Pay is signed with MD5 only: it starts the status request and proves nothing else (BR-416).
+- Leaving with money back (BR-627, BR-727) is one function per sum and two country lists that are empty. No screen mentions it while they are.
+- A refund above `admin.four_eyes.refund_threshold_usd`, or one that brings the sums of BR-853 above their limits, becomes an approval. The executor writes our side; the job `billing.refund` calls the bank (BR-726).
+- A renewal asks for `renewal_amount_minor`, the price the buyer accepted. A new price list changes nothing for him (BR-626).
+- An upgrade counts the rest of the old period by value, a downgrade waits for the period end, and a second renewing web plan is refused (BR-611, BR-613). `acceptDoubleBilling` exists only for a plan that an app store renews.
+- No free trials on the web. Plans with hand-picked titles do not exist in the MVP (ARCHITECTURE 25).
+- Banks here report a dispute by letter or in the settlement file, so finance records it by hand.
+- Mail templates of this package: receipt, failed renewal with the date of the next try, end of the plan, refund done.
 
 **Acceptance**
 
 1. **Test 19.** Checkout, signed form callback, status request, coins credited, `payment.completed`. The fake gateway lives in test code and speaks the real formats: form fields in, signed XML out.
 2. **Test 20.** The same callback 20 times, and callback, return of the buyer and poll at the same moment: one payment, one credit.
-3. **Test 21.** Full refund, refund after spending (debt), refund repeated. **Test 22.** Renewal, decline, grace, retry, and a timeout that is never charged twice. **Test 23.** A cancelled plan plays until the end of the period, then locks.
-4. TV-48: the callback says 350.00, the status request says 3.50. No credit, an alert, the session stays open.
-5. A callback for an order of another person, currency or provider credits nobody.
-6. Every change of a price, plan or provider refuses everybody except the owner. Without a contract `listCoinPacks` shows packs without a payment option. Production refuses a provider in state SANDBOX.
+3. **Test 21.** Full refund, refund after spending (debt), refund repeated, and TV-58: the bank does not answer, and no second refund is sent. **Test 22.** Renewal, decline, GRACE, retry, ON_HOLD, paying again in both states, and a timeout that is never charged twice. **Test 23.** A cancelled plan plays until the end of the period, then locks.
+4. TV-48: the callback says 350.00, the status request says 3.50. No credit, an alert, the session stays open. TV-53: a payment seen first as authorized and then twice as completed is credited once.
+5. TV-51 and TV-52: upgrade by value, and a price change before the renewal. A change of plan whose quote is out of date is refused.
+6. TV-54 and a dispute recorded by hand: the coins are taken once, web purchases are closed, and a dispute we win gives back what was taken.
+7. A repeated checkout request gives the same order. With a crash between our row and the bank, the bank still sees one merchant reference.
+8. The order with the waiver of the withdrawal right: payment and receipt carry its version and time.
+9. A callback for an order of another person, currency or provider credits nobody. A payment in the test mode of the gateway gives TEST coins to a test account, nothing to anybody else, and leaves the revenue at 0.
+10. TV-63: two refunds at the same moment, one of them reported by the store, never exceed the payment. A dispute after the coins were spent leaves a debt of exactly the missing coins.
+11. Every change of a price, plan or provider refuses everybody except the owner. Without a contract `listCoinPacks` shows packs without a payment option. Production refuses a provider in state SANDBOX.
 
 **Tests:** `modules/billing/**/*.spec.ts`; titles `[B6-19]` to `[B6-23]`.
 
@@ -598,6 +634,7 @@ The owner changes the daily ad limit, unlock duration, coin packs, plans, paymen
 
 - A change of the limit shows its effect before saving: "Now 15. New limit 12. Whoever already used 12 waits until midnight in Bishkek."
 - Credentials are write-only. The page shows the state and a masked hint.
+- **Immediate alerts to the owner** (BR-858) are built here: the mail templates `owner.security-alert` (roles, second factor, credentials, switches, providers, audit chain) and `owner.cost-alert` (AI budget), one row of the outbox per owner in the transaction of the change. W3-2 shows the same events on A01.
 
 **Acceptance**
 
@@ -607,6 +644,8 @@ The owner changes the daily ad limit, unlock duration, coin packs, plans, paymen
 4. Switching `rewarded_unlocks`, `payments.gateway` or `registrations` off takes effect within 30 s without a restart.
 5. A saved credential shows the result of the connection test. Its value appears in no response, log or audit row.
 6. Two owners edit the same setting: the second gets `VERSION_CONFLICT` and sees both values.
+7. With two owners, a change of a credential leaves one mail per owner in the outbox; a rolled-back change leaves none.
+8. A reset zone that PostgreSQL does not know is refused with `VALIDATION_FAILED`.
 
 **Tests:** `modules/admin/**/*.spec.ts`; vitest beside the features.
 
@@ -656,11 +695,11 @@ The owner sees what was captured, what the bank and the networks paid out, what 
 
 ```ts
 // FinanceImportsService, SettlementsService, OwnerReportsService: ARCHITECTURE 11.4, unchanged
-FinanceImportsService.import(user: UserActor, cmd: { kind: FinanceImportKind; assetId: string; providerKey: string | null; mapping: ColumnMapping | null }): Promise<{ importId: string }>;
+FinanceImportsService.import(user: UserActor, cmd: FinanceCreateImportRequest): Promise<{ importId: string }>;
 SettlementsService.expectDue(now: Date): Promise<number>;
 SettlementsService.match(tx: Tx, settlementId: string): Promise<{ matched: number; items: number }>;
-OwnerReportsService.overview(range: DateRange): Promise<OwnerOverview>;
-OwnerReportsService.cashFlow(range: DateRange): Promise<CashFlow>;
+OwnerReportsService.overview(query: FinanceOwnerOverviewQuery): Promise<OwnerOverview>;
+OwnerReportsService.cashFlow(query: FinanceCashFlowQuery): Promise<CashFlow>;
 ```
 
 **Routes (24)**
@@ -671,13 +710,15 @@ OwnerReportsService.cashFlow(range: DateRange): Promise<CashFlow>;
 
 - The refund itself is W2-3. The dialog calls its preview first and shows coins, debt and access that the refund takes back.
 - A figure without a source is shown as missing, with the name of the missing source. Never zero and never an example.
+- A settlement line of the kind chargeback becomes a reconciliation item with a button that opens `recordDispute` of W2-3 with the payment filled in.
+- The job `finance.settlements-due` also makes an item of a web refund without an answer for 24 hours (BR-726).
 
 **Acceptance**
 
 1. TV-49 and TV-50. No response type has a field that adds confirmed and estimated money (type test).
 2. A bank statement and a settlement report in CSV are imported, matched, and the difference of one amount appears as one reconciliation item. The same file a second time is refused.
-3. Every number of `getOwnerOverview` is compared in a test with a sum over the rows it comes from, on a seeded set with refunds, a chargeback, test accounts and three currencies. Test rows are excluded.
-4. Only owner and finance manager read reports; without a fresh confirmation they get `REAUTH_REQUIRED`. Content, marketing and support get 403.
+3. Every number of `getOwnerOverview` is compared in a test with a sum over the rows it comes from, on a seeded set with refunds, a chargeback, test accounts and three currencies, with every filter of the query (period, country, platform, provider). Test rows are excluded.
+4. Full reports (`getOwnerOverview`, `getCashFlow`, revenue, profitability) open only for the owner, with a confirmation from the last 30 minutes, else `REAUTH_REQUIRED`. The finance manager gets 403 there and works with operations, settlements, bank lines and reconciliation. Content, marketing and support get 403 everywhere here.
 5. The screens show the basis, the time zone and the rate beside each amount. Empty, loading, error and denied states exist.
 
 **Tests:** `modules/finance/**/*.spec.ts`; vitest beside the features.
@@ -703,16 +744,17 @@ AnalyticsService.track<E extends ServerEventName>(tx: Tx | null, name: E, props:
 AnalyticsService.seriesStats(seriesIds: readonly string[], days: number): Promise<Map<string, SeriesStats>>;
 ```
 
-**Routes (16)**
+**Routes (17)**
 
-- `analytics` (12): getOverview, getTimeseries, getBreakdown, getRetention, getFunnel, listSeriesPerformance, getSeriesReport, getEpisodeReport, getGuestReport, getRewardedUnlockReport, getAdsReport, getSubscriptionsReport
+- `analytics` (13): getOverview, getTimeseries, getBreakdown, getRetention, getFunnel, listSeriesPerformance, getSeriesReport, getEpisodeReport, getGuestReport, getRewardedUnlockReport, getAdsReport, getSubscriptionsReport, listAlerts
 - `admin` (4): listExports, createExport, getExport, createExportDownload
 
 **Decisions**
 
 - The money block of A01 comes from `OwnerReportsService` (W3-1). This package calculates no money.
 - Exports read the tables directly, read-only; `admin` may do that (ARCHITECTURE 3.2). Finance figures come from `OwnerReportsService`.
-- The intake of events exists since wave 0. This package adds rollups and reports.
+- The intake of events exists since wave 0, the rollup per title since wave 1. This package adds the other rollups and the reports.
+- `listAlerts` fills the block "Needs your attention" of A01: alerts of BR-858, open approvals, failed jobs, a provider without an answer.
 - XLSX and PDF need two packages (section 7).
 
 **Acceptance**
@@ -721,7 +763,7 @@ AnalyticsService.seriesStats(seriesIds: readonly string[], days: number): Promis
 2. Impressions, verified rewards and confirmed ad income are three separate figures with their own source.
 3. A day without events shows no data, not zero growth. A range that includes today is marked as incomplete.
 4. An export of 20,000 ledger rows is written in pages without loading them all. The file opens, shows filters, time zone and, when included, the words TEST DATA INCLUDED. A cell that starts with `=`, `+`, `-` or `@` cannot run as a formula.
-5. Each report checks its own permission when it is made and when it is downloaded.
+5. Each report checks its own permission when it is made and when it is downloaded. Downloading a full financial report needs a confirmation from the last 30 minutes, like reading it.
 6. A01 with real seeded data, in both colour modes, at 1440 and 390 px. The charts read without colour.
 
 **Tests:** `modules/analytics/**/*.spec.ts`, `modules/admin/exports/**/*.spec.ts`; vitest beside the features.
@@ -730,7 +772,7 @@ AnalyticsService.seriesStats(seriesIds: readonly string[], days: number): Promis
 
 #### W3-3 People, roles, corrections and the role matrix
 
-Support finds a person, sees wallet, unlocks, plan and sessions, and corrects a mistake with a reason. Large corrections need a second person or the owner. One test proves for every bound staff route which role may use it.
+Support finds a person, sees wallet, unlocks, plan and sessions, and corrects a mistake with a reason. Large corrections wait for the owner. One test proves for every bound staff route which role may use it.
 
 - **Priority, area:** P3, web
 - **Owns:** `apps/backend/src/modules/admin/people/**`, `apps/backend/src/modules/wallet/admin/**`, `apps/backend/src/modules/access/admin/**`, `apps/backend/test/access/**`, `apps/web/src/app/(staff)/admin/(people)/**`, `apps/web/src/features/people/**`, `apps/web/src/i18n/messages/{en,ru}/people.json`
@@ -756,8 +798,8 @@ Support finds a person, sees wallet, unlocks, plan and sessions, and corrects a 
 **Acceptance**
 
 1. **Test 24.** `apps/backend/test/access/role-matrix.e2e-spec.ts` walks every bound route of the contract with `auth: staff` as guest, viewer and each of the staff roles, and compares the answer with the permission of the route. A new route without an entry makes the test fail.
-2. TV-24: a finance manager grants 6,000 coins and the request waits; he cannot approve it; a second finance manager can; the owner decides alone, but not for himself.
-3. A suspended person loses every session and playback within 60 s. The last owner cannot be removed, and only an owner touches an owner.
+2. TV-24: finance manager F1 grants 6,000 coins and the request waits. He gets `403 SELF_APPROVAL_FORBIDDEN` when he approves it, a second finance manager gets `403 FORBIDDEN`, the owner approves. The same grant by the owner runs at once and is flagged; for himself he gets `403 SELF_TARGET_FORBIDDEN`. TV-56: two small grants of two colleagues to one person add up, also at the same moment.
+3. A suspended person loses every session and playback within 60 s. The last owner cannot be removed, also not by two owners who remove each other at once, and only an owner touches an owner. `createAccessGrant` and `grantCompPremium` with a repeated key give the same answer and one row.
 4. A correction without a reason is refused by the API. The audit row names actor, reason, before and after.
 5. Search by e-mail, id and name. Personal data is masked until a person with the permission opens it, and opening it is audited.
 
@@ -869,6 +911,7 @@ A viewer reports a problem, asks for help or a refund, and follows the answer. A
 - Evidence of a child safety report is opened by one permission, each opening is audited, and nothing is sent outside. The product shows the official contact and records that a person reported it.
 - Tickets do not carry attachments in the MVP (U-08), and the form does not offer them.
 - Answers reach the person by e-mail and in V28, because the inbox is unbound.
+- A complaint or appeal of a person is due after `support.answer_due_working_days` (5) with `addWorkingDays`, or at the deadline of BR-1310 if that is earlier. The date is stored when the case is opened. The answer names the regulator as the next step (B-06).
 
 **Acceptance**
 
@@ -907,9 +950,9 @@ AiRegistryService.candidates(taskType: AiTaskType, need: AiRequirements): Promis
 AiRegistryService.recordRating(modelId: string, rating: number): Promise<void>;
 ```
 
-**Routes (37)**
+**Routes (38)**
 
-- `ai` (37): createEstimate, listModelOptions, createJobs, listJobs, getJob, cancelJob, retryJob, decideSpend, getCosts, listBudgets, setBudget, listAdapters, listProviders, getProvider, updateProvider, setProviderState, testProvider, listKeys, createKey, rotateKey, revokeKey, listModels, createModel, getModel, updateModel, listModelPrices, setModelPrices, listRouting, setRouting, listPromptTemplates, getPromptTemplate, createPromptVersion, getPromptVersion, activatePromptVersion, getQueue, setQueueState, reconcileJob
+- `ai` (38): createEstimate, listModelOptions, createJobs, listJobs, getJob, cancelJob, retryJob, decideSpend, getCosts, listBudgets, setBudget, listAdapters, listProviders, getProvider, updateProvider, setProviderState, testProvider, listKeys, createKey, rotateKey, revokeKey, listModels, createModel, getModel, updateModel, listModelPrices, setModelPrices, listRouting, setRouting, listPromptTemplates, getPromptTemplate, createPromptVersion, getPromptVersion, activatePromptVersion, renderPromptVersion, getQueue, setQueueState, reconcileJob
 
 **Decisions**
 
@@ -1311,6 +1354,8 @@ One person can put the platform on a server, see that it is healthy, and bring i
 - **May start right after wave 0**, whenever a slot is free, and must be finished before the closed test. It touches no application code.
 - This machine has no Docker and no `pg_dump`. The drill uses the PostgreSQL of the repository on its own port: base copy with `pg_backup_start` and `pg_backup_stop`, archived WAL, restore to a point in time. The images and the `pg_dump` copy are built and checked in CI.
 - The Worker for media uses the gate function of W1-1. It is written and tested locally and not deployed.
+- The order of a deployment is that of ARCHITECTURE 22: `prisma migrate deploy`, reference data, `node dist/cli/jobs-ensure`, workers, API, web. The seed must run without development tools: compiled, or from its own migration image.
+- The web image needs `API_INTERNAL_URL`, `PUBLIC_WEB_URL`, `MEDIA_ORIGINS`, `APP_ENV_LABEL` and `WEB_SERVER_TOKEN`; `MEDIA_ORIGINS` already at build time.
 - No cloud account, domain or server is created. The founder does this with the list in DEPLOYMENT.md.
 
 **Acceptance**
@@ -1413,36 +1458,37 @@ Lines 1 to 16 are section 14 of brief 6, 17 to 19 are ours (MVP_SCOPE). A line c
 
 | Package | Vectors |
 |---|---|
-| W1-3 | TV-01, 02, 03, 18, 19, 20, 21, 22, 47 |
+| W1-3 | TV-01, 02, 03, 20, 21, 22, 47; the decisions behind TV-18 and TV-19 for each entitlement state |
 | W1-4 | TV-25 |
 | W1-2 | TV-32 |
 | W2-1 | TV-04 to 08, 14 to 17, 33 |
-| W2-2 | TV-10, 35 to 46 |
-| W2-3 | TV-18, 19, 23, 47, 48 (provider side) |
+| W2-2 | TV-10, 35 to 46, 55, 59, 60 |
+| W2-3 | TV-48, 51 to 54, 57 (database and backend), 58; the rules of TV-18, 19 and 23 with the gateway |
 | W3-1 | TV-49, 50 |
-| W3-3 | TV-24 |
+| W3-3 | TV-24, 56 |
 | W4-1 | TV-26 to 30 |
 | W4-6 | TV-31 |
 | Wave 0 | TV-34 (checked again by the integrator of wave 1) |
+| U-01, not in the MVP | TV-18, 19, 23 with real messages of the stores; TV-57 in the Android app |
 | U-03, not in the MVP | TV-09, 11, 12, 13 |
 
 **Points of KG_LEGAL_READINESS section 16**
 
 | Point | Where it is built |
 |---|---|
-| B-01 minimum age | Setting `account.min_age_by_country` exists. W1-5 and W1-6 read it. The founder decides the value |
-| B-02 notice of changed terms | Legal documents of wave 0: date of effect at least 30 days ahead. W2-3 refunds on refusal |
-| B-03, B-06 deadlines | Request S-4. W3-6 shows the deadline of each case |
+| B-01 minimum age | **Done**: 14 for Kyrgyzstan is the default (D-027), the server checks it. W1-5 and W1-6 show it. The founder may choose a higher one |
+| B-02 notice of changed terms | **Done** for the date: a major change starts at least 30 days after its publication (BR-1411). Refund on refusal: S-5 |
+| B-03, B-06 deadlines | B-03 **done**: 7 working days. B-06: the setting exists, W3-6 uses it |
 | B-04, B-05 refund when leaving | Request S-5, W2-3 |
 | B-07, B-14 terms and retention | Texts and periods for the lawyer, no package |
-| B-08 mark in the picture | W1-5, W1-6 |
+| B-08 mark in the picture | W1-5, W1-6: the rating in a corner, at least 5 % of the frame, at the start of every episode (BR-1402) |
 | B-09 Kyrgyz interface | W5-3, W5-4. Needs a native reader |
 | B-10 prices in som | W2-3 as data, entered by the owner in W2-5 |
-| B-11 fiscal receipt | Port in W2-3, request S-1. Needs a chosen cash register service |
+| B-11 fiscal receipt | Table `fiscal_receipts` exists, port in W2-3. Needs a chosen cash register service |
 | B-12 page about AI | W5-3 |
 | B-13 reason of automatic decisions | W2-2 gives a general reason, W3-6 takes the request for a review |
 | B-15 rules for ads | Done in D-021 |
-| B-16 no ads on given days | Request S-3, W2-2. Until then the flag `ads` |
+| B-16 no ads on given days | Setting `ads.days_without_ads`, W2-2 |
 | B-17 local form of a notice | W3-6 |
 
 **Packages the orchestrator installs.** None is paid. Check licence and size first.
@@ -1468,34 +1514,34 @@ A package that is found missing during a wave goes into `changeRequests`. A miss
 
 ## 8. Unbound routes
 
-268 of 863 routes are in the contract but not in the MVP. They stay there as design, answer 404 and are missing from OpenAPI, the menus and every text. A client that needs one asks first; nobody binds it on the side.
+264 of 866 routes are in the contract but not in the MVP. They stay there as design, answer 404 and are missing from OpenAPI, the menus and every text. A client that needs one asks first; nobody binds it on the side. The lists are copied from `packages/contracts/src/route-plan.ts`, which wins.
 
 | No. | Group | Routes | Why it waits |
 |---|---|---|---|
-| U-01 | Store purchases, customer portal, plan change | 11 | No company account at Apple, Google or Stripe. Cancel and buy again covers a plan change |
-| U-02 | Chargeback desk | 6 | The webhook and `applyRefund` already claw back coins. The desk waits for the first dispute |
+| U-01 | Store purchases, customer portal | 9 | No company account at Apple, Google or Stripe |
+| U-02 | Evidence for chargebacks, traced unlocks | 3 | Recording and closing a dispute is in W2-3. Evidence goes to the bank by mail until disputes are frequent |
 | U-03 | Coins that are given away: daily bonus, tasks, promo codes, referrals | 24 | MVP_SCOPE: waits. The Rewards tab stays hidden |
-| U-04 | Bundles, archive, bulk edits | 6 | Less than ten titles at launch |
+| U-04 | Bundles, archive, bulk edits | 8 | Less than ten titles at launch |
 | U-05 | Ranking versions and explanations | 5 | The seeded formula of BR-903 runs; nobody tunes it without data |
 | U-06 | Notifications: inbox, push, broadcasts | 16 | Not in brief 6 section 3. Transactional e-mail of wave 0 stays. First item after the MVP, because it brings viewers back |
-| U-07 | Less used staff reports and tools | 20 | The main facts are in the bound reports and exports. The rest waits for a larger team |
+| U-07 | Less used staff reports and tools | 19 | The main facts are in the bound reports and exports. The rest waits for a larger team |
 | U-08 | Creator disputes | 17 | Only our own team publishes, so there are no strikes and no takedown appeals. A suspended viewer writes a ticket |
-| U-09 | Media administration | 9 | Done in the provider console until storage costs matter |
-| U-10 | AI comfort and benchmarks | 32 | One model per step is enough for the first series. Comparing models waits for a second paid one |
+| U-09 | Media administration | 10 | Done in the provider console until storage costs matter |
+| U-10 | AI comfort and benchmarks | 31 | One model per step is enough for the first series. Comparing models waits for a second paid one |
 | U-11 | Studio teamwork and comfort | 64 | One team of a few people. Members, comments, locks, history and the edit agent come with outside creators |
 | U-12 | Automatic language publishing, lip sync | 11 | A person approves every language. Lip sync waits for a model with a commercial licence |
 | U-13 | Automatic posting, social connections, experiments | 37 | MVP_SCOPE: waits. Posts are downloaded and published by hand |
 | U-14 | Editorial pages, search console figures | 10 | No articles are planned; the console needs an account |
 
-**U-01 Store purchases, customer portal, plan change**
+**U-01 Store purchases, customer portal**
 
-- `monetization` (6): submitApplePurchase, submitGooglePurchase, restorePurchases, createBillingPortal, previewPlanChange, changePlan
+- `monetization` (4): submitApplePurchase, submitGooglePurchase, restorePurchases, createBillingPortal
 - `admin` (2): setProductStoreSkus, createPaymentProvider
 - `finance` (3): syncSubscription, transferSubscription, listBillingEvents
 
-**U-02 Chargeback desk**
+**U-02 Evidence for chargebacks, traced unlocks**
 
-- `finance` (6): listDisputes, recordDispute, submitDisputeEvidence, closeDispute, listTracedUnlocks, revokeTracedUnlocks
+- `finance` (3): submitDisputeEvidence, listTracedUnlocks, revokeTracedUnlocks
 
 **U-03 Coins that are given away: daily bonus, tasks, promo codes, referrals**
 
@@ -1506,7 +1552,7 @@ A package that is found missing during a wave goes into `changeRequests`. A miss
 
 **U-04 Bundles, archive, bulk edits**
 
-- `admin` (6): listBundles, createBundle, updateBundle, archiveSeries, bulkUpdateSeries, bulkUpdateEpisodes
+- `admin` (8): listBundles, createBundle, updateBundle, archiveSeries, bulkUpdateSeries, bulkUpdateEpisodes, setSeriesPrices, setEpisodesAccess
 
 **U-05 Ranking versions and explanations**
 
@@ -1519,7 +1565,7 @@ A package that is found missing during a wave goes into `changeRequests`. A miss
 
 **U-07 Less used staff reports and tools**
 
-- `analytics` (4): listAlerts, listEvents, getProductionReport, getTrustReport
+- `analytics` (3): listEvents, getProductionReport, getTrustReport
 - `admin` (5): listReportSchedules, createReportSchedule, updateReportSchedule, deleteReportSchedule, updateRole
 - `finance` (2): listDebtEntries, getOperation
 - `security` (9): getSignInReport, listSessions, revokeSessions, getConcurrency, getCapacity, listScans, rescanFile, releaseFile, deleteQuarantinedFile
@@ -1531,11 +1577,11 @@ A package that is found missing during a wave goes into `changeRequests`. A miss
 
 **U-09 Media administration**
 
-- `media` (9): importManifest, getAssetLineage, replaceAsset, deleteAsset, getStorage, updateStorageLifecycle, cleanUpStorage, getCdn, purgeCdn
+- `media` (10): importManifest, getAssetLineage, replaceAsset, setAssetFocus, deleteAsset, getStorage, updateStorageLifecycle, cleanUpStorage, getCdn, purgeCdn
 
 **U-10 AI comfort and benchmarks**
 
-- `ai` (32): streamJob, streamJobs, rateResult, exportJobs, exportCosts, requestBudget, createProvider, compareModels, deleteProjectRouting, listSafetyTerms, createSafetyTerm, deleteSafetyTerm, createPromptTemplate, renderPromptVersion, setJobPriority, listDeadLetters, resolveDeadLetter, listBenchmarkSuites, createBenchmarkSuite, getBenchmarkSuite, updateBenchmarkSuite, publishBenchmarkSuite, getBenchmarkComparison, exportBenchmarkReport, getBlindSamples, rateBlindSamples, listBenchmarkRuns, createBenchmarkRuns, getBenchmarkRun, listRecommendations, createRecommendation, applyRecommendation
+- `ai` (31): streamJob, streamJobs, rateResult, exportJobs, exportCosts, requestBudget, createProvider, compareModels, deleteProjectRouting, listSafetyTerms, createSafetyTerm, deleteSafetyTerm, createPromptTemplate, setJobPriority, listDeadLetters, resolveDeadLetter, listBenchmarkSuites, createBenchmarkSuite, getBenchmarkSuite, updateBenchmarkSuite, publishBenchmarkSuite, getBenchmarkComparison, exportBenchmarkReport, getBlindSamples, rateBlindSamples, listBenchmarkRuns, createBenchmarkRuns, getBenchmarkRun, listRecommendations, createRecommendation, applyRecommendation
 
 **U-11 Studio teamwork and comfort**
 
@@ -1562,16 +1608,23 @@ A package that is found missing during a wave goes into `changeRequests`. A miss
 
 ## 9. Requests to schema, contract and architecture
 
-For the architect before wave 1, or for the integrator. No package works around them.
+Owner of every open row: the integrator of the wave in the last column. No package works around them.
 
-| No. | Request | Reason | Needed by |
+| No. | Request | Reason | State |
 |---|---|---|---|
-| S-1 | Receipt of a payment and of a refund: number, address, state, error | B-11. Today there is no field for it | W2-3 |
-| S-2 | ARCHITECTURE 3.1: `billing` may import `moderation` (layer 6 on 5), and `media` declares the port `AssetRightsPort` that `rights` fills | The refund request opens a ticket. `CreateUploadRequest.rights` is required, but its table belongs to a higher layer | W1-1, W3-6 |
-| S-3 | Setting with days and countries without ads | B-16 | W2-2 |
-| S-4 | Deadlines by country for data requests, reports and notices | B-03, B-06, B-17 | W3-6 |
-| S-5 | Refund of unspent purchased coins and of the unused part of a plan when leaving, as a setting by country | B-04, B-05. The rule of the brief stays the default | W2-3 |
-| S-6 | SCREENS V11: one ad instead of "0/3", V08: no promise of notifications | BR-214, U-06 | W1-5 |
+| S-1 | Receipt of a payment and of a refund: number, address, state, error | B-11 | **Done**: table `fiscal_receipts`, queue `billing.receipt` |
+| S-2 | `billing` may import `moderation`, and `media` declares a port for rights that `rights` fills | The refund request opens a ticket. `CreateUploadRequest.rights` is required, but its table belongs to a higher layer | **Done**: ARCHITECTURE 3.3, port `ASSET_RIGHTS` |
+| S-3 | Setting with days and countries without ads | B-16 | **Done**: `ads.days_without_ads`, BR-513 |
+| S-4 | Deadlines by country for data requests, reports and notices | B-03, B-06, B-17 | **Done**: `privacy.request_due_working_days`, `support.answer_due_working_days`, `legal.terms_notice_days`. One value for everybody instead of one per country: the strictest law is kept everywhere, and nobody has to know the country of a person. B-17 (30 days for a blocked work) stays a rule of W3-6 |
+| S-5 | Refund of unspent purchased coins and of the unused part of a plan when leaving, as a setting by country | B-04, B-05. The rule of the brief stays the default | Settings and rules exist (BR-627, BR-727), both lists are empty. The answer of the lawyer fills them |
+| S-6 | SCREENS V11: one ad instead of "0/3", V08: no promise of notifications | BR-214, U-06 | **Done** in the design documents |
+| S-7 | `analytics.rollup` per title and `AnalyticsService.seriesStats` | Ranking (W1-4) | Open, wave 1 (section 2) |
+| S-8 | `WEB_SERVER_TOKEN` in `publicApi` of the web app | ARCHITECTURE 20.2 | API side done, `publicApi` sends it. Open: name it in the deployment settings of the web app (W5-5) |
+| S-9 | Split `.claude/workflows/plan-packages.json` like the table "Packages in two parts" | Package too large for one review | Open, before wave 2 (W2-3) and wave 4 (W4-2) |
+| S-10 | Free episodes follow BR-101: `defaultFreeEpisodeCount` and `series.free_episode_count_auto` | A short series has nothing to sell with 10 free episodes | Column, setting and function exist. Open, integration of wave 1: `catalog/series.service.ts` sets `auto = true` and the number when a series is created, when its type changes and when an episode is added, removed or published (after the first publication only upwards); it sets `auto = false` for a film. `access-config.service.ts` sets `auto = false` with a number and handles `freeEpisodeCountAuto: true`. The start page and the app config keep showing the setting, as "up to 10 episodes free" |
+| S-11 | Tests of wave 1 with fixed defaults: price 50, duration 48 hours | The defaults are 40 coins and 72 hours (D-023, D-024) | **Done** in `modules/access`: the tests read the setting and the policy |
+| S-12 | Focus of a key picture: `media.setAssetFocus`, `focus` in the answers of the catalog and of media, a small editor with four lines in the content desk | QUALITY_BAR 4: a title never covers a face | Column, schema and route exist. Open: catalog answers at the integration of wave 1, route and editor with W3-5. `framing.ts` of the web app takes the values then |
+| S-13 | Generated Dart of the app after a change of the contract: `node tool/generate.mjs` in `apps/mobile` | Settings, routes and fields were added | Open, owner of the app; CI compares it |
 
 ## 10. What only the founder can do
 
@@ -1593,14 +1646,14 @@ No package opens an account, buys something, enters a credential or publishes.
 1. One night does not finish 30 packages with review and integration. Stop after a wave that is integrated and green, never in the middle. The shortest way to the closed test is in section 3.
 2. Engineers of one wave work in parallel and depend on each other. A signature that drifts breaks others. So: types first, signatures from ARCHITECTURE.md, real combination only at integration.
 3. Gate lines 3, 5 and 7 cannot close without accounts and contracts of the founder. Everything before that is tested against doubles in test code, and must be described that way.
-4. The launch series has 5 episodes and the default is 10 free ones. With this content nothing can be sold. It needs a longer season, or a lower free count for this series, decided by the founder.
-5. 268 routes of the contract are not bound. If a client calls one, it looks finished and fails. The route check of section 2 must run in CI from wave 1 on.
+4. The launch series has 5 episodes. By the rule of BR-101 three are free and two can be sold, which teaches us little about paying. A longer season, or another free count for this series, is a decision of the founder.
+5. 264 routes of the contract are not bound. If a client calls one, it looks finished and fails. The typed web client refuses them, the app has no such protection, so the route check of section 2 must run in CI from wave 1 on.
 6. Wave 4 depends on local models on a GPU that other work uses. A generation test can be impossible during the night. The studio must work fully by hand and with uploaded takes.
 7. No text or voice model is connected. Script, translation and voice steps then run by hand, and gate line 10 stays open until keys exist or the founder approves local models only.
 8. The machine has 16 GB of memory. FFmpeg, Next.js, PostgreSQL and tests of four engineers at once can fail for lack of memory. Two test workers, one build at a time.
 9. The web has no ad network with a signed callback. On the web a locked episode opens only with coins or a plan, and until a payment contract exists it opens with nothing.
 10. No Mac and no iPhone: iOS is compiled in CI and not tested by anyone.
-11. Kyrgyz law points that change money (refund when leaving, receipt for every payment, ads on days of mourning) need fields and settings that the schema does not have yet (section 9).
+11. One point of Kyrgyz law that changes money is still open: the refund of unspent coins when a person leaves (S-5). It waits for the lawyer. Receipts and days without ads have their fields.
 12. The restore drill of W5-5 runs on this machine only. The drill on the real hosting stays open until an account exists.
 13. Attribution and retention figures of a closed test with 100 people are rough. The dashboard must show the count beside each rate.
 

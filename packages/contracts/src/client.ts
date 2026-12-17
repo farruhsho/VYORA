@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import { API_PREFIX, HEADERS } from './common';
 import { errorCodeForStatus, type ErrorCode, type ErrorDetails } from './errors';
 import type { RouteBodyInput, RouteDef, RouteParamsInput, RouteQueryInput, RouteResponse } from './route';
+import type { UnboundRouteId } from './route-plan';
 
 /** Failures that happen before a valid API answer exists. */
 export type ClientErrorCode = 'NETWORK_ERROR' | 'TIMEOUT' | 'INVALID_RESPONSE';
@@ -113,13 +114,18 @@ type CallArgs<R extends RouteDef> =
 /** Domains by name. Mapped over T because `ApiRoutes` is an interface, which has no index signature. */
 export type RouteRegistry<T> = { readonly [D in keyof T]: { readonly [name: string]: RouteDef } };
 
-type JsonRouteName<T> = {
-  [K in keyof T]: T[K] extends { readonly format: 'sse' | 'redirect' | 'binary' } ? never : K;
+/** Routes with a JSON answer that are built. Calling one of route-plan.ts is a type error, not a 404 for a viewer. */
+type CallableRoute<D, T> = {
+  [K in keyof T]: T[K] extends { readonly format: 'sse' | 'redirect' | 'binary' }
+    ? never
+    : `${D & string}.${K & string}` extends UnboundRouteId
+      ? never
+      : K;
 }[keyof T];
 
 export type ApiClient<T> = {
   readonly [D in keyof T]: {
-    readonly [K in JsonRouteName<T[D]>]: T[D][K] extends RouteDef
+    readonly [K in CallableRoute<D, T[D]>]: T[D][K] extends RouteDef
       ? (...args: CallArgs<T[D][K]>) => Promise<RouteResponse<T[D][K]>>
       : never;
   };

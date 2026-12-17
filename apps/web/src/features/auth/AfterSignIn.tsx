@@ -1,0 +1,84 @@
+'use client';
+
+import { usersRoutes } from '@platform/contracts/dist/routes/users.routes';
+import { useCallback, useEffect, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { useI18n } from '@/i18n/provider';
+import { apiFor } from '@/lib/api/client';
+import { authPaths } from './addresses';
+import { MergePrompt, type MergeOffer } from './MergePrompt';
+import { StepTitle } from './parts';
+
+const api = apiFor({ users: usersRoutes });
+/** The person is signed in and waits. A slow answer to these questions must not hold the page back. */
+const PATIENCE = { timeoutMs: 8000 };
+
+/**
+ * Between the sign-in and the page the person wanted (NAVIGATION 8): keep the progress of this device, then an account
+ * that is suspended or waits for new terms. When one of these questions cannot be answered, the page opens anyway: its
+ * own guard asks again.
+ */
+export function AfterSignIn({ next, summary }: { next: string; summary?: { title: string; body: string } }) {
+  const { t, path } = useI18n();
+  const [offer, setOffer] = useState<MergeOffer | null>(null);
+  const [leaving, setLeaving] = useState(false);
+
+  const leave = useCallback(async () => {
+    setLeaving(true);
+    const me = await api.users.getMe(undefined, PATIENCE).catch(() => null);
+    const target =
+      me?.status === 'SUSPENDED'
+        ? path(authPaths.suspended)
+        : me?.status === 'PENDING_DELETION'
+          ? path('/settings/account')
+          : me?.pendingDocuments.some((document) => document.blocking)
+            ? path(authPaths.acceptLegal(next))
+            : next;
+    // A full load: the new page starts with the new session and without any answer of the old one.
+    window.location.assign(target);
+  }, [next, path]);
+
+  const waits = summary !== undefined;
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.users
+      .previewGuestMerge(undefined, { ...PATIENCE, signal: controller.signal })
+      .then(
+        (preview) => preview.offer,
+        () => null,
+      )
+      .then((found) => {
+        if (controller.signal.aborted) return;
+        if (found) setOffer(found);
+        else if (!waits) void leave();
+      });
+    return () => controller.abort();
+  }, [leave, waits]);
+
+  return (
+    <>
+      {summary && (
+        <div className="grid gap-6">
+          <StepTitle title={summary.title} body={summary.body} announce />
+          <Button
+            variant="primary"
+            size="lg"
+            fullWidth
+            label={t('common.continue')}
+            loading={leaving}
+            onClick={() => void leave()}
+          />
+        </div>
+      )}
+      {offer && (
+        <MergePrompt
+          offer={offer}
+          onDone={() => {
+            if (waits) setOffer(null);
+            else void leave();
+          }}
+        />
+      )}
+    </>
+  );
+}

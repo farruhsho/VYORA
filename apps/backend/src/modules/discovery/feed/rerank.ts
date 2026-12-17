@@ -4,7 +4,6 @@ import { compare } from './signals';
 /** A candidate with its final score. Higher episodes of a series come after lower ones. */
 export interface RankedItem {
   readonly seriesId: string;
-  readonly episodeId: string;
   readonly genreId: string | null;
   /** Position in the series. */
   readonly sequence: number;
@@ -46,13 +45,14 @@ export const byScore = (a: RankedItem, b: RankedItem): number =>
 
 /**
  * Puts one page together (BR-905 to BR-907, BR-912): the best continuation opens a session, every n-th item is an
- * exploration, at most one of ten consecutive items is locked, and the rest is the greedy diversity re-rank.
+ * exploration, at most one of ten consecutive items is locked, and the rest is the greedy diversity re-rank. A feed that
+ * is a plain ranking, such as "Trending", is not varied and has no exploration (`explorationEvery` Infinity).
  */
 export function arrange<T extends RankedItem>(
   candidates: readonly T[],
-  options: { tail: FeedTail; limit: number; explorationEvery: number; seed: string },
+  options: { tail: FeedTail; limit: number; explorationEvery: number; seed: string; isVaried: boolean },
 ): { items: PlacedItem<T>[]; hasMore: boolean } {
-  const { tail, limit, explorationEvery, seed } = options;
+  const { tail, limit, explorationEvery, seed, isVaried } = options;
   const left = [...candidates].sort(byScore);
   const recent = [...tail.recent];
   const placed: PlacedItem<T>[] = [];
@@ -68,7 +68,7 @@ export function arrange<T extends RankedItem>(
       position % explorationEvery === Math.floor(explorationEvery / 2)
         ? explore(open, recent, `${seed}:${position}`)
         : undefined;
-    const item = continuation ?? explored ?? pick(open, recent);
+    const item = continuation ?? explored ?? (isVaried ? pick(open, recent) : open[0]!);
     placed.push({ item, position, isExploration: explored !== undefined && item === explored });
     left.splice(left.indexOf(item), 1);
     recent.push(item);

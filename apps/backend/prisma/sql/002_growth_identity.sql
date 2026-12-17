@@ -594,7 +594,8 @@ ALTER TABLE marketing_post_variants ADD CONSTRAINT ck_marketing_post_variants_st
 
 ALTER TABLE marketing_links DROP CONSTRAINT IF EXISTS ck_marketing_links_target;
 ALTER TABLE marketing_links ADD CONSTRAINT ck_marketing_links_target CHECK (
-  code ~ '^[A-Za-z0-9_-]{4,32}$' AND destination_path ~ '^/($|[^/\\])');                                    -- no open redirect
+  -- No open redirect. A browser drops tabs and line breaks from an address, so "/<tab>/other.example" would leave our site.
+  code ~ '^[A-Za-z0-9_-]{4,32}$' AND destination_path ~ '^/($|[^/\\])' AND destination_path !~ '[[:space:][:cntrl:]\\]');
 
 ALTER TABLE attribution_touches DROP CONSTRAINT IF EXISTS ck_attribution_touches_values;
 ALTER TABLE attribution_touches ADD CONSTRAINT ck_attribution_touches_values CHECK (

@@ -25,6 +25,12 @@ export const HEADERS = {
   retryAfter: 'Retry-After',
 } as const;
 
+/**
+ * Sent only by our own web server when it renders a public page, with `WEB_SERVER_TOKEN` as the value. Such a call has no
+ * rate limit, because all visitors would share the address of that server. Never send it from a browser.
+ */
+export const WEB_SERVER_TOKEN_HEADER = 'X-Web-Server-Token';
+
 /** Cookies set by the API for the web app: SameSite=Lax, Secure outside local development, httpOnly except `csrfToken`. */
 export const COOKIES = {
   accessToken: 'app_at',

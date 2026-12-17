@@ -245,6 +245,12 @@
   --vy-feature-like: var(--vy-color-rose-500);
   --vy-feature-ai: var(--vy-color-iris-400);
   --vy-feature-ai-subtle: var(--vy-color-iris-900);
+  --vy-chart-1: #338CED;
+  --vy-chart-2: #E76624;
+  --vy-chart-3: #00A888;
+  --vy-chart-4: #D28E05;
+  --vy-chart-5: #E24D8B;
+  --vy-chart-6: #0AAC23;
   --vy-overlay-hover: var(--vy-color-alpha-white-a06);
   --vy-overlay-pressed: var(--vy-color-alpha-white-a10);
   --vy-overlay-scrim: var(--vy-color-alpha-black-a60);
@@ -314,6 +320,12 @@
   --vy-feature-like: var(--vy-color-rose-500);
   --vy-feature-ai: var(--vy-color-iris-700);
   --vy-feature-ai-subtle: var(--vy-color-iris-100);
+  --vy-chart-1: #257DE0;
+  --vy-chart-2: #D95C1A;
+  --vy-chart-3: #009A80;
+  --vy-chart-4: #B57A00;
+  --vy-chart-5: #DC5F94;
+  --vy-chart-6: #0A7A1A;
   --vy-overlay-hover: var(--vy-color-alpha-black-a04);
   --vy-overlay-pressed: var(--vy-color-alpha-black-a08);
   --vy-overlay-scrim: var(--vy-color-alpha-black-a48);
@@ -822,7 +834,7 @@
   letter-spacing: var(--vy-type-subtitle-tracking);
 }
 .vy-focus-ring:focus-visible {
-  outline: var(--vy-button-focus-ring-width) solid var(--vy-button-focus-ring-color);
+  outline: var(--vy-button-focus-ring-width) solid var(--vy-button-focus-ring);
   outline-offset: var(--vy-button-focus-ring-offset);
 }
 
@@ -997,6 +1009,12 @@
   --color-info-solid: var(--vy-status-info-solid);
   --color-on-info: var(--vy-status-info-on-solid);
   --color-info-subtle: var(--vy-status-info-subtle);
+  --color-chart-1: var(--vy-chart-1);
+  --color-chart-2: var(--vy-chart-2);
+  --color-chart-3: var(--vy-chart-3);
+  --color-chart-4: var(--vy-chart-4);
+  --color-chart-5: var(--vy-chart-5);
+  --color-chart-6: var(--vy-chart-6);
   --font-display: var(--vy-font-display);
   --font-sans: var(--vy-font-sans);
   --font-mono: var(--vy-font-mono);

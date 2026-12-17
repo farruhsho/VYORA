@@ -11,7 +11,7 @@
 
 ## 0. How to read
 
-Each flow has a small diagram (shape of the flow, main branches) and a step table (what to build and test). Actors: **G** guest, **V** registered viewer, **P** producer (creator role), **LR** localization reviewer, **MM** marketing manager, **SA** super admin (or the holder of the named permission), **F** finance, **S** server or worker, **X** external provider. The API column says the call in words with the capability ID.
+Each flow has a small diagram (shape of the flow, main branches) and a step table (what to build and test). Actors: **G** guest, **V** registered viewer, **P** producer (creator role), **LR** localization reviewer, **MM** marketing manager, **SA** owner (or the holder of the named permission), **F** finance, **S** server or worker, **X** external provider. The API column says the call in words with the capability ID.
 
 **Standard recoveries.** Every table assumes these; a row only names a failure when it needs something else.
 
@@ -21,7 +21,7 @@ Each flow has a small diagram (shape of the flow, main branches) and a step tabl
 | R-AUTH | Access token expired / session revoked | Silent refresh; if refused, sign-in modal with `next` = this URL and sheet (NAVIGATION 8.4) |
 | R-PERM | 403 | `permission` EmptyState naming the missing permission |
 | R-GATE | 409 `GATE_NOT_PASSED {gate}` | Action disabled, gate named, link to the screen that clears it |
-| R-BUDGET | `BUDGET_NOT_SET`, `BUDGET_EXCEEDED {scope}`, or estimate above the approval threshold (BR-1201..1205) | Nothing is submitted. "Request approval" or "Ask a super admin to set a budget" |
+| R-BUDGET | `BUDGET_NOT_SET`, `BUDGET_EXCEEDED {scope}`, or estimate above the approval threshold (BR-1201..1205) | Nothing is submitted. "Request approval" or "Ask an owner to set a budget" |
 | R-JOB | AI or render job failed | Flow F24 |
 | R-CONF | Integration has no credentials | "Awaiting configuration" + manual path where one exists (upload, download package). Never simulated |
 | R-STALE | Artifact changed since it was opened or approved | DiffView of both versions; the user keeps, merges or discards. Approval must be repeated (BR-1003) |
@@ -185,7 +185,7 @@ sequenceDiagram
 | 4 | V | merge prompt | If device B has guest data: F04 step 5 | C-MERGE | Union of both | As F04 |
 | 5 | S | V21, V12, V18 | Loads account state | Continue, history, unlocks, entitlements, wallet (C-CONTINUE, C-HISTORY, C-UNLOCKS, C-ENTITLEMENTS, C-WALLET) | Same row, balance and Premium as device A within 5 s | One list fails → that list retries, others show |
 | 6 | V | V10 | Resumes | Access, token; position by the later `client_ts` (BR-762) | Starts at the server position | Both devices offline earlier → queued events flushed in order; `completed` never reverts |
-| 7 | S | V25 | Detects a reused refresh token | All sessions of the account revoked (J-05 F2) | "Signed out for your security" + email | User resets the password; A45 shows an ACCOUNT_TAKEOVER flag |
+| 7 | S | V25 | Detects a reused refresh token | The session of this token ends, with all its tokens (AUTH-004). Other devices stay signed in | "Signed out for your security" + email + security event in V24 | User signs in again. Who does not recognise the event signs out everywhere and changes the password |
 
 ### F06 Unlock an episode with coins (CJ-05)
 
@@ -194,7 +194,7 @@ sequenceDiagram
   actor V as Viewer
   participant C as V11
   participant S as Server
-  V->>C: Unlock for 50 coins
+  V->>C: Unlock for 40 coins
   C->>S: unlock, expected price 50, key K
   Note over S: one transaction, wallet row locked
   S->>S: resolver again, price check, debit bonus then purchased, insert unlock, ledger rows
@@ -212,7 +212,7 @@ sequenceDiagram
 
 | # | Actor | Screen | Action | API call | Success | Failure → recovery |
 |---|---|---|---|---|---|---|
-| 1 | V | V11 | Sees "Unlock for 50 coins" and the balance | Access and offers (C-ACCESS), wallet (C-WALLET) | Price on the button (P8) | Wallet under review (423) → coin option hidden, reason shown |
+| 1 | V | V11 | Sees "Unlock for 40 coins" and the balance | Access and offers (C-ACCESS), wallet (C-WALLET) | Price on the button (P8) | Wallet under review (423) → coin option hidden, reason shown |
 | 2 | V | V11 | Taps once | Unlock (C-UNLOCK) with key K created when the sheet opened | Exactly one debit, one unlock, permanent for all languages and devices (BR-250) | Double tap or second device → second response `ALREADY_ENTITLED` (BR-357) |
 | 3 | V | V17 | Not enough coins → buys | F07 with `return` to this sheet | Sheet reopens with the new balance | User closes the store → sheet unchanged |
 | 4 | V | V11 | Loses the network after the server committed; the client retries | Same request with K | Original result returned (BR-354) | Still offline → "We'll check when you're back online"; state re-read from C-ACCESS |
@@ -242,7 +242,7 @@ flowchart TD
 | 2 Android | V | Play sheet | Confirms | Send purchase token (C-IAP-VERIFY) | Credited, then consumed, always within 3 days (BR-406) | PENDING → "Coins arrive when it completes" (BR-407). Not consumed in 24 h → alert in A22 |
 | 2 web | V | V17 | Adult account; in the EU ticks the delivery acknowledgement; pays on the provider page | Create checkout (C-CHECKOUT-WEB), then read status (C-PAYMENT-STATUS) | "Payment processing…", then coins, **only after the signed webhook** | Cancelled → back to V17, nothing charged. Webhook late → status keeps polling, inbox notice when credited. Minor → no web checkout. Daily limit → message (BR-409) |
 | 3 | S | none | Repays coin debt first, if any | Credit and repayment in one transaction (BR-710) | Wallet shows both rows | Mismatch found later → wallet frozen, finance case (BR-358) |
-| 4 | V | origin | Returns to the locked sheet | C-ACCESS | "Unlock for 50 coins" is now primary | Purchase bound to another DASTOVIA user → coins go to that user, support log (BR-404) |
+| 4 | V | origin | Returns to the locked sheet | C-ACCESS | "Unlock for 40 coins" is now primary | Purchase bound to another DASTOVIA user → coins go to that user, support log (BR-404) |
 
 ### F08 Rewarded ad for coins (CJ-06, CJ-07)
 
@@ -275,27 +275,30 @@ sequenceDiagram
 | 4 | X, S | none | Server-side verification | Signed provider callback | Session CREDITED, ledger row `VERIFIED` | Bad signature or unknown session → rejected and logged, 200 returned. Duplicate → ignored (BR-505) |
 | 5 | V | V15 | Waits at most 30 s | Session status (C-AD-STATUS) | Toast "+10 coins" only now | Callback late → "Reward pending", inbox notice later. After 60 min → EXPIRED, support may compensate |
 | 6 | S | V13 | Risk score ≥ 70: reward HELD (BR-541) | none | "Your reward is being checked" | Decided in A19 or A45 within 7 days |
-| web | V | V15 | Only if `ads.web_rewarded.enabled`, mobile-optimized pages | Client grant (C-AD-WEB-GRANT) | Credited as `CLIENT_ATTESTED`, lower caps | Default: the option isn't shown on the web |
+| web | V | V15 | Only when a web network with a signed callback is approved (BR-520) | As above | As above, after the signed callback | Default: the option isn't shown on the web. An event in the browser never credits anything |
 
-### F09 Rewarded ads to unlock an episode (BR-214)
+### F09 One rewarded ad opens one title (BR-214 to BR-219)
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Zero
-  Zero --> One: ad 1 credited, 60 min window starts
-  One --> Two: ad 2 credited
-  Two --> Unlocked: ad 3 credited, unlock created in the same transaction
-  One --> Zero: window over
-  Two --> Zero: window over
+  [*] --> Starting: tap on the offer
+  Starting --> Shown: the SDK shows the ad
+  Starting --> Superseded: a newer tap, also on another device
+  Shown --> Confirming: the ad ended
+  Confirming --> Unlocked: signed proof of the network, one slot of the day
+  Confirming --> Rejected: limit or offer ended meanwhile
+  Shown --> Expired: no proof in time
+  Confirming --> Expired: no proof in time
+  Expired --> Unlocked: a late proof whose signed time was in time
   Unlocked --> [*]
 ```
 
 | # | Actor | Screen | Action | API call | Success | Failure → recovery |
 |---|---|---|---|---|---|---|
-| 1 | V | V11 | "Watch an ad to unlock 0/3" | Eligibility with purpose unlock (C-AD-ELIG) | Opens V15 for this episode | Series has ad unlock off → option absent. 5 ad unlocks today → "Back tomorrow" |
-| 2 | V | V15 | Watches ad n of 3 | Session with purpose EPISODE_UNLOCK (C-AD-SESSION), then F08 steps 3-5 | "Ad 2 of 3 watched · finish within 48 min"; no coins are credited | No fill → progress kept until the window ends; coins and Premium stay offered |
-| 3 | S | V15 → V10 | Third verified callback | Unlock with source REWARDED_AD | Permanent unlock, episode plays | Third callback after 60 min → no unlock, progress resets, said plainly |
-| 4 | V | V11 | Switches to coins midway | Unlock (C-UNLOCK) | Unlocked; started ad progress simply lapses | Both race → one unlock row (BR-213) |
+| 1 | V | V11 | "Watch one ad to unlock", below it "14 of 15 left today" | The offer is part of C-ACCESS | Opens V15 for this title | Ad unlock off, day without ads, no network → the offer is not there. 15 used → button off, with the time of the next day |
+| 2 | V | V15 | Starts the ad | Session with purpose CONTENT_UNLOCK (C-AD-SESSION) | The ad plays. No coins are credited | No fill or closed early → says so, the next try is free, nothing is counted |
+| 3 | X, S | V15 → V10 | The network sends its signed callback | Unlock with the end of access (72 h) | The episode plays, "14 of 15 left today" | No callback → "We are confirming your ad", then expired and still locked. What the SDK says never opens anything |
+| 4 | V | V11 | Pays with coins meanwhile | Unlock (C-UNLOCK) | Unlocked for good, and the ad takes no slot | Both at once → one of them wins, the person loses neither coins nor a slot (BR-213) |
 
 ### F10 Buy Premium (CJ-08)
 
@@ -695,7 +698,7 @@ flowchart LR
 | 1 | SA | A05 | Creates the series with metadata, poster, rating | Create series (C-ADM-SERIES) | Draft series | Missing required text → field errors |
 | 2 | SA | A06 wizard | Drops MP4 or MOV files, optional CSV manifest | Resumable upload (C-ADM-EPISODES) | Progress per file; resumes after a break | Wrong aspect or corrupt → that row rejected, others continue |
 | 3 | S | A06 | Scans, transcodes, makes thumbnails | Jobs, shown as JobStatus | "Ready" per file, admin preview plays | Scanner or storage missing → R-CONF |
-| 4 | SA | A06 | Sets access override, price and rights | Update episode (C-ADM-EPISODES) | "Locked · 50 coins" preview | No rights record → can be saved as draft only |
+| 4 | SA | A06 | Sets access override, price and rights | Update episode (C-ADM-EPISODES) | "Locked · 40 coins" preview | No rights record → can be saved as draft only |
 | 5 | SA | A06 | Sends to review | Update status | Appears in A34; needs G5, G6, G8 (BR-1001) | R-GATE |
 
 ### F31 Publication and first view (CJ-20, CJ-21)
@@ -772,7 +775,7 @@ flowchart TD
 
 Paid advertising stays a recommendation with a budget proposal: DASTOVIA has no ad-buying call, and spend is recorded from invoices (UR-13).
 
-**Automation.** A super admin can let approved content kinds publish to one account without per-post approval, for ≤ 90 days (A37, UR-07). Marketing QA still runs, and the kill switch stops everything.
+**Automation.** An owner can let approved content kinds publish to one account without per-post approval, for ≤ 90 days (A37, UR-07). Marketing QA still runs, and the kill switch stops everything.
 
 ### F33 Model benchmark to routing (brief 5)
 
@@ -824,7 +827,7 @@ Briefs 3-5 need rules that BUSINESS_RULES.md doesn't contain yet. The flows and 
 | UR-04 | Hair styling, wardrobe, make-up, injuries, objects and emotion are scene continuity state, not identity | n/a | n/a |
 | UR-05 | A promo asset that shows a person must link to a locked identity version of the same production, otherwise it can't be approved | n/a | n/a |
 | UR-06 | Post approval binds to the hash of media, caption, language, link and account. Changing any of them voids it; moving the time doesn't | n/a | n/a |
-| UR-07 | Automation switch: per account and content kind, super admin with re-authentication, posts-per-day limit, end date | ≤ 90 days | `marketing.automation.max_days` |
+| UR-07 | Automation switch: per account and content kind, owner with re-authentication, posts-per-day limit, end date | ≤ 90 days | `marketing.automation.max_days` |
 | UR-08 | Attribution: last campaign click before registration within the window; stored once; later payments count for that source. No click = "Direct or unknown". Cookies only where consent allows; without it the link ID is kept for the current visit only | 30 days | `marketing.attribution_window_days` |
 | UR-09 | An experiment fixes its primary metric, sample size and end date before it starts. No verdict earlier. "No clear difference" is a valid result | n/a | n/a |
 | UR-10 | A public page is indexable only if it is published, its text in that locale is human-reviewed, it isn't thin (listings: at least 3 series), and the series isn't 18+. No one can override toward `index` | 3 | `seo.min_items_per_listing` |

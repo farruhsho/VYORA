@@ -1,9 +1,4 @@
-import type {
-  EntitlementState,
-  PlanAdExperience,
-  PlanContentAccess,
-  PlanTier,
-} from '@platform/contracts';
+import type { EntitlementState, PlanAdExperience, PlanContentAccess, PlanTier } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
 import type { Entitlement, Prisma, SubscriptionPlan } from '@prisma/client';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
@@ -41,10 +36,7 @@ export class EntitlementsService {
    * Writes the state that the provider reports now. Deliveries can be late, repeated or out of order: the last write is
    * the newest truth, and one that changes nothing leaves no trace.
    */
-  async apply(
-    tx: Tx,
-    e: EntitlementTransition,
-  ): Promise<{ entitlementId: string; state: EntitlementState }> {
+  async apply(tx: Tx, e: EntitlementTransition): Promise<{ entitlementId: string; state: EntitlementState }> {
     const key = keyOf(e);
     // Two first deliveries of one purchase must not create two rows. There is no row to lock yet.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`entitlement:${JSON.stringify(key)}`}, 0))`;

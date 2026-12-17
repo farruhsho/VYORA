@@ -1,8 +1,8 @@
 # DASTOVIA database
 
-Status: design baseline, 2026-12-16, amended on 2026-12-17 for founder brief 6. Companion of [ARCHITECTURE.md](ARCHITECTURE.md). The schema itself is `apps/backend/prisma/schema.prisma` plus `prisma/sql/001_integrity.sql`, `002_growth_identity.sql` and `003_monetization.sql`; this file explains it and does not repeat column lists. If they disagree, the schema is right and this file has a bug.
+Status: built, 2026-12-17, after founder brief 6 and the architecture review ([ARCHITECTURE.md](ARCHITECTURE.md) section 27). The schema itself is `apps/backend/prisma/schema.prisma` plus `prisma/sql/001_integrity.sql`, `002_growth_identity.sql`, `003_monetization.sql` and `004_money_guards.sql`; this file explains it and does not repeat column lists. If they disagree, the schema is right and this file has a bug.
 
-PostgreSQL 17 with `citext` and `pg_trgm`. Measured with `npm run db:check`: 219 tables, 211 enums, 129 triggers, 225 CHECK constraints, 733 indexes, 440 foreign keys. All three SQL files apply twice without error. **Verified** below means tested on this schema.
+PostgreSQL 17 with `citext` and `pg_trgm`. Measured with `npm run db:check`: 221 tables, 213 enums, 152 triggers, 62 functions, 231 CHECK constraints, 751 indexes, 452 foreign keys. All four SQL files apply twice without error. **Verified** below means tested on this schema.
 
 ## 1. Conventions
 
@@ -17,6 +17,7 @@ PostgreSQL 17 with `citext` and `pg_trgm`. Measured with `npm run db:check`: 219
 | Test data | `is_test` on every row with money, coins, cost or analytics. Reports exclude it by default |
 | Versions | Approved content is not edited. A change is a new version row with a new `content_hash` |
 | Deleting | Ledger, money, entitlement and evidence rows are never deleted. Catalog rows use `deleted_at`. Guest and raw event rows are purged by age |
+| CHECK and NULL | A CHECK refuses only what is false, and a comparison with NULL is unknown. A rule over a nullable column is written `CHECK ((…) IS TRUE)` or tests `IS NOT NULL` in the same branch; its test has an empty row |
 | JSON | Only for data that is read whole: provider facts, QC details, snapshots. Anything filtered or joined is a column |
 | Optimistic lock | A `version` column where two people edit one row. A stale version answers `VERSION_CONFLICT` |
 
@@ -31,6 +32,10 @@ Accounts, staff roles, devices, sessions, consent and data requests. Written by:
 - `users` rows are never deleted. Deletion scrubs personal fields (`ck_users_deleted_scrubbed`, `ck_users_pii_scrubbed`), so ledger rows keep a valid owner.
 - Tokens are stored only as hashes. `refresh_tokens.replaced_by_token_id` forms the rotation chain of a session.
 - `devices.install_id_hash` limits rewards per device and is never used to identify a person across accounts for anything else.
+- `sessions.authenticated_at` is the last time a password or a second factor was shown. Sensitive commands need it to be recent (BR-858).
+- `guest_sessions.preferences` keeps the choices of a visitor; registration copies them to `profiles`.
+- `users.reward_country_code` fixes the country whose unlock limits apply, so a VPN changes nothing (BR-217). `reward_timezone_next` is a zone that starts at a later midnight (BR-453).
+- `users.play_obfuscated_account_id` is computed by a trigger from `billing_uuid`. Code never writes it.
 
 ```mermaid
 erDiagram
@@ -64,6 +69,9 @@ erDiagram
     enum status
     bool is_test_account
     uuid billing_uuid UK
+    text play_obfuscated_account_id UK
+    text reward_country_code
+    text reward_timezone
     bool mfa_enabled
   }
   profiles {
@@ -103,6 +111,7 @@ erDiagram
     uuid id PK
     uuid user_id FK
     bool is_staff_session
+    timestamptz authenticated_at
     timestamptz mfa_verified_at
     timestamptz absolute_expires_at
     timestamptz idle_expires_at
@@ -169,7 +178,7 @@ erDiagram
 Series, films, seasons, episodes, bundles, taxonomy and their translations. Written by: `catalog`.
 
 - `sequence_index` is the episode position across seasons. Free-episode rules use it, so it is frozen after the first publication.
-- Access fields (`access_tier`, `free_episode_count`, overrides, prices) are changed only by the `access` module.
+- Access fields (`access_tier`, `free_episode_count`, overrides, prices) are changed only by the `access` module. While `free_episode_count_auto` is true, `catalog` keeps the number at the rule of BR-101.
 - **A film is a row in `series`** with `content_type = FILM`, one season and one episode. Player, access, unlocks, languages and statistics need no second set of tables. Triggers refuse a second episode and freeze the type after the first publication.
 - `ad_unlock_scope` says what one rewarded ad opens: the episode, the season or the film.
 - A `content_bundle` is a set of titles that one rewarded ad can open. A running unlock keeps the list of its start.
@@ -288,7 +297,7 @@ erDiagram
 
 Files, encodes, renditions, language tracks, render jobs and technical QC. Written by: `media`.
 
-- `media_assets` is the only table that knows storage keys. Other tables refer to assets by id.
+- `media_assets` is the only table that knows storage keys. Other tables refer to assets by id. `focus` of a picture marks where the main face stands (head, brows, lips, chin as fractions of the height, checked by `app_is_focus`), so a title never covers it.
 - A new encode is a new `video_assets` version. `episodes.current_video_asset_id` switches in one update.
 - Audio and subtitles are versioned per episode, language and kind. At most one version is published.
 
@@ -482,6 +491,7 @@ Coins as lots, an append-only ledger and permanent unlocks. Written by: `wallet`
 
 - A lot is an amount with one source, bucket, expiry and unit value. Spending reduces `remaining`.
 - `coin_operations` is one business action and holds the idempotency key and the stored response. `coin_transactions` are its ledger lines, one per lot.
+- `coin_operations.credited_amount` is what was granted before a debt was repaid. The limit for a second signature counts it, not the net amount (BR-853).
 - Balances in `coin_wallets` are a cache that the database compares with lots and ledger at commit.
 
 ```mermaid
@@ -674,11 +684,12 @@ erDiagram
 Ad providers, placements, ad sessions, verified views, rewarded unlocks and their daily counter. Written by: `ads`. Read by: `access`.
 
 - A view counts only after a proof of the network. `(network, provider_transaction_id)` is unique, so a repeated callback changes nothing.
-- `rewarded_unlocks` is one attempt from the tap to the end: PENDING → AD_REQUESTED → AD_SHOWN → VERIFICATION_PENDING → VERIFIED → UNLOCKED, or FAILED, EXPIRED, REJECTED; UNLOCKED → REVERSED. It copies limit and duration from the policy version it started with.
+- `rewarded_unlocks` is one attempt from the tap to the end: PENDING → AD_REQUESTED → AD_SHOWN → VERIFICATION_PENDING → VERIFIED → UNLOCKED, or FAILED, EXPIRED, REJECTED; UNLOCKED → REVERSED. It copies all limits and the duration from the policy version it started with; the trigger refuses a copy that differs.
+- `rewarded_unlocks.provider_event_at` is the time the network signed. An attempt that expired still opens when this time is inside the attempt (BR-507).
 - `daily_reward_counters` is the authority for "15 per day". One row per account and day, changed only by `app_take_reward_slot()`, only by plus one, never down and never deleted.
 - Every unlocked row holds one numbered slot: `(counter_id, counter_after)` is unique and at most `daily_limit`. A sixteenth unlocked row cannot exist, whatever the code does.
-- `rewarded_unlock_policies` are versions per country and platform. A change adds a row and retires the old one. The SQL file inserts the default: every country, 15 per day, 48 hours.
-- `ad_providers`: one row per platform and network. A network whose `verification_method` is `NONE` cannot be approved for unlocks (CHECK).
+- `rewarded_unlock_policies` are versions per country and platform. A change adds a row and retires the old one. The SQL file inserts the default: every country, 15 per day, 72 hours.
+- `ad_providers`: one row per platform and network. A network whose `verification_method` is `NONE` cannot be approved for unlocks, unless the owner accepted the risk by name in `client_attested_allowed` (CHECK, BR-521).
 
 ```mermaid
 erDiagram
@@ -701,6 +712,7 @@ erDiagram
     enum status
     enum verification_method
     bool content_unlock_approved
+    bool client_attested_allowed
     timestamptz policy_checked_at
   }
   ad_placements {
@@ -751,6 +763,11 @@ erDiagram
     enum status
     uuid ad_session_id FK
     text provider_event_id
+    timestamptz provider_event_at
+    int daily_limit
+    int weekly_limit
+    int title_daily_limit
+    int cooldown_seconds
     uuid counter_id FK
     int counter_before
     int counter_after
@@ -775,9 +792,9 @@ erDiagram
 | Function | Use |
 |---|---|
 | `app_lock_reward_counter(user)` | First lock of every transaction that starts or completes an attempt |
-| `app_reward_quota(user, at, zone)` | Used, in flight, used this week, day, reset time: for the offer and the start |
+| `app_reward_quota(user, at, zone, series_ids)` | Used today, in flight, used this week, used for these titles, day, reset times of day and week, last unlock: for the offer and the start |
 | `app_take_reward_slot(user, at, zone, limit)` | Takes one slot or refuses. Also for coin ads, when they are on |
-| `app_complete_rewarded_unlock(id, at, zone)` | VERIFIED → UNLOCKED with slot and end of access, in one step. Answers `UNLOCKED`, `ALREADY_DONE`, `ALREADY_UNLOCKED`, `LIMIT_REACHED` or `OFFER_ENDED` |
+| `app_complete_rewarded_unlock(id, at, zone)` | VERIFIED → UNLOCKED with slot and end of access, in one step. Answers `UNLOCKED`, `ALREADY_DONE`, `ALREADY_UNLOCKED`, `LIMIT_REACHED`, `WEEKLY_LIMIT_REACHED`, `TITLE_LIMIT_REACHED`, `COOLDOWN` or `OFFER_ENDED`. All limits are checked here, under the lock |
 | `app_reward_counter_breaks(from_day)` | Counters that differ from the unlocks and coin ads they gave out. Must be empty |
 
 **Verified** with 40 connections by `prisma/sql/reward-limit.proof.mjs` (to repeat: `npm run db:check -- --keep --db app_<name>_test`, then `node apps/backend/prisma/sql/reward-limit.proof.mjs --db app_<name>_test`). Results are in [AUDIT.md](AUDIT.md).
@@ -789,9 +806,13 @@ Products, plans, payment providers, checkout, payments, refunds, subscriptions, 
 - `payments` is unique by provider and transaction; client report and webhook meet there.
 - `subscriptions` mirrors the provider. `entitlements` is what playback reads. `entitlement_events` is the history.
 - `webhook_events` is the raw, immutable inbox. Its processing state is a separate row.
-- A plan has a tier and its benefits as columns. The entitlement copies them, so a change of the plan never touches a paid period. `plan_content_items` lists titles, genres and collections of a SELECTED plan. There is one FREE plan.
-- `payment_providers` is one contract with one provider; `payment_routes` says where and in which order it is offered. A provider other than the store needs `store_policy_ref` for a mobile platform (trigger).
-- `checkout_sessions` is our order before the buyer pays. It does not change, so a callback with another amount cannot be accepted by mistake.
+- A plan has a tier and its benefits as columns. The entitlement copies them, so a change of the plan never touches a paid period. There is one FREE plan.
+- `payment_providers` is one contract with one provider, and `notes` says what staff must know first, for example why Stripe waits; `payment_routes` says where and in which order it is offered. A provider other than the store needs `store_policy_ref` for a mobile platform (trigger).
+- `checkout_sessions` is our order before the buyer pays. Its terms do not change, so a callback with another amount cannot be accepted by mistake. It keeps the payment page (`redirect_url`, `form_fields`) for a repeated request, and the consents the buyer gave: renewal price, withdrawal waiver. For an upgrade it names the subscription it replaces and the extra days (BR-613).
+- `subscriptions.renewal_amount_minor`, `renewal_currency` and `renewal_terms_version` are what the buyer agreed to pay next. `billing.renew` charges exactly that. `next_plan_id` is a downgrade that waits for the end of the period.
+- `refunds.refund_reference` is ours and is written before the bank is called. `provider_refund_id` is empty until the bank answers (BR-726). `coins_clawed_back` adds up per payment and never exceeds the credited coins.
+- `fiscal_receipts`: one row for each sale and each refund that needs a receipt of the tax office. It waits as PENDING until a service is connected.
+- A SELECTED plan is refused by the database (`ck_subscription_plans_content`) until its list of titles has versions. `plan_content_items` is prepared for it and empty.
 - `payment_events` keeps every fact (authorized, captured, settled, refunded, disputed) append-only. `payments` is the current state.
 - `integration_credentials` and `saved_payment_methods` hold sealed values and provider tokens. Card numbers are never stored.
 - Money is in minor units, USD figures in micros. Coins are integers.
@@ -815,6 +836,9 @@ erDiagram
   products |o--o{ payments : "product_id"
   subscriptions |o--o{ payments : "subscription_id"
   payments ||--o{ refunds : "payment_id"
+  payments ||--o{ fiscal_receipts : "payment_id"
+  refunds |o--o| fiscal_receipts : "refund_id"
+  subscriptions |o--o{ checkout_sessions : "replaces_subscription_id"
   users ||--o{ subscriptions : "user_id"
   subscription_plans ||--o{ subscriptions : "plan_id"
   subscriptions |o--o| subscriptions : "superseded_by_id"
@@ -853,9 +877,13 @@ erDiagram
     uuid user_id FK
     text merchant_reference UK
     text provider_session_id
+    text redirect_url
     enum status
     int amount_minor
+    int renewal_amount_minor
     text currency
+    uuid replaces_subscription_id FK
+    int extra_days
     uuid payment_id FK
     timestamptz expires_at
   }
@@ -925,9 +953,24 @@ erDiagram
     timestamptz settled_at
   }
   refunds {
+    uuid id PK
     uuid payment_id FK
-    enum provider
+    enum kind
+    enum status
+    text refund_reference UK
     text provider_refund_id
+    int amount_minor
+    int coins_clawed_back
+    uuid approval_id FK
+  }
+  fiscal_receipts {
+    uuid id PK
+    uuid payment_id FK
+    uuid refund_id FK
+    enum kind
+    enum status
+    text number
+    text url
   }
   subscriptions {
     uuid id PK
@@ -936,6 +979,10 @@ erDiagram
     text provider_subscription_id
     enum status
     timestamptz current_period_end
+    int renewal_amount_minor
+    text renewal_currency
+    uuid next_plan_id FK
+    int period_value_minor
     bool is_test
   }
   entitlements {
@@ -1109,12 +1156,14 @@ erDiagram
 Audit, approvals, settings, flags, imports, settlements, bank lines, tax rates, expenses, reconciliation, exports, events. Written by: `kernel`, `approvals`, `finance`, `analytics`, `admin`.
 
 - `audit_logs` is a hash chain. `app_audit_chain_breaks()` finds a changed or missing row.
+- `staff_operations` stores the answer of a staff command by person, route and idempotency key. The same key with the same input answers again without doing it again. Rows are kept for 30 days.
 - `analytics_events` is raw and short-lived. Dashboards read the daily tables.
 - A `provider_settlement` is one payout or one expected payout. A CHECK verifies gross − refunds − chargebacks − fees − withheld tax + adjustments = net. Its lines point to the payment or refund they pay.
 - `bank_statement_lines` are read-only facts of the bank. They are the only source for cash flow.
 - Estimated and confirmed amounts are separate columns everywhere. No column and no view adds them.
 - `episode_stats_daily` counts valid views by access method; the five numbers add up to `valid_views` (CHECK). `reached_buckets` has 20 steps for the drop-off curve.
 - An approval with `is_owner_decision` has the same person as requester and decider. A trigger checks that this person holds the active role `owner`.
+- A row that names an approval is accepted only while that approval is APPROVED, for the same action and the same account, and once (`app_needs_approval`, unique index on `approval_id`).
 
 ```mermaid
 erDiagram
@@ -1145,7 +1194,16 @@ erDiagram
     uuid requested_by_id
     uuid decided_by_id
     bool is_owner_decision
+    uuid target_user_id
     timestamptz expires_at
+  }
+  staff_operations {
+    uuid id PK
+    uuid actor_id
+    text route_id
+    text idempotency_key
+    text request_hash
+    jsonb response
   }
   finance_imports {
     uuid id PK
@@ -1948,8 +2006,10 @@ erDiagram
 | Only `remaining` of a lot changes | T `trg_coin_lots_guard_update` |
 | BONUS coins expire, PURCHASED do not; TEST coins exist only in test rows | C `ck_coin_lots_bucket_rules`, `ck_coin_transactions_currency` |
 | One effect per idempotency key | U `coin_operations (user_id, operation_type, idempotency_key)` |
-| Purchase credit needs a verified payment | C `ck_coin_transactions_type_bucket` |
+| Purchase credit needs a captured and verified payment of the same person and environment, and one payment is credited once, whatever key the caller used | T `trg_coin_lots_payment` · U `ux_coin_lots_payment` · C `ck_coin_transactions_type_bucket` |
+| Sandbox money gives something only to a test account | T `trg_coin_lots_test_account`, `trg_entitlements_test_account` |
 | A staff grant has a reason; above 5,000 coins also an approval | C `ck_coin_operations_staff`, `ck_coin_operations_four_eyes` |
+| The limits for small grants add up over a rolling window (BR-853) | **S** `ApprovalsService`, under the locks of `app_lock_four_eyes(staff, user)` |
 | A lot expires once | U `ux_coin_transactions_expiry_per_lot` |
 | Spending order, expired lots not spendable, price and coins seen by the user | **S** `WalletService` |
 | A frozen wallet cannot spend | **S**, under the wallet lock |
@@ -1962,13 +2022,20 @@ erDiagram
 | **At most `daily_limit` rewarded unlocks per account and day** | Lock and conditional update in `app_take_reward_slot()` · C `ck_daily_reward_counters_limit` · U `ux_rewarded_unlocks_slot` · T `trg_daily_reward_counters_guard`, `trg_rewarded_unlocks_guard` |
 | A rewarded unlock has a verified ad session of the same user; one provider event backs one unlock | T `trg_rewarded_unlocks_guard` · U `ux_rewarded_unlocks_provider_event` |
 | The states of an attempt run in order; evidence and result do not change; only REVERSED follows UNLOCKED | T `trg_rewarded_unlocks_guard` · C `ck_rewarded_unlocks_states`, `ck_rewarded_unlocks_unlocked` |
-| One running attempt per user | U `ux_rewarded_unlocks_open` |
+| One starting attempt per account, one running attempt per title | U `ux_rewarded_unlocks_starting`, `ux_rewarded_unlocks_open` |
 | A policy version does not change; one live version per country and platform | T `trg_rewarded_unlock_policies_guard` · U `ux_rewarded_unlock_policies_live` |
-| Weekly, per-title, cooldown, account age, e-mail, risk; no ad while access exists | **S** `RewardedUnlocksService`, under the lock of the counter |
+| Limits per week and per title, and the pause between unlocks | `app_complete_rewarded_unlock()`, under the lock of the counter. The copy in the attempt equals the policy: T `trg_rewarded_unlocks_guard` |
+| A proof that arrives late counts only with a signed time inside the attempt | T `trg_rewarded_unlocks_guard` |
+| Account age, e-mail, risk; no ad while access exists | **S** `RewardedUnlocksService`, under the same lock |
 | A film has one episode; the type is frozen after publication | T `trg_episodes_film_rules`, `trg_series_content_type_guard` · C `ck_series_content_type` |
 | A coin unlock has an operation, and the price charged is the price stored | C `ck_episode_unlocks_source`, `ck_episode_unlocks_links` |
 | An unlock is never deleted and can be revoked once | T `trg_episode_unlocks_no_delete`, `trg_episode_unlocks_guard_update` |
 | A provider transaction is booked once | U `payments (provider, provider_key, provider_transaction_id)` |
+| Owner, provider and environment of a payment never change; amount and product only while it is PENDING; capture, verification and credit are written once; a finished payment does not go back | T `trg_payments_guard_update` |
+| A pass is given once for one payment | U `ux_entitlements_pass_payment` · T `trg_entitlements_payment` |
+| All refunds of a payment together never exceed the captured amount, whoever reports them, also two at once; a dispute may come on top; never take back more coins than were credited | T `trg_refunds_guard`, which locks the payment (BR-728) |
+| Payment, amount and references of a refund never change; its states run in order | T `trg_refunds_guard` · U `refunds (refund_reference)` |
+| One receipt for a sale, one for a refund; never deleted | U `ux_fiscal_receipts_sale`, `(refund_id)` · T `trg_fiscal_receipts_no_delete` |
 | Sandbox payments are test data and never expect a settlement | C `ck_payments_sandbox` |
 | An order does not change after the checkout started; a payment fact is written once | T `trg_checkout_sessions_guard`, `trg_payment_events_append_only` · U `payment_events (dedupe_key)` |
 | A provider inside a mobile app is the store, or has a policy reference | T `trg_payment_routes_guard` |
@@ -1976,10 +2043,14 @@ erDiagram
 | Amount, currency and reference of a callback equal the order; the state comes from the provider | **S** `confirmCheckout` |
 | A webhook event is stored once and does not change | U `(source, provider_key, provider_event_id)` · T `trg_webhook_events_append_only` |
 | One live subscription per plan group and store; one live entitlement per subscription | U `ux_subscriptions_live_per_group`, `ux_entitlements_live_per_subscription` |
+| An ad without a proof of the network opens nothing, unless the owner allowed it; then it keeps the state CLIENT_ATTESTED. It never gives coins | T `trg_rewarded_unlocks_guard` · C `ck_rewarded_unlocks_unlocked`, `ck_ad_sessions_slot`, `ck_ad_providers_values` |
 | A verified ad view for coins is credited once | U `ad_sessions (network, provider_transaction_id)`, `rewards (source, source_ref)` |
 | One daily claim per user and per device | U `daily_check_ins (user_id, reward_day)`, `(device_id, reward_day)` |
 | A playback token lives 10 minutes at most | C `ck_playback_sessions_times` |
-| Two people for sensitive commands, or the owner alone and flagged; the command does not change after the request | C `ck_approvals_four_eyes` · T `trg_approvals_owner_decision`, `trg_approvals_guard_update` |
+| Two people for sensitive commands, or the owner alone and flagged; nothing but state, decision and result changes after the request, also in a column that is added later; nobody approves after the deadline; a closed request stays closed | C `ck_approvals_four_eyes` · T `trg_approvals_owner_decision`, `trg_approvals_guard_update` |
+| An approval is used for its own action, its own account, and once | T `app_needs_approval()` on seven tables with `approval_id` (not `audit_logs` and `notification_campaigns`) · U `ux_*_approval`, `coin_operations (approval_id, user_id)` |
+| A second owner needs an approval; the last active owner stays | T `trg_user_role_assignments_owner`, `trg_user_role_assignments_keep_owner`, `trg_users_keep_owner` (at commit) |
+| A staff command runs once for one key | U `staff_operations (actor_id, route_id, idempotency_key)` · T `trg_staff_operations_append_only` |
 | Resolver order, entitlement transitions, stream limit, earn cap, promo limits | **S**, with row or advisory locks |
 
 ### 3.3 Content, production and growth
@@ -2010,10 +2081,11 @@ Rows with a purge age can be deleted only by the job `retention.purge`, which se
 
 | Age | Tables |
 |---|---|
-| Never deleted | `coin_transactions` `coin_operations` `wallet_debt_ledger` `coin_wallets` `coin_lots` `episode_unlocks` `rewarded_unlocks` `daily_reward_counters` `rewarded_unlock_policies` `checkout_sessions` `payments` `payment_events` `provider_settlements` `provider_settlement_lines` `bank_statement_lines` `refunds` `subscriptions` `entitlements` `entitlement_events` `generation_cost_lines` `expense_records` `approvals` `users` `marketing_automation_grants` |
+| Never deleted | `coin_transactions` `coin_operations` `wallet_debt_ledger` `coin_wallets` `coin_lots` `episode_unlocks` `rewarded_unlocks` `daily_reward_counters` `rewarded_unlock_policies` `checkout_sessions` `payments` `payment_events` `provider_settlements` `provider_settlement_lines` `bank_statement_lines` `refunds` `fiscal_receipts` `subscriptions` `entitlements` `entitlement_events` `generation_cost_lines` `expense_records` `approvals` `users` `marketing_automation_grants` |
 | 7 years | `audit_logs` `webhook_events` `attribution_conversions` |
 | 13 months | `analytics_events` `advertising_events` `attribution_touches` |
 | 90 days | `security_events` `metric_samples` |
+| 30 days | `staff_operations` |
 | Insert-only, deleted with the owner | `consent_records` `legal_acceptances` `story_bible_versions` `upload_scans` `slug_redirects` `quality_review_scores` |
 
 These switches protect against mistakes, not against an attacker with the application's password. The protection against that is the role split in section 6.3: the application role does not own the tables, so it cannot disable a trigger.
@@ -2047,6 +2119,8 @@ Rule: an index exists for a constraint, a query in the code, or a job. Names `ux
 | Resolver: unlocks of a user for up to 100 episodes | U `episode_unlocks (user_id, episode_id)` |
 | Resolver: live rewarded unlocks | `ix_rewarded_unlocks_live_p` where `UNLOCKED` |
 | Daily counter, quota | U `daily_reward_counters (user_id, reward_day)` |
+| Attempts to expire | `ix_rewarded_unlocks_expiry_p (expires_at)` where the attempt is running |
+| Receipts to issue | `fiscal_receipts (status, created_at)` |
 | Open checkouts, due renewals, unsettled payments | `ix_checkout_sessions_open_p`, `ix_subscriptions_charge_p`, `ix_payments_unsettled_p` |
 | Resolver: live entitlement | `ix_entitlements_access_p (user_id, access_until)` where `ACTIVE` or `GRACE` |
 | Resolver: admin grants | `ix_access_grants_active_p (user_id)` where not revoked |
@@ -2074,10 +2148,10 @@ Job and state tables keep all finished rows, but queries want the few open ones.
 
 | Gap | Effect | When to fix |
 |---|---|---|
-| 196 foreign keys have no leading index, 26 of them to `media_assets` | Only deleting a parent is slow. Most parents are never deleted | `generation_results (asset_id)` before the purge of unused AI files runs. Others when a delete appears in `pg_stat_statements` |
+| 209 of the 452 foreign keys have no full leading index, 26 of them to `media_assets` | Only deleting a parent is slow. Most parents are never deleted | `generation_results (asset_id)` before the purge of unused AI files runs. Others when a delete appears in `pg_stat_statements` |
 | Title search covers titles only | No search by description or character | With the search trigger in ARCHITECTURE §25 |
 
-An index that is not used for 60 days in production (`pg_stat_user_indexes`) is a candidate for removal, except constraint indexes. With 733 indexes on 219 tables this review matters: every index slows writes.
+An index that is not used for 60 days in production (`pg_stat_user_indexes`) is a candidate for removal, except constraint indexes. With 751 indexes on 221 tables this review matters: every index slows writes.
 
 ## 5. Growth
 
@@ -2118,8 +2192,18 @@ Section 2 of ARCHITECTURE gives the pools: with two `api` processes the total is
 
 ### 6.1 Files
 
-- `0001_init` is generated from `schema.prisma`. `0002_integrity` contains the three files of `prisma/sql`, in order, as they were at that time. **Neither exists yet (2026-12-17):** the backend engineer creates them with the first module.
-- `prisma/sql/*.sql` stays the readable, idempotent source. A change there is copied into a new migration, in full for changed functions and triggers. A migration file never changes after it has been applied anywhere.
+| Migration | Content |
+|---|---|
+| `0001_init` | Generated from `schema.prisma` of wave 0 |
+| `0002_integrity` | The files 001 to 003 of `prisma/sql` as they were then |
+| `0003_review_schema` | Tables, columns and enum values of the architecture review |
+| `0004_review_integrity` | What the review changed in 001 to 003, and `004_money_guards.sql` |
+| `0005_collected_requests` | Requests of research, law, finance and the tools (ARCHITECTURE.md section 28): columns for the free-episode rule, the focus of a picture, ads without a proof and notes of a provider; stricter rules, the default rule with 72 hours |
+
+- `npm run db:setup` (repository root, with `DATABASE_URL` in `apps/backend/.env`) creates the database in UTF-8, applies the migrations, creates the job queues and writes the reference data. It can run again. Single steps: `db:create`, `prisma:deploy`, `jobs:ensure`, `db:seed` in `apps/backend`.
+- The seed writes reference data: languages, genres, roles, permissions, settings, flags, the ranking configuration, ad rules and networks, payment providers, plans and products without prices. In development and test it also writes marked placeholder legal texts. It writes no people, no prices and no demo content. The first owner comes from `npm run grant-owner -w @platform/backend`.
+- Tests never use a development database. Each jest suite gets its own copy `app_s_*_test` of a template `app_tpl_*_test` that is built from the migrations, and drops it at the end.
+- `prisma/sql/*.sql` stays the readable, idempotent source. A change there is copied into a new migration, in full for changed functions and triggers, and only the changed statements: a whole file locks about a hundred tables until its transaction ends. A migration file never changes after it has been applied anywhere.
 - Only the orchestrator creates migrations. A package that needs a column describes it in its result; the column arrives before the package is merged.
 
 ### 6.2 Safe changes
@@ -2149,11 +2233,14 @@ Rolling back means deploying the previous code on the expanded schema. There are
 
 ### 6.4 Checks in CI
 
-1. `npm run db:check`: the schema and all SQL files apply to an empty PostgreSQL 17, the SQL files twice.
-2. All migrations apply from zero, and `prisma migrate diff` against the datamodel is empty.
-3. Triggers, functions and constraints of the migrated database equal those of step 1. This catches a change in `prisma/sql` that was not copied into a migration.
-4. `prisma/sql/reward-limit.proof.mjs` against the database of step 1: the limit of 15 holds with 40 connections.
-5. Negative tests prove each trigger and CHECK of section 3: the forbidden write must fail with the expected SQLSTATE.
+| Check | What it proves | Where it runs |
+|---|---|---|
+| `npm run db:verify` | All migrations apply from zero; `prisma migrate diff` against the datamodel is empty; columns, constraints, indexes, triggers and functions equal those built from `schema.prisma` and `prisma/sql`. A change in a source that was not copied into a migration fails here | CI, and by hand before a migration is merged |
+| `apps/backend/test/money-guards.spec.ts` | Every guard of `004_money_guards.sql` refuses the forbidden write with its SQLSTATE, also from two connections at once | CI, with the backend tests |
+| `npm run db:check` | The schema and all SQL files apply to an empty PostgreSQL 17, the SQL files twice. Server: `DATABASE_URL`, else the local one | CI, and by hand after a change in `prisma/sql` |
+| `prisma/sql/reward-limit.proof.mjs` | The limit of 15 and the other limits hold with 40 connections | CI, by hand after a change in 003, and at the release gate |
+
+The triggers and CHECKs of 001 to 003 are tested by the package that writes the table first. Until then they are proven only by the scripts above.
 
 ## 7. Backup and restore
 
@@ -2172,7 +2259,7 @@ Restore drill every quarter, and once before launch:
 
 1. Restore to a new instance at a chosen minute.
 2. Run `app_audit_chain_breaks(0)` and the full wallet reconciliation.
-3. Ask Stripe, Google and Apple for everything after that minute (`billing.reconcile`), because payments went on while the database was lost.
+3. Ask every payment provider for everything after that minute (`billing.reconcile`), because payments went on while the database was lost.
 4. Re-apply deletions: compare with the list of erased accounts kept outside the database, so a restore does not bring back deleted people.
 5. Set AI attempts that were in flight to `UNKNOWN`, so nothing paid is sent twice.
 6. Record the time it took.
@@ -2182,6 +2269,6 @@ Restore drill every quarter, and once before launch:
 | Point | Needed decision |
 |---|---|
 | Deleted accounts and unlocks | NFR-RET and BR-1430 ask for hard deletion of unlocks and wallet. The triggers forbid it. This design anonymizes the user and keeps the rows without personal data. Legal review should confirm |
-| Length of a rewarded unlock (48 h) and the reset time zone (UTC until set) | Defaults of the engineers. The owner confirms them in the panel |
+| Length of a rewarded unlock (72 h) and the reset time zone (UTC until set) | Defaults of the engineers. The owner confirms them in the panel |
 | Retention of 7 years | Marked "confirm per jurisdiction" in the PRD |
 | Where the second copies live | Provider and cost need the founder's approval |

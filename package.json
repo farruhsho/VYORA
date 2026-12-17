@@ -16,6 +16,7 @@
     "db:check": "node scripts/check-schema.mjs",
     "db:verify": "npm run db:verify -w @platform/backend",
     "db:setup": "npm run db:setup -w @platform/backend",
+    "audit:prod": "node scripts/check-audit.mjs",
     "build:packages": "npm run build -w @platform/design-tokens --if-present && npm run build -w @platform/contracts --if-present",
     "dev:backend": "npm run start:dev -w @platform/backend",
     "dev:web": "npm run dev -w @platform/web",

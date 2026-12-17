@@ -226,7 +226,7 @@ function buildCss() {
   // 6. Helper classes (framework-free)
   L.push('/* Type role helpers */');
   for (const role of TYPE_ROLES) L.push(typeRuleBody(`.${P}-type-${role}`, role));
-  L.push(`.${P}-focus-ring:focus-visible {`, `  outline: var(--${P}-button-focus-ring-width) solid var(--${P}-button-focus-ring-color);`, `  outline-offset: var(--${P}-button-focus-ring-offset);`, '}', '');
+  L.push(`.${P}-focus-ring:focus-visible {`, `  outline: var(--${P}-button-focus-ring-width) solid var(--${P}-button-focus-ring);`, `  outline-offset: var(--${P}-button-focus-ring-offset);`, '}', '');
   return L.join('\n');
 }
 function typeRuleBody(selector, role, indent = '') {
@@ -261,6 +261,7 @@ for (const s of ['danger', 'success', 'warning', 'info']) {
   TW_COLOR_MAP[`on-${s}`] = `status.${s}.on-solid`;
   TW_COLOR_MAP[`${s}-subtle`] = `status.${s}.subtle`;
 }
+for (const t of under(['theme', 'dark', 'chart'])) TW_COLOR_MAP[`chart-${t.path[3]}`] = `chart.${t.path[3]}`;
 const semVar = (p) => `var(--${cssName(['theme', '_', ...p.split('.')])})`;
 
 function buildTailwind(tokensCss) {
@@ -532,8 +533,8 @@ function buildDart() {
   L.push('/// Component dimensions in logical pixels (colors live in [AppTokens]).', 'abstract final class AppComponentSizes {');
   for (const t of under(['component']).filter((t) => t.type === 'dimension')) L.push(`  static const double ${themeFieldName(t.path)} = ${dartNum(jsValue(t, resolve(t.value, 'dark')))};`);
   L.push('}', '');
-  // ThemeExtension
-  const colorToks = [...under(['theme', 'dark']).filter((t) => t.type === 'color'), ...under(['component']).filter((t) => t.type === 'color')];
+  // ThemeExtension. The app has no charts, so their colours stay out of it.
+  const colorToks = [...under(['theme', 'dark']).filter((t) => t.type === 'color' && t.path[2] !== 'chart'), ...under(['component']).filter((t) => t.type === 'color')];
   const shadowToks = under(['theme', 'dark']).filter((t) => t.type === 'shadow');
   const fields = [
     ...colorToks.map((t) => ({ name: themeFieldName(t.path), type: 'Color', path: t.path })),

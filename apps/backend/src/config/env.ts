@@ -70,6 +70,8 @@ export const envSchema = z.object({
   // Edge
   /** Header with the country of the client, set by the edge, for example `cf-ipcountry`. */
   TRUSTED_COUNTRY_HEADER: z.string().toLowerCase().optional(),
+  /** Shared with the web server, which renders public pages for everybody from one address (section 20.2). */
+  WEB_SERVER_TOKEN: z.string().min(32).optional(),
   DEV_COUNTRY_CODE: z
     .string()
     .regex(/^[A-Z]{2}$/)
@@ -169,10 +171,15 @@ export function environmentProblems(env: Env): string[] {
     ] as const;
     for (const name of required) refuse(!env[name], `STORAGE_DRIVER=r2 needs ${name}`);
   }
-  const secrets = [env.JWT_ACCESS_SECRET, env.PLAYBACK_TOKEN_SECRET, env.IP_HASH_SECRET];
+  const secrets = [
+    env.JWT_ACCESS_SECRET,
+    env.PLAYBACK_TOKEN_SECRET,
+    env.IP_HASH_SECRET,
+    ...(env.WEB_SERVER_TOKEN === undefined ? [] : [env.WEB_SERVER_TOKEN]),
+  ];
   refuse(
     new Set(secrets).size !== secrets.length,
-    'JWT_ACCESS_SECRET, PLAYBACK_TOKEN_SECRET and IP_HASH_SECRET must differ',
+    'JWT_ACCESS_SECRET, PLAYBACK_TOKEN_SECRET, IP_HASH_SECRET and WEB_SERVER_TOKEN must differ',
   );
   for (const [name, pattern] of production ? TEST_KEYS : LIVE_KEYS) {
     const value = env[name];
@@ -197,8 +204,13 @@ export function environmentProblems(env: Env): string[] {
   for (const origin of env.CORS_ORIGINS) {
     refuse(!origin.startsWith('https://'), `CORS_ORIGINS: ${origin} must use https`);
   }
-  for (const name of ['JWT_ACCESS_SECRET', 'PLAYBACK_TOKEN_SECRET', 'IP_HASH_SECRET'] as const) {
-    refuse(DEVELOPMENT_SECRET.test(env[name]), `${name} looks like a development secret`);
+  for (const name of [
+    'JWT_ACCESS_SECRET',
+    'PLAYBACK_TOKEN_SECRET',
+    'IP_HASH_SECRET',
+    'WEB_SERVER_TOKEN',
+  ] as const) {
+    refuse(DEVELOPMENT_SECRET.test(env[name] ?? ''), `${name} looks like a development secret`);
   }
   refuse(
     /app_dev_only|@localhost|@127\.0\.0\.1/.test(env.DATABASE_URL),

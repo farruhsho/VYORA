@@ -9,6 +9,7 @@
  * short-lived URLs from `createAssetAccessUrl`.
  */
 import { z } from 'zod';
+import { ImageFocusSchema } from './catalog';
 import {
   CountryCodeSchema,
   DATE_RANGE_SHAPE,
@@ -252,10 +253,16 @@ export const MediaAssetSchema = MediaAssetSummarySchema.extend({
   /** Why the file was rejected. Null unless status is REJECTED. */
   rejectionReason: z.string().nullable(),
   rights: MediaRightsRecordSchema.nullable(),
+  /** Pictures only. Absent = the server does not deliver it yet, null = nobody marked it. */
+  focus: ImageFocusSchema.nullable().optional(),
   uses: z.array(MediaAssetUseSchema),
   updatedAt: IsoDateTimeSchema,
 });
 export type MediaAsset = z.infer<typeof MediaAssetSchema>;
+
+/** Null removes the mark. */
+export const SetMediaAssetFocusRequestSchema = z.strictObject({ focus: ImageFocusSchema.nullable() });
+export type SetMediaAssetFocusRequest = z.infer<typeof SetMediaAssetFocusRequestSchema>;
 
 export const ListMediaAssetsQuerySchema = pageQuery({
   kind: queryList(MediaKindSchema).optional(),

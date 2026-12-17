@@ -1086,7 +1086,7 @@ enum AdNetwork {
   ADMOB
   GAM_APP
   GAM_WEB
-  /// Has no server-side proof, so it can never unlock content (BR-503).
+  /// Has no server-side proof: it unlocks nothing unless the owner accepted that risk by name (BR-503, BR-521).
   YANDEX_WEB
   APPLIXIR_WEB
 
@@ -1100,7 +1100,8 @@ enum AdPurpose {
   @@map("ad_purpose")
 }
 
-/// How a provider proves that an ad was watched to the end. Content is unlocked only with the first two (BR-503).
+/// How a provider proves that an ad was watched to the end. The first two are proof level SERVER_VERIFIED, NONE is
+/// CLIENT_ATTESTED: it opens nothing unless the owner accepted the risk for that provider (BR-503, BR-521).
 enum AdVerificationMethod {
   SIGNED_CALLBACK
   PROVIDER_API
@@ -3223,6 +3224,9 @@ model Series {
   accessTier               SeriesAccessTier    @default(STANDARD) @map("access_tier")
   /// BR-101/103: episodes with sequence_index <= this are FREE (0..10000).
   freeEpisodeCount         Int                 @default(10) @map("free_episode_count")
+  /// true = nobody chose the number: it follows BR-101 (at most 10 and at most 60 % of the season) while episodes are added.
+  /// false = a person set it, and it stays.
+  freeEpisodeCountAuto     Boolean             @default(false) @map("free_episode_count_auto")
   /// BR-109 series default price (1..5000); NULL -> platform default.
   coinPriceDefault         Int?                @map("coin_price_default")
   coinUnlockEnabled        Boolean             @default(true) @map("coin_unlock_enabled")
@@ -3526,6 +3530,9 @@ model MediaAsset {
   rightsType        RightsType        @default(UNKNOWN) @map("rights_type")
   /// Latest scan verdict (evidence in upload_scans). An uploaded asset is READY only when CLEAN or explicitly SKIPPED (CHECK).
   scanStatus        MalwareScanStatus @default(NOT_SCANNED) @map("scan_status")
+  /// Pictures only: where the main face stands, {head, brows, lips, chin} as fractions of the height from the top, each
+  /// optional (QUALITY_BAR 4). A title never covers it. NULL = nobody marked it, so the title stands under the picture.
+  focus             Json?
   /// ffprobe facts + validation checks (upload validation hook).
   validationReport  Json?             @map("validation_report")
   isTest            Boolean           @default(false) @map("is_test")
@@ -4677,7 +4684,7 @@ model RewardedUnlockPolicy {
   allowedScopes        UnlockScope[]      @default([EPISODE, FILM]) @map("allowed_scopes")
   durationMode         UnlockDurationMode @default(PERIOD) @map("duration_mode")
   /// PERIOD only.
-  durationHours        Int?               @default(48) @map("duration_hours")
+  durationHours        Int?               @default(72) @map("duration_hours")
   /// FIXED_END only.
   fixedEndAt           DateTime?          @map("fixed_end_at") @db.Timestamptz(3)
   effectiveFrom        DateTime           @default(now()) @map("effective_from") @db.Timestamptz(3)
@@ -4799,25 +4806,30 @@ model RewardedUnlock {
 
 /// Advertising provider of one platform. Web, Android and iOS are configured separately (brief 6 section 4).
 model AdProvider {
-  id                    String               @id @default(uuid(7)) @db.Uuid
-  platform              ClientPlatform
-  network               AdNetwork
-  status                IntegrationStatus    @default(AWAITING_CONFIGURATION)
-  verificationMethod    AdVerificationMethod @default(NONE) @map("verification_method")
+  id                        String               @id @default(uuid(7)) @db.Uuid
+  platform                  ClientPlatform
+  network                   AdNetwork
+  status                    IntegrationStatus    @default(AWAITING_CONFIGURATION)
+  verificationMethod        AdVerificationMethod @default(NONE) @map("verification_method")
   /// Set by the owner after the provider's current policy was read and allows "watch an ad to open an episode".
-  contentUnlockApproved Boolean              @default(false) @map("content_unlock_approved")
-  policyCheckedAt       DateTime?            @map("policy_checked_at") @db.Timestamptz(3)
-  policySourceUrl       String?              @map("policy_source_url") @db.VarChar(512)
-  policyNotes           String?              @map("policy_notes") @db.VarChar(2000)
+  contentUnlockApproved     Boolean              @default(false) @map("content_unlock_approved")
+  /// Network without a proof for the server (verification_method NONE): the owner accepts the report of the app or browser
+  /// and the risk of forged views, by name and for this platform only. Never set by the code or a seed (BR-521).
+  clientAttestedAllowed     Boolean              @default(false) @map("client_attested_allowed")
+  clientAttestedAllowedAt   DateTime?            @map("client_attested_allowed_at") @db.Timestamptz(3)
+  clientAttestedAllowedById String?              @map("client_attested_allowed_by_id") @db.Uuid
+  policyCheckedAt           DateTime?            @map("policy_checked_at") @db.Timestamptz(3)
+  policySourceUrl           String?              @map("policy_source_url") @db.VarChar(512)
+  policyNotes               String?              @map("policy_notes") @db.VarChar(2000)
   /// Lower is tried first.
-  priority              Int                  @default(100)
+  priority                  Int                  @default(100)
   /// Public ids only (app id, network code). Secrets are in integration_credentials.
-  config                Json                 @default("{}")
-  lastCheckedAt         DateTime?            @map("last_checked_at") @db.Timestamptz(3)
-  lastError             String?              @map("last_error") @db.VarChar(1000)
-  updatedById           String?              @map("updated_by_id") @db.Uuid
-  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  config                    Json                 @default("{}")
+  lastCheckedAt             DateTime?            @map("last_checked_at") @db.Timestamptz(3)
+  lastError                 String?              @map("last_error") @db.VarChar(1000)
+  updatedById               String?              @map("updated_by_id") @db.Uuid
+  createdAt                 DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([platform, network])
   @@map("ad_providers")
@@ -5344,6 +5356,8 @@ model PaymentProvider {
   config                 Json                @default("{}")
   docsUrl                String?             @map("docs_url") @db.VarChar(512)
   contractRef            String?             @map("contract_ref") @db.VarChar(200)
+  /// What staff must know before they spend time on it, for example "opens no accounts for companies in Kyrgyzstan".
+  notes                  String?             @db.VarChar(2000)
   lastCheckedAt          DateTime?           @map("last_checked_at") @db.Timestamptz(3)
   lastError              String?             @map("last_error") @db.VarChar(1000)
   updatedById            String?             @map("updated_by_id") @db.Uuid

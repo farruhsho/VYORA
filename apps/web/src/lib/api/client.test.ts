@@ -12,12 +12,12 @@ const api = apiFor({ users: usersRoutes });
 const revoke = (sessionId: string) => api.users.revokeSession({ params: { sessionId } });
 
 /** An API whose access cookie has run out. `refresh` answers the attempt to get a new one. */
-function expiredSession(refresh: () => Response) {
+function expiredSession(refresh: () => Response | undefined) {
   let valid = false;
   return stubApi(({ route }) => {
     if (!route.endsWith('/auth/refresh')) return valid ? json(null, 204) : apiError('TOKEN_EXPIRED', 401);
     const response = refresh();
-    valid = response.ok;
+    valid = response?.ok ?? false;
     return response;
   });
 }
@@ -36,12 +36,24 @@ describe('browser client', () => {
     expect(calls.at(-1)!.headers.get(HEADERS.csrfToken)).toBe('csrf=1');
     expect(calls.at(-1)!.headers.get(HEADERS.clientPlatform)).toBe('WEB');
   });
+  it.each([
+    ['503', () => apiError('SERVICE_UNAVAILABLE', 503), 503],
+    ['429', () => apiError('RATE_LIMITED', 429), 429],
+    ['no network', () => undefined, 0],
+  ])('keeps the session when the refresh fails for a moment: %s', async (_, answer, status) => {
+    const ended = vi.fn();
+    const stop = onSessionEnd(ended);
+    expiredSession(answer);
+    // The caller gets the reason itself, so it knows that a later try can succeed.
+    await expect(revoke('a')).rejects.toMatchObject({ status });
+    expect(ended).not.toHaveBeenCalled();
+    expiredSession(() => json({}));
+    await expect(revoke('a')).resolves.toBeUndefined();
+    stop();
+  });
   it('ends the session when the refresh token is refused, and only then', async () => {
     const ended = vi.fn();
     const stop = onSessionEnd(ended);
-    expiredSession(() => apiError('SERVICE_UNAVAILABLE', 503));
-    await expect(revoke('a')).rejects.toThrow(ApiError);
-    expect(ended).not.toHaveBeenCalled();
     expiredSession(() => apiError('REFRESH_TOKEN_INVALID', 401));
     await expect(revoke('a')).rejects.toThrow(ApiError);
     expect(ended).toHaveBeenCalledTimes(1);

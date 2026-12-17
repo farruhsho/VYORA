@@ -270,6 +270,17 @@ BEGIN
     RAISE EXCEPTION 'rewarded_unlocks: an unlock can only be reversed, not changed' USING ERRCODE = 'VY001';
   END IF;
 
+  -- Without a proof of the network (BR-521): only while the owner allows it for this network and platform, only for an ad
+  -- that was shown and ended in time, and never under the name VERIFIED.
+  IF NEW.status = 'VERIFIED' AND OLD.status <> 'VERIFIED' AND NEW.verification_state = 'CLIENT_ATTESTED' THEN
+    PERFORM 1 FROM ad_providers ap
+      WHERE ap.platform = NEW.platform AND ap.network = NEW.network AND ap.client_attested_allowed FOR SHARE;
+    IF NOT FOUND OR OLD.status NOT IN ('AD_SHOWN', 'VERIFICATION_PENDING')
+       OR coalesce(NEW.client_completed_at > OLD.expires_at, true) THEN
+      RAISE EXCEPTION 'rewarded_unlocks: an ad without a proof of the network opens nothing here' USING ERRCODE = 'VY006';
+    END IF;
+  END IF;
+
   IF NEW.status = 'UNLOCKED' AND OLD.status <> 'UNLOCKED' THEN
     SELECT user_id, used INTO c FROM daily_reward_counters WHERE id = NEW.counter_id FOR UPDATE;
     IF NOT FOUND OR c.user_id <> NEW.user_id OR c.used <> NEW.counter_after THEN
@@ -278,9 +289,9 @@ BEGIN
     SELECT user_id, purpose, network, verification_state, provider_transaction_id, is_test INTO a
       FROM ad_sessions WHERE id = NEW.ad_session_id;
     IF NOT FOUND OR a.user_id <> NEW.user_id OR a.purpose <> 'CONTENT_UNLOCK' OR a.network <> NEW.network
-       OR a.verification_state IS DISTINCT FROM 'VERIFIED' OR a.provider_transaction_id IS DISTINCT FROM NEW.provider_event_id
+       OR a.verification_state IS DISTINCT FROM NEW.verification_state OR a.provider_transaction_id IS DISTINCT FROM NEW.provider_event_id
        OR a.is_test <> NEW.is_test THEN
-      RAISE EXCEPTION 'rewarded_unlocks: no verified ad session of this user backs the unlock' USING ERRCODE = 'VY002';
+      RAISE EXCEPTION 'rewarded_unlocks: no ad session of this user with the same proof backs the unlock' USING ERRCODE = 'VY002';
     END IF;
   END IF;
   RETURN NEW;
@@ -443,6 +454,22 @@ END $$;
 -- -----------------------------------------------------------------------------
 -- 4. CHECK CONSTRAINTS
 -- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION app_all_currencies(p text[]) RETURNS boolean
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT coalesce(bool_and(c ~ '^[A-Z]{3}$'), true) FROM unnest(p) AS c $$;
+
+-- Where the main face stands in a picture (QUALITY_BAR 4): fractions of the height from the top, each optional, in this order.
+CREATE OR REPLACE FUNCTION app_is_focus(p jsonb) RETURNS boolean
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT jsonb_typeof(p) = 'object' AND p - ARRAY['head', 'brows', 'lips', 'chin'] = '{}'::jsonb AND p <> '{}'::jsonb
+     AND coalesce((SELECT bool_and(CASE WHEN jsonb_typeof(v.value) = 'number' THEN (v.value #>> '{}')::numeric BETWEEN 0 AND 1 ELSE false END)
+                     FROM jsonb_each(p) AS v), false)
+     AND NOT EXISTS (SELECT 1 FROM (SELECT (p ->> k)::numeric AS y, lag((p ->> k)::numeric) OVER (ORDER BY n) AS above
+                                      FROM unnest(ARRAY['head', 'brows', 'lips', 'chin']) WITH ORDINALITY AS o(k, n)
+                                     WHERE jsonb_typeof(p -> k) = 'number') AS x WHERE x.above >= x.y)
+$$;
+ALTER TABLE media_assets DROP CONSTRAINT IF EXISTS ck_media_assets_focus;
+ALTER TABLE media_assets ADD CONSTRAINT ck_media_assets_focus CHECK (focus IS NULL OR (kind = 'IMAGE' AND app_is_focus(focus)));
+
 -- 4.1 rewarded unlocks ----------------------------------------------------------
 ALTER TABLE rewarded_unlock_policies DROP CONSTRAINT IF EXISTS ck_rewarded_unlock_policies_values;
 ALTER TABLE rewarded_unlock_policies ADD CONSTRAINT ck_rewarded_unlock_policies_values CHECK (
@@ -471,19 +498,22 @@ ALTER TABLE rewarded_unlocks ADD CONSTRAINT ck_rewarded_unlocks_target CHECK (
 ALTER TABLE rewarded_unlocks DROP CONSTRAINT IF EXISTS ck_rewarded_unlocks_duration;
 ALTER TABLE rewarded_unlocks ADD CONSTRAINT ck_rewarded_unlocks_duration CHECK (
   (duration_mode = 'PERIOD') = (duration_hours IS NOT NULL) AND (duration_mode = 'FIXED_END') = (fixed_end_at IS NOT NULL));
--- Unlocked means: provider proof, an ad session, one numbered slot within the limit. Nothing else has these fields.
+-- Unlocked means: a proof, an ad session, one numbered slot within the limit. Nothing else has these fields. The proof is the
+-- event of the network (VERIFIED), or, where the owner allows it, the report of the app or browser (CLIENT_ATTESTED, BR-521).
 ALTER TABLE rewarded_unlocks DROP CONSTRAINT IF EXISTS ck_rewarded_unlocks_unlocked;
 ALTER TABLE rewarded_unlocks ADD CONSTRAINT ck_rewarded_unlocks_unlocked CHECK (
   CASE WHEN status IN ('UNLOCKED', 'REVERSED') THEN
-    coalesce(verification_state = 'VERIFIED' AND verified_at IS NOT NULL AND ad_session_id IS NOT NULL AND provider_event_id IS NOT NULL
-      AND unlocked_at IS NOT NULL AND counter_id IS NOT NULL AND counter_after = counter_before + 1
+    coalesce(((verification_state = 'VERIFIED' AND provider_event_id IS NOT NULL)
+        OR (verification_state = 'CLIENT_ATTESTED' AND provider_event_id IS NULL AND client_completed_at IS NOT NULL))
+      AND verified_at IS NOT NULL AND ad_session_id IS NOT NULL AND unlocked_at IS NOT NULL AND counter_id IS NOT NULL AND counter_after = counter_before + 1
       AND counter_after BETWEEN 1 AND daily_limit
       AND (duration_mode = 'PERMANENT') = (access_expires_at IS NULL)
       AND (access_expires_at IS NULL OR access_expires_at > unlocked_at), false)
   ELSE num_nonnulls(unlocked_at, counter_id, counter_before, counter_after, access_expires_at) = 0 END);
 ALTER TABLE rewarded_unlocks DROP CONSTRAINT IF EXISTS ck_rewarded_unlocks_states;
 ALTER TABLE rewarded_unlocks ADD CONSTRAINT ck_rewarded_unlocks_states CHECK (
-  (status <> 'VERIFIED' OR coalesce(verification_state = 'VERIFIED' AND verified_at IS NOT NULL AND provider_event_id IS NOT NULL, false))
+  (status <> 'VERIFIED' OR coalesce(verified_at IS NOT NULL AND ((verification_state = 'VERIFIED' AND provider_event_id IS NOT NULL)
+      OR (verification_state = 'CLIENT_ATTESTED' AND provider_event_id IS NULL AND client_completed_at IS NOT NULL)), false))
   AND (status NOT IN ('FAILED', 'REJECTED', 'EXPIRED') OR failure_code IS NOT NULL)
   AND (status = 'REVERSED') = (reversed_at IS NOT NULL)
   AND (status <> 'REVERSED' OR (reverse_reason IS NOT NULL AND approval_id IS NOT NULL AND reversed_by_id IS NOT NULL))
@@ -495,19 +525,23 @@ ALTER TABLE ad_sessions ADD CONSTRAINT ck_ad_sessions_slot CHECK (
   (counter_id IS NULL) = (counter_after IS NULL)
   AND (purpose <> 'CONTENT_UNLOCK' OR counter_id IS NULL)
   -- coins are credited only for a verified ad that used a slot of the daily limit (BR-517)
-  AND (purpose <> 'COINS' OR status <> 'CREDITED' OR (counter_id IS NOT NULL AND verification_state = 'VERIFIED')));
+  AND (purpose <> 'COINS' OR status <> 'CREDITED' OR (counter_id IS NOT NULL AND verification_state IS NOT DISTINCT FROM 'VERIFIED')));
 
 ALTER TABLE ad_providers DROP CONSTRAINT IF EXISTS ck_ad_providers_values;
 ALTER TABLE ad_providers ADD CONSTRAINT ck_ad_providers_values CHECK (
   (platform = 'WEB') = (network IN ('GAM_WEB', 'YANDEX_WEB', 'APPLIXIR_WEB')) AND jsonb_typeof(config) = 'object'
   AND (NOT content_unlock_approved
-       OR (verification_method <> 'NONE' AND policy_checked_at IS NOT NULL AND policy_source_url IS NOT NULL)));
+       OR ((verification_method <> 'NONE' OR client_attested_allowed) AND policy_checked_at IS NOT NULL AND policy_source_url IS NOT NULL))
+  -- The owner took the risk by name. A network that proves its views does not need this (BR-521).
+  AND client_attested_allowed = (client_attested_allowed_at IS NOT NULL)
+  AND client_attested_allowed = (client_attested_allowed_by_id IS NOT NULL)
+  AND (NOT client_attested_allowed OR verification_method = 'NONE'));
 
 -- 4.2 titles and bundles ----------------------------------------------------------
 ALTER TABLE series DROP CONSTRAINT IF EXISTS ck_series_content_type;
 ALTER TABLE series ADD CONSTRAINT ck_series_content_type CHECK (
   (content_type = 'FILM') = (ad_unlock_scope = 'FILM') AND ad_unlock_scope <> 'BUNDLE'
-  AND (content_type <> 'FILM' OR free_episode_count = 0));
+  AND (content_type <> 'FILM' OR (free_episode_count = 0 AND NOT free_episode_count_auto)));
 ALTER TABLE content_bundles DROP CONSTRAINT IF EXISTS ck_content_bundles_values;
 ALTER TABLE content_bundles ADD CONSTRAINT ck_content_bundles_values CHECK (
   key ~ '^[a-z0-9-]+$' AND (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at));
@@ -539,7 +573,7 @@ ALTER TABLE payment_events ADD CONSTRAINT ck_payment_events_values CHECK (
 ALTER TABLE payment_providers DROP CONSTRAINT IF EXISTS ck_payment_providers_values;
 ALTER TABLE payment_providers ADD CONSTRAINT ck_payment_providers_values CHECK (
   key ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND adapter_key ~ '^[a-z0-9_-]+$' AND jsonb_typeof(config) = 'object'
-  AND app_all_countries(countries) AND app_all_countries(ARRAY['ZZ'])
+  AND app_all_countries(countries) AND NOT 'ZZ' = ANY (countries) AND app_all_currencies(currencies)
   AND (settlement_currency IS NULL OR app_is_currency(settlement_currency))
   AND (settlement_days IS NULL OR settlement_days BETWEEN 0 AND 120)
   AND (fee_bps IS NULL OR fee_bps BETWEEN 0 AND 10000) AND (fee_fixed_minor IS NULL OR fee_fixed_minor >= 0)

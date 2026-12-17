@@ -105,7 +105,6 @@ Authoritative names will live in `packages/contracts/src/routes.ts`. Every mutat
 | C-AD-ELIG | `GET /ads/rewarded/eligibility?purpose=` | Pre-check caps/region/consent | BR-501, BR-510..516 |
 | C-AD-SESSION | `POST /ads/rewarded/sessions {purpose: COINS\|EPISODE_UNLOCK, episode_id?}` | Server ad session (nonce) | BR-502 |
 | C-AD-STATUS | `GET /ads/rewarded/sessions/{id}` | OPEN/CREDITED/EXPIRED/REJECTED + unlock progress | BR-506 |
-| C-AD-WEB-GRANT | `POST /ads/rewarded/sessions/{id}/client-grant` | Web client attestation (flagged off) | BR-520 |
 | (provider → server) | `GET /ads/ssv/{provider}` | SSV callback | BR-503..508 |
 | C-REFERRAL | `GET /me/referral`, `POST /referrals/apply` (P2) | Referral | BR-470..479 |
 
@@ -241,7 +240,7 @@ Shared viewer chrome: NAVIGATION 4 (web) and 3 (app). Media surfaces are always 
 - **Purpose:** search/social entry; get a visitor watching in one tap.
 - **Layout:** compact: TopAppBar (logo, "Sign in", language Select) → hero (16:9 key art or muted 9:16 trailer, `overlay.media-bottom` scrim, `display-xl` "Stories Without Limits.", body "Start free. Stay for the ending.", primary "Start watching", secondary "Browse series") → Rails: "Trending now" (SeriesPoster `ranked`), "New this week", 3 genre rails → "Every story, in your language" strip (endonyms of languages with published audio, counts from catalog) → "How unlocking works" (3 cards: "First N episodes free" (N from config), "Coins or a short ad", "Premium: every episode, no ads") → app store links (hidden until store URLs are configured) → footer (Help, Legal, Copyright notice, Delete account info, language). md+: hero split (copy start, 9:16 trailer column end), posters 176, no app rail (marketing layout).
 - **Components:** TopAppBar, Button, SeriesPoster, Rail, LanguagePicker `ui`, Badge.
-- **Controls → action:** Start watching → `/feed` (C-GUEST on first load) · Browse series → `/discover` · poster → `/series/{slug}` · See all → V04/V07 · Sign in → V25 · language → switch locale segment, set `vy_locale` · hero trailer pause/mute (local).
+- **Controls → action:** Start watching → `/feed` (C-GUEST on first load) · Browse series → `/discover` · poster → `/series/{slug}` · See all → V04/V07 · Sign in → V25 · language → switch locale segment, set `app_locale` · hero trailer pause/mute (local).
 - **Data:** C-LANDING (ISR 60 s), public config (free count).
 - **States:** L: SSR (no skeleton), images on dominant colour. E: no published series → hero hidden, "New stories are on the way" + Sign up for news? (no: only Help/Legal; avoid collecting emails without a purpose). Err: `error.tsx` with Retry. Deny: region not served → `/unavailable`.
 - **A11y:** trailer has a visible pause (SC 2.2.2); reduced motion → poster only; `h1` = brand line.
@@ -361,7 +360,7 @@ compact                                   lg
 | [AI-GENERATED]                  |   |      |                 First 10 episodes free. How unlocking works  |
 | Audio: English, Русский +4  >   |   |      |  [Episodes] More like this  Details                            |
 | She married him for revenge...  |   |      |  1-30  31-62                                                   |
-| [   Continue Ep 5 . 0:42     ]  |   |      |  [1][2][3][4][5*][6][7][8][9][10][11 L 50][12 L 50] ...        |
+| [   Continue Ep 5 . 0:42     ]  |   |      |  [1][2][3][4][5*][6][7][8][9][10][11 L 40][12 L 40] ...        |
 | (Save)   (+Follow)   (Share)    |   |      |  legend: Free . Unlocked . Premium . Locked (price)            |
 | First 10 episodes free.  How?   |   +--------------------------------------------------------------------+
 | [Episodes] More like this Details
@@ -374,8 +373,8 @@ compact                                   lg
 - **Components:** TopAppBar `transparent-media`, Badge, Button, IconButton, Tabs, EpisodeTile, SeriesPoster, Sheet, LanguagePicker (read-only list).
 - **Controls → action:** Play/Continue → V10 (C-ACCESS then C-PLAY or V11) · Save → C-FAV · Follow → C-FOLLOW (guest → auth) · Share → share sheet · episode tile → V10 (locked tiles open V10 with `?sheet=unlock`) · language row → Sheet listing published audio/subtitle languages with BR-1107 labels · "How unlocking works" → help article (C-HELP) · overflow Report → C-REPORT · More like this poster → V08 · trailer pause/mute (local; trailers always free, BR-108).
 - **Data:** C-SERIES (public), C-EPISODES (per-actor access), C-CONTINUE (this series).
-- **States:** L: header + tile skeletons. E: no published episodes yet → "Coming 20 Dec" + "Follow to get notified". Err: standard. Off: cached metadata; tiles show cached states, unlock disabled. Deny: unpublished/geo/rating → full-page "This series isn't available in your current region" (or rating/unpublished variants) + Discover link.
-- **A11y:** episode grid is a list; tile names include state and price ("Episode 11, locked, 50 coins").
+- **States:** L: header + tile skeletons. E: no published episodes yet → "Coming 20 Dec" + Follow (a notification is promised only while new-episode alerts are switched on). Err: standard. Off: cached metadata; tiles show cached states, unlock disabled. Deny: unpublished/geo/rating → full-page "This series isn't available in your current region" (or rating/unpublished variants) + Discover link.
+- **A11y:** episode grid is a list; tile names include state and price ("Episode 11, locked, 40 coins").
 - **Events:** `series_view {source}`, `episode_tile_click`, `favorite_toggle`, `follow_toggle`, `share_initiated`, `trailer_play`.
 
 ### V09 Episode list
@@ -410,6 +409,7 @@ compact                                    lg (series mode)
 ```
 - **Layout:** compact: full-bleed; top bar (back, series title `title-sm`, overflow); ActionRail (Like, Save, Share; Episodes moves to the controls row); subtitles at `component.player.subtitle-bottom-offset` above the caption block; controls row (play/pause, mute, CC, languages, quality, overflow: speed (P2), report); progress with time. md: centred column + rail beside. lg: + docked EpisodesSheet panel (360). Web: fullscreen button (F key).
 - **Components:** VerticalVideoPlayer + overlay controls, EpisodesSheet, LanguagePicker `track`, LockedEpisodeSheet, Sheet, Toast, Banner.
+- **Age mark (BR-1402):** the rating ("16+") stands in the top inline-start corner below the bar for as long as the film runs, on at least 5 % of the frame. It is strong for the first 6 s and while the film is paused, then quiet (40 %). The mobile player does the same as `RatingMark` on the web. The rating is also on the series page and on tiles.
 - **Controls → action:** play/pause/seek (local; C-PROGRESS every 10 s and on pause/background/close) · swipe up/down or next/prev → `…/ep/{n±1}` (C-ACCESS → C-PLAY) · end → 3 s countdown card with Cancel → next (PLAY-004; button only under reduced motion) · next locked → V11 for next · CC/Aa → LanguagePicker (switch tracks in place ≤ 1 s; C-PREFS) · quality → Auto/720p/1080p (1080p shows crown for non-premium → V16, PLAY-008) · like/save/share/report as V02 · back → where series mode was entered.
 - **Data:** C-ACCESS, C-PLAY (token TTL 10 min, silent refresh), C-PROGRESS, C-STREAM-HB, C-EPISODES (sheet), C-PREFS.
 - **States:** L: poster + spinner (≥ 500 ms). Err (PLAY-007): network → "We couldn't load this episode. Check your connection and try again." + Retry; token → one silent refresh, then the network message; decode → "This episode can't play on this device." + Help; not found → "This episode isn't available." + series link. Off: pause at end of buffer + Banner. Lock: V11. Deny: stream limit, geo, rating, suspended (as V02). Missing chosen audio for this episode → original audio + Toast "German audio isn't available for this episode" (J-15 F1).
@@ -428,11 +428,11 @@ compact (registered, 40 coins, price 60)          md+ (dialog over the player co
 |  ink overlay (no blur)           |              | You have 40 coins. This       |
 | +------------------------------+ |              | episode needs 60.             |
 | |         [ LOCK 64 ]          | |              | [ Get coins                 ] |
-| |    Episode 12 is locked      | |              | [ Watch an ad to unlock 0/3 ] |
+| |    Episode 12 is locked      | |              | [ Watch one ad to unlock    ] |
 | | You have 40 coins. This      | |              | [ (crown) Get Premium:      ] |
 | | episode needs 60.            | |              | [   every episode, no ads   ] |
 | | [ Get coins                ] | |  primary     | approx. EUR 0.59 (EU only)    |
-| | [ Watch an ad to unlock 0/3] | |  secondary   |           Not now             |
+| | [ Watch one ad to unlock   ] | |  secondary   |           Not now             |
 | | [ (crown) Get Premium:     ] | |  premium     +-------------------------------+
 | | [   every episode, no ads  ] | |
 | |  approx. EUR 0.59 (EU only)  | |   balance >= price: primary = "Unlock for 60 coins"
@@ -447,13 +447,13 @@ compact (registered, 40 coins, price 60)          md+ (dialog over the player co
 |---|---|
 | Unlock for N coins | C-UNLOCK `{expected_price: N}` + Idempotency-Key (UUIDv4 created when the sheet opens, reused on retry: J-07 F4) → `{balance_after, playback_token}` → unlock animation → play. 402 → switch to Get coins. 409 PRICE_CHANGED → Banner "The price changed to 70 coins" + updated CTA. 200 ALREADY_ENTITLED → play |
 | Get coins | V17 `?shortfall={price-balance}&return={this URL}?sheet=unlock` (smallest covering pack highlighted, J-07 F1) |
-| Watch an ad to unlock (n/K) | V15 `purpose=unlock&episode=` (C-AD-ELIG pre-check; disabled with reason text if ineligible) |
+| Watch one ad to unlock | V15 `purpose=unlock&episode=`. **One verified ad opens the title for the time of the rule (72 h), 15 a day** (BR-214, BR-216). Under the button: "14 of 15 left today", or the time of the next day when the limit is used up. Shown only when the offers of C-ACCESS contain it |
 | Get Premium | V16 `?return=` |
 | Create a free account / Sign in (guest) | V26 / V25 with `next` = this URL (modal on web); after auth + merge, sheet reopens with real offers (NAVIGATION 8.4) |
 | Not now | Close sheet; feed → next item (BR-912 24 h suppression); player → cover stays with "See unlock options" button |
 | How unlocking works | help article (C-HELP) |
 - **Data:** C-ACCESS (offers incl. `euEquivalent`, early date), C-WALLET, C-AD-ELIG, C-AD-STATUS (ad progress).
-- **States:** L: CTA skeletons, disabled. Unlocking: primary loading, others disabled. Ad in progress: "Ad 2 of 3 watched · finish within 48 min" (BR-214). Off: all CTAs disabled + "You're offline". Err: Retry + Help. Wallet frozen (423) → coin CTA hidden, Banner "Your wallet is under review. Free and Premium episodes still play." Deny variants: geo/rating/account restricted → no purchase CTAs.
+- **States:** L: CTA skeletons, disabled. Unlocking: primary loading, others disabled. Ad seen, proof not there yet: "We are confirming your ad" (BR-214). Off: all CTAs disabled + "You're offline". Err: Retry + Help. Wallet frozen (423) → coin CTA hidden, Banner "Your wallet is under review. Free and Premium episodes still play." Deny variants: geo/rating/account restricted → no purchase CTAs.
 - **A11y:** dialog; focus to title; price inside each CTA name; no timers or urgency copy (BRAND 2).
 - **Events:** `locked_episode_view`, `unlock_offer_tap`, `episode_unlocked` (S), `unlock_failed`, `signup_view {reason: locked}`.
 
@@ -510,9 +510,9 @@ compact                                        lg
 ### V15 Advertising reward screen
 - **Route:** web `/rewards/ad?purpose=coins|unlock&episode=`; app `/rewards/ad` (root modal). **Guard:** G-ACCOUNT, G-LEGAL. Web additionally requires flag `ads.web_rewarded.enabled` (default off, BR-520) and a mobile-optimized page: Google Publisher Tag rewarded ads "are only supported on mobile optimized pages where zoom is neutral", and the slot "may return null" on unsupported pages ([GPT rewarded](https://developers.google.com/publisher-tag/samples/display-rewarded-ad)). Desktop web never shows rewarded CTAs.
 - **Purpose:** a voluntary, disclosed, server-verified ad reward (BR-500..520, J-09).
-- **Layout (one Sheet, 4 states):** (1) **Offer**: icon `tv-minimal-play`, title "Watch a short ad to get +10 coins" or "Ad 2 of 3 to unlock Episode 12", body "Coins arrive after the ad ends and we confirm it. Closing early gives nothing.", primary "Watch ad", ghost "Not now", caps line "6 left today". (2) **Loading** "Loading ad…" + Cancel (10 s timeout). (3) **Provider ad** (full-screen SDK UI, not ours). (4) **Result**: confirming ("Confirming your reward…", spinner) → credited (Toast `reward` "+10 coins", balance count-up; unlock purpose: "Episode 12 unlocked" → return and play, or "2 of 3 done. Finish within 58 min.") / pending ("Reward pending. We'll add it as soon as it's confirmed." + inbox notification on credit) / not earned ("Watch the full ad to get the reward.") / no fill ("No ads available right now. Try again later.").
-- **Controls → action:** Watch ad → C-AD-SESSION `{purpose}` → load provider ad with `user_id` + `custom_data = ad_session_id` (mobile SSV, BR-503; [AdMob SSV](https://developers.google.com/admob/android/ssv)) → on close poll C-AD-STATUS every 2 s for 30 s, then rely on inbox/push. Web: on `RewardedSlotGrantedEvent` → C-AD-WEB-GRANT (credit `CLIENT_ATTESTED`, BR-520). Not now / Cancel → close (session expires unused; no penalty). Done → `return` path.
-- **Data:** C-AD-ELIG, C-AD-SESSION, C-AD-STATUS, C-AD-WEB-GRANT, C-WALLET.
+- **Layout (one Sheet, 4 states):** (1) **Offer**: icon `tv-minimal-play`, title "Watch a short ad to get +10 coins" or "Watch one ad to open Episode 12 for 72 hours", body "Coins arrive after the ad ends and we confirm it. Closing early gives nothing.", primary "Watch ad", ghost "Not now", caps line "6 left today". (2) **Loading** "Loading ad…" + Cancel (10 s timeout). (3) **Provider ad** (full-screen SDK UI, not ours). (4) **Result**: confirming ("Confirming your reward…", spinner) → credited (Toast `reward` "+10 coins", balance count-up; unlock purpose: "Episode 12 unlocked" → return and play, with "14 of 15 left today") / pending ("Reward pending. We'll add it as soon as it's confirmed." + inbox notification on credit) / not earned ("Watch the full ad to get the reward.") / no fill ("No ads available right now. Try again later.").
+- **Controls → action:** Watch ad → C-AD-SESSION `{purpose}` → load provider ad with `user_id` + `custom_data = ad_session_id` (mobile SSV, BR-503; [AdMob SSV](https://developers.google.com/admob/android/ssv)) → on close poll C-AD-STATUS every 2 s for 30 s, then say "We are confirming your ad" and let the person go on. An event of the SDK or of the browser never credits or opens anything. On the web the option is off until a network with a signed callback is connected (BR-520). Not now / Cancel → close (session expires unused; no penalty). Done → `return` path.
+- **Data:** C-AD-ELIG, C-AD-SESSION, C-AD-STATUS, C-WALLET.
 - **States:** ineligible (from C-AD-ELIG / 429/409): AD_CAP_HOURLY / AD_COOLDOWN → "Come back in 12 min"; AD_CAP_DAILY → "You've reached today's ad limit. Back tomorrow."; SESSION_IN_PROGRESS → "Finish your current ad first."; EARN_CAP_REACHED → as V13; consent unresolved (EEA/UK/CH) → CMP dialog first (ADS-007, BR-501). Off: "You need a connection to watch ads." Client reward callback never credits on mobile; UI waits for server CREDITED (BR-506).
 - **A11y:** state changes announced; Offer is a dialog with focus on the title; provider ad accessibility is the SDK's.
 - **Events:** `ad_reward_prompt_view`, `ad_requested`, `ad_impression`, `ad_start`, `ad_complete`, `reward_verified` (S), `reward_credited` (S), `ad_no_fill`, `ad_closed_early`.
@@ -582,7 +582,7 @@ compact                                        lg
 - **Route:** `/settings/language` (both). **Guard:** G-GUEST (stored on guest session, GUEST-002).
 - **Purpose:** UI language and content language preferences, independently (LANG-001, LANG-003).
 - **Layout:** "App language" LanguagePicker `ui` (16 endonyms, current checked) → "Watch in" LanguagePicker `content-order` (ordered list, Add language, Move up/down, remove) with explainer "We pick audio and subtitles in this order." → "Subtitles" radio (Off / Always on / When the audio isn't in my first language) → "Subtitle style" (size S/M/L/XL, background on/off, preview on a sample frame).
-- **Controls → action:** app language → web: navigate to the same path under the new locale segment + `vy_locale` cookie + C-PREFS; app: relocalize in place (RTL flip for `ar`) + C-PREFS · content order / subtitles / style → C-PREFS (immediate, Toast "Saved").
+- **Controls → action:** app language → web: navigate to the same path under the new locale segment + `app_locale` cookie + C-PREFS; app: relocalize in place (RTL flip for `ar`) + C-PREFS · content order / subtitles / style → C-PREFS (immediate, Toast "Saved").
 - **States:** Off: changes queued locally and synced.
 - **A11y:** every option has `lang` set; reorder has button alternative (SC 2.5.7).
 - **Events:** `ui_language_change`, `settings_change {key}`.
@@ -702,7 +702,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Purpose:** "dramas in Uzbek", "короткие сериалы на русском": one page per content language, written in the visitor's locale (brief 3.3 "Languages"; target of V05 language tiles).
 - **Layout:** compact: breadcrumb → `h1` ("Short dramas in Oʻzbekcha") → counts from the catalog ("24 series with Uzbek audio · 61 with Uzbek subtitles") → human-written intro → Rails: "Uzbek audio", "Uzbek subtitles", "New in Uzbek", "Popular in Uzbek", genres available in this language → "How languages work" (choose audio and subtitles separately; labels "AI voice", "AI-assisted translation", BR-1107) → "Use DASTOVIA in Oʻzbekcha" (only if the UI language exists). md+: posters 176, two-column header.
 - **Components:** Breadcrumb links, Rail, SeriesPoster, Badge `ai`, Chip, Button.
-- **Controls → action:** poster → V30/V08 · genre chip → V32 with `audio=` · "Watch in {language}" → sets content-language order (C-PREFS) and opens `/feed` · "Use DASTOVIA in …" → same path in that locale + `vy_locale`.
+- **Controls → action:** poster → V30/V08 · genre chip → V32 with `audio=` · "Watch in {language}" → sets content-language order (C-PREFS) and opens `/feed` · "Use DASTOVIA in …" → same path in that locale + `app_locale`.
 - **Data:** C-LANG-LANDING, C-SEO-PAGE. Counts include PUBLISHED tracks only (BR-1101).
 - **States:** E: no published series in this language → page is `noindex`: "No series in Қазақша yet" + "Browse all languages"; language unknown → 404. Deg: counts unavailable → hidden, never guessed.
 - **A11y:** each foreign-language name has `lang`; Arabic page mirrored.
@@ -713,7 +713,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 ## 4. Creator Studio screens (web, desktop-first, `/studio`)
 
 **Shared Studio chrome** (NAVIGATION 9): global sidebar, project sub-nav, top bar (project switcher, episode switcher, BudgetMeter, job tray with running count, help, avatar), episode pipeline Stepper on episode routes. **Guard:** G-STAFF + G-PERM (rows listed in NAVIGATION 9.2). compact/sm: review mode only (S01, approvals, S20, S22 read-only; editors show EmptyState "Use a screen at least 840 px wide to edit scenes").
-**Shared Studio states:** Deny → EmptyState `permission` (403) · Budget not set (BR-1201) → Banner on every paid action "Platform AI budget is USD 0. Paid generation is blocked until a super admin sets a budget." (super admin: link to A12; creator: "Ask a super admin") · Gate blocked (409 GATE_NOT_PASSED) → action disabled with the gate named · Stale (BR-1003) → warning Banner naming the upstream change, with "Regenerate" and "Keep (needs re-approval)" · Job states use JobStatus · Editors autosave drafts every 10 s and on blur; unsaved-change guard on navigation.
+**Shared Studio states:** Deny → EmptyState `permission` (403) · Budget not set (BR-1201) → Banner on every paid action "Platform AI budget is USD 0. Paid generation is blocked until an owner sets a budget." (owner: link to A12; creator: "Ask an owner") · Gate blocked (409 GATE_NOT_PASSED) → action disabled with the gate named · Stale (BR-1003) → warning Banner naming the upstream change, with "Regenerate" and "Keep (needs re-approval)" · Job states use JobStatus · Editors autosave drafts every 10 s and on blur; unsaved-change guard on navigation.
 **Shared Studio rules:** every paid action shows CostEstimate first (BR-1202..1204) and, above the approval threshold, becomes "Request approval"; auto-retry/fallback are server-side and visible as "Attempt 2 of 2" (BR-1221..1225); CONTENT_REJECTED never offers "Retry same prompt", only "Edit prompt" (BR-1222); no client ever resubmits a job in UNKNOWN_NEEDS_RECONCILE (BR-1226).
 **Events:** Studio emits `studio_job_submitted` (S), `gate_decision` (S), `stage_resumed` (S), `publish_submitted` (S) plus `screen_view`; all mutations are also audit records where BR-850 applies (AI budget, approvals).
 
@@ -824,7 +824,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Route:** `/studio/p/{p}/episodes/{e}/shots`. **Perm:** 14.
 - **Purpose:** every shot with its model, prompt status and estimate.
 - **Layout:** DataTable (shot, scene, duration, framing, movement, characters, location, model, prompt status Draft/Ready, estimate, JobStatus) with bulk bar.
-- **Controls → action:** bulk "Generate prompts" → C-AI-JOB `script.shot_prompts` · bulk "Assign model" → C-SHOTS PATCH · bulk "Estimate" → C-ESTIMATE (sum) · bulk "Generate (n)" → C-SCENES generate (≤ 50 per action, BR-1232; more → "Needs a super admin") · row → S12.
+- **Controls → action:** bulk "Generate prompts" → C-AI-JOB `script.shot_prompts` · bulk "Assign model" → C-SHOTS PATCH · bulk "Estimate" → C-ESTIMATE (sum) · bulk "Generate (n)" → C-SCENES generate (≤ 50 per action, BR-1232; more → "Needs an owner") · row → S12.
 - **States:** standard.
 
 ### S12 Prompt editor
@@ -846,8 +846,8 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 ### S14 Voice casting
 - **Route:** `/studio/p/{p}/voices`. **Perm:** 14.
 - **Purpose:** one distinct, licensed voice per character per language (brief 13.2, STU-012, BR-1335, BR-1109).
-- **Layout:** matrix characters × languages (cell: voice name, licence/consent Badge, G2 state per language, Audition) → voice library browser (filters: language, age range, timbre descriptors, licence type) → consent records panel (identity, scope projects/languages, term, revocation contact; read-only; created by super admin/legal).
-- **Controls → action:** assign → C-VOICES PUT · Audition → C-AI-JOB `tts` sample · "Request voice clone" → requires an existing consent record ID with matching scope, else creates a request for a super admin.
+- **Layout:** matrix characters × languages (cell: voice name, licence/consent Badge, G2 state per language, Audition) → voice library browser (filters: language, age range, timbre descriptors, licence type) → consent records panel (identity, scope projects/languages, term, revocation contact; read-only; created by owner/legal).
+- **Controls → action:** assign → C-VOICES PUT · Audition → C-AI-JOB `tts` sample · "Request voice clone" → requires an existing consent record ID with matching scope, else creates a request for an owner.
 - **States:** consent revoked → cells flagged "Consent revoked: no new generations" (BR-1335) · duplicate voice across two characters → warning "Two characters share this voice" (brief 13.2: no generic single voice).
 
 ### S15 Audio studio
@@ -861,7 +861,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Route:** `/studio/p/{p}/episodes/{e}/dubbing` (reviewers also via `/studio/review`). **Perm:** 14, 15; approve G7: 17.
 - **Purpose:** one visual production → many language versions, reviewed by humans (brief 13, BR-1100..1110, J-36).
 - **Layout:** language versions DataTable (language endonym, audio state, subtitle state (BR-1100), QC blocking issues, lip sync Yes/No/N.A., reviewer, auto-publish policy flag) + "Add languages". Row → review mode: player with track + line table (speaker, source text, translation (editable), back-translation similarity (warning only), duration vs slot, assigned voice, glossary deviations (blocking)) + QC failure list with jump-to-timestamp + label preview ("AI voice", "AI-assisted translation", BR-1107).
-- **Controls → action:** Add languages → LanguagePicker `admin-multi` → C-ESTIMATE (translate + TTS + subtitles per language) → C-LANGVER POST (pipeline job) · line edit → C-LANGVER line PATCH (new version, BR-1108) · Request changes → C-APPROVAL decide `changes` · Approve (G7) → C-APPROVAL (only localization_reviewer / super admin, or owner when `allow_self_approval`) · after approval: "Approved, waiting for publication" (publishing happens in A34).
+- **Controls → action:** Add languages → LanguagePicker `admin-multi` → C-ESTIMATE (translate + TTS + subtitles per language) → C-LANGVER POST (pipeline job) · line edit → C-LANGVER line PATCH (new version, BR-1108) · Request changes → C-APPROVAL decide `changes` · Approve (G7) → C-APPROVAL (only localization_reviewer / owner, or owner when `allow_self_approval`) · after approval: "Approved, waiting for publication" (publishing happens in A34).
 - **States:** QC_FAILED → blocking list; original language not yet PUBLISHED → note (BR-1104); voice consent scope missing → blocked (BR-1109).
 - **Events:** `gate_decision` (S) `{gate: G7, lang}`, `studio_job_submitted` (S).
 
@@ -905,14 +905,14 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Route:** `/studio/costs`, `/studio/p/{p}/costs`. **Perm:** 33 (R own).
 - **Purpose:** estimate vs actual, per job/scene/episode/language/project (STU-018, BR-1207, BR-1208).
 - **Layout:** StatCards (Spent this month · Reserved · Remaining · Cost per finished minute) → Chart `area` cumulative spend vs budget → DataTable grouped by project/episode/language/provider/model/task with estimate vs actual and variance → "Export CSV".
-- **Controls → action:** filters → C-COSTS · export → C-EXPORT-JOB (own scope) · "Request budget increase" → C-APPROVAL (super admin).
+- **Controls → action:** filters → C-COSTS · export → C-EXPORT-JOB (own scope) · "Request budget increase" → C-APPROVAL (owner).
 - **States:** E: "No costs yet." · test spend shown separately (BR-808).
 
 ### S23 Publishing
 - **Route:** `/studio/p/{p}/episodes/{e}/publish`. **Perm:** 18.
 - **Purpose:** prove readiness and submit for publication (G6, G8; BR-1001, BR-1015).
 - **Layout:** gate checklist G1-G8 (GateChip + link to evidence) → Rights checklist G6 (BR-1015 a-f: rights records, music licences, voice consents, likeness releases, model commercial-use + terms checked ≤ 180 days, AI disclosure flags; each with evidence link) → metadata check (localized titles/synopses, poster, thumbnails, rating) → access preview (read-only from A05: "Free" / "Locked 50 coins") → language versions to include → "Submit for publication" → status timeline (Submitted → In review → Scheduled/Published, or Changes requested / SCHEDULE_FAILED).
-- **Controls → action:** checklist items → C-RIGHTS PUT · "Submit rights checklist" → C-RIGHTS submit (super admin verifies in A34) · Submit → C-SUBMIT (creates G8 request).
+- **Controls → action:** checklist items → C-RIGHTS PUT · "Submit rights checklist" → C-RIGHTS submit (owner verifies in A34) · Submit → C-SUBMIT (creates G8 request).
 - **States:** incomplete → Submit disabled with the missing items listed (BR-1001).
 - **Events:** `publish_submitted` (S).
 
@@ -1028,7 +1028,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 **Admin list pattern (ALP)**, used unless a screen says otherwise: FilterBar + DataTable (`compact` density allowed) + DetailDrawer (`?drawer=`) + bulk bar (preview of affected count before execute, ADM-002) + async CSV export (C-EXPORT-JOB; test data excluded by default, watermark when included: BR-805) + AuditTrail tab in every drawer.
 **Shared Admin states:** L table/stat skeletons · E filtered-empty "No results. Clear filters" / first-use · Err Banner + Retry + reference ID · Deny 403 EmptyState `permission` naming the permission · Integration not configured → "Awaiting configuration" state with the missing setting named (D-007) · Four-eyes pending → chip "Waiting for approval by another admin (expires in 71 h)" (BR-853) · Self-target → control disabled "You can't do this on your own account" (BR-854).
 **Shared Admin controls:** overrides open the `reason` Modal (reason_code + text ≥ 10 chars, BR-852); destructive actions use `type-to-confirm`; G-REAUTH for keys, roles, kill switches, exports of personal/financial data.
-**Events:** admin screens emit only `screen_view`; every mutation listed under "Audited" writes an audit record (S) per BR-850/851 and, where BR-858 applies, notifies all super admins.
+**Events:** admin screens emit only `screen_view`; every mutation listed under "Audited" writes an audit record (S) per BR-850/851 and, where BR-858 applies, notifies all owners.
 
 ### A01 Executive dashboard
 - **Route:** `/admin`. **Perm:** 38.
@@ -1054,14 +1054,14 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 +----------------------+------------------------------------------------+--------------------------------------------+
 ```
 - **Layout:** lg: filter row → StatCard grid (DAU, MAU, new accounts, guest→account conversion, D1/D7 retention, watch time, net revenue, ARPDAU, unlock conversion, AI spend vs budget, estimated gross margin: PRD 1.1 definitions; plus concurrent viewers → A46, marketing spend and acquisition cost → A36 (brief 3.6); estimates carry an "Estimate" chip and never share a card with measured values) → Charts (revenue by source, DAU + watch time, unlock funnel, AI spend vs budget) → Alerts panel (audit chain, wallet reconciliation mismatches BR-358, open circuits BR-1230, budgets ≥ 80 %, webhook failures, un-acknowledged Google purchases > 24 h BR-406, moderation SLA breaches BR-1310, schedule failures BR-1009) → Top series table. md: one column.
-- **Controls → action:** period/platform/TZ → C-KPI · test-data toggle (super admin only) → C-KPI `include_test` + TestDataBar · StatCard/Chart point → drill-down to A30/A24/A14 with the same filters · alert → its source screen.
+- **Controls → action:** period/platform/TZ → C-KPI · test-data toggle (owner only) → C-KPI `include_test` + TestDataBar · StatCard/Chart point → drill-down to A30/A24/A14 with the same filters · alert → its source screen.
 - **Data:** C-KPI. **States:** partial day hatched "Today so far"; analytics pipeline lag → Banner "Data delayed by 25 min"; first run with no data → StatCards show "No data yet" (never zeros that look real).
 
 ### A02 Users
 - **Route:** `/admin/users`, `/admin/users/{id}`. **Perm:** 25 (view); actions 26, 28, 29.
 - **Purpose:** find a person and act safely (ADM-004, J-46).
 - **Layout (ALP):** search (email, user ID, display name, store transaction ID) + filters (state, role, premium state, country, created, test account) → columns (user ID, email (masked per role: moderators see no payment data), roles, state, premium, balance, country, created, last active). Detail page Tabs: Overview (profile, state, age band, consents, devices/sessions) · Wallet (buckets, debt, ledger) · Unlocks · Premium (entitlements + normalized provider event timeline) · Payments (finance only) · Reports & moderation · Support tickets · Audit.
-- **Controls → action:** Suspend (7/30 days/indefinite, reason) / Restore → C-USERS · Revoke sessions · Send password reset · Grant coins (BONUS only, expiry 30 or 7-365 days; > 5,000 → four-eyes: BR-853, BR-855) → C-USERS coin-grants · Ledger REVERSAL (four-eyes) · Grant unlock (reason) / Revoke unlock (FRAUD or LEGAL + case ID + four-eyes, BR-856) · Comp Premium days (> 90 → four-eyes, BR-612) · Mark test account (super admin, irreversible, type-to-confirm, BR-804) · merged guest sessions list (read-only).
+- **Controls → action:** Suspend (7/30 days/indefinite, reason) / Restore → C-USERS · Revoke sessions · Send password reset · Grant coins (BONUS only, expiry 30 or 7-365 days; > 5,000 → four-eyes: BR-853, BR-855) → C-USERS coin-grants · Ledger REVERSAL (four-eyes) · Grant unlock (reason) / Revoke unlock (FRAUD or LEGAL + case ID + four-eyes, BR-856) · Comp Premium days (> 90 → four-eyes, BR-612) · Mark test account (owner, irreversible, type-to-confirm, BR-804) · merged guest sessions list (read-only).
 - **Audited:** all of the above + PII exports.
 
 ### A03 Guests
@@ -1071,11 +1071,11 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Controls → action:** lookup → C-GUESTS · delete guest session (support request, reason) → C-GUESTS DELETE. **Audited:** deletion.
 
 ### A04 Roles and permissions
-- **Route:** `/admin/roles`. **Perm:** 27 (super admin, MFA).
+- **Route:** `/admin/roles`. **Perm:** 27 (owner, MFA).
 - **Purpose:** least-privilege staff access (ADM-006, ROLE-001..006).
 - **Layout:** matrix (permissions grouped as PRD 2.2 rows × roles; cells Y/O/R/L/−); system roles read-only; derived roles (content_manager, localization_reviewer, support_agent, ai_ops) editable bundles; staff list (user, roles, MFA status, last login, session count).
-- **Controls → action:** edit derived role → C-ROLES PUT (DiffView preview) · assign/remove roles on a user → C-ROLES user PUT (G-REAUTH; granting super_admin → four-eyes, BR-853) · removing the last active super admin is disabled with reason (ROLE-002).
-- **Audited:** every change; super admins notified (BR-858).
+- **Controls → action:** edit derived role → C-ROLES PUT (DiffView preview) · assign/remove roles on a user → C-ROLES user PUT (G-REAUTH; granting owner → four-eyes, BR-853) · removing the last active owner is disabled with reason (ROLE-002).
+- **Audited:** every change; owners notified (BR-858).
 
 ### A05 Series
 - **Route:** `/admin/series`, `/admin/series/{id}`. **Perm:** 21; monetization 22.
@@ -1110,7 +1110,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Layout (ALP):** columns (provider, type video/image/audio/LLM/lip-sync/self-hosted, status, circuit closed/open/half-open, keys, allowed regions, 24 h error rate, p50 latency, last test, terms checked date, commercial use) → drawer (config, health charts, keys → A11, models → A10).
 - **Controls → action:** Add provider (type, base URL from an allow-list as SSRF guard, region) → C-PROVIDERS · Test connectivity (zero- or minimal-cost call, AIE-013) → result inline · Enable/Disable (kill switch, type-to-confirm) · update terms-checked date with terms URL (BR-1337).
 - **States:** "Awaiting configuration" (no key) · circuit open → Banner with reopen time.
-- **Audited:** all; super admins notified on disable/enable.
+- **Audited:** all; owners notified on disable/enable.
 
 ### A10 AI models
 - **Route:** `/admin/ai/models`, `/admin/ai/models/{id}`. **Perm:** 32.
@@ -1136,21 +1136,21 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Layout:** task-type Tabs → models DataTable (status, capability chips: aspect, max duration, resolution, audio, references, lip_sync; price version; quality rating; p50 latency; 24 h error rate; circuit; commercial use; default/fallback position) | routing panel for the task type (priority preset radio, pinned default Select, fallback order list with Move up/down, fallback Switch, fixed policy notes: fallback ≤ 1.5× estimate BR-1223, job cap 2× BR-1224) → model detail page: every registry field (provider, model ID, version, capabilities, inputs, output format, aspect ratios, duration, resolution, audio, reference support, pricing, rate limits, availability, geographic restrictions, terms URL + checked date), pricing editor (new `price_version`), performance charts, Compare (2-4 models: cost per output-second, latency, failure rate, quality).
 - **Controls → action:** Add model / edit → C-MODELS · Enable/Disable · Set default / fallback / reorder / priority → C-ROUTING PUT · Edit pricing → C-MODELS (versioned) · Mark deprecated (running jobs finish, BR-1242) · Test → C-PROVIDERS test with this model (cheap task) · Compare → C-REPORTS production analytics.
 - **States:** model failing hard filters for publishable work (no commercial use, terms checked > 180 days ago) → row shows the reason; enabling blocked until fixed (BR-1337). Invalid key → cannot enable (J-43 F1). E: "No models for this task type. Add a provider first."
-- **Audited:** every change (BR-850); routing changes notify super admins.
+- **Audited:** every change (BR-850); routing changes notify owners.
 
 ### A11 API keys
-- **Route:** `/admin/ai/keys`. **Perm:** 32 (super admin), G-REAUTH.
+- **Route:** `/admin/ai/keys`. **Perm:** 32 (owner), G-REAUTH.
 - **Purpose:** write-only credential lifecycle (AIE-010, brief 17).
 - **Layout:** table (provider, label, MaskedKey last 4, created by/at, last used, rotation due, status).
 - **Controls → action:** Add key (Input `masked-secret`, sent once, never displayed again) → C-KEYS POST · Rotate (new key, overlap window, then old revoked) → C-KEYS · Revoke (type-to-confirm) → C-KEYS DELETE · Test → C-PROVIDERS test.
-- **Audited:** create/rotate/revoke; all super admins notified (BR-858). Payment, ad and email credentials use the same pattern in A32 Integrations.
+- **Audited:** create/rotate/revoke; all owners notified (BR-858). Payment, ad and email credentials use the same pattern in A32 Integrations.
 
 ### A12 Generation settings
 - **Route:** `/admin/ai/settings`. **Perm:** 32, 33.
 - **Purpose:** budgets, limits and safety for all AI work (BR-1200..1232, AIE-007, AIE-012).
 - **Layout:** sections: **Budgets** (platform monthly USD: default 0 with danger Banner "Paid generation is blocked" (BR-1201); per-provider monthly caps; project and episode defaults; job approval threshold USD 5 (BR-1204); alerts at 50/80/100 %) · **Non-production budget** (BR-808) · **Retry and fallback** (policy shown read-only; wall-time limits per class, BR-1229) · **Concurrency** per model (BR-1209) · **Quality defaults** per task (resolution, duration) · **Safety** (protected-franchise list, real-person list, safety classifier on/off where available) · **Limits** (max jobs per user action 50, BR-1232).
 - **Controls → action:** C-BUDGETS, C-ROUTING (defaults), C-SETTINGS (safety lists). Raising the platform budget from 0 needs G-REAUTH.
-- **Audited:** all; budget changes alert super admins (BR-1210).
+- **Audited:** all; budget changes alert owners (BR-1210).
 
 ### A13 Prompt templates
 - **Route:** `/admin/ai/prompts`. **Perm:** 35 (creators read-only).
@@ -1200,8 +1200,8 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 ### A20 Advertising
 - **Route:** `/admin/ads`. **Perm:** 36.
 - **Purpose:** ad units, placements, rewards, caps, regions and kill switches (ADM-012, ADS-001..008, BR-500..546).
-- **Layout:** sections: providers and ad units per platform (Android / iOS / Web; test units flagged) · placements (rewarded coins, rewarded unlock, interstitial at episode boundary, banners on series/rewards/wallet only, BR-535) · reward amount + per-country overrides · caps (BR-510/511) · enabled countries · flags (web rewarded off by default; rewarded for premium off) · interstitial rules (BR-531) · CMP status per region · kill switches per platform/region/placement (type-to-confirm) · metrics (requests, fill rate, impressions, completions, SSV verified, credited, rejection reasons; ad revenue imported from provider reports when configured).
-- **Controls → action:** C-ADS-CFG. **Audited:** all; kill switches notify super admins.
+- **Layout:** sections: providers and ad units per platform (Android / iOS / Web; test units flagged), each with its proof level: "Server proof" or "App report only"; for the second one the switch "Open content without a server proof" (owner, fresh sign-in) shows the warning of BR-521 before it can be turned on · placements (rewarded coins, rewarded unlock, interstitial at episode boundary, banners on series/rewards/wallet only, BR-535) · reward amount + per-country overrides · caps (BR-510/511) · enabled countries · flags (web rewarded off by default; rewarded for premium off) · interstitial rules (BR-531) · CMP status per region · kill switches per platform/region/placement (type-to-confirm) · metrics (requests, fill rate, impressions, completions, SSV verified, credited, rejection reasons; ad revenue imported from provider reports when configured).
+- **Controls → action:** C-ADS-CFG. **Audited:** all; kill switches notify owners.
 
 ### A21 Subscriptions
 - **Route:** `/admin/subscriptions`. **Perm:** 22 (view 28).
@@ -1256,7 +1256,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Route:** `/admin/notifications`. **Perm:** 36.
 - **Purpose:** campaigns and transactional templates under consent and quiet-hour rules (ADM-016, BR-1500..1506).
 - **Layout:** Tabs: **Campaigns** (list Draft/Scheduled/Sent) + composer (category, audience builder: followers of series, inactive N days, language, country, platform; opt-out filtering automatic; locale variants per UI language with missing-locale handling; deep-link path picker; schedule in user local time respecting quiet hours and daily caps; device preview; estimated reach) · **Templates** (transactional email per locale, versioned) · **Metrics** (sent, delivered, opened, unsubscribed).
-- **Controls → action:** C-CAMPAIGNS (send/schedule; > 10,000 recipients → super admin, BR-1506). **Audited:** send/schedule.
+- **Controls → action:** C-CAMPAIGNS (send/schedule; > 10,000 recipients → owner, BR-1506). **Audited:** send/schedule.
 
 ### A30 Reports
 - **Route:** `/admin/reports`. **Perm:** 38.
@@ -1274,7 +1274,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Route:** `/admin/settings`. **Perm:** 36.
 - **Purpose:** global configuration, flags, kill switches, legal versions, integrations, test accounts (ADM-018, ADM-019).
 - **Layout:** Tabs `vertical`: **General** (registrations open, min_age per country BR-1400, guest max rating, served regions) · **Feature flags** (name, description, owner, state, rollout %, environment) · **Kill switches** (payments per provider, ads, AI providers, registrations, regions) · **Legal documents** (versions MAJOR.MINOR; publishing a MAJOR triggers re-acceptance, BR-1411) · **Integrations** (PSP, Apple and Google server notifications, ads, email, storage, CDN, upload scanner, Search Console, Bing Webmaster Tools, GA4: Connected / Awaiting configuration / Error; credentials via MaskedKey) · **Recommendations** (BR-903 weights; must sum to 1.0; versioned, BR-913) · **Test accounts and tester allow-list** (BR-804) · **Studio policies** (`studio.allow_self_approval` default false) · **Security** (read-only: staff MFA enforcement, session limits, device limit 5, stream limit 2; operations in A45).
-- **Controls → action:** C-SETTINGS (each save versioned; disabling payment or audit protections needs four-eyes, BR-853; kill switches type-to-confirm + G-REAUTH). **Audited:** all; super admins notified (BR-858).
+- **Controls → action:** C-SETTINGS (each save versioned; disabling payment or audit protections needs four-eyes, BR-853; kill switches type-to-confirm + G-REAUTH). **Audited:** all; owners notified (BR-858).
 
 ### A33 Approvals inbox (supporting screen)
 - **Route:** `/admin/approvals`. **Perm:** the permission of the requested action.
@@ -1283,7 +1283,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Controls → action:** Approve / Reject (reason) → C-APPROVALS. The initiator's own requests show disabled controls "You started this request" (BR-854). **Audited:** decisions.
 
 ### A34 Publishing queue (supporting screen, gate G8)
-- **Route:** `/admin/publishing`. **Perm:** 19 (super admin or content_manager).
+- **Route:** `/admin/publishing`. **Perm:** 19 (owner or content_manager).
 - **Purpose:** final review and publication (J-41, BR-1001, BR-1008, BR-1009).
 - **Layout:** queue (episodes and language tracks submitted) → review page: preview player, QC report (G5), rights checklist (G6 verify), cost summary, language versions with states, gate summary G1-G7.
 - **Controls → action:** "Approve and publish now" / "Schedule" (date-time in admin TZ with UTC shown) / "Request changes" (comment → Studio) / "Verify rights checklist" (G6) → C-PUBLISH. Disabled with reasons when BR-1001 is incomplete or when the approver produced the episode (ROLE-005, unless `allow_self_approval`, then flagged). SCHEDULE_FAILED items listed with cause.
@@ -1327,9 +1327,9 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Route:** `/admin/marketing/accounts`. **Perm:** 47 (view), 45 (connect, automation; G-REAUTH).
 - **Purpose:** directory of authorised brand and regional accounts, who is responsible, and what each API connection may do (brief 3.4 "Multi-account management").
 - **Layout (ALP):** columns (platform, handle, region and language, purpose, owner, people with access, status Planned / Awaiting connection / Connected / Token expires in n days / Expired / Restricted by platform, capabilities Publish · Insights · Comments, posts left today, automation off/on until) → drawer: connection scopes, token health, platform limits with source and date, posting history, automation, Audit.
-- **Controls → action:** Add account record (no sign-up is performed; "Create the account on the platform first, with the founder's approval") → C-SOCIAL POST · Connect → platform OAuth in a new window → C-SOCIAL connect · Refresh / Disconnect · **Automation switch** (super admin: content kinds, languages, max posts per day, end date ≤ 90 days, type-to-confirm) → C-SOCIAL automation (UR-07) · Stop all publishing (kill switch) → C-SETTINGS.
+- **Controls → action:** Add account record (no sign-up is performed; "Create the account on the platform first, with the founder's approval") → C-SOCIAL POST · Connect → platform OAuth in a new window → C-SOCIAL connect · Refresh / Disconnect · **Automation switch** (owner: content kinds, languages, max posts per day, end date ≤ 90 days, type-to-confirm) → C-SOCIAL automation (UR-07) · Stop all publishing (kill switch) → C-SETTINGS.
 - **States:** platform constraints shown on the row: Instagram: professional accounts, 100 API posts per moving 24 h ([Meta docs](https://developers.facebook.com/docs/instagram-platform/content-publishing/); its carousel section says 50, so the lower value is used for carousels) · TikTok: posts from an unaudited API client are restricted to private viewing ([TikTok docs](https://developers.tiktok.com/doc/content-posting-api-reference-direct-post), read through search results) → status "Connected, private posts only until TikTok audits the app" · YouTube: default 100 uploads per day per project ([videos.insert](https://developers.google.com/youtube/v3/docs/videos/insert)); whether unverified projects are still limited to private uploads is UNVERIFIED (Google's pages disagree). Every platform also offers **Manual package** without any connection.
-- **Audited:** all; connect, disconnect and automation changes notify super admins.
+- **Audited:** all; connect, disconnect and automation changes notify owners.
 
 ### A38 Content calendar
 - **Route:** `/admin/marketing/calendar?view=month|week|list`. **Perm:** 43 (edit), 47 (view).
@@ -1389,7 +1389,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Audited:** approve, activate, checks, exports.
 
 ### A45 Security center
-- **Route:** `/admin/security?tab=sessions|risk|scans|sign-in|webhooks`. **Perm:** 50; staff session revoke and scan release: super admin + G-REAUTH.
+- **Route:** `/admin/security?tab=sessions|risk|scans|sign-in|webhooks`. **Perm:** 50; staff session revoke and scan release: owner + G-REAUTH.
 - **Purpose:** see and stop account, reward, upload and integration abuse in one place (brief 3.1).
 
 ```
@@ -1407,7 +1407,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
    Values illustrative.
 ```
 - **Layout:** **Overview** (StatCards above + latest critical events) · **Sessions** (staff first, then search by user: device, platform, country, created, last active, MFA verified, flags such as refresh-token reuse or new country) · **Risk flags** (kinds: ad, referral or refund abuse, multi-account, chargeback, wallet mismatch, minor review, account takeover; score, signals, age) · **Upload scans** (file, uploader, type sniffed vs declared, scan engine, result Not scanned / Clean / Infected / Skipped / Error, quarantine) · **Sign-in** (failed attempts by account and network, lockouts, MFA resets) · **Webhooks** (per provider: last verified, signature failures, duplicates ignored).
-- **Controls → action:** Revoke session(s) → C-SEC sessions/revoke · Clear / Confirm flag (reason) → C-SEC risk-flags decide; confirmed reward fraud → reversals per BR-544 · Suspend → A02 rules · Rescan / Delete quarantined file / Release (super admin, reason) → C-SEC scans · Reset a user's MFA after support verification → revokes all sessions, user notified.
+- **Controls → action:** Revoke session(s) → C-SEC sessions/revoke · Clear / Confirm flag (reason) → C-SEC risk-flags decide; confirmed reward fraud → reversals per BR-544 · Suspend → A02 rules · Rescan / Delete quarantined file / Release (owner, reason) → C-SEC scans · Reset a user's MFA after support verification → revokes all sessions, user notified.
 - **States:** scanner not configured → "Upload scanning: awaiting configuration"; files stay Not scanned and external uploads are refused · users only see neutral messages (BR-545) · own account → actions disabled (BR-854) · IP shown hashed or as network, never raw.
 - **Audited:** every action, and views of a user's session list.
 

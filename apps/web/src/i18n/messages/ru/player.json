@@ -31,5 +31,17 @@
   "stopOthers": "Остановить на других",
   "missingAudio": "Для этой серии нет озвучки на языке: {language}.",
   "range": "{from, number}–{to, number}",
-  "followingLocked": "Следующая серия закрыта"
+  "followingLocked": "Следующая серия закрыта",
+  "replay": "Смотреть ещё раз",
+  "trailer": "Трейлер",
+  "position": "Серия {n, number} из {total, number}",
+  "playNext": "Смотреть сейчас",
+  "filmEnd": "Конец",
+  "seriesEnd": "Это последняя серия",
+  "seriesDone": "История закончена.",
+  "seriesGoesOn": "Продолжение следует.",
+  "moreStories": "Найти другую историю",
+  "fullScreen": "На весь экран",
+  "leaveFullScreen": "Выйти из полноэкранного режима",
+  "nowPlaying": "{title}, серия {n, number}"
 }

@@ -2,7 +2,7 @@ import { isPublicAddress } from '../http-client/address';
 import { canonicalJson, contentHash } from './canonical-json';
 import { decodeCursor, decodeDateCursor, encodeCursor, keysetWhere, toPage } from './pagination';
 import { isConsentRequired } from './regions';
-import { dateInZone } from './time';
+import { addWorkingDays, dateInZone } from './time';
 
 const ID = '3f0c2d7e-5a4b-4c1d-9e8f-0123456789ab';
 
@@ -62,6 +62,14 @@ describe('time zones and regions', () => {
     expect(dateInZone(new Date('2026-12-17T17:59:59Z'), 'Asia/Bishkek')).toBe('2026-12-17');
     expect(dateInZone(new Date('2026-12-17T18:00:00Z'), 'Asia/Bishkek')).toBe('2026-12-18');
     expect(dateInZone(new Date('2026-12-17T18:00:00Z'), 'UTC')).toBe('2026-12-17');
+  });
+  it('count working days without Saturday and Sunday', () => {
+    const due = (from: string, days: number) => addWorkingDays(new Date(from), days).toISOString();
+    // 2026-12-17 is a Thursday.
+    expect(due('2026-12-17T09:30:00.000Z', 7)).toBe('2026-12-28T09:30:00.000Z');
+    expect(due('2026-12-17T09:30:00.000Z', 1)).toBe('2026-12-18T09:30:00.000Z');
+    expect(due('2026-12-19T09:30:00.000Z', 1)).toBe('2026-12-21T09:30:00.000Z');
+    expect(due('2026-12-17T09:30:00.000Z', 0)).toBe('2026-12-17T09:30:00.000Z');
   });
   it('ask for consent in Europe and when the country is unknown', () => {
     expect([isConsentRequired('DE'), isConsentRequired('GB'), isConsentRequired(null)]).toEqual([

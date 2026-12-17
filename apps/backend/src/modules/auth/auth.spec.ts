@@ -1,6 +1,14 @@
-import { COOKIES, HEADERS, routes, type AuthSession, type SignInResult } from '@platform/contracts';
+import {
+  COOKIES,
+  HEADERS,
+  routes,
+  type AuthSession,
+  type CountryCode,
+  type SignInResult,
+} from '@platform/contracts';
 import { TOTP, Secret } from 'otpauth';
 import { TestApp, TestClient, type ClientOptions } from '../../../test/harness';
+import { SettingsService } from '../../kernel/settings/settings.service';
 import { DAY, MINUTE, SECOND } from '../../kernel/util/time';
 import { MfaService } from './mfa.service';
 import { RolesService } from './roles.service';
@@ -493,5 +501,31 @@ describe('guests', () => {
     expect((await client.fail(users.getMe)).status).toBe(401);
     await client.call(auth.deleteGuestSession);
     expect((await client.fail(users.getPreferences)).status).toBe(401);
+  });
+
+  it('start only in served countries, while an account works everywhere (BR-1406)', async () => {
+    const { client, email } = await newAccount({ countryCode: 'DE' });
+    const key = 'platform.served_countries';
+    const serve = (countries: CountryCode[]) =>
+      app.asSystem(() =>
+        app.prisma.inTransaction((tx) =>
+          app
+            .get(SettingsService)
+            .set(
+              tx,
+              key,
+              { mode: 'ONLY', countries },
+              { reasonCode: 'OTHER', reasonText: 'Test of BR-1406' },
+            ),
+        ),
+      );
+    await serve(['KG']);
+    const abroad = app.client({ countryCode: 'DE' });
+    expect((await abroad.fail(auth.createGuestSession, { body: {} })).code).toBe('REGION_NOT_SERVED');
+    await expect(register(abroad, newEmail())).rejects.toThrow('REGION_NOT_SERVED');
+    expect((await login(client, email)).status).toBe('AUTHENTICATED');
+    await app.client({ countryCode: 'KG' }).call(auth.createGuestSession, { body: {} });
+    await serve(['KG', 'DE']);
+    await abroad.call(auth.createGuestSession, { body: {} });
   });
 });

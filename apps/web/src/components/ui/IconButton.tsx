@@ -9,12 +9,17 @@ export interface IconButtonProps {
   icon: LucideIcon;
   /** Accessible name and tooltip. For a toggle it stays the same in both states ("Like"). */
   label: string;
-  /** `media` lies over video, `rail` is the action column of the player with a count below. */
-  variant?: 'standard' | 'tonal' | 'media' | 'rail';
+  /**
+   * `media` lies over video, `rail` is the action column of the player with a count below, `player` stands in the row of
+   * controls under a film.
+   */
+  variant?: 'standard' | 'tonal' | 'media' | 'rail' | 'player';
   size?: 'sm' | 'md' | 'lg';
   /** Makes it a toggle button. The icon is filled while it is on. */
   selected?: boolean;
   selectedClassName?: string;
+  /** A filled sign that is not a toggle: play and pause. */
+  solid?: boolean;
   /** Already formatted: "12.4K". */
   count?: string;
   /** Full text for the count: "12,400 likes". */
@@ -44,6 +49,7 @@ export function IconButton({
   size = 'md',
   selected,
   selectedClassName,
+  solid,
   count,
   countLabel,
   caption,
@@ -59,13 +65,15 @@ export function IconButton({
   ref,
   testId,
 }: IconButtonProps) {
-  const media = variant === 'media' || variant === 'rail';
+  const media = variant === 'media' || variant === 'rail' || variant === 'player';
   const className = clsx(
     'relative inline-flex shrink-0 flex-col items-center justify-center rounded-full',
     'transition-colors duration-(--vy-duration-fast) ease-standard',
     media ? 'text-media-icon' : 'text-fg',
-    variant === 'rail' ? 'min-w-12' : 'size-11',
-    variant === 'media' && 'size-12 bg-black/32 hover:bg-black/48',
+    variant === 'rail' ? 'min-w-12' : variant === 'standard' || variant === 'tonal' ? 'size-11' : 'size-12',
+    variant === 'media' && 'bg-black/32 hover:bg-black/48',
+    // Six of them fit the smallest phone.
+    variant === 'player' && 'hover:bg-black/32 active:bg-black/48 max-[22em]:w-11',
     variant === 'standard' && 'hover:bg-hover active:bg-pressed',
     variant === 'tonal' && 'bg-surface-3 hover:bg-surface-raised',
     disabled && 'pointer-events-none opacity-40',
@@ -79,7 +87,7 @@ export function IconButton({
       aria-hidden
       className={clsx(
         directional && 'flip-rtl',
-        selected && 'fill-current',
+        (selected || solid) && 'fill-current',
         selected && selectedClassName,
         media && 'drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)]',
       )}

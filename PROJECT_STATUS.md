@@ -1,60 +1,39 @@
 # DASTOVIA — Project status
 
-_Last updated: 2026-12-16 (session 1, orchestrator)._
+_Last updated: 2026-12-17 (chief architect, after the collected requests)._
 
 ## Current milestone
 
-**M1: Discovery and architecture** (in progress) → next is **M2: Foundation scaffold**, then **M3: Parallel implementation**.
+**Wave 1 of the build, the viewer journey (P1), is being written** by several engineers at once. The plan with all waves, packages and their tests is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Done
 
-- **M2 foundation, part 1** (commit `ac70551`):
-  - npm workspaces.
-  - `apps/backend` NestJS 11 core: validated env config, Prisma service, error envelope filter, zod validation pipe, request id, pino logging with secret redaction, helmet, CORS, throttling, Swagger at `/api/docs`, health `/api/v1/health/{live,ready}`.
-  - `apps/web` Next.js 16.5 + Tailwind 4.3 scaffold. Read `apps/web/AGENTS.md`: Next 16.5 has breaking changes, and its docs are in `node_modules/next/dist/docs/`.
-  - `scripts/dev-db.mjs` starts a local Postgres 17 (verified; databases `app_dev` and `app_test` on port 54329).
-  - GitHub Actions CI, including a macOS iOS build job.
-
-- **M0: Inspection.**
-  - The repo was an untouched `flutter create` template; it now lives in `apps/mobile`.
-  - Toolchain found: Node 24, npm 11, Flutter 3.38.7 / Dart 3.10.7, Android SDK 36, FFmpeg, Python 3.13 and git.
-  - Not installed: Docker, Postgres, Redis, pnpm and `gh`.
-  - A real Postgres runs locally through the `embedded-postgres` npm package (verified).
-- The git repo is initialized on `main`, and the founder brief is saved verbatim in `docs/FOUNDER_BRIEF.md`.
+- **Research, rules, design documents:** PRD, BUSINESS_RULES 2.1, screens, flows, brand rules, ad and payment providers, financial model, 12 legal drafts (not checked by a lawyer).
+- **Database:** 221 tables, migrations 0001 to 0005. `npm run db:check` applies the sources twice, `npm run db:verify` proves that the migrations give the same database. The limit of 15 ad unlocks a day is proven with 40 connections.
+- **Contract:** `packages/contracts`, 866 routes. 264 of them are planned for later waves and refused by the typed client.
+- **Wave 0, backend foundation:** kernel (settings, jobs, rate limits, audit, events, storage, webhooks), accounts, guests, sessions, second factor, approvals, legal texts, data requests, intake of events.
+- **Architecture review and collected requests:** ARCHITECTURE sections 27 and 28, decisions D-022 to D-030.
 
 ## In flight
 
-- **Workflow `dastovia-discovery`** (run id `wf_9fba524e-db6`, started 2026-12-16). Its agents write these files:
-  - `docs/research/{competitors,oss-repos-a,oss-repos-b,video-providers,audio-lipsync-llm,monetization,infrastructure}.md`, then `docs/RESEARCH_REPORT.md`
-  - `docs/PRODUCT_REQUIREMENTS.md`, `docs/BUSINESS_RULES.md`
-  - `docs/design/{BRAND,NAMING,NAVIGATION,SCREENS,COMPONENTS,USER_FLOWS}.md`, `docs/design/logo/*.svg`, `packages/design-tokens/**`
-  - Architecture: `apps/backend/prisma/schema.prisma`, `apps/backend/prisma/sql/001_integrity.sql`, `packages/contracts/**`, `docs/{ARCHITECTURE,DATABASE,IMPLEMENTATION_PLAN}.md`. Two adversarial reviewers check it, and the architect applies the fixes.
-  - **If this session was lost**, check which of these files exist. Rerun only the missing parts (the scripts are in `.claude/workflows/` and can be rerun by name).
-- **Claude Design** (founder request, 2026-12-16): script `.claude/workflows/vyora-claude-design.js`. It starts when the brand and screen-spec files exist. It produces the "DASTOVIA Design System" artifact and 8 design canvases (viewer app ×2, web, Studio ×2, Admin ×3). Links get recorded here when published.
-
-- **Workflow `dastovia-media-lab`** (run id `wf_b7ef3ad2-6d8`, briefs 2 and 4). It replaces the first video-lab run, which was stopped before any test because the founder rejected the flat synthetic inputs. One shared GPU queue runs:
-  - Verify the 9 named repos, plus 7 research areas.
-  - Build the **cinematic kit** in `C:/project/vyora-lab/kit-cinematic`: a shared local ComfyUI stack, an original adult test-series cast, canonical reference sheets, photoreal stills and image-to-video clips.
-  - **Character identity tests**, scored with commercial-safe face similarity (OpenCV YuNet + SFace).
-  - Real tests of the named repos and the best alternatives on the cinematic kit.
-  - Write `docs/video/*` (5 docs) and `docs/characters/*` (3 docs).
-  - Build `packages/video-engine` + `tools/video-agent` (CLI/MCP) + `.mcp.json`, and `services/character-engine` (Python/FastAPI).
-  - Run an adversarial audit.
-- **Briefs 3 and 4 in the core architecture**: an amendment pass after `dastovia-discovery` finishes adds security, scale, SEO, marketing and the character identity/bible tables (see `NEXT_STEPS.md`).
+- **Wave 1**: media, rights, catalog, access, playback, discovery, content importer, web viewer, Android viewer. Not integrated and not reviewed yet. Other work in this tree: the pilot series, final brand files.
+- What the integrator has to add after the packages is in IMPLEMENTATION_PLAN sections 2 and 9 (S-7, S-9, S-10, S-12, S-13).
 
 ## Not started
 
-Backend modules, web UI, Flutter UI, AI gateway adapters, monetization, studio pipeline, localization, admin, tests, CI and deployment docs. See `docs/TASKS.md`.
+Waves 2 to 5: wallet, ads, payments, owner panel, finance, AI studio, marketing, release.
 
 ## Blockers and external dependencies
 
 | Item | Needed for | Status |
 |---|---|---|
-| GitHub remote `https://github.com/farruhsho/VYORA.git` | Pushing progress for other sessions | Done: `main` pushed 2026-12-16 |
-| Anthropic API key | Screenplay generation (Claude) | Awaiting founder; paid usage needs authorization |
-| Video/voice/lip-sync provider keys (Runway, Kling, Veo, Luma, Seedance, ElevenLabs, Sync) | AI production | Awaiting founder; paid |
-| Stripe, Google Play Console, App Store Connect, RevenueCat (optional) | Payments | Awaiting founder |
-| Google Ad Manager / AdMob accounts | Rewarded ads | Awaiting founder |
-| Cloudflare account (Stream + R2) | Production media | Awaiting founder; dev uses local FFmpeg HLS + local disk |
-| macOS machine with Xcode | iOS build and test | **Not available on this Windows PC.** iOS code is written but can't be compiled or run here |
-| Brand name clearance | Final brand "DASTOVIA" | Provisional; see `docs/design/NAMING.md` when written |
+| Company, lawyer, accountant in the Kyrgyz Republic | Public launch, payments | Founder. Order in `docs/legal/KG_LEGAL_READINESS.md` section 17 |
+| Freedom Pay contract, then Finik | Card and QR payments on the web | Founder. Text of the request in `docs/research/payments-kyrgyzstan-2026-12.md` section 5 |
+| Ad network account with server proof | Ad unlocks | Founder. `docs/research/ads-providers-2026-12.md` |
+| Google Play developer account | Closed test on Android | Founder. Selling inside the app is a separate question (R-016) |
+| AI provider keys | Paid generation | Founder, with a budget. Nothing is sent before |
+| Cloudflare account | Production video | Founder. Local FFmpeg HLS works without it |
+| Mac with Xcode | iOS build | Not available here. CI builds iOS without signing |
+| Domain and trademark check of DASTOVIA | Public name | Founder |
+
+Every integration without credentials answers "awaiting configuration". Nothing is simulated.

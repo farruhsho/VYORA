@@ -20,3 +20,14 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - Founder asked to push progress to git for cross-session and cross-account continuity. The remote `github.com/farruhsho/vyora` doesn't exist yet. Everything is committed locally.
 - Founder added two briefs (saved verbatim as `docs/FOUNDER_BRIEF_2_VIDEO_TOOLS.md` and `docs/FOUNDER_BRIEF_3_SECURITY_SCALE_SEO_GROWTH.md`). They're tracked as milestones M9 and M10 in `docs/TASKS.md`.
 - Hardware for the video and AI tests: NVIDIA RTX 4070 Laptop GPU (8 GB VRAM, driver 592), 16 GB RAM, i7-13650HX. No Docker and no WSL distro, so tools are isolated in per-tool venvs and folders under `C:/project/vyora-lab/` (outside the repo).
+
+## 2026-12-17: chief architect, review fixes and collected requests
+
+- **Review fixes** (ARCHITECTURE section 27): sessions, guests, time zones, rate limits, settings, jobs, environment, design documents, colours of charts and focus ring in the design tokens.
+- **Collected requests** of research, law, finance and the tool tests (`.claude/workflows/amend-requests.md`, ARCHITECTURE section 28). Decisions D-022 to D-030, rules BR-418, BR-521, BR-627, BR-727, BR-728, risks R-010 to R-018, issues K-003 to K-009.
+- **Database:** migration `0005_collected_requests`. Columns for the free-episode rule, the focus of a picture, ads without a proof, notes of a provider. Stricter: steps of an approval, sum of refunds, NULL in CHECKs, addresses of marketing links. Default of an ad unlock 72 hours, of an episode 40 coins.
+- **Contract:** 866 routes. New settings, `defaultFreeEpisodeCount`, `adProofLevel`, route `media.setAssetFocus` (planned, not bound).
+- **CI:** runs `db:check`, the proof of the 15 unlocks with 40 connections, and `npm run audit:prod` (4 high advisories in the Prisma command line are accepted until 2027-03-01, K-003; before, the step could only fail).
+- **Local databases** `app_dev` and `app_test` had the encoding WIN1251 and no table. Recreated in UTF-8 with `db:setup`.
+- **Found by the new tests:** in the trigger for ads without a proof a table alias had the name of a variable, so an allowed network could never have opened an episode. Fixed before the migration was committed. All functions were searched for the same mistake: no other.
+- **Tests:** RESULTS

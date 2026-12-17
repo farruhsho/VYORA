@@ -43,6 +43,7 @@ import {
   type AdRuleType,
   AdRuleTypeSchema,
   AdVerificationMethodSchema,
+  type AdVerificationMethod,
   AdminReasonCodeSchema,
   AgeBandSchema,
   ApprovalActionSchema,
@@ -616,6 +617,8 @@ export type AdminSeriesTranslation = z.infer<typeof AdminSeriesTranslationSchema
 export const AdminSeriesAccessSchema = z.object({
   accessTier: SeriesAccessTierSchema,
   freeEpisodeCount: z.int(),
+  /** True: nobody chose the number, it follows BR-101 while episodes are added. */
+  freeEpisodeCountAuto: z.boolean().optional(),
   coinPriceDefault: CoinPriceSchema.nullable(),
   /** What applies while `coinPriceDefault` is null (BR-109). */
   platformDefaultPrice: CoinPriceSchema,
@@ -724,8 +727,10 @@ const EPISODE_ACCESS_SHAPE = {
 /** Access, price and early release of a series and, in the same transaction, of its episodes (J-42). */
 export const AdminUpdateSeriesAccessRequestSchema = z.strictObject({
   accessTier: SeriesAccessTierSchema.optional(),
-  /** BR-103. */
+  /** BR-103. The number stays until somebody changes it. */
   freeEpisodeCount: z.int().min(0).max(10_000).optional(),
+  /** Gives the series back to the rule of BR-101. Not together with `freeEpisodeCount`. */
+  freeEpisodeCountAuto: z.literal(true).optional(),
   coinPriceDefault: CoinPriceSchema.nullable().optional(),
   coinUnlockEnabled: z.boolean().optional(),
   adUnlockEnabled: z.boolean().optional(),
@@ -1647,6 +1652,8 @@ export const AdminPaymentProviderSchema = z.object({
   /** Public values such as the merchant id. Secrets are entered on the integrations page. */
   config: z.record(z.string(), z.string()),
   docsUrl: z.string().nullable(),
+  /** What staff must know first, for example that a provider opens no accounts for companies in Kyrgyzstan. */
+  notes: z.string().nullable().optional(),
   lastCheckedAt: IsoDateTimeSchema.nullable(),
   lastError: z.string().nullable(),
   updatedAt: IsoDateTimeSchema,
@@ -1695,6 +1702,7 @@ export const AdminUpdatePaymentProviderRequestSchema = z
     ...PAYMENT_PROVIDER_SHAPE,
     status: IntegrationStatusSchema.extract(['SANDBOX', 'ACTIVE', 'DISABLED']),
     config: ProviderConfigSchema,
+    notes: text(0, 2000).nullable(),
     note: NoteSchema,
   })
   .partial();
@@ -2064,8 +2072,18 @@ export const AdminAdRuleSchema = z.object({ ...AD_RULE_KEY_SHAPE, value: z.int()
 export type AdminAdRule = z.infer<typeof AdminAdRuleSchema>;
 
 /**
+ * What proves a view to this server. SERVER_VERIFIED: a signed callback or the API of the network. CLIENT_ATTESTED: only the
+ * app or the browser says so, and that can be forged (BR-521).
+ */
+export const AdProofLevelSchema = z.enum(['SERVER_VERIFIED', 'CLIENT_ATTESTED']);
+export type AdProofLevel = z.infer<typeof AdProofLevelSchema>;
+export const adProofLevel = (method: AdVerificationMethod): AdProofLevel =>
+  method === 'NONE' ? 'CLIENT_ATTESTED' : 'SERVER_VERIFIED';
+
+/**
  * One ad network on one platform; web, Android and iOS are configured separately. It may unlock content only when the
- * server can verify a view and the owner confirmed that the current policy of the network allows it (BR-503, BR-520).
+ * owner confirmed that the current policy of the network allows it (BR-503, BR-520), and the server can verify a view or the
+ * owner accepted by name that it cannot (BR-521).
  */
 export const AdminAdProviderSchema = z.object({
   id: IdSchema,
@@ -2073,7 +2091,11 @@ export const AdminAdProviderSchema = z.object({
   network: AdNetworkSchema,
   status: IntegrationStatusSchema,
   verificationMethod: AdVerificationMethodSchema,
+  proofLevel: AdProofLevelSchema.optional(),
   contentUnlockApproved: z.boolean(),
+  /** The owner lets views without a server proof open content. The panel shows the risk next to it. */
+  clientAttestedAllowed: z.boolean().optional(),
+  clientAttestedAllowedAt: IsoDateTimeSchema.nullable().optional(),
   policyCheckedAt: IsoDateTimeSchema.nullable(),
   policySourceUrl: z.string().nullable(),
   policyNotes: z.string().nullable(),
@@ -2091,6 +2113,8 @@ export const AdminUpdateAdProviderRequestSchema = z
     status: IntegrationStatusSchema.extract(['SANDBOX', 'ACTIVE', 'DISABLED']),
     /** True needs `policySourceUrl`: the page of the network that allows "watch an ad to open an episode". */
     contentUnlockApproved: z.boolean(),
+    /** Only the owner, after a fresh sign-in, and only for a network without a server proof. Off by default (BR-521). */
+    clientAttestedAllowed: z.boolean(),
     policySourceUrl: z
       .url({ protocol: /^https$/ })
       .max(512)

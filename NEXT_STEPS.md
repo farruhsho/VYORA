@@ -1,26 +1,28 @@
 # DASTOVIA — Next steps (exact, in order)
 
-_Last updated: 2026-12-16 (session 1)._
+_Last updated: 2026-12-17 (chief architect, after the collected requests)._
 
-1. **Wait for or verify the `dastovia-discovery` workflow outputs** (list in `PROJECT_STATUS.md`). If any are missing, regenerate only those.
-2. **Finish the foundation scaffold** (orchestrator only):
-   - Root `package.json` with npm workspaces `apps/backend`, `apps/web`, `packages/*`. Root `.gitignore` and `.editorconfig`.
-   - `apps/backend`: NestJS 11 skeleton, with config, Prisma service, health endpoint, error envelope filter, request-id, Swagger, Jest.
-   - `apps/web`: Next.js 16 + Tailwind 4 skeleton that consumes `@platform/design-tokens` and `@platform/contracts`.
-   - `scripts/dev-db.mjs`: starts embedded Postgres 17 on port 54329 with data in `.dev/pg`. Create databases `app_dev` and `app_test`.
-   - Install all dependencies up front, so the parallel agents don't run `npm install` concurrently.
-3. **Architecture amendment for briefs 3 and 4**: after the discovery workflow, run one architect pass (plus a review) to add:
-   - security: MFA (TOTP), device and session management, SSRF guard, upload validation and scanning hook, bot/abuse signals, payment reconciliation, fraud flags
-   - AI quotas and spending limits, worker isolation, dead-letter queues
-   - SEO: slugs, localized SEO metadata, sitemap/hreflang model, translation quality gate for indexing
-   - marketing: social accounts, campaigns, content calendar, posts, approvals, media library, UTM links, attribution, marketing spend
-   - concurrent-viewer and growth metrics
-   - brief 4: the Character Identity System and Character Bible: versioned identity profiles, reference sets, approve/reject/lock with history, continuity state per scene, consistency-check results, voice identity
-   It also adds the brief 3 docs list to `docs/IMPLEMENTATION_PLAN.md`.
-4. **Review the architecture output**: build `packages/contracts`, then run `prisma migrate dev --name init` and append `prisma/sql/001_integrity.sql` to the init migration. Apply and seed the reference data (languages, roles, permissions, default business settings).
-5. **Launch the implementation workflow** from `docs/IMPLEMENTATION_PLAN.md`. Each work package owns its files exclusively. Backend modules, web areas and the Flutter app run in parallel.
-6. **Integrate**: wire the modules into `app.module.ts`, then build, lint, typecheck and test. Fix.
-7. **Run the adversarial review workflow** (security, financial integrity, correctness), then fix.
-8. **E2E + load tests**: Playwright journeys from brief section 19, browser UI verification and Flutter tests.
-9. **Write the delivery docs** (brief section 21 list) and `.env.example`. Write CI (GitHub Actions).
-10. **Push to GitHub** (`origin` = https://github.com/farruhsho/VYORA.git) after each milestone.
+1. **Finish wave 1** (W1-1 to W1-6 of `docs/IMPLEMENTATION_PLAN.md`). Each package ends with its own tests. Uncommitted files in the module folders belong to the engineer of that package.
+2. **Integrate wave 1** (plan, section 2): register modules, jobs and publication checks, check that the 73 routes of wave 0 are bound, build the rollup per title (S-7).
+3. **Hook up what the collected requests prepared** (plan, section 9):
+   - S-10: a new series uses `defaultFreeEpisodeCount()` and `series.free_episode_count_auto`. Today it gets 10 free episodes.
+   - S-12: `media.setAssetFocus` and `focus` in the answers of the catalog. Then take both out of `route-plan.ts`.
+   - S-13: `node tool/generate.mjs` in `apps/mobile`, then `flutter analyze` and `flutter test`.
+   - S-9: split the packages named in the plan before wave 2 starts.
+4. **Green run of everything**: `npm run db:verify`, lint, typecheck and tests of all workspaces, web build, Android debug build. Two heavy commands at a time, through `node scripts/heavy.mjs`.
+5. **Review wave 1** with `docs/REVIEW_CHECKLISTS.md`, fix, commit, push.
+6. **Wave 2, money** (W2-1 to W2-6). Read BR-521, BR-627, BR-727, BR-728 and D-022 to D-029 first: they are new.
+7. Waves 3, 4 and 5 in the order of the plan. The founder's list of things only he can do is section 10 of the plan.
+
+## Local setup (Windows, no Docker)
+
+Run in the repository root.
+
+1. `npm ci`, then `npm run build:packages` and `npm run prisma:generate -w @platform/backend`.
+2. Copy `apps/backend/.env.example` to `apps/backend/.env` and fill in the secrets as the file says.
+3. `npm run db:start`: PostgreSQL 17 on port 54329, data in `.dev/pg`. It keeps the window open.
+4. `npm run db:setup`: creates the database of `DATABASE_URL` in UTF-8, applies the migrations, creates the job queues and writes the reference data. It can run again at any time. An older database that is not UTF-8 is refused: drop it first if nothing in it is needed.
+5. `npm run dev:backend` and `npm run dev:web`.
+6. Register in the app, confirm the address, then `npm run grant-owner -w @platform/backend -- <email>` makes that account the first owner.
+
+After a change in `schema.prisma` or `prisma/sql`: add a migration, then `npm run db:check` and `npm run db:verify`. Details are in [docs/DATABASE.md](docs/DATABASE.md), section 6.

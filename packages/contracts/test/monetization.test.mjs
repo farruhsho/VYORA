@@ -24,7 +24,7 @@ const policy = {
   maxRiskScore: 69,
   allowedScopes: ['EPISODE', 'FILM'],
   durationMode: 'PERIOD',
-  durationHours: 48,
+  durationHours: 72,
   fixedEndAt: null,
   reasonText: 'Default of brief 6',
 };
@@ -33,7 +33,7 @@ test('a used-up limit keeps the ad offer visible, with the reason and the reset 
   const offer = {
     type: 'REWARDED_AD',
     scope: 'EPISODE',
-    duration: { mode: 'PERIOD', hours: 48 },
+    duration: { mode: 'PERIOD', hours: 72 },
     quota,
     blockedBy: 'LIMIT_DAILY',
     retryAt: quota.resetsAt,
@@ -160,4 +160,44 @@ test('a bank statement names one amount column, or credit and debit', () => {
   assert.ok(!ok({}));
   assert.ok(!ok({ credit: 'In' }));
   assert.ok(!ok({ amount: 'Sum', credit: 'In', debit: 'Out' }));
+});
+
+test('free episodes: at most ten, at most 60 % of the season, at least one', () => {
+  const free = (episodes, cap = 10, share = 60) => c.defaultFreeEpisodeCount(episodes, cap, share);
+  assert.deepEqual(
+    [0, 1, 2, 5, 10, 16, 17, 60].map((episodes) => free(episodes)),
+    [0, 1, 1, 3, 6, 9, 10, 10],
+  );
+  assert.equal(free(5, 0), 0);
+  assert.equal(free(5, 10, 0), 0);
+  assert.equal(free(5, 10, 100), 5);
+  const { default: cap } = c.SETTINGS['access.free_episode_count_default'];
+  const { default: share } = c.SETTINGS['access.free_episode_share_max'];
+  assert.equal(free(5, cap, share), 3);
+});
+
+test('fifteen ads fit into one evening, and nothing else in the defaults contradicts brief 6', () => {
+  for (const key of ['ads.rewarded.hourly_cap', 'ads.rewarded.daily_cap', 'ads.web_rewarded.hourly_cap'])
+    assert.equal(c.SETTINGS[key].default, 15, key);
+  assert.equal(c.SETTINGS['access.episode_price_default_coins'].default, 40);
+  assert.deepEqual(c.SETTINGS['account.min_age_by_country'].default, { KG: 14 });
+  for (const key of ['payments.refund.leaving_plan_countries', 'payments.refund.leaving_coins_countries'])
+    assert.deepEqual(c.SETTINGS[key].default, { mode: 'ONLY', countries: [] }, key);
+});
+
+test('only a network that answers to the server proves a view', () => {
+  assert.equal(c.adProofLevel('SIGNED_CALLBACK'), 'SERVER_VERIFIED');
+  assert.equal(c.adProofLevel('PROVIDER_API'), 'SERVER_VERIFIED');
+  assert.equal(c.adProofLevel('NONE'), 'CLIENT_ATTESTED');
+});
+
+test('the focus of a picture runs from the head down to the chin', () => {
+  const ok = (focus) => c.ImageFocusSchema.safeParse(focus).success;
+  assert.ok(ok({ head: 0.1, brows: 0.24, lips: 0.44, chin: 0.52 }));
+  assert.ok(ok({ chin: 0.5 }));
+  assert.ok(!ok({}));
+  assert.ok(!ok({ brows: 0.5, chin: 0.4 }));
+  assert.ok(!ok({ head: 0.3, chin: 0.3 }));
+  assert.ok(!ok({ chin: 1.2 }));
+  assert.ok(!ok({ eyes: 0.3 }));
 });

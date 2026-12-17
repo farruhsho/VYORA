@@ -41,7 +41,13 @@ class _AppServicesState extends ConsumerState<AppServices> {
   }
 
   void _catchUp() {
-    if (ref.read(sessionProvider) is SessionUnavailable) unawaited(ref.read(sessionManagerProvider).start());
+    switch (ref.read(sessionProvider)) {
+      case SessionUnavailable():
+        unawaited(ref.read(sessionManagerProvider).start());
+      case SessionGuest(isSignInUnreadable: true):
+        unawaited(ref.read(sessionManagerProvider).readAgain());
+      case _:
+    }
     _flush();
   }
 

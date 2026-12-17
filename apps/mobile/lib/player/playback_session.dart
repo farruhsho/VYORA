@@ -31,19 +31,38 @@ enum PlaybackPhase {
   streamLimit,
 }
 
+/// Asks the owner of the players for one more decoder, and gives it back.
+abstract interface class PlayerRoom {
+  Future<void> reserve();
+  void release();
+}
+
 /// One episode in one player, from the right to play to the last progress report. Exists for at most three videos at a time.
+///
+/// A token lives ten minutes and a film is longer. One minute before the end a second player opens the stream with the next
+/// token a few seconds ahead of the picture, and takes over when the picture gets there (ARCHITECTURE 10.1).
 final class PlaybackSession extends ChangeNotifier {
   PlaybackSession({
     required this.episodeId,
     required this.service,
     required this.errors,
     required VideoEngineFactory createEngine,
+    this.room,
   }) : _createEngine = createEngine;
 
   final String episodeId;
   final PlaybackService service;
   final ErrorReporter errors;
   final VideoEngineFactory _createEngine;
+
+  /// Null = there is always room for the second player of a renewal.
+  final PlayerRoom? room;
+
+  static const _renewAhead = Duration(minutes: 1);
+  static const _renewRetry = Duration(seconds: 10);
+
+  /// How far ahead of the picture the second player opens: long enough to load the first segment.
+  static const _swapLead = Duration(seconds: 4);
 
   /// Reports wait on the device and go out together.
   static const _sendEvery = Duration(seconds: 30);
@@ -69,6 +88,12 @@ final class PlaybackSession extends ChangeNotifier {
   int _ticks = 0;
   int _watchedSeconds = 0;
   bool _hasLease = false;
+
+  Timer? _renewal;
+  VideoEngine? _spare;
+
+  /// Set when the second player is loaded: its token, and the position at which it takes over.
+  ({PlaybackGrant grant, Duration at})? _next;
 
   PlaybackPhase get phase => _phase;
   VideoEngine? get engine => _phase == PlaybackPhase.ready ? _engine : null;
@@ -142,6 +167,11 @@ final class PlaybackSession extends ChangeNotifier {
       if (_closed) return;
       errors.report(e, stack, context: 'player.open');
       await _recover(e.failure);
+    } on Object catch (e, stack) {
+      // A plugin can fail in a way nobody expected. The page must end in something the person can act on.
+      if (_closed) return;
+      errors.report(e, stack, context: 'player.open');
+      _set(PlaybackPhase.failed);
     }
   }
 
@@ -158,12 +188,14 @@ final class PlaybackSession extends ChangeNotifier {
     final state = _engine?.state.value;
     if (state == null || _closed) return;
     if (state.failure case final failure?) {
+      if (_next != null) return unawaited(_swap());
       _engine!.state.removeListener(_watchEngine);
       _stopTicker();
       unawaited(_recover(failure));
       return;
     }
     if (state.isReady) _lastPosition = state.position;
+    if (_next case final next? when state.position >= next.at) unawaited(_swap());
     if (state.isEnded && _ticker != null) {
       _stopTicker();
       unawaited(_report(send: true));
@@ -186,6 +218,7 @@ final class PlaybackSession extends ChangeNotifier {
     }
     if (engine.state.value.isEnded) await engine.seek(Duration.zero);
     await engine.play();
+    if (_closed || !_wantsToPlay) return; // closed or paused while the player was starting
     _startTicker();
   }
 
@@ -207,19 +240,27 @@ final class PlaybackSession extends ChangeNotifier {
         : position > end
         ? end
         : position;
-    await engine.seek(target);
     _lastPosition = target;
+    if (_next != null) {
+      // The second player is ready anyway, so it goes there instead.
+      await _spare?.seek(target);
+      await _swap();
+    } else {
+      await engine.seek(target);
+    }
     if (_hasLease) await _report(send: false);
   }
 
   Future<void> setMuted(bool muted) async {
     _muted = muted;
     if (_phase == PlaybackPhase.ready) await _engine?.setMuted(muted);
+    if (_next != null) await _spare?.setMuted(muted);
   }
 
   Future<void> setSpeed(double speed) async {
     _speed = speed;
     if (_phase == PlaybackPhase.ready) await _engine?.setSpeed(speed);
+    if (_next != null) await _spare?.setSpeed(speed);
     if (!_closed) notifyListeners();
   }
 
@@ -229,15 +270,17 @@ final class PlaybackSession extends ChangeNotifier {
     _audioTrackId = trackId;
     final done = await _applyAudio();
     if (!done) _audioTrackId = before;
+    if (done && _next != null) await _applyAudio(to: _spare);
     if (!_closed) notifyListeners();
     return done;
   }
 
-  Future<bool> _applyAudio() async {
+  Future<bool> _applyAudio({VideoEngine? to}) async {
     final track = _grant?.audioTracks.where((track) => track.id == _audioTrackId).firstOrNull;
     if (track == null || (_grant!.audioTracks.length < 2)) return true;
     try {
-      return await _engine?.selectAudio(languageCode: track.languageCode, label: track.label) ?? false;
+      final engine = to ?? _engine;
+      return await engine?.selectAudio(languageCode: track.languageCode, label: track.label) ?? false;
     } on Exception catch (e, stack) {
       errors.report(e, stack, context: 'player.audio');
       return false;
@@ -266,17 +309,100 @@ final class PlaybackSession extends ChangeNotifier {
     }
   }
 
+  // ---- next token while the video runs ----
+
+  void _planRenewal([Duration? wait]) {
+    _renewal?.cancel();
+    final left = wait ?? _grant!.expiresAt.difference(DateTime.now()) - _renewAhead;
+    _renewal = Timer(left.isNegative ? Duration.zero : left, () => unawaited(_renew()));
+  }
+
+  Future<void> _renew() async {
+    final engine = _engine;
+    if (engine == null || _spare != null) return;
+    final running = engine.state.value;
+    // The old token lasts until the end.
+    if (running.duration - running.position < _renewAhead) return;
+    final PlaybackGrant grant;
+    try {
+      grant = await service.grant(episodeId, sessionId: _grant?.playbackSessionId, cancel: _cancel);
+    } on CancelledException {
+      return;
+    } on ApiException catch (e, stack) {
+      errors.report(e, stack, context: 'player.renew');
+      // A refusal shows when the old token ends and the stream is opened anew.
+      if (e.isTemporary && _ticker != null) _planRenewal(_renewRetry);
+      return;
+    }
+    if (_closed || _engine != engine || _ticker == null) return; // play() asks again after a pause
+    await room?.reserve();
+    if (_closed || _engine != engine) return room?.release();
+    final spare = _createEngine();
+    _spare = spare;
+    try {
+      var at = engine.state.value.position + _swapLead;
+      await spare.open(Uri.parse(grant.manifestUrl), startAt: at);
+      await spare.setMuted(_muted);
+      if (_speed != 1) await spare.setSpeed(_speed);
+      await _applyAudio(to: spare);
+      if (_spare != spare) return;
+      if (engine.state.value.position >= at) {
+        at = engine.state.value.position + const Duration(seconds: 1);
+        await spare.seek(at);
+      }
+      if (_spare == spare) _next = (grant: grant, at: at);
+    } on Object catch (e, stack) {
+      if (_spare != spare) return; // closed while it was loading
+      // The stream goes on with the old token; when that ends, it is opened once more at the same place.
+      errors.report(e, stack, context: 'player.renew');
+      await _dropSpare();
+    }
+  }
+
+  Future<void> _swap() async {
+    final old = _engine;
+    final spare = _spare;
+    final next = _next;
+    if (old == null || spare == null || next == null) return;
+    _spare = null;
+    _next = null;
+    old.state.removeListener(_watchEngine);
+    _engine = spare;
+    _grant = next.grant;
+    spare.state.addListener(_watchEngine);
+    if (_wantsToPlay) await spare.play();
+    await old.pause();
+    if (!_closed) notifyListeners();
+    if (_ticker != null) _planRenewal();
+    // The screen shows the new picture before the old one goes.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await old.close();
+    room?.release();
+  }
+
+  Future<void> _dropSpare() async {
+    final spare = _spare;
+    _spare = null;
+    _next = null;
+    if (spare == null) return;
+    await spare.close();
+    room?.release();
+  }
+
   // ---- progress and stream lease ----
 
   void _startTicker() {
     if (_ticker != null) return;
     unawaited(_heartbeat());
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    _planRenewal();
   }
 
   void _stopTicker() {
     _ticker?.cancel();
     _ticker = null;
+    _renewal?.cancel();
+    _renewal = null;
   }
 
   void _tick() {
@@ -335,6 +461,7 @@ final class PlaybackSession extends ChangeNotifier {
   }
 
   Future<void> _closeEngine() async {
+    await _dropSpare();
     final engine = _engine;
     _engine = null;
     if (engine == null) return;

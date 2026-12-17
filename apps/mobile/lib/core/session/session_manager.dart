@@ -26,12 +26,16 @@ final class SessionStarting extends SessionState {
 }
 
 final class SessionGuest extends SessionState {
-  const SessionGuest(this.guestId, {this.endedBecause});
+  const SessionGuest(this.guestId, {this.endedBecause, this.isSignInUnreadable = false});
 
   final String guestId;
 
   /// Set when an account session ended by itself, for example `refreshTokenReused`: the sign-in page says why.
   final ApiErrorCode? endedBecause;
+
+  /// The key store of the phone gave no answer. Maybe somebody is signed in; nothing was deleted. Ask for
+  /// [SessionManager.readAgain], and say so instead of showing a signed-out app without a word.
+  final bool isSignInUnreadable;
 
   @override
   String get ownerKey => 'g:$guestId';
@@ -87,6 +91,9 @@ final class SessionManager extends ValueNotifier<SessionState> implements ApiCre
   Future<bool>? _renewing;
   Future<void>? _loading;
 
+  /// Keys that could not be read. They are not written either, until a new sign-in replaces them.
+  final _unreadable = <String>{};
+
   /// Reads the stored session or creates a guest session. Safe to call again after a failure.
   Future<void> start() => _starting ??= _start().whenComplete(() => _starting = null);
 
@@ -95,10 +102,35 @@ final class SessionManager extends ValueNotifier<SessionState> implements ApiCre
     if (_account case final account?) {
       value = SessionAccount(userId: account.userId, sessionId: account.sessionId);
     } else if (_guest case final guest? when guest.expiresAt.isAfter(DateTime.now())) {
-      value = SessionGuest(guest.id);
+      value = _asGuest(guest.id);
     } else {
       await _createGuest();
     }
+  }
+
+  SessionGuest _asGuest(String id, {ApiErrorCode? endedBecause}) => SessionGuest(
+    id,
+    endedBecause: endedBecause,
+    isSignInUnreadable: _unreadable.contains(_accountKey),
+  );
+
+  /// After the key store gave no answer: asks once more, when the person wants it and when the app comes back to the
+  /// front. True when it answered.
+  Future<bool> readAgain() async {
+    if (_unreadable.isEmpty) return true;
+    final temporary = _guest;
+    _loading = null;
+    await _load();
+    if (_unreadable.isNotEmpty) {
+      _guest ??= temporary;
+      return false;
+    }
+    if (_guest == null && temporary != null) {
+      _guest = temporary;
+      await secure.write(_guestKey, jsonEncode(temporary.toJson()));
+    }
+    await start();
+    return true;
   }
 
   /// Once, also when several calls start together: a second read could bring back a session that has just been replaced.
@@ -106,12 +138,19 @@ final class SessionManager extends ValueNotifier<SessionState> implements ApiCre
 
   Future<void> _readStored() async {
     await install.id; // drops what an earlier installation left behind
+    _unreadable.clear();
     _account = await _read(_accountKey, _Account.fromJson);
     _guest = await _read(_guestKey, _Guest.fromJson);
   }
 
   Future<T?> _read<T>(String key, T Function(JsonMap json) decode) async {
-    final text = await secure.read(key);
+    final String? text;
+    try {
+      text = await secure.read(key);
+    } on StoreUnreadable {
+      _unreadable.add(key);
+      return null;
+    }
     if (text == null) return null;
     try {
       return decode(asMap(jsonDecode(text)));
@@ -134,8 +173,8 @@ final class SessionManager extends ValueNotifier<SessionState> implements ApiCre
         );
         final guest = _Guest(id: session.id, token: session.token, expiresAt: session.expiresAt);
         _guest = guest;
-        await secure.write(_guestKey, jsonEncode(guest.toJson()));
-        value = SessionGuest(session.id, endedBecause: endedBecause);
+        if (!_unreadable.contains(_guestKey)) await secure.write(_guestKey, jsonEncode(guest.toJson()));
+        value = _asGuest(session.id, endedBecause: endedBecause);
         return true;
       } on ApiException catch (e) {
         if (!e.isTemporary || attempt >= retryDelays.length) {
@@ -150,6 +189,7 @@ final class SessionManager extends ValueNotifier<SessionState> implements ApiCre
   /// Call with the session of every successful sign-in step.
   Future<void> signedIn(AuthSession session) async {
     await _load();
+    _unreadable.clear();
     await _store(session);
     value = SessionAccount(userId: session.userId, sessionId: session.sessionId);
   }
@@ -190,7 +230,7 @@ final class SessionManager extends ValueNotifier<SessionState> implements ApiCre
     _account = null;
     await secure.delete(_accountKey);
     if (_guest case final guest? when guest.expiresAt.isAfter(DateTime.now())) {
-      value = SessionGuest(guest.id, endedBecause: because);
+      value = _asGuest(guest.id, endedBecause: because);
     } else {
       await _createGuest(endedBecause: because);
     }

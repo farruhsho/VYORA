@@ -40,12 +40,36 @@ import { SeoSlugSchema } from './seo';
 export const CatalogLocaleQuerySchema = z.object({ locale: LanguageCodeSchema.optional() });
 export type CatalogLocaleQuery = z.infer<typeof CatalogLocaleQuerySchema>;
 
+/**
+ * Where the main face stands in a key picture, as fractions of its height from the top, in this order. A title, a button or
+ * a sheet never covers it (QUALITY_BAR 4). Unknown parts are left out. No focus at all: the title stands under the picture.
+ */
+export const ImageFocusSchema = z
+  .strictObject({
+    /** Top of the head. */
+    head: z.number().min(0).max(1).optional(),
+    brows: z.number().min(0).max(1).optional(),
+    /** Lower lip. */
+    lips: z.number().min(0).max(1).optional(),
+    chin: z.number().min(0).max(1).optional(),
+  })
+  .refine(
+    ({ head, brows, lips, chin }) => {
+      const known = [head, brows, lips, chin].filter((y) => y !== undefined);
+      return known.length > 0 && known.every((y, index) => index === 0 || y > known[index - 1]!);
+    },
+    { error: 'Give at least one part, from the head down to the chin' },
+  );
+export type ImageFocus = z.infer<typeof ImageFocusSchema>;
+
 export const CatalogImageSchema = z.object({
   url: UrlSchema,
   width: z.int().nullable(),
   height: z.int().nullable(),
   /** `#rrggbb`, painted until the image arrives (FEED-005). */
   dominantColor: z.string().nullable(),
+  /** Null or absent = nobody marked it yet. */
+  focus: ImageFocusSchema.nullable().optional(),
 });
 export type CatalogImage = z.infer<typeof CatalogImageSchema>;
 
@@ -62,6 +86,15 @@ export const CatalogGenreRefSchema = z.object({ slug: SeoSlugSchema, name: z.str
 export type CatalogGenreRef = z.infer<typeof CatalogGenreRefSchema>;
 
 // ---- series ------------------------------------------------------------------------------------
+
+/**
+ * Free episodes of a standard series while nobody has chosen a number (BR-101): at most `cap`, at most `sharePercent` of
+ * the season, and at least one. A short series keeps something to sell. 0 for no episode and for a cap or share of 0.
+ */
+export function defaultFreeEpisodeCount(episodes: number, cap: number, sharePercent: number): number {
+  if (Math.min(episodes, cap, sharePercent) <= 0) return 0;
+  return Math.min(cap, Math.max(1, Math.floor((episodes * sharePercent) / 100)));
+}
 
 /** Chosen by the server, at most two per poster. */
 export const SeriesBadgeSchema = z.enum(['NEW', 'HOT', 'FREE', 'PREMIUM']);

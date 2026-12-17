@@ -241,6 +241,10 @@ export const ReauthRequestSchema = z.discriminatedUnion('method', [
 ]);
 export type ReauthRequest = z.infer<typeof ReauthRequestSchema>;
 
+/**
+ * The server keeps the time of the confirmation with the session (`sessions.authenticated_at`). So there is no new token:
+ * the next request with the old one already counts as confirmed, in the browser and in the app.
+ */
 export const ReauthResultSchema = z.object({ validUntil: IsoDateTimeSchema });
 export type ReauthResult = z.infer<typeof ReauthResultSchema>;
 

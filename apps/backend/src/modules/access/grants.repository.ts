@@ -1,5 +1,6 @@
 import type { UnlockSource } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import type { EpisodeAccessFacts } from '../catalog/catalog.types';
 import type { ViewerContext } from '../users/users.types';
@@ -42,7 +43,7 @@ export class GrantsRepository {
   ): Promise<GrantsOfViewer> {
     const { actor } = viewer;
     if (episodes.length === 0) return { byEpisode: new Map(), planHeight: null };
-    if (actor.kind === 'user') return this.ofUser(actor.userId, viewer.countryCode, episodes, at, tx);
+    if (actor.kind === 'user') return this.ofUser(actor.userId, viewer, episodes, at, tx);
     const byEpisode = new Map<string, EpisodeGrants>();
     if (actor.kind === 'guest') {
       const rows = await (tx ?? this.prisma).guestGrant.findMany({
@@ -60,12 +61,14 @@ export class GrantsRepository {
 
   private async ofUser(
     userId: string,
-    countryCode: string | null,
+    { countryCode, isTest }: ViewerContext,
     episodes: readonly EpisodeAccessFacts[],
     at: Date,
     tx?: Tx,
   ): Promise<GrantsOfViewer> {
     const column = <T>(of: (facts: EpisodeAccessFacts) => T): T[] => episodes.map(of);
+    // Test value opens nothing for a real person (BR-801).
+    const isReal = (row: string) => (isTest ? Prisma.empty : Prisma.sql`AND NOT ${Prisma.raw(row)}.is_test`);
     const rows = await (tx ?? this.prisma).$queryRaw<UserRow[]>`
       WITH wanted AS (
         SELECT * FROM unnest(
@@ -76,9 +79,9 @@ export class GrantsRepository {
           ${column((facts) => facts.premiumEligible)}::boolean[]
         ) AS w(episode_id, series_id, season_id, is_premium_only, is_plan_eligible)
       ), live AS (
-        SELECT plan_id, content_access, early_access, access_until, max_quality_height
-          FROM entitlements
-         WHERE user_id = ${userId}::uuid AND state IN ('ACTIVE', 'GRACE') AND access_until > ${at}
+        SELECT content_access, early_access, access_until, max_quality_height
+          FROM entitlements e
+         WHERE user_id = ${userId}::uuid AND state IN ('ACTIVE', 'GRACE') AND access_until > ${at} ${isReal('e')}
       )
       SELECT w.episode_id AS "episodeId",
              (SELECT max(max_quality_height) FROM live)::int AS "planHeight",
@@ -90,7 +93,7 @@ export class GrantsRepository {
              ad.n > 0 AS "adFound",
              CASE WHEN ad.is_permanent THEN NULL ELSE ad.until END AS "adUntil"
         FROM wanted w
-        LEFT JOIN episode_unlocks u ON u.user_id = ${userId}::uuid AND u.episode_id = w.episode_id
+        LEFT JOIN episode_unlocks u ON u.user_id = ${userId}::uuid AND u.episode_id = w.episode_id ${isReal('u')}
        CROSS JOIN LATERAL (
           SELECT count(*) AS n, bool_or(g.expires_at IS NULL) AS is_permanent, max(g.expires_at) AS until
             FROM access_grants g
@@ -109,18 +112,11 @@ export class GrantsRepository {
           SELECT max(l.access_until) AS until, max(l.access_until) FILTER (WHERE l.early_access) AS early_until
             FROM live l
            WHERE w.is_plan_eligible
-             AND (l.content_access = 'ALL'
-               OR (l.content_access = 'STANDARD' AND NOT w.is_premium_only)
-               OR (l.content_access = 'SELECTED' AND EXISTS (
-                 SELECT 1 FROM plan_content_items i
-                  WHERE i.plan_id = l.plan_id
-                    AND (i.series_id = w.series_id
-                      OR i.genre_id IN (SELECT genre_id FROM series_genres WHERE series_id = w.series_id)
-                      OR i.collection_id IN (SELECT collection_id FROM collection_items WHERE series_id = w.series_id)))))) AS plan
+             AND (l.content_access = 'ALL' OR (l.content_access = 'STANDARD' AND NOT w.is_premium_only))) AS plan
        CROSS JOIN LATERAL (
           SELECT count(*) AS n, bool_or(r.access_expires_at IS NULL) AS is_permanent, max(r.access_expires_at) AS until
             FROM rewarded_unlocks r
-           WHERE r.user_id = ${userId}::uuid AND r.status = 'UNLOCKED'
+           WHERE r.user_id = ${userId}::uuid AND r.status = 'UNLOCKED' ${isReal('r')}
              AND (r.access_expires_at IS NULL OR r.access_expires_at > ${at})
              AND ((r.scope = 'EPISODE' AND r.episode_id = w.episode_id)
                OR (r.scope = 'FILM' AND r.series_id = w.series_id)

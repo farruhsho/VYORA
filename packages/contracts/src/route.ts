@@ -31,8 +31,8 @@ export const RATE_LIMITS = {
   /** Reads and ordinary writes. */
   default: { limit: 300, windowSeconds: 60, keyBy: 'actor' },
   /** New guest sessions: one per device that opens the app for the first time. */
-  guest: { limit: 600, windowSeconds: 900, keyBy: 'ip' },
-  /** Sign-in, registration, token and recovery routes. */
+  guest: { limit: 2000, windowSeconds: 900, keyBy: 'ip' },
+  /** Sign-in, registration, token and recovery routes. Each route has its own counter: sign-ins never use up registrations. */
   auth: { limit: 300, windowSeconds: 900, keyBy: 'ip' },
   /** Routes that send an email or a message to somebody. */
   outbound: { limit: 60, windowSeconds: 3600, keyBy: 'ip' },

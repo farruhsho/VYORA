@@ -27,6 +27,7 @@ import {
   MediaVideoAssetSchema,
   PurgeMediaCdnRequestSchema,
   ReplaceMediaAssetRequestSchema,
+  SetMediaAssetFocusRequestSchema,
   SetMediaEpisodeFileRequestSchema,
   SetMediaEpisodeSourceRequestSchema,
   UpdateMediaLifecycleRequestSchema,
@@ -215,6 +216,18 @@ export const mediaRoutes = defineRoutes('media', {
     body: MediaRightsInputSchema,
     response: MediaRightsRecordSchema,
     audited: true,
+  },
+
+  setAssetFocus: {
+    method: 'PUT',
+    path: '/media/assets/:assetId/focus',
+    auth: { permission: ['content.edit', 'studio.project.edit'] },
+    description: 'Mark where the main face stands in a picture, so that no title covers it',
+    params: idParams('assetId'),
+    body: SetMediaAssetFocusRequestSchema,
+    response: MediaAssetSchema,
+    audited: true,
+    errors: ['INVALID_STATE'],
   },
 
   // ---- episode files ----

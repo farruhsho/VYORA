@@ -13,7 +13,7 @@ Anything that does not serve this sentence waits.
 | Part | In the MVP | Waits, and what opens it |
 |---|---|---|
 | **Viewer** (web, Android) | Guest viewing, sign-up, login, password reset; home, catalogue, categories, search; series page, vertical player with sound and subtitle choice; history, resume, favourites; profile, language, account deletion | Comments, sharing rewards, recommendations by learning: enough viewers to need them. iOS: built in CI, released when somebody can test it on a Mac (R-001) |
-| **Access** | 10 free episodes; 1 verified ad opens 1 episode, 15 a day, in the Android app; coins; Premium by week, month, year; one access decision on the server, behind every stream | Ads on the web: a signed callback from the network has been seen. More plans: Premium has payers and they ask for it. Coins for ads: not planned |
+| **Access** | At most 10 free episodes and at most 60 % of a season; 1 verified ad opens 1 episode, 15 a day, in the Android app; coins; plans Free, Basic, Standard and Premium by month and by year, and plans the owner adds, all inactive until the owner sets prices; one access decision on the server, behind every stream | Ads on the web: a signed callback from the network has been seen. A weekly period: possible, sold when the owner wants it. Plans with hand-picked titles: their lists need versions first. Coins for ads: not planned |
 | **Payments** | Web checkout through Freedom Pay, prices in som, fiscal receipt; verified callbacks, refunds, cancellation, ledger, reconciliation | Finik QR: after the first provider settles real money. Google Play and Apple purchases: adapters ready, live only with a company the stores can pay |
 | **AI studio** (own team only) | Idea to script, characters with a lock, story memory, scenes and shots, image, video, voice, music, edit and render, automatic checks with human approval, poster and trailer, cost before and after each job. One connected provider for each step | More providers: a benchmark shows a gain, or the first one fails. Selling generation: our own series pay first |
 | **Marketing** | Logo and brand kit, posters, trailer, clips cut from episodes, search pages, calendar with approval, links that show where viewers came from | Buying ads, automatic posting, agent roles: LTV/CAC of 1.5 |
@@ -21,7 +21,7 @@ Anything that does not serve this sentence waits.
 | **Languages** | Interface and content in Russian, Kyrgyz and English; Uzbek and Kazakh with market 2 | Others: a country shows viewers |
 | **Content at launch** | One finished series («РАНГ: ПЕПЕЛ», 5 episodes) plus two pilots; one full season before the payments open | Second season: the first keeps its viewers |
 
-**Content is part of the scope.** With 10 free episodes by default, a five-episode series has nothing to sell. Payments need at least one season longer than that, or a lower free count for short series (BR-101 allows it per series).
+**Content is part of the scope.** By the default rule (BR-101) a five-episode series has three free episodes and two to sell. That is enough to test the payment, not to learn who pays: payments need at least one longer season.
 
 ## Two launches, not one
 

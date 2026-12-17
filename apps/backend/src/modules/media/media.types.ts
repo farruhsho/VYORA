@@ -112,7 +112,12 @@ export interface CreateTrackVersion {
 /** Languages a viewer can choose for an episode. */
 export interface PublishedTracks {
   audio: { languageCode: string; kind: AudioTrackKind; isAiVoice: boolean }[];
-  subtitles: { languageCode: string; kind: SubtitleKind; isMachineTranslated: boolean; autoApproved: boolean }[];
+  subtitles: {
+    languageCode: string;
+    kind: SubtitleKind;
+    isMachineTranslated: boolean;
+    autoApproved: boolean;
+  }[];
 }
 export interface TrackTransitionActor {
   userId: string | null;

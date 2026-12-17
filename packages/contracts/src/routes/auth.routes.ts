@@ -103,7 +103,7 @@ export const authRoutes = defineRoutes('auth', {
     response: SignInResultSchema,
     status: 201,
     rateLimit: 'auth',
-    errors: ['SIGN_IN_TICKET_INVALID', 'REGISTRATION_REFUSED', 'FEATURE_DISABLED'],
+    errors: ['SIGN_IN_TICKET_INVALID', 'REGISTRATION_REFUSED', 'REGION_NOT_SERVED', 'FEATURE_DISABLED'],
   },
   mfaChallenge: {
     method: 'POST',

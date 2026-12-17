@@ -165,6 +165,14 @@ export const themes = {
       "ai": "#9C8CFF",
       "aiSubtle": "#221A4D"
     },
+    "chart": {
+      "1": "#338CED",
+      "2": "#E76624",
+      "3": "#00A888",
+      "4": "#D28E05",
+      "5": "#E24D8B",
+      "6": "#0AAC23"
+    },
     "overlay": {
       "hover": "#FFFFFF0F",
       "pressed": "#FFFFFF1A",
@@ -259,6 +267,14 @@ export const themes = {
       "like": "#F2445F",
       "ai": "#4D3BAE",
       "aiSubtle": "#E9E5FF"
+    },
+    "chart": {
+      "1": "#257DE0",
+      "2": "#D95C1A",
+      "3": "#009A80",
+      "4": "#B57A00",
+      "5": "#DC5F94",
+      "6": "#0A7A1A"
     },
     "overlay": {
       "hover": "#0000000A",
@@ -357,6 +373,14 @@ export const cssVar = {
     "like": "var(--vy-feature-like)",
     "ai": "var(--vy-feature-ai)",
     "aiSubtle": "var(--vy-feature-ai-subtle)"
+  },
+  "chart": {
+    "1": "var(--vy-chart-1)",
+    "2": "var(--vy-chart-2)",
+    "3": "var(--vy-chart-3)",
+    "4": "var(--vy-chart-4)",
+    "5": "var(--vy-chart-5)",
+    "6": "var(--vy-chart-6)"
   },
   "overlay": {
     "hover": "var(--vy-overlay-hover)",

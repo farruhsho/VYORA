@@ -77,16 +77,16 @@ export interface NavGroup {
 
 /** The five tabs of the product, in the decided order (NAVIGATION N-D1). */
 export const VIEWER_TABS: readonly NavItem[] = [
-  { href: '/feed', label: 'nav.forYou', icon: House, ready: false },
+  { href: '/feed', label: 'nav.forYou', icon: House, ready: true },
   { href: '/discover', label: 'nav.discover', icon: Compass, ready: true },
   { href: '/rewards', label: 'nav.rewards', icon: Coins, ready: false },
-  { href: '/my-list', label: 'nav.myList', icon: Bookmark, ready: false },
-  { href: '/profile', label: 'nav.profile', icon: UserRound, ready: false },
+  { href: '/my-list', label: 'nav.myList', icon: Bookmark, ready: true },
+  { href: '/profile', label: 'nav.profile', icon: UserRound, ready: true },
 ];
 
 /** Only in the desktop rail. */
 export const VIEWER_EXTRA: readonly NavItem[] = [
-  { href: '/search', label: 'nav.search', icon: Search, ready: false },
+  { href: '/search', label: 'nav.search', icon: Search, ready: true },
   { href: '/notifications', label: 'nav.notifications', icon: Bell, ready: false },
 ];
 export const VIEWER_FOOTER: readonly NavItem[] = [

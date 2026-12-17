@@ -25,7 +25,10 @@ export function QueryProvider({ children }: { children: ReactNode }) {
           queries: {
             staleTime: 30_000,
             gcTime: 10 * 60_000,
-            retry: (failures, error) => failures < 2 && isTransient(error),
+            // Without a network a request fails at once and the screen says so, instead of waiting without a word.
+            networkMode: 'always',
+            refetchOnReconnect: true,
+            retry: (failures, error) => failures < 2 && isTransient(error) && navigator.onLine !== false,
             retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000) * (0.75 + Math.random() / 2),
           },
           // A repeated write needs the same idempotency key. The caller decides, never the library.

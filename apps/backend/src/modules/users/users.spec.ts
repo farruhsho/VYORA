@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { TestApp } from '../../../test/harness';
-import { DAY, HOUR, MINUTE, dateInZone } from '../../kernel/util/time';
+import { DAY, HOUR, MINUTE, addMs, addWorkingDays, dateInZone } from '../../kernel/util/time';
 import { GuestMergeContributors } from '../auth/auth.types';
 import { ProfilesService } from './profiles.service';
 import { UsersService } from './users.service';
@@ -205,9 +205,9 @@ describe('consents and legal documents', () => {
     expect(rows.map((row) => row.granted)).toEqual([true, false]);
   });
 
-  it('asks everybody to accept a new major version, and only the owner of the text publishes it', async () => {
-    const { client } = await app.make.signedIn();
-    const { client: staff } = await app.make.staff('owner');
+  it('asks everybody to accept a new major version 30 days after its publication, and only the owner of the text publishes it', async () => {
+    const { client: before, user } = await app.make.signedIn();
+    const { client: staff, user: owner } = await app.make.staff('owner');
     const document = {
       docType: 'TERMS' as const,
       version: '2.0',
@@ -217,12 +217,18 @@ describe('consents and legal documents', () => {
       effectiveAt: app.clock.now().toISOString(),
     };
     const created = await staff.call(admin.createLegalDocument, { body: document });
-    expect((await client.fail(admin.listLegalDocuments)).status).toBe(403);
-    expect((await client.call(users.getMe)).pendingDocuments).toEqual([]);
-    await staff.call(admin.publishLegalVersion, {
+    expect((await before.fail(admin.listLegalDocuments)).status).toBe(403);
+    expect((await before.call(users.getMe)).pendingDocuments).toEqual([]);
+    const published = await staff.call(admin.publishLegalVersion, {
       body: { docType: 'TERMS', version: '2.0', confirmIrreversible: true },
     });
+    const starts = addMs(app.clock.now(), 30 * DAY).toISOString();
+    expect(published.documents).toMatchObject([{ version: '2.0', effectiveAt: starts }]);
     app.clock.advance(MINUTE);
+    expect((await before.call(users.getMe)).pendingDocuments).toEqual([]);
+    app.clock.advance(30 * DAY);
+    const { client } = await app.make.signIn(user);
+    const { client: staffLater } = await app.make.signIn(owner, {}, true);
     const { pendingDocuments } = await client.call(users.getMe);
     expect(pendingDocuments).toEqual([{ docType: 'TERMS', version: '2.0', blocking: true }]);
     await client.call(users.acceptLegalDocuments, {
@@ -235,9 +241,9 @@ describe('consents and legal documents', () => {
     expect(await app.client().call(users.getLegalDocument, { params: { document: 'terms' } })).toMatchObject({
       version: '2.0',
     });
-    expect((await staff.fail(admin.deleteLegalDocument, { params: { documentId: created.id } })).status).toBe(
-      409,
-    );
+    expect(
+      (await staffLater.fail(admin.deleteLegalDocument, { params: { documentId: created.id } })).status,
+    ).toBe(409);
   });
 });
 
@@ -247,6 +253,10 @@ describe('data export', () => {
     const requested = await client.call(users.requestExport);
     expect(requested.status).toBe('PENDING');
     expect((await client.fail(users.requestExport)).code).toBe('DATA_EXPORT_TOO_SOON');
+    const { requestedAt, dueAt } = await app.prisma.dataRequest.findUniqueOrThrow({
+      where: { id: requested.id },
+    });
+    expect(dueAt).toEqual(addWorkingDays(requestedAt, 7));
     const params = { exportId: requested.id };
     expect((await client.fail(users.getExportDownload, { params })).code).toBe('INVALID_STATE');
 

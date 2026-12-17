@@ -137,6 +137,7 @@ export const UNBOUND_ROUTES = {
     'media.importManifest',
     'media.getAssetLineage',
     'media.replaceAsset',
+    'media.setAssetFocus',
     'media.deleteAsset',
     'media.getStorage',
     'media.updateStorageLifecycle',
@@ -314,4 +315,5 @@ export const UNBOUND_ROUTES = {
   ],
 } as const satisfies Record<`U-${number}`, readonly RouteId[]>;
 
+export type UnboundRouteId = (typeof UNBOUND_ROUTES)[keyof typeof UNBOUND_ROUTES][number];
 export const UNBOUND_ROUTE_IDS: ReadonlySet<string> = new Set(Object.values(UNBOUND_ROUTES).flat());

@@ -1,21 +1,339 @@
-import { Injectable } from '@nestjs/common';
-import type { Tx } from '../../prisma/prisma.service';
-import type { RenderCommand, RenderJobView } from './media.types';
+import { Injectable, Logger } from '@nestjs/common';
+import type { Prisma, RenderJob } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
+import { AppError, notFound } from '../../common/errors/app-error';
+import { PrismaService, type Tx } from '../../prisma/prisma.service';
+import { Clock } from '../../kernel/clock/clock';
+import { ContextService } from '../../kernel/context/request-context';
+import { OutboxService } from '../../kernel/events/outbox.service';
+import { PermanentJobError } from '../../kernel/jobs/job-handler';
+import { JobsService } from '../../kernel/jobs/jobs.service';
+import { MINUTE, SECOND, addMs } from '../../kernel/util/time';
+import { RenderHandlers, type RenderCommand, type RenderJobView, type RenderOutput } from './media.types';
+import { inWorkDirectory } from './work-directory';
 
-/* eslint-disable @typescript-eslint/no-unused-vars -- signatures first, the bodies follow in this package */
-const open = (): never => {
-  throw new Error('Being written');
-};
+const HEARTBEAT_MS = 20 * SECOND;
+/** A worker that was silent for this long is dead. Its job starts again. */
+const WORKER_SILENCE_MS = 3 * MINUTE;
 
-@Injectable()
-export class RenderService {
-  enqueue(tx: Tx, cmd: RenderCommand): Promise<{ renderJobId: string; duplicate: boolean }> {
-    return open();
-  }
-  cancel(tx: Tx, renderJobId: string): Promise<void> {
-    return open();
-  }
-  find(renderJobId: string): Promise<RenderJobView | null> {
-    return open();
+/** The job does not belong to this worker any more: it was cancelled, or another worker took it over. */
+class ClaimLost extends Error {
+  constructor() {
+    super('This worker no longer holds the render job');
+    this.name = 'ClaimLost';
   }
 }
+
+/**
+ * Render jobs: one row per piece of work, one queue job per attempt (ARCHITECTURE section 17). The row is the truth, so
+ * a job that is delivered twice, or a worker that comes back from the dead, changes nothing.
+ */
+@Injectable()
+export class RenderService {
+  private readonly logger = new Logger(RenderService.name);
+  private readonly processId = `${hostname()}:${process.pid}`.slice(0, 80);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clock: Clock,
+    private readonly context: ContextService,
+    private readonly jobs: JobsService,
+    private readonly outbox: OutboxService,
+    private readonly handlers: RenderHandlers,
+  ) {}
+
+  /** Equal work runs once. Work that failed or was cancelled starts again in the same row. */
+  async enqueue(tx: Tx, cmd: RenderCommand): Promise<{ renderJobId: string; duplicate: boolean }> {
+    const idempotencyKey = `${cmd.kind}:${cmd.targetId}:${cmd.inputHash}`;
+    const actor = this.context.peek()?.actor;
+    const queuedAt = this.clock.now();
+    const requestedById = actor?.kind === 'user' ? actor.userId : null;
+    const { count } = await tx.renderJob.createMany({
+      data: {
+        kind: cmd.kind,
+        status: 'QUEUED',
+        priority: cmd.priority,
+        idempotencyKey,
+        projectId: cmd.projectId ?? null,
+        episodeId: cmd.episodeId ?? null,
+        videoAssetId: cmd.videoAssetId ?? null,
+        localizationJobId: cmd.localizationJobId ?? null,
+        stageRunId: cmd.stageRunId ?? null,
+        params: cmd.params,
+        inputHash: cmd.inputHash,
+        requestedById,
+        queuedAt,
+        createdAt: queuedAt,
+      },
+      skipDuplicates: true,
+    });
+    await tx.$queryRaw`SELECT id FROM render_jobs WHERE idempotency_key = ${idempotencyKey} FOR UPDATE`;
+    const job = await tx.renderJob.findUniqueOrThrow({ where: { idempotencyKey } });
+    if (count > 0) {
+      await this.send(tx, job);
+      return { renderJobId: job.id, duplicate: false };
+    }
+    if (job.status !== 'FAILED' && job.status !== 'CANCELLED')
+      return { renderJobId: job.id, duplicate: true };
+    const again = await tx.renderJob.update({
+      where: { id: job.id },
+      data: {
+        status: 'QUEUED',
+        attempts: 0,
+        progressPct: 0,
+        workerId: null,
+        errorCode: null,
+        errorMessage: null,
+        cancelRequestedAt: null,
+        cancelRequestedById: null,
+        startedAt: null,
+        finishedAt: null,
+        requestedById,
+        // Part of the id of the queue job, so it must differ from the first round.
+        queuedAt: new Date(Math.max(queuedAt.getTime(), job.queuedAt.getTime() + 1)),
+      },
+    });
+    await this.send(tx, again);
+    return { renderJobId: job.id, duplicate: false };
+  }
+
+  /** A waiting job ends now. A running one is told to stop, which takes some seconds. */
+  async cancel(tx: Tx, renderJobId: string): Promise<void> {
+    const job = await this.lock(tx, renderJobId);
+    if (!job) throw notFound('render_job');
+    if (job.status === 'CANCELLED' || job.cancelRequestedAt) return;
+    if (job.status !== 'QUEUED' && job.status !== 'RUNNING') {
+      throw new AppError('INVALID_STATE', { currentState: job.status });
+    }
+    const actor = this.context.peek()?.actor;
+    const cancelled = await tx.renderJob.update({
+      where: { id: renderJobId },
+      data: {
+        cancelRequestedAt: this.clock.now(),
+        cancelRequestedById: actor?.kind === 'user' ? actor.userId : null,
+      },
+    });
+    if (job.status === 'QUEUED') await this.end(tx, cancelled, 'CANCELLED', CANCELLED);
+  }
+
+  async find(renderJobId: string): Promise<RenderJobView | null> {
+    const job = await this.prisma.renderJob.findUnique({ where: { id: renderJobId } });
+    return job && viewOf(job);
+  }
+
+  /** One attempt, for the queue `media.render`. */
+  async run(renderJobId: string, signal: AbortSignal): Promise<void> {
+    const job = await this.claim(renderJobId);
+    if (!job) return;
+    const startedAt = process.hrtime.bigint();
+    const stopped = new AbortController();
+    const heartbeat = setInterval(() => {
+      this.beat(job).catch((error: unknown) => stopped.abort(error));
+    }, HEARTBEAT_MS);
+    const seconds = () => Math.ceil(Number(process.hrtime.bigint() - startedAt) / 1e9);
+    try {
+      await inWorkDirectory(async (directory) => {
+        const handler = this.handlers.get(job.kind);
+        if (!handler) throw new PermanentJobError('NO_HANDLER', `Nothing renders ${job.kind}`);
+        const result = await handler.run({
+          job: viewOf(job),
+          directory,
+          signal: AbortSignal.any([signal, stopped.signal]),
+          progress: (percent) => this.beat(job, percent),
+        });
+        await this.prisma.inTransaction(
+          async (tx) => {
+            await this.requireClaim(tx, job);
+            await result.commit(tx);
+            await this.end(tx, job, 'SUCCEEDED', null, {
+              outputs: result.outputs ?? [],
+              computeSeconds: seconds(),
+            });
+          },
+          { timeoutMs: 30_000 },
+        );
+      });
+    } catch (error) {
+      await this.failed(job, stopped.signal.aborted ? stopped.signal.reason : error, seconds());
+    } finally {
+      clearInterval(heartbeat);
+    }
+  }
+
+  /** Jobs whose worker died. Returns how many were taken from it. */
+  async recover(): Promise<number> {
+    const before = addMs(this.clock.now(), -WORKER_SILENCE_MS);
+    const silent = await this.prisma.renderJob.findMany({
+      where: { status: 'RUNNING', updatedAt: { lt: before } },
+      select: { id: true },
+      take: 100,
+    });
+    let recovered = 0;
+    for (const { id } of silent) {
+      await this.prisma.inTransaction(async (tx) => {
+        const job = await this.lock(tx, id);
+        if (job?.status !== 'RUNNING' || job.updatedAt >= before) return;
+        recovered += 1;
+        this.logger.warn({ renderJobId: id, attempts: job.attempts }, 'The worker of a render job is gone');
+        await this.retryOrEnd(
+          tx,
+          job,
+          { code: 'WORKER_LOST', message: 'The worker stopped in the middle' },
+          true,
+        );
+      });
+    }
+    return recovered;
+  }
+
+  private async claim(id: string): Promise<RenderJob | null> {
+    const now = this.clock.now();
+    const workerId = `${this.processId}:${randomUUID()}`;
+    const { count } = await this.prisma.renderJob.updateMany({
+      where: { id, status: 'QUEUED' },
+      data: {
+        status: 'RUNNING',
+        attempts: { increment: 1 },
+        workerId,
+        startedAt: now,
+        progressPct: 0,
+        updatedAt: now,
+      },
+    });
+    return count === 0 ? null : this.prisma.renderJob.findUnique({ where: { id, workerId } });
+  }
+
+  /** Says that this worker is alive, and learns whether it should go on. */
+  private async beat(job: RenderJob, percent?: number): Promise<void> {
+    const { count } = await this.prisma.renderJob.updateMany({
+      where: { id: job.id, status: 'RUNNING', workerId: job.workerId, cancelRequestedAt: null },
+      data: {
+        updatedAt: this.clock.now(),
+        ...(percent === undefined ? {} : { progressPct: Math.min(99, Math.max(0, Math.round(percent))) }),
+      },
+    });
+    if (count === 0) throw new ClaimLost();
+  }
+
+  private async requireClaim(tx: Tx, job: RenderJob): Promise<void> {
+    const current = await this.lock(tx, job.id);
+    const isMine =
+      current?.status === 'RUNNING' && current.workerId === job.workerId && !current.cancelRequestedAt;
+    if (!isMine) throw new ClaimLost();
+  }
+
+  private async failed(job: RenderJob, error: unknown, computeSeconds: number): Promise<void> {
+    const failure = describe(error);
+    await this.prisma.inTransaction(async (tx) => {
+      const current = await this.lock(tx, job.id);
+      // Somebody else continues this job. Nothing that this worker made is visible.
+      if (current?.status !== 'RUNNING' || current.workerId !== job.workerId) return;
+      const mayRetry = !(error instanceof PermanentJobError);
+      await this.retryOrEnd(tx, current, failure, mayRetry, computeSeconds);
+    });
+    if (!(error instanceof ClaimLost)) {
+      this.logger.error(
+        { err: error, renderJobId: job.id, kind: job.kind, attempt: job.attempts },
+        'A render job failed',
+      );
+    }
+  }
+
+  private async retryOrEnd(
+    tx: Tx,
+    job: RenderJob,
+    failure: { code: string; message: string },
+    mayRetry: boolean,
+    computeSeconds?: number,
+  ): Promise<void> {
+    if (job.cancelRequestedAt) {
+      await this.end(tx, job, 'CANCELLED', CANCELLED, { computeSeconds });
+    } else if (!mayRetry || job.attempts >= job.maxAttempts) {
+      await this.end(tx, job, 'FAILED', failure, { computeSeconds });
+    } else {
+      const waiting = await tx.renderJob.update({
+        where: { id: job.id },
+        data: {
+          status: 'QUEUED',
+          workerId: null,
+          progressPct: 0,
+          errorCode: failure.code,
+          errorMessage: failure.message,
+        },
+      });
+      await this.send(tx, waiting);
+    }
+  }
+
+  private async end(
+    tx: Tx,
+    job: RenderJob,
+    status: 'SUCCEEDED' | 'FAILED' | 'CANCELLED',
+    failure: { code: string; message: string } | null,
+    done: { outputs?: RenderOutput[]; computeSeconds?: number | undefined } = {},
+  ): Promise<void> {
+    if (failure) await this.handlers.get(job.kind)?.failed?.(tx, viewOf(job), failure);
+    const { outputs, computeSeconds } = done;
+    await tx.renderJob.update({
+      where: { id: job.id },
+      data: {
+        status,
+        finishedAt: this.clock.now(),
+        errorCode: failure?.code ?? null,
+        errorMessage: failure?.message ?? null,
+        ...(status === 'SUCCEEDED' ? { progressPct: 100 } : {}),
+        ...(outputs ? { outputs: outputs as unknown as Prisma.InputJsonArray } : {}),
+        ...(computeSeconds === undefined ? {} : { computeSeconds }),
+      },
+    });
+    await this.outbox.publish(tx, 'render.finished', {
+      renderJobId: job.id,
+      status,
+      stageRunId: job.stageRunId,
+      localizationJobId: job.localizationJobId,
+    });
+  }
+
+  private async send(tx: Tx, job: RenderJob): Promise<void> {
+    await this.jobs.enqueue(
+      'media.render',
+      { renderJobId: job.id },
+      {
+        tx,
+        priority: job.priority,
+        dedupeKey: `${job.id}:${job.queuedAt.getTime()}:${job.attempts + 1}`,
+      },
+    );
+  }
+
+  private async lock(tx: Tx, id: string): Promise<RenderJob | null> {
+    await tx.$queryRaw`SELECT id FROM render_jobs WHERE id = ${id}::uuid FOR UPDATE`;
+    return tx.renderJob.findUnique({ where: { id } });
+  }
+}
+
+const CANCELLED = { code: 'CANCELLED', message: 'The job was cancelled' };
+
+function describe(error: unknown): { code: string; message: string } {
+  if (!(error instanceof Error)) return { code: 'ERROR', message: String(error).slice(0, 2000) };
+  const code = error instanceof PermanentJobError || error instanceof AppError ? error.code : error.name;
+  // Paths of the work directory say nothing to the person who reads this.
+  const message = error.message.replace(/\S*[\\/]media-[A-Za-z0-9]{6}[\\/]/g, '');
+  return { code: code.slice(0, 64), message: message.slice(0, 2000) };
+}
+
+const viewOf = (job: RenderJob): RenderJobView => ({
+  id: job.id,
+  kind: job.kind,
+  status: job.status,
+  episodeId: job.episodeId,
+  projectId: job.projectId,
+  videoAssetId: job.videoAssetId,
+  stageRunId: job.stageRunId,
+  localizationJobId: job.localizationJobId,
+  params: job.params as Prisma.JsonObject,
+  outputs: (job.outputs ?? []) as unknown as RenderOutput[],
+  errorCode: job.errorCode,
+  errorMessage: job.errorMessage,
+});

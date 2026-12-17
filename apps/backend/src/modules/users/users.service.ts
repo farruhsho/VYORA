@@ -8,10 +8,11 @@ import type { Actor } from '../../kernel/context/actor';
 import { ContextService } from '../../kernel/context/request-context';
 import { SettingsService } from '../../kernel/settings/settings.service';
 import { DAY, addMs, dateInZone } from '../../kernel/util/time';
+import { knowsTimeZone } from '../../kernel/util/time-zone';
 import { AccountsService } from '../auth/accounts.service';
 import { ConsentsService } from './consents.service';
 import { effectiveAge, ratingLimit } from './effective-age';
-import { knowsTimeZone, nextMidnight, requireTimeZone } from './time-zones';
+import { nextMidnight, requireTimeZone } from './time-zones';
 import type { ViewerContext } from './users.types';
 
 const TTL_SECONDS = 30;

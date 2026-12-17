@@ -26,5 +26,17 @@
   "errorNotFound": "ملف الفيديو غير متاح.",
   "streamLimitTitle": "أنت تشاهد على أجهزة أخرى",
   "streamLimitBody": "أوقف المشاهدة هناك للمتابعة هنا.",
-  "stopOthers": "إيقاف الأجهزة الأخرى"
+  "stopOthers": "إيقاف الأجهزة الأخرى",
+  "replay": "شاهد مجددًا",
+  "trailer": "الإعلان",
+  "position": "الحلقة {n, number} من {total, number}",
+  "playNext": "شغّل الآن",
+  "filmEnd": "النهاية",
+  "seriesEnd": "كانت هذه آخر حلقة",
+  "seriesDone": "اكتملت القصة.",
+  "seriesGoesOn": "مزيد من الحلقات في الطريق.",
+  "moreStories": "ابحث عن قصة أخرى",
+  "fullScreen": "ملء الشاشة",
+  "leaveFullScreen": "الخروج من ملء الشاشة",
+  "nowPlaying": "{title}، الحلقة {n, number}"
 }

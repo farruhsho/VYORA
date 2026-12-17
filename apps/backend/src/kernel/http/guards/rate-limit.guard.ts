@@ -1,8 +1,7 @@
-import { RATE_LIMITS } from '@platform/contracts';
+import { COOKIES, RATE_LIMITS, WEB_SERVER_TOKEN_HEADER, type RouteDef } from '@platform/contracts';
 import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { COOKIES } from '@platform/contracts';
 import { AppError } from '../../../common/errors/app-error';
 import { AppConfig } from '../../../config/app-config.service';
 import { actorKey } from '../../context/actor';
@@ -20,7 +19,8 @@ import { routeOf } from './actor.guard';
  *
  * The limit over all routes counts per person or guest, and per address only for callers nobody knows: a mobile network
  * puts thousands of viewers behind one address. Guests cannot be made without end, because their creation is limited by
- * address. Callbacks of providers have only the limit of their class: they arrive in bursts from a few addresses.
+ * address. Callbacks of providers have only the limit of their class: they arrive in bursts from a few addresses. Our own
+ * web server has none for public pages: it renders them for all visitors, and the edge limits those.
  */
 @Injectable()
 export class RateLimitGuard implements CanActivate {
@@ -37,6 +37,7 @@ export class RateLimitGuard implements CanActivate {
   async canActivate(execution: ExecutionContext): Promise<boolean> {
     const route = routeOf(this.reflector, execution);
     if (!route) return true;
+    if (this.isPublicPage(route, execution.switchToHttp().getRequest<Request>())) return true;
     const { actor, ipHash } = this.context.get();
     const ip = `ip:${ipHash ?? 'unknown'}`;
     const ttlSeconds = Math.ceil(this.config.get('THROTTLE_TTL_MS') / 1000);
@@ -63,6 +64,13 @@ export class RateLimitGuard implements CanActivate {
       signals: { scope, limit, windowSeconds },
     });
     throw new AppError('RATE_LIMITED', { retryAfterSeconds: result.retryAfterSeconds });
+  }
+
+  private isPublicPage(route: RouteDef, req: Request): boolean {
+    const expected = this.config.get('WEB_SERVER_TOKEN');
+    if (expected === undefined || route.auth !== 'public' || route.method !== 'GET') return false;
+    const sent = req.headers[WEB_SERVER_TOKEN_HEADER.toLowerCase()];
+    return typeof sent === 'string' && this.crypto.safeEqual(sent, expected);
   }
 
   /**

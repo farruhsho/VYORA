@@ -1,15 +1,14 @@
 # DASTOVIA brand identity and design system
 
 **Status:** v0.1 draft, 2026-12-16. Owner: Lead Product Designer.
-**The name is provisional.** NAMING.md found a live film-and-series streaming site trading as "DASTOVIA" on vyora.tv. The founder decides the final name. Everything in this document except §4 (logo) and §10 (app icon) is name-agnostic: colors, type, tokens and motion survive a rename unchanged.
+**Name and logo are decided** (D-015, D-016, 2026-12-16): DASTOVIA, in the direction "Monument". The final files are in `brand/final/svg/` and `brand/final/app-icon/`. §4 (logo) and §10 (app icon) below describe the earlier draft for the old name and are kept as history only; do not build from them. Colors, type, tokens and motion are valid unchanged.
 
 | Asset | Path |
 |---|---|
 | Tokens (source of truth) | `packages/design-tokens/tokens.json`, built to `dist/` (CSS, Tailwind v4, TS, Dart) |
-| Contrast report (generated) | `packages/design-tokens/dist/contrast-report.md` (76/76 pairs pass) |
-| Wordmark, dark background / light background | `docs/design/logo/vyora-wordmark.svg` / `dastovia-wordmark-light.svg` |
-| Symbol | `docs/design/logo/vyora-symbol.svg` |
-| App icon master (1024) | `docs/design/logo/app-icon.svg` |
+| Contrast report (generated) | `packages/design-tokens/dist/contrast-report.md` (all pairs pass, the build fails otherwise) |
+| Wordmark, main logo, symbol, monogram, Cyrillic wordmark | `brand/final/svg/{wordmark,main,symbol,monogram,wordmark-cyrillic}/` |
+| App icons | `brand/final/app-icon/` |
 | Name research | `docs/design/NAMING.md` |
 
 Claims about third-party products carry a source URL (see §13). Anything else is marked "UNVERIFIED (model knowledge)".
@@ -68,6 +67,8 @@ Brand line: **Stories Without Limits.** Supporting lines (EN, to be localized, n
 - Write the brand in copy as **DASTOVIA** (matching the founder brief) until the name is final.
 
 ## 4. Logo
+
+**Superseded** by `brand/final/` (D-015, D-016). This section is the draft for the old name.
 
 ### 4.1 Concept: "The Vertical Cut"
 - **Symbol:** a play triangle turned 90° so it points **down** (the vertical feed: the story continues below), split by a vertical **seam**. The seam reads three ways: a film cut, the 9:16 axis, and light escaping between two halves. The silhouette is also a **V**.

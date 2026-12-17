@@ -22,3 +22,17 @@ export function organization(): Thing {
     slogan: SITE.tagline,
   };
 }
+
+/** The way to a page. `items` are localized paths, from the top down; the page itself has none. */
+export function breadcrumbList(items: readonly { label: string; href?: string }[]): Thing {
+  const origin = siteOrigin();
+  return {
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((item, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: item.label,
+      item: item.href && `${origin}${item.href}`,
+    })),
+  };
+}

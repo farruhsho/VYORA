@@ -1,24 +1,93 @@
-import type { CompleteUploadRequest, CreateUploadRequest, UploadSession } from '@platform/contracts';
+import type {
+  CompleteUploadRequest,
+  CreateUploadRequest,
+  MediaRightsInput,
+  PermissionName,
+  RightsType,
+  UploadSession,
+} from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
-import type { MediaKind } from '@prisma/client';
+import type { MediaAsset, MediaKind } from '@prisma/client';
+import { AppError, notFound } from '../../common/errors/app-error';
+import { AppConfig } from '../../config/app-config.service';
+import { PrismaService, type Tx } from '../../prisma/prisma.service';
+import { Clock } from '../../kernel/clock/clock';
 import type { UserActor } from '../../kernel/context/actor';
-import type { Tx } from '../../prisma/prisma.service';
-import type { ImageView, MediaAssetView } from './media.types';
+import { CryptoService } from '../../kernel/crypto/crypto.service';
+import { SafeHttpClient } from '../../kernel/http-client/safe-http.client';
+import { JobsService } from '../../kernel/jobs/jobs.service';
+import { PortsService } from '../../kernel/ports/ports';
+import { StorageService, type ObjectRef } from '../../kernel/storage/storage.service';
+import { MINUTE } from '../../kernel/util/time';
+import { SNIFF_BYTES, detectType } from './ffmpeg/sniff';
+import { ASSET_RIGHTS, type AssetRightsPort, type ImageView, type MediaAssetView } from './media.types';
+import { FileAccessService } from './upload/file-access.service';
+import { IntakeService, objectOf, pictureObject } from './upload/intake.service';
+import { UploadsService } from './upload/uploads.service';
+import { EMPTY_REPORT, readReport, writeReport, type StoredFacts } from './upload/validation';
 
-/* eslint-disable @typescript-eslint/no-unused-vars -- signatures first, the bodies follow in this package */
-const open = (): never => {
-  throw new Error('Being written');
+/** Files of an episode that are made from a cut. They come and go with it. */
+export const ROLES_OF_CUT = ['SPRITE_SHEET', 'THUMBNAIL_VTT', 'PREVIEW_CLIP'] as const;
+
+/** Largest generated file per kind, and the types a provider may answer with. */
+const GENERATED: Readonly<
+  Record<'VIDEO' | 'AUDIO' | 'IMAGE', { maxBytes: number; types: readonly string[] }>
+> = {
+  VIDEO: { maxBytes: 5 * 1024 ** 3, types: ['video/mp4', 'video/quicktime'] },
+  AUDIO: {
+    maxBytes: 512 * 1024 ** 2,
+    types: ['audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/flac'],
+  },
+  IMAGE: { maxBytes: 50 * 1024 ** 2, types: ['image/png', 'image/jpeg', 'image/webp', 'image/avif'] },
 };
+const IMPORT_TIMEOUT_MS = 9 * MINUTE;
+const OWN_WORK: MediaRightsInput = { rightsType: 'ORIGINAL_AI', territories: [] };
+
+/** A file that our own pipeline made from files that were already checked. */
+export interface DerivedFile {
+  kind: MediaKind;
+  ref: ObjectRef;
+  mimeType: string;
+  sha256: string;
+  sizeBytes: number;
+  durationMs?: number;
+  width?: number;
+  height?: number;
+  facts?: StoredFacts;
+}
 
 @Injectable()
 export class MediaAssetsService {
+  /** Pictures that are known to be public. They are never withdrawn one by one, so the answer stays true. */
+  private readonly published = new Set<string>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: AppConfig,
+    private readonly clock: Clock,
+    private readonly crypto: CryptoService,
+    private readonly storage: StorageService,
+    private readonly jobs: JobsService,
+    private readonly http: SafeHttpClient,
+    private readonly ports: PortsService,
+    private readonly uploads: UploadsService,
+    private readonly intake: IntakeService,
+    private readonly access: FileAccessService,
+  ) {}
+
   createUpload(actor: UserActor, req: CreateUploadRequest): Promise<UploadSession> {
-    return open();
+    return this.uploads.create(actor, req);
   }
+
   completeUpload(actor: UserActor, uploadId: string, parts: CompleteUploadRequest): Promise<void> {
-    return open();
+    return this.uploads.complete(actor, uploadId, parts);
   }
-  importGenerated(cmd: {
+
+  /**
+   * A result of a model: from the address the provider gave, or as bytes. It passes the same checks as an upload before
+   * this returns. UPLOAD_REJECTED names the cause when it does not.
+   */
+  async importGenerated(cmd: {
     url?: string;
     bytes?: Buffer;
     allowedHosts: readonly string[];
@@ -26,20 +95,264 @@ export class MediaAssetsService {
     projectId: string | null;
     isTest: boolean;
   }): Promise<MediaAssetView> {
-    return open();
+    const { url, bytes, allowedHosts, kind, projectId, isTest } = cmd;
+    if (kind !== 'VIDEO' && kind !== 'AUDIO' && kind !== 'IMAGE')
+      throw new Error(`Models do not make ${kind} files`);
+    if ((url === undefined) === (bytes === undefined))
+      throw new Error('A generated file has an address or bytes');
+    const id = this.crypto.newId();
+    const ref: ObjectRef = { bucket: 'quarantine', key: `g/${id}` };
+    const { maxBytes, types } = GENERATED[kind];
+    let stored: { sizeBytes: number; contentType: string };
+    if (url !== undefined) {
+      stored = await this.http.download(url, ref, {
+        allowedHosts,
+        timeoutMs: IMPORT_TIMEOUT_MS,
+        maxBytes,
+        contentTypes: types,
+      });
+    } else {
+      const contentType = typeOfBytes(bytes!, types);
+      stored = { ...(await this.storage.put(ref, bytes!, { contentType })), contentType };
+    }
+    await this.prisma.inTransaction(async (tx) => {
+      await tx.mediaAsset.create({
+        data: {
+          id,
+          kind,
+          status: 'UPLOADED',
+          storageDriver: this.driver,
+          bucket: ref.bucket,
+          objectKey: ref.key,
+          mimeType: stored.contentType,
+          sizeBytes: stored.sizeBytes,
+          projectId,
+          rightsType: OWN_WORK.rightsType,
+          isTest,
+          createdAt: this.clock.now(),
+        },
+      });
+      await this.rights.record(tx, id, OWN_WORK, null);
+    });
+    await this.intake.process(id, { isLastAttempt: true, signal: AbortSignal.timeout(IMPORT_TIMEOUT_MS) });
+    const asset = await this.prisma.mediaAsset.findUniqueOrThrow({ where: { id } });
+    return viewOf(requireUsable(asset));
   }
+
   /** FILE_QUARANTINED when the file is not READY. */
-  requireReady(assetId: string, tx?: Tx): Promise<MediaAssetView> {
-    return open();
+  async requireReady(assetId: string, tx?: Tx): Promise<MediaAssetView> {
+    const asset = await (tx ?? this.prisma).mediaAsset.findFirst({ where: { id: assetId, deletedAt: null } });
+    if (!asset) throw notFound('asset');
+    if (asset.status !== 'READY') throw new AppError('FILE_QUARANTINED');
+    return viewOf(asset);
   }
-  views(assetIds: readonly string[]): Promise<Map<string, MediaAssetView>> {
-    return open();
+
+  async views(assetIds: readonly string[]): Promise<Map<string, MediaAssetView>> {
+    const rows = await this.prisma.mediaAsset.findMany({
+      where: { id: { in: [...assetIds] }, deletedAt: null },
+    });
+    return new Map(rows.map((row) => [row.id, viewOf(row)]));
   }
-  signedReadUrl(assetId: string, ttlSeconds: number): Promise<string> {
-    return open();
+
+  async signedReadUrl(assetId: string, ttlSeconds: number): Promise<string> {
+    const asset = await this.prisma.mediaAsset.findFirst({ where: { id: assetId, deletedAt: null } });
+    if (!asset) throw notFound('asset');
+    if (asset.status !== 'READY') throw new AppError('FILE_QUARANTINED');
+    return this.storage.presignDownload(objectOf(asset), { ttlSeconds });
   }
+
   /** Pictures for viewers (poster, cover): stable addresses. Unknown, deleted and unfinished files are missing. */
-  images(assetIds: readonly string[], maxWidth?: number): Promise<Map<string, ImageView>> {
-    return open();
+  async images(assetIds: readonly string[], maxWidth = 720): Promise<Map<string, ImageView>> {
+    if (assetIds.length === 0) return new Map();
+    const rows = await this.prisma.mediaAsset.findMany({
+      where: { id: { in: [...assetIds] }, kind: 'IMAGE', status: 'READY', deletedAt: null },
+      select: { id: true, validationReport: true },
+    });
+    const views = await Promise.all(
+      rows.map(async (row): Promise<[string, ImageView] | null> => {
+        const { pictures = [], dominantColor = null } = readReport(row.validationReport).facts;
+        const picture = pictures.find(({ width }) => width >= maxWidth) ?? pictures.at(-1);
+        if (!picture) return null;
+        await this.publish(row.id, picture.width);
+        const url = `${this.config.get('PUBLIC_MEDIA_URL')}/public/${pictureObject('public', row.id, picture.width).key}`;
+        return [row.id, { url, ...picture, dominantColor }];
+      }),
+    );
+    return new Map(views.filter((view) => view !== null));
   }
+
+  /** The file, when this person may reach it. NOT_FOUND otherwise. */
+  async requireAccess(
+    actor: UserActor,
+    assetId: string,
+    permissions: readonly PermissionName[],
+  ): Promise<MediaAssetView> {
+    return viewOf(await this.access.require(actor, assetId, permissions));
+  }
+
+  /** `rights` owns the record, this module the short copy of its type in the list of files. */
+  async setRightsType(tx: Tx, assetId: string, rightsType: RightsType): Promise<void> {
+    await tx.mediaAsset.update({ where: { id: assetId }, data: { rightsType, updatedAt: this.clock.now() } });
+  }
+
+  /** How people call these files: the name they were uploaded with. */
+  async names(assetIds: readonly string[]): Promise<Map<string, string>> {
+    const rows = await this.prisma.mediaAsset.findMany({
+      where: { id: { in: [...assetIds] }, originalFilename: { not: null } },
+      select: { id: true, originalFilename: true },
+    });
+    return new Map(rows.map(({ id, originalFilename }) => [id, originalFilename!]));
+  }
+
+  /** Every file an episode needs: the source of the current cut, the sources of its tracks, its poster and stems. */
+  async ofEpisode(episodeId: string): Promise<string[]> {
+    const episode = await this.prisma.episode.findUnique({
+      where: { id: episodeId },
+      select: { currentVideoAsset: { select: { sourceAssetId: true, contentHash: true } } },
+    });
+    const cut = episode?.currentVideoAsset;
+    const tracks = {
+      where: {
+        episodeId,
+        state: { notIn: ['SUPERSEDED' as const, 'QC_FAILED' as const] },
+        videoAsset: { contentHash: cut?.contentHash ?? '' },
+      },
+    };
+    const [files, audio, subtitles] = await Promise.all([
+      this.prisma.episodeAsset.findMany({ where: { episodeId, isCurrent: true }, select: { assetId: true } }),
+      this.prisma.audioTrack.findMany({ ...tracks, select: { sourceAssetId: true } }),
+      this.prisma.subtitleTrack.findMany({ ...tracks, select: { assetId: true } }),
+    ]);
+    const ids = [
+      cut?.sourceAssetId,
+      ...files.map(({ assetId }) => assetId),
+      ...audio.map(({ sourceAssetId }) => sourceAssetId),
+      ...subtitles.map(({ assetId }) => assetId),
+    ];
+    return [...new Set(ids.filter((id) => id !== null && id !== undefined))];
+  }
+
+  /**
+   * Row for a file that a render job made from `source`. It has the rights of its source, because it contains nothing
+   * else.
+   */
+  async addDerived(
+    tx: Tx,
+    source: { id: string; projectId: string | null; isTest: boolean },
+    file: DerivedFile,
+  ): Promise<string> {
+    const known = await tx.mediaAsset.findUnique({
+      where: { bucket_objectKey: { bucket: file.ref.bucket, objectKey: file.ref.key } },
+      select: { id: true },
+    });
+    if (known) return known.id;
+    const rights = await this.rights.ofAsset(source.id);
+    const id = this.crypto.newId();
+    await tx.mediaAsset.create({
+      data: {
+        id,
+        kind: file.kind,
+        status: 'READY',
+        storageDriver: this.driver,
+        bucket: file.ref.bucket,
+        objectKey: file.ref.key,
+        contentSha256: file.sha256,
+        mimeType: file.mimeType,
+        sizeBytes: file.sizeBytes,
+        durationMs: file.durationMs ?? null,
+        width: file.width ?? null,
+        height: file.height ?? null,
+        projectId: source.projectId,
+        rightsType: rights?.rightsType ?? 'UNKNOWN',
+        scanStatus: 'NOT_SCANNED',
+        validationReport: writeReport({ ...EMPTY_REPORT, facts: file.facts ?? {} }),
+        isTest: source.isTest,
+        createdAt: this.clock.now(),
+      },
+    });
+    if (rights && rights.rightsType !== 'UNKNOWN') {
+      const { rightsType, licensor, licenseRef, territories, startsAt, endsAt, documentAssetId } = rights;
+      await this.rights.record(
+        tx,
+        id,
+        {
+          rightsType,
+          territories,
+          ...(licensor === null ? {} : { licensor }),
+          ...(licenseRef === null ? {} : { licenseRef }),
+          ...(startsAt === null ? {} : { startsAt }),
+          ...(endsAt === null ? {} : { endsAt }),
+          ...(documentAssetId === null ? {} : { documentAssetId }),
+        },
+        null,
+      );
+    }
+    return id;
+  }
+
+  /** Takes a file away for good, with every package made from it. For takedowns and deleted files. */
+  async remove(tx: Tx, assetId: string): Promise<void> {
+    const made = await tx.episodeAsset.findMany({
+      where: { role: { in: [...ROLES_OF_CUT] }, videoAsset: { sourceAssetId: assetId } },
+      select: { assetId: true },
+    });
+    const now = this.clock.now();
+    for (const id of new Set([assetId, ...made.map((file) => file.assetId)])) {
+      const { count } = await tx.mediaAsset.updateMany({
+        where: { id, status: { not: 'DELETED' } },
+        data: { status: 'DELETED', deletedAt: now, updatedAt: now },
+      });
+      if (count > 0) await this.jobs.enqueue('media.purge', { assetId: id }, { tx, dedupeKey: id });
+    }
+  }
+
+  /** Copies a small picture to the public bucket, the first time somebody is going to see it. */
+  private async publish(assetId: string, width: number): Promise<void> {
+    const target = pictureObject('public', assetId, width);
+    if (this.published.has(target.key)) return;
+    if (!(await this.storage.head(target)))
+      await this.storage.copy(pictureObject('private', assetId, width), target);
+    if (this.published.size >= 50_000) this.published.clear();
+    this.published.add(target.key);
+  }
+
+  private get driver() {
+    return this.config.get('STORAGE_DRIVER') === 'r2' ? ('R2' as const) : ('LOCAL' as const);
+  }
+
+  private get rights(): AssetRightsPort {
+    return this.ports.require<AssetRightsPort>(ASSET_RIGHTS);
+  }
+}
+
+/** READY, or the error that says what is wrong with the file. */
+export function requireUsable(asset: MediaAsset): MediaAsset {
+  if (asset.status === 'REJECTED') {
+    throw new AppError('UPLOAD_REJECTED', {
+      reason: readReport(asset.validationReport).rejection?.message ?? 'The file was rejected',
+    });
+  }
+  if (asset.status !== 'READY') throw new AppError('FILE_QUARANTINED');
+  return asset;
+}
+
+export const viewOf = (asset: MediaAsset): MediaAssetView => ({
+  id: asset.id,
+  kind: asset.kind,
+  status: asset.status,
+  mimeType: asset.mimeType,
+  sha256: asset.contentSha256,
+  sizeBytes: asset.sizeBytes === null ? null : Number(asset.sizeBytes),
+  durationMs: asset.durationMs,
+  width: asset.width,
+  height: asset.height,
+  projectId: asset.projectId,
+  isTest: asset.isTest,
+});
+
+function typeOfBytes(bytes: Buffer, types: readonly string[]): string {
+  const detected = detectType(bytes.subarray(0, SNIFF_BYTES));
+  if (!types.includes(detected))
+    throw new AppError('UPLOAD_REJECTED', { reason: `The content is ${detected}` });
+  return detected;
 }

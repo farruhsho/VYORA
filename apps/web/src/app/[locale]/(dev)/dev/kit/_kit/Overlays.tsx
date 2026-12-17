@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { LockedEpisodeSheet } from '@/components/media/LockedEpisodeSheet';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog, ReasonDialog } from '@/components/ui/Dialog';
@@ -8,7 +8,7 @@ import { LanguagePicker } from '@/components/ui/LanguagePicker';
 import { Sheet } from '@/components/ui/Sheet';
 import { LOCALES } from '@/i18n/locales';
 import { useI18n } from '@/i18n/provider';
-import { access, type LockedCase } from './fixtures';
+import { access, poster, type LockedCase } from './fixtures';
 import { Row, Section } from './Section';
 import type { KitText } from './strings';
 
@@ -21,6 +21,7 @@ export function Overlays({ text }: { text: KitText }) {
   const [autoUnlock, setAutoUnlock] = useState(false);
   // The kind stays while the window closes, so its text does not change on the way out.
   const [overlay, setOverlay] = useState<{ kind: Kind; open: boolean }>({ kind: 'dialog', open: false });
+  const trigger = useRef<HTMLElement>(null);
   const close = () => setOverlay((old) => ({ ...old, open: false }));
   const isOpen = (kind: Kind) => overlay.open && overlay.kind === kind;
   const locked = LOCKED.find((kind) => kind === overlay.kind);
@@ -43,7 +44,10 @@ export function Overlays({ text }: { text: KitText }) {
             variant="secondary"
             label={label}
             testId={`open-${kind}`}
-            onClick={() => setOverlay({ kind, open: true })}
+            onClick={() => {
+              trigger.current = document.activeElement as HTMLElement | null;
+              setOverlay({ kind, open: true });
+            }}
           />
         ))}
       </Row>
@@ -86,19 +90,31 @@ export function Overlays({ text }: { text: KitText }) {
           }))}
         />
       </Sheet>
-      <LockedEpisodeSheet
-        open={overlay.open && locked !== undefined}
-        onClose={close}
-        episodeNumber={9}
-        access={access(locked ?? 'member')}
-        onUnlockCoins={close}
-        onGetCoins={close}
-        onWatchAd={close}
-        onGetPremium={close}
-        onSignUp={close}
-        onSignIn={close}
-        autoUnlock={{ enabled: autoUnlock, onChange: setAutoUnlock }}
-      />
+      {locked && overlay.open && (
+        // As in the player: the sheet lives in the frame of the film, here that is the whole window.
+        <div className="fixed inset-0 z-50 bg-canvas">
+          <div className="relative mx-auto h-full md:aspect-cover">
+            <LockedEpisodeSheet
+              cover={poster(2)}
+              open
+              onOpenChange={() => {
+                close();
+                trigger.current?.focus();
+              }}
+              episodeNumber={9}
+              title={text.episodes[0]!}
+              access={access(locked)}
+              onUnlockCoins={close}
+              onGetCoins={close}
+              onWatchAd={close}
+              onGetPremium={close}
+              onSignUp={close}
+              onSignIn={close}
+              autoUnlock={{ enabled: autoUnlock, onChange: setAutoUnlock }}
+            />
+          </div>
+        </div>
+      )}
     </Section>
   );
 }

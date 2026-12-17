@@ -5,7 +5,7 @@ import { hasPermission, type PermissionName } from '@platform/contracts/dist/per
 import { authRoutes } from '@platform/contracts/dist/routes/auth.routes';
 import { usersRoutes } from '@platform/contracts/dist/routes/users.routes';
 import type { Me } from '@platform/contracts';
-import { createContext, use, useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { createContext, use, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useToast } from '@/components/ui/Toast';
 import { isAccountPath, isStaffPath } from '@/config/areas';
 import { splitLocale } from '@/i18n/locales';
@@ -56,6 +56,21 @@ export function SessionProvider({
   const toast = useToast();
   const client = useQueryClient();
 
+  const opening = useRef<Promise<unknown>>(null);
+  /** Once per page, also when the first request and the end of a session ask for it together. */
+  const openGuest = useCallback(async () => {
+    if (!allowGuest || hasGuest) return;
+    opening.current ??= api.auth
+      .createGuestSession({
+        body: { uiLocale: locale.code, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+      })
+      .catch((error: unknown) => {
+        opening.current = null;
+        throw error;
+      });
+    await opening.current;
+  }, [allowGuest, hasGuest, locale.code]);
+
   const query = useQuery<Person>({
     queryKey: SESSION_KEY,
     staleTime: 5 * 60_000,
@@ -68,11 +83,7 @@ export function SessionProvider({
           if (!(error instanceof ApiError) || error.status !== 401) throw error;
         }
       }
-      if (allowGuest && !hasGuest) {
-        await api.auth.createGuestSession({
-          body: { uiLocale: locale.code, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-        });
-      }
+      await openGuest();
       return { kind: 'guest' };
     },
   });
@@ -80,7 +91,9 @@ export function SessionProvider({
   useEffect(
     () =>
       onSessionEnd((reason) => {
-        client.setQueryData<Person>(SESSION_KEY, { kind: 'guest' });
+        const asGuest = () => client.setQueryData<Person>(SESSION_KEY, { kind: 'guest' });
+        // The person goes on watching as a guest, and for that a guest session has to exist first.
+        openGuest().then(asGuest, asGuest);
         const { pathname, search } = window.location;
         if (isStaffPath(pathname) || isAccountPath(splitLocale(pathname).path)) {
           window.location.assign(`${path('/login')}?next=${encodeURIComponent(pathname + search)}`);
@@ -88,7 +101,7 @@ export function SessionProvider({
           toast.show({ message: describeError(t, reason).message });
         }
       }),
-    [client, path, t, toast],
+    [client, openGuest, path, t, toast],
   );
 
   const signOut = useCallback(async () => {

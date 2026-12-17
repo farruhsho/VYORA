@@ -144,7 +144,7 @@ compact / sm  (<840)                         md (840-1199)                      
 | uz-Latn | `uz` | `uz-Latn` |
 | zh-Hans | `zh` | `zh-Hans` |
 
-- Bare paths (`/`, `/series/x`) are redirected by `proxy.ts` to `/{locale}/...`. Locale order: `vy_locale` cookie > account preference (cookie mirrors it) > `Accept-Language` best match > `en`. In Next.js 16 the `middleware` convention is deprecated and renamed `proxy`; it runs before routes render and defaults to the Node.js runtime ([proxy.js](https://nextjs.org/docs/app/api-reference/file-conventions/proxy)).
+- Bare paths (`/`, `/series/x`) are redirected by `proxy.ts` to `/{locale}/...`. Locale order: `app_locale` cookie > account preference (cookie mirrors it) > `Accept-Language` best match > `en`. In Next.js 16 the `middleware` convention is deprecated and renamed `proxy`; it runs before routes render and defaults to the Node.js runtime ([proxy.js](https://nextjs.org/docs/app/api-reference/file-conventions/proxy)).
 - A shared link in another language is **never** auto-redirected. If the account UI language differs from the URL locale, show a dismissible banner "View in Русский?" (switches segment, same path).
 - Series slugs: `{localized-title-slug}-{shortId}` (shortId = 6 base32 chars of series ID). Resolution is by shortId; a stale or foreign-language title part 308-redirects to the canonical slug for that locale. Titles can change without breaking links.
 - `<html lang dir>` comes from the locale; `ar` sets `dir="rtl"` (NFR-I18N-03).
@@ -297,7 +297,7 @@ GoRouter(
 |---|---|---|
 | Verified web links | `https://{WEB_ORIGIN}/{locale}/...` (origin TBD: brand provisional) | iOS Universal Links: `apple-app-site-association` at `/.well-known/apple-app-site-association` (no `.json` extension) plus the `applinks:` Associated Domains entitlement ([Flutter iOS cookbook](https://docs.flutter.dev/cookbook/navigation/set-up-universal-links)). Android App Links: `/.well-known/assetlinks.json` plus an `android:autoVerify="true"` intent filter ([Flutter Android cookbook](https://docs.flutter.dev/cookbook/navigation/set-up-app-links)). Both cookbooks route with go_router |
 | Push / in-app inbox | payload `{ "path": "/series/x-ab12cd/ep/12", "nid": "<uuid>" }` | No PII or tokens in payloads (BR-1505). `nid` marks the inbox item read and emits `notification_open` |
-| Email (verify, reset) | `https://{WEB_ORIGIN}/{locale}/verify-email?token=` / `reset-password?token=` | Opens the app if installed (verified link), else web. Tokens single-use (AUTH-001, J-06) |
+| Email (verify, change of address, reset) | `https://{WEB_ORIGIN}/{locale}/verify-email?token=` / `verify-email?purpose=email-change&token=` (same page, calls `POST /me/email/confirm`) / `reset-password?token=` | Opens the app if installed (verified link), else web. Tokens single-use (AUTH-001, J-06) |
 | Store subscription management | Google: `https://play.google.com/store/account/subscriptions?sku={productId}&package={package}` ([Play Billing](https://developer.android.com/google/play/billing/subscriptions)). Apple: StoreKit `AppStore.showManageSubscriptions(in:)` sheet ([StoreKit AppStore](https://developer.apple.com/documentation/storekit/appstore)); fallback URL `https://apps.apple.com/account/subscriptions` (reported working by a developer; no Apple guidance found: [forum](https://developer.apple.com/forums/thread/747106)) | Used by V16 Manage, grace/on-hold banners (J-13), deletion flow (BR-1431) |
 | OAuth return | Platform SDK callbacks (Sign in with Apple, Google) | No custom-scheme deep link needed when native SDKs are used (implementation detail for the mobile lead) |
 
@@ -333,8 +333,8 @@ Locale in an incoming link sets content metadata language for that view only; it
 | G-ADULT | G-ACCOUNT and age ≥ 18 | web coin/premium checkout hidden; explanation "Purchases on the web need an adult account" (BR-409, BR-1403). Store purchases are governed by store parental controls |
 | G-LEGAL | no pending MAJOR legal re-acceptance | `/legal/accept?next=` before any purchase, reward claim or unlock (BR-1411) |
 | G-ACTIVE | account not `suspended` / `pending_deletion` | `suspended` → `/account-suspended` (notice, appeal, export only; AUTH-008). `pending_deletion` → "Restore your account?" interstitial (BR-1430) |
-| G-STAFF | G-ACCOUNT, has any staff role (creator, moderator, finance, super_admin or derived), MFA enrolled and verified this session, staff session fresh (≤ 12 h, ≤ 30 min idle, ROLE-003) | non-staff: **404** (do not reveal the surface). No MFA: `/admin/mfa` or `/studio/mfa` enrolment (same enrolment flow as V29, not skippable). Stale: re-auth modal in place (no data loss; unsaved editor state kept in memory) |
-| G-PERM(#n) | G-STAFF and permission row #n of PRD 2.2 is Y/O/R/L for one of the user's roles | page renders the **permission-denied** state (403) with the missing permission name and "Ask a super admin"; nav item hidden |
+| G-STAFF | G-ACCOUNT, has any staff role (creator, moderator, finance, owner or derived), MFA enrolled and verified this session, staff session fresh (≤ 12 h, ≤ 30 min idle, ROLE-003) | non-staff: **404** (do not reveal the surface). No MFA: `/admin/mfa` or `/studio/mfa` enrolment (same enrolment flow as V29, not skippable). Stale: re-auth modal in place (no data loss; unsaved editor state kept in memory) |
+| G-PERM(#n) | G-STAFF and permission row #n of PRD 2.2 is Y/O/R/L for one of the user's roles | page renders the **permission-denied** state (403) with the missing permission name and "Ask an owner"; nav item hidden |
 | G-REAUTH | password/OAuth re-entered ≤ 5 min ago | inline re-auth dialog. Used for: delete account, data-export download (BR-1432), two-step sign-in changes (V29), API key create/rotate, role changes, kill switches, payout-impacting finance actions, connecting a social account and its automation switch (A37), revoking staff sessions and releasing quarantined files (A45) |
 
 ### 8.2 Web enforcement layers
@@ -359,7 +359,7 @@ Warn 2 minutes before idle expiry with a dialog "You'll be signed out in 2:00 fo
 
 Legend as PRD 2.2. Guest, Viewer and Premium are "-" on every row. Two derived roles (PRD 2.1 style bundles, not new code paths): **marketing_manager** and **security_analyst**; `content_manager` and `ai_ops` gain the rows noted. `packages/contracts/src/permissions.ts` is the authority for key names.
 
-| # | Permission | Suggested key | Creator | Moderator | Finance | Marketing manager | Super admin |
+| # | Permission | Suggested key | Creator | Moderator | Finance | Marketing manager | Owner |
 |---|---|---|---|---|---|---|---|
 | 40 | Corporate brand kit: create and edit drafts | `brand.corporate.edit` | - | - | - | Y | Y |
 | 41 | Corporate brand kit: approve and activate a version | `brand.corporate.approve` | - | - | - | - | Y |
@@ -406,7 +406,7 @@ Stepper item states: PENDING (outline), RUNNING (spinner), SUCCEEDED (check), FA
 
 ### 9.2 Route table
 
-Rows 40-51 are in section 8.6. Base `/studio`; `{p}` = project ID, `{e}` = episode ID. Guards: all G-STAFF + G-PERM. Creator rows use **O** (own/assigned projects), super admin **Y** (PRD 2.2 rows 13-19, 33-35; 8.6 rows 42, 43).
+Rows 40-51 are in section 8.6. Base `/studio`; `{p}` = project ID, `{e}` = episode ID. Guards: all G-STAFF + G-PERM. Creator rows use **O** (own/assigned projects), owner **Y** (PRD 2.2 rows 13-19, 33-35; 8.6 rows 42, 43).
 
 | Path | Screen | Permission (PRD 2.2 row) |
 |---|---|---|
@@ -467,7 +467,7 @@ Moderators, finance and localization reviewers have no Studio nav except: `local
 ### 10.2 Admin chrome rules
 
 - **Environment banner** (always visible, top): `PRODUCTION` (status.danger.subtle + text), `STAGING` (status.warning.subtle), `DEV` (status.info.subtle). Prevents acting in the wrong environment (BR-806).
-- **Test-data watermark**: when the super-admin-only "Show test data" toggle is on, a sticky `TEST DATA INCLUDED` bar (status.warning) sits on every chart and export (BI-007, BR-805).
+- **Test-data watermark**: when the owner-only "Show test data" toggle is on, a sticky `TEST DATA INCLUDED` bar (status.warning) sits on every chart and export (BI-007, BR-805).
 - **Command palette** (Ctrl/Cmd+K): search users by email, user ID or store transaction ID (J-46), series, episodes, jobs, audit IDs; quick actions filtered by permission.
 - **Detail drawer pattern**: list rows open a 480px right drawer (`?drawer={id}`, shareable); "Open full page" for deep work.
 - **Four-eyes**: actions above BR-853 thresholds don't execute; they create an approval request (A33) and show "Sent for approval to another admin". Self-approval is blocked (BR-854).
@@ -523,7 +523,7 @@ Moderators, finance and localization reviewers have no Studio nav except: `local
 | N-D8 | Language landing pages live at `/discover/language/{lang}` | Fits the existing Discover tree and the app-link scope (`/discover*`) |
 | N-D9 | `/settings/security` replaces `/settings/devices` and adds two-step sign-in for viewers | One place for account safety; same enrolment flow for staff and viewers (brief 3.1) |
 | N-D10 | Marketing and SEO sit in one Admin group "Growth"; campaign building stays in Studio, approval and publishing in Admin | Mirrors S23 → A34: producers prepare, a different person approves |
-| N-D11 | Permission rows 40-51 and the derived roles marketing_manager and security_analyst | Briefs 3-5 add duties no existing role has; approval rights stay with super admin by default |
+| N-D11 | Permission rows 40-51 and the derived roles marketing_manager and security_analyst | Briefs 3-5 add duties no existing role has; approval rights stay with owner by default |
 | N-D12 | Tracked links use `/go/{code}` and may only target DASTOVIA paths | Click recording without an open redirect |
 
 ## 14. Sources

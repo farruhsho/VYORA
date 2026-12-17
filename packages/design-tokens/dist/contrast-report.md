@@ -71,6 +71,18 @@ WCAG 2.x relative luminance (sRGB, 0.04045 threshold). Translucent colors are co
 | light | border.focus `#7E4806` | surface.1 `#FFFFFF` | 7.46 | 3 | yes | Focus ring on cards |
 | dark | feature.like `#F2445F` | bg.base `#0A0C10` | 5.38 | 3 | yes | Liked heart icon (non-text) |
 | light | feature.like `#F2445F` | bg.base `#F4F5F8` | 3.34 | 3 | yes | Liked heart icon (non-text) |
+| dark | chart.1 `#338CED` | surface.1 `#111419` | 5.37 | 3 | yes | Chart series 1 on a card |
+| light | chart.1 `#257DE0` | surface.1 `#FFFFFF` | 4.13 | 3 | yes | Chart series 1 on a card |
+| dark | chart.2 `#E76624` | surface.1 `#111419` | 5.56 | 3 | yes | Chart series 2 on a card |
+| light | chart.2 `#D95C1A` | surface.1 `#FFFFFF` | 3.82 | 3 | yes | Chart series 2 on a card |
+| dark | chart.3 `#00A888` | surface.1 `#111419` | 6.11 | 3 | yes | Chart series 3 on a card |
+| light | chart.3 `#009A80` | surface.1 `#FFFFFF` | 3.54 | 3 | yes | Chart series 3 on a card |
+| dark | chart.4 `#D28E05` | surface.1 `#111419` | 6.69 | 3 | yes | Chart series 4 on a card |
+| light | chart.4 `#B57A00` | surface.1 `#FFFFFF` | 3.65 | 3 | yes | Chart series 4 on a card |
+| dark | chart.5 `#E24D8B` | surface.1 `#111419` | 4.98 | 3 | yes | Chart series 5 on a card |
+| light | chart.5 `#DC5F94` | surface.1 `#FFFFFF` | 3.44 | 3 | yes | Chart series 5 on a card |
+| dark | chart.6 `#0AAC23` | surface.1 `#111419` | 6.10 | 3 | yes | Chart series 6 on a card |
+| light | chart.6 `#0A7A1A` | surface.1 `#FFFFFF` | 5.51 | 3 | yes | Chart series 6 on a card |
 | dark | media.text `#FFFFFF` | overlay.media-bottom over #FFFFFF `#474747` | 9.29 | 4.5 | yes | Caption over video, worst case (white frame under scrim) |
 | light | media.text `#FFFFFF` | overlay.media-bottom over #FFFFFF `#474747` | 9.29 | 4.5 | yes | Caption over video, worst case (white frame under scrim) |
 | dark | media.text-secondary `#E4E7ED` | overlay.media-bottom over #FFFFFF `#474747` | 7.50 | 4.5 | yes | Secondary caption over video, worst case |

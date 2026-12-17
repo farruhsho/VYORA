@@ -2,6 +2,7 @@ import { COOKIES, type CreateGuestSessionRequest } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
 import type { GuestSession, Prisma } from '@prisma/client';
 import type { Request } from 'express';
+import { AppError } from '../../common/errors/app-error';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { Clock } from '../../kernel/clock/clock';
 import { ContextService } from '../../kernel/context/request-context';
@@ -55,6 +56,7 @@ export class GuestsService {
       });
       return { session, token, isNew: false };
     }
+    await this.requireServedCountry();
     const device = await this.devices.current();
     const newToken = this.crypto.randomToken();
     const uiLocale = request.uiLocale ?? context.locale;
@@ -79,6 +81,17 @@ export class GuestsService {
       return created;
     });
     return { session, token: newToken, isNew: true };
+  }
+
+  /**
+   * BR-1406, for new guests and new accounts. Nobody loses an account by travelling. An unknown country is served: the
+   * resolver still refuses every title with a country list there.
+   */
+  async requireServedCountry(): Promise<void> {
+    const { countryCode } = this.context.get();
+    if (countryCode === null) return;
+    const { mode, countries } = await this.settings.get('platform.served_countries');
+    if (countries.includes(countryCode) !== (mode === 'ONLY')) throw new AppError('REGION_NOT_SERVED');
   }
 
   find(token: string): Promise<GuestSession | null> {

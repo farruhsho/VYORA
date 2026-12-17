@@ -1,9 +1,10 @@
 import type { AccessOffer, AccessResult } from '@platform/contracts';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp } from '../../../test/render';
 import { CoinBalance } from './CoinBalance';
 import { EpisodeTile, type EpisodeTileProps } from './EpisodeTile';
+import { coverSize, faceOf, placeFace } from './framing';
 import { LockedEpisodeSheet, type LockedEpisodeSheetProps } from './LockedEpisodeSheet';
 
 type Ad = Extract<AccessOffer, { type: 'REWARDED_AD' }>;
@@ -42,7 +43,7 @@ function openSheet(
   locale = 'en',
 ) {
   const calls = {
-    onClose: vi.fn(),
+    onOpenChange: vi.fn(),
     onUnlockCoins: vi.fn(),
     onGetCoins: vi.fn(),
     onWatchAd: vi.fn(),
@@ -50,23 +51,41 @@ function openSheet(
     onSignUp: vi.fn(),
     onSignIn: vi.fn(),
   };
-  renderApp(<LockedEpisodeSheet open episodeNumber={9} access={access} {...calls} {...props} />, locale);
+  renderApp(
+    <LockedEpisodeSheet
+      open
+      cover={null}
+      title="The letter"
+      episodeNumber={9}
+      access={access}
+      {...calls}
+      {...props}
+    />,
+    locale,
+  );
   return calls;
 }
+/** Names of the buttons in the sheet, as a screen reader says them. */
 const buttons = () =>
-  screen
+  within(screen.getByRole('dialog'))
     .getAllByRole('button')
-    .map((button) => button.textContent)
-    .filter(Boolean);
+    .map((button) => {
+      const label = button.getAttribute('aria-labelledby');
+      return (label ? document.getElementById(label) : button)?.textContent;
+    });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 
 describe('LockedEpisodeSheet', () => {
   it('offers what the server allows, in the order coins, ad, plan, and hands the shown price over', () => {
     const calls = openSheet(locked([PREMIUM, ad(), COINS]));
-    expect(screen.getByRole('dialog', { name: 'Episode 9 is locked' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Episode 9 is locked The letter' })).toBeVisible();
     expect(buttons()).toEqual(['Unlock for 30 coins', 'Watch one ad to unlock', 'See plans', 'Not now']);
     expect(screen.getByRole('button', { name: /one ad/ })).toHaveAccessibleDescription(
-      'Opens for 48 hours · 14 of 15 ad unlocks left today',
+      'Opens for 48 hours 14 of 15 ad unlocks left today',
+    );
+    // What is left is said before the tap, next to the price.
+    expect(screen.getByRole('button', { name: 'Unlock for 30 coins' })).toHaveAccessibleDescription(
+      'Stays open for good. Balance after: 90 coins',
     );
     click('Unlock for 30 coins');
     click('Watch one ad to unlock');
@@ -77,7 +96,8 @@ describe('LockedEpisodeSheet', () => {
   });
   it('sends somebody with too few coins to the shop with the missing amount', () => {
     const calls = openSheet(locked([COINS], { spendableCoins: 12 }));
-    expect(screen.getByText('You have 12 coins. This episode needs 30 coins.')).toBeVisible();
+    expect(screen.getByText('Price: 30 coins. You need 18 coins more')).toBeVisible();
+    expect(screen.getByText('You have 12 coins')).toBeVisible();
     click('Get coins');
     expect(calls.onGetCoins).toHaveBeenCalledWith(18);
     expect(calls.onUnlockCoins).not.toHaveBeenCalled();
@@ -86,9 +106,33 @@ describe('LockedEpisodeSheet', () => {
     openSheet(locked([COINS, ad()], { spendableCoins: null }, true));
     expect(buttons()).toEqual(['Create a free account', 'Sign in', 'Not now']);
     // The price is information, not an offer (BR-203).
-    expect(
-      screen.getByText('With an account, you can unlock it for 30 coins or by watching one ad.'),
-    ).toBeVisible();
+    expect(screen.getByText('With an account: 30 coins or one ad')).toBeVisible();
+  });
+  it('promises nothing while no way to open the episode exists', () => {
+    openSheet(locked([], { spendableCoins: null }, true), { freeEpisodeCount: 8, seriesHref: '/series/a' });
+    expect(screen.getByTestId('app-locked-reason')).toHaveTextContent(
+      "This episode can't be opened yet. Episodes 1–8: free to watch.",
+    );
+    // An account would not open it, so nobody is asked for one.
+    expect(buttons()).toEqual(['Not now']);
+    expect(screen.getByRole('link', { name: 'All episodes' })).toHaveAttribute('href', '/series/a');
+  });
+  it('leaves an offer out when this build has no screen for it', () => {
+    openSheet(locked([COINS, ad(), PREMIUM]), { onWatchAd: undefined, onGetPremium: undefined });
+    expect(buttons()).toEqual(['Unlock for 30 coins', 'Not now']);
+  });
+  it('closes with Escape and with "Not now", and offers to come back', () => {
+    const calls = openSheet(locked([COINS]));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    click('Not now');
+    expect(calls.onOpenChange.mock.calls).toEqual([[false], [false]]);
+    click('Open episode 9');
+    expect(calls.onOpenChange).toHaveBeenLastCalledWith(true);
+  });
+  it('names a film without a number', () => {
+    openSheet(locked([COINS]), { episodeNumber: null, title: 'The last tram' });
+    expect(screen.getByRole('dialog', { name: 'This film is locked The last tram' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open the film' })).toBeInTheDocument();
   });
   it.each<[Ad['blockedBy'], RegExp]>([
     ['LIMIT_DAILY', /All 15 ad unlocks for today are used\. The next ones open Dec 18, 2026/],
@@ -131,6 +175,43 @@ describe('LockedEpisodeSheet', () => {
   });
 });
 
+describe('placeFace', () => {
+  const PHONES = [
+    [320, 568],
+    [360, 640],
+    [390, 664],
+    [390, 844],
+    [430, 932],
+  ] as const;
+  it.each(PHONES)('keeps the eyes free and covers the frame on %i x %i', (width, height) => {
+    const frame = { width, height, sheet: 392 };
+    const size = coverSize(frame, 9 / 16);
+    const { scale, shift } = placeFace(frame, size, faceOf(null));
+    const shown = size.height * scale;
+    const eye = shift + 0.3 * shown;
+    expect(eye).toBeGreaterThan(40);
+    expect(eye).toBeLessThan(height - frame.sheet);
+    // No empty stripe at the top or between the picture and the sheet.
+    expect(shift).toBeLessThanOrEqual(0);
+    expect(shift + shown).toBeGreaterThanOrEqual(height - frame.sheet);
+    expect(size.width * scale).toBeGreaterThanOrEqual(width);
+  });
+
+  it('follows the face that an editor marked, also when only a part of it is known', () => {
+    const frame = { width: 390, height: 844, sheet: 392 };
+    const size = coverSize(frame, 9 / 16);
+    // A face low in the picture: without the mark its chin would lie under the sheet.
+    const { shift } = placeFace(frame, size, faceOf({ brows: 0.42, lips: 0.6, chin: 0.68 }));
+    expect(shift + 0.68 * size.height).toBeLessThanOrEqual(frame.height - frame.sheet);
+    expect(shift + 0.42 * size.height).toBeGreaterThanOrEqual(40);
+    const face = faceOf({ lips: 0.6 });
+    expect(face.brow).toBeCloseTo(0.4);
+    expect(face.chin).toBeCloseTo(0.68);
+    expect(face.eye).toBeGreaterThan(face.brow);
+    expect(face.eye).toBeLessThan(face.lip);
+  });
+});
+
 describe('EpisodeTile', () => {
   const episode = (access: Partial<EpisodeTileProps['episode']['access']>, number = 9) =>
     ({
@@ -143,11 +224,11 @@ describe('EpisodeTile', () => {
     }) as EpisodeTileProps['episode'];
 
   it.each([
-    [{}, 'Episode 9, locked, 30 coins'],
-    [{ label: 'FREE', canWatch: true, price: null }, 'Episode 9, Free'],
+    [{}, 'Episode 9, The letter, locked, 30 coins'],
+    [{ label: 'FREE', canWatch: true, price: null }, 'Episode 9, The letter, Free'],
     [
       { label: 'EARLY', price: null, opensAt: '2026-12-24T09:00:00Z' },
-      'Episode 9, Early access, From Dec 24',
+      'Episode 9, The letter, Early access, From Dec 24',
     ],
   ] as const)('says everything in its name: %o', (access, name) => {
     const onSelect = vi.fn();

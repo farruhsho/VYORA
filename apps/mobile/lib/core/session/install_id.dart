@@ -18,8 +18,12 @@ final class InstallIdentity {
   Future<String> _load() async {
     final isSameInstallation = await local.read(_markerKey) != null;
     if (isSameInstallation) {
-      final stored = await secure.read(_idKey);
-      if (stored != null) return stored;
+      try {
+        final stored = await secure.read(_idKey);
+        if (stored != null) return stored;
+      } on StoreUnreadable {
+        return newUuid(); // for this run only: the stored one is still there
+      }
     } else {
       for (final key in const [_idKey, 'session.account', 'session.guest']) {
         await secure.delete(key);

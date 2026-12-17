@@ -1,5 +1,6 @@
 import type { FeedSignal } from '@platform/contracts';
 import { DAY } from '../../../kernel/util/time';
+import { sameLanguage } from '../audience';
 
 /** The inputs and formulas of BR-903 and BR-904. Pure functions: one snapshot always gives one result (BR-911). */
 
@@ -66,9 +67,11 @@ export function languageSignal(
   audio: readonly string[],
   subtitles: readonly string[],
 ): number {
-  if (languages[0] !== undefined && audio.includes(languages[0])) return 1;
-  if (languages.some((code) => audio.includes(code))) return 0.8;
-  return languages.some((code) => subtitles.includes(code)) ? 0.5 : 0;
+  const [first, ...others] = languages;
+  const hears = (language: string) => audio.some((code) => sameLanguage(code, language));
+  if (first !== undefined && hears(first)) return 1;
+  if (others.some(hears)) return 0.8;
+  return languages.some((language) => subtitles.some((code) => sameLanguage(code, language))) ? 0.5 : 0;
 }
 
 /** Share of the others that are lower. Equal values share a rank, so without any data everybody has 0. */
@@ -86,14 +89,10 @@ export function percentileRanks(values: ReadonlyMap<string, number>): Map<string
   );
 }
 
-/** BR-904 */
-export function penaltiesOf(input: { fastSkips: number; isUnaffordable: boolean }): number[] {
-  return [
-    input.fastSkips >= 2 ? 0.25 : input.fastSkips === 1 ? 0.5 : 1,
-    // A locked item the person cannot open right now.
-    input.isUnaffordable ? 0.8 : 1,
-  ];
-}
+/** BR-904: items of this series that the person swiped away within three seconds in the last week. */
+export const skipPenalty = (fastSkips: number): number => (fastSkips >= 2 ? 0.25 : fastSkips === 1 ? 0.5 : 1);
+/** BR-904: a locked item the person cannot open right now. */
+export const UNAFFORDABLE_PENALTY = 0.8;
 
 export const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const clamp = (value: number): number => Math.min(1, Math.max(0, value));

@@ -21,10 +21,8 @@ final class Api {
   EngagementApi get engagement => EngagementApi(_caller);
   WalletApi get wallet => WalletApi(_caller);
   MonetizationApi get monetization => MonetizationApi(_caller);
-  NotificationsApi get notifications => NotificationsApi(_caller);
   ModerationApi get moderation => ModerationApi(_caller);
   AnalyticsApi get analytics => AnalyticsApi(_caller);
-  MarketingApi get marketing => MarketingApi(_caller);
 }
 
 extension type const AuthApi(ApiCaller _caller) {
@@ -346,12 +344,6 @@ extension type const CatalogApi(ApiCaller _caller) {
     query: {'locale': ?locale, 'cursor': ?cursor, 'limit': ?limit}, cancel: cancel, decode: FeedHiddenSeriesPage.decode,
   );
 
-  /// The two strongest reasons why this item was shown (BR-911).
-  Future<FeedWhy> getFeedItemWhy({required String episodeId, required String feedSessionId, String? locale, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('catalog.getFeedItemWhy', 'GET', '/feed/items/:episodeId/why', RouteAuth.guest),
-    params: {'episodeId': episodeId}, query: {'feedSessionId': feedSessionId, 'locale': ?locale}, cancel: cancel, decode: FeedWhy.decode,
-  );
-
   /// Series ranked by distinct viewers of the last 7 days (V04).
   Future<CatalogTrendingPage> listTrending({String? locale, String? audio, String? subtitles, bool? allLanguages, ContentType? contentType, String? genre, String? cursor, int? limit, CancelSignal? cancel}) => _caller.call(
     const ApiRoute('catalog.listTrending', 'GET', '/catalog/trending', RouteAuth.public),
@@ -410,12 +402,6 @@ extension type const CatalogApi(ApiCaller _caller) {
   Future<SearchSuggestions> suggestSearch({required String q, String? locale, int? limit, CancelSignal? cancel}) => _caller.call(
     const ApiRoute('catalog.suggestSearch', 'GET', '/search/suggest', RouteAuth.guest),
     query: {'q': q, 'locale': ?locale, 'limit': ?limit}, cancel: cancel, decode: SearchSuggestions.decode,
-  );
-
-  /// Popular searches (SRCH-003). Recent searches stay on the device.
-  Future<SearchTrending> listTrendingSearches({String? locale, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('catalog.listTrendingSearches', 'GET', '/search/trending', RouteAuth.guest),
-    query: {'locale': ?locale}, cancel: cancel, decode: SearchTrending.decode,
   );
 
   /// Public series page, found by the short id at the end of the slug. Redirect when the returned slug differs (NAVIGATION 5.1). GONE = removed for good.
@@ -598,12 +584,6 @@ extension type const EngagementApi(ApiCaller _caller) {
     params: {'slug': slug}, query: {'locale': ?locale}, cancel: cancel, decode: EngagementHelpArticle.decode,
   );
 
-  /// Upload a screenshot for a ticket or reply: PNG, JPEG or WebP, 10 MB at most, scanned before use.
-  Future<TicketAttachment> uploadTicketAttachment({required String fileName, required Uint8List bytes, required String contentType, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('engagement.uploadTicketAttachment', 'POST', '/support/ticket-attachments', RouteAuth.guest),
-    query: {'fileName': fileName}, bytes: bytes, contentType: contentType, cancel: cancel, decode: TicketAttachment.decode,
-  );
-
   /// Write to support, with or without an account (PROF-005). Without one the answer comes by email.
   Future<Ticket> createTicket({required TicketRequest body, CancelSignal? cancel}) => _caller.call(
     const ApiRoute('engagement.createTicket', 'POST', '/support/tickets', RouteAuth.public),
@@ -661,48 +641,6 @@ extension type const WalletApi(ApiCaller _caller) {
     params: {'seriesId': seriesId}, query: {'locale': ?locale, 'cursor': ?cursor, 'limit': ?limit}, cancel: cancel, decode: UnlockedEpisodePage.decode,
   );
 
-  /// Check-in, ad and task state of the rewards page; a preview for guests (V13, RWD-004).
-  Future<RewardSummary> getRewardSummary({String? locale, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.getRewardSummary', 'GET', '/rewards/summary', RouteAuth.guest),
-    query: {'locale': ?locale}, cancel: cancel, decode: RewardSummary.decode,
-  );
-
-  /// Claim the daily bonus, once per reward day and device (BR-450..457).
-  Future<RewardDailyClaimResult> claimDailyReward({required RewardDailyClaimRequest body, required String idempotencyKey, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.claimDailyReward', 'POST', '/rewards/daily/claim', RouteAuth.user, idempotent: true),
-    body: body.toJson(), idempotencyKey: idempotencyKey, cancel: cancel, decode: RewardDailyClaimResult.decode,
-  );
-
-  /// Tasks with progress; without progress for guests (V14).
-  Future<TaskList> listTasks({TaskRecurrence? recurrence, String? locale, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.listTasks', 'GET', '/rewards/tasks', RouteAuth.guest),
-    query: {if (recurrence case final v?) 'recurrence': v.wire, 'locale': ?locale}, cancel: cancel, decode: TaskList.decode,
-  );
-
-  /// Claim the reward of a completed task, once per period (BR-462..464).
-  Future<RewardClaimResult> claimTask({required String taskId, required String idempotencyKey, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.claimTask', 'POST', '/rewards/tasks/:taskId/claim', RouteAuth.user, idempotent: true),
-    params: {'taskId': taskId}, idempotencyKey: idempotencyKey, cancel: cancel, decode: RewardClaimResult.decode,
-  );
-
-  /// Redeem a code for coins, unlocks or Premium days (BR-220..225).
-  Future<PromoRedeemResult> redeemPromoCode({required PromoRedeemRequest body, required String idempotencyKey, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.redeemPromoCode', 'POST', '/promo-codes/redeem', RouteAuth.user, idempotent: true),
-    body: body.toJson(), idempotencyKey: idempotencyKey, cancel: cancel, decode: PromoRedeemResult.decode,
-  );
-
-  /// Own referral code, rewards and limits (RWD-003).
-  Future<ReferralOverview> getReferral({CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.getReferral', 'GET', '/me/referral', RouteAuth.user),
-    cancel: cancel, decode: ReferralOverview.decode,
-  );
-
-  /// Attach a friend's code to this account, once and for good (BR-470..475).
-  Future<ReferralApplyResult> applyReferralCode({required ReferralApplyRequest body, required String idempotencyKey, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.applyReferralCode', 'POST', '/referrals/apply', RouteAuth.user, idempotent: true),
-    body: body.toJson(), idempotencyKey: idempotencyKey, cancel: cancel, decode: ReferralApplyResult.decode,
-  );
-
   /// Ad units and frequency rules for this person and platform (BR-530..535).
   Future<AdConfig> getAdConfig({CancelSignal? cancel}) => _caller.call(
     const ApiRoute('wallet.getAdConfig', 'GET', '/ads/config', RouteAuth.guest),
@@ -748,24 +686,6 @@ extension type const MonetizationApi(ApiCaller _caller) {
     query: {'locale': ?locale}, cancel: cancel, decode: PlanList.decode,
   );
 
-  /// Verify an App Store transaction (coins or Premium) and credit it once (BR-401..404).
-  Future<PurchaseVerification> submitApplePurchase({required PurchaseAppleRequest body, required String idempotencyKey, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('monetization.submitApplePurchase', 'POST', '/payments/apple/transactions', RouteAuth.user, idempotent: true),
-    body: body.toJson(), idempotencyKey: idempotencyKey, cancel: cancel, decode: PurchaseVerification.decode,
-  );
-
-  /// Verify a Google Play purchase (coins or Premium), credit it once, then acknowledge it (BR-401..407).
-  Future<PurchaseVerification> submitGooglePurchase({required PurchaseGoogleRequest body, required String idempotencyKey, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('monetization.submitGooglePurchase', 'POST', '/payments/google/purchases', RouteAuth.user, idempotent: true),
-    body: body.toJson(), idempotencyKey: idempotencyKey, cancel: cancel, decode: PurchaseVerification.decode,
-  );
-
-  /// Read the purchases again from the store; a subscription moves between accounts once per 90 days (BR-624).
-  Future<PurchaseRestoreResult> restorePurchases({required PurchaseRestoreRequest body, required String idempotencyKey, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('monetization.restorePurchases', 'POST', '/payments/restore', RouteAuth.user, idempotent: true),
-    body: body.toJson(), idempotencyKey: idempotencyKey, cancel: cancel, decode: PurchaseRestoreResult.decode,
-  );
-
   /// Own purchases, newest first.
   Future<PurchasePage> listPayments({String? locale, String? cursor, int? limit, CancelSignal? cancel}) => _caller.call(
     const ApiRoute('monetization.listPayments', 'GET', '/payments', RouteAuth.user),
@@ -792,80 +712,11 @@ extension type const MonetizationApi(ApiCaller _caller) {
 
 }
 
-extension type const NotificationsApi(ApiCaller _caller) {
-  /// In-app inbox, newest first (V22, NOTIF-001).
-  Future<NotificationPage> listNotifications({List<NotificationCategory>? category, String? cursor, int? limit, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('notifications.listNotifications', 'GET', '/me/notifications', RouteAuth.user),
-    query: {if (category case final v?) 'category': [for (final v in v) v.wire], 'cursor': ?cursor, 'limit': ?limit}, cancel: cancel, decode: NotificationPage.decode,
-  );
-
-  /// Number on the bell.
-  Future<NotificationUnreadCount> getUnreadCount({CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('notifications.getUnreadCount', 'GET', '/me/notifications/unread-count', RouteAuth.user),
-    cancel: cancel, decode: NotificationUnreadCount.decode,
-  );
-
-  /// Mark some or all notifications as read.
-  Future<NotificationUnreadCount> markNotificationsRead({required NotificationReadRequest body, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('notifications.markNotificationsRead', 'POST', '/me/notifications/read', RouteAuth.user),
-    body: body.toJson(), cancel: cancel, decode: NotificationUnreadCount.decode,
-  );
-
-  /// Switches per category and quiet hours (V24, BR-1500..1504).
-  Future<NotificationPreferences> getNotificationPreferences({CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('notifications.getNotificationPreferences', 'GET', '/me/notification-preferences', RouteAuth.user),
-    cancel: cancel, decode: NotificationPreferences.decode,
-  );
-
-  /// Change switches or quiet hours. Mandatory channels cannot be switched off.
-  Future<NotificationPreferences> updateNotificationPreferences({required NotificationPreferencesUpdateRequest body, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('notifications.updateNotificationPreferences', 'PATCH', '/me/notification-preferences', RouteAuth.user),
-    body: body.toJson(), cancel: cancel, decode: NotificationPreferences.decode,
-  );
-
-  /// Register or refresh the push token of this device.
-  Future<PushToken> registerPushToken({required PushTokenRequest body, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('notifications.registerPushToken', 'POST', '/me/push-tokens', RouteAuth.user),
-    body: body.toJson(), cancel: cancel, decode: PushToken.decode,
-  );
-
-  /// Stop pushes to this device. Signing out does this too.
-  Future<void> deletePushToken({required String pushTokenId, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('notifications.deletePushToken', 'DELETE', '/me/push-tokens/:pushTokenId', RouteAuth.user),
-    params: {'pushTokenId': pushTokenId}, cancel: cancel, decode: asNothing,
-  );
-
-}
-
 extension type const ModerationApi(ApiCaller _caller) {
-  /// Decisions about the own account or content, with reasons (BR-1312).
-  Future<ModerationMyDecisionPage> listMyDecisions({String? cursor, int? limit, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('moderation.listMyDecisions', 'GET', '/me/moderation-decisions', RouteAuth.user),
-    query: {'cursor': ?cursor, 'limit': ?limit}, cancel: cancel, decode: ModerationMyDecisionPage.decode,
-  );
-
-  /// Appeal once, within 6 months of the decision (BR-1312).
-  Future<ModerationMyDecision> createAppeal({required String caseId, required AppealCreateRequest body, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('moderation.createAppeal', 'POST', '/me/moderation-decisions/:caseId/appeal', RouteAuth.user),
-    params: {'caseId': caseId}, body: body.toJson(), cancel: cancel, decode: ModerationMyDecision.decode,
-  );
-
   /// Copyright notice from a rights holder. The receipt also goes by e-mail (BR-1320).
   Future<CopyrightNoticeReceipt> submitNotice({required CopyrightNoticeRequest body, CancelSignal? cancel}) => _caller.call(
     const ApiRoute('moderation.submitNotice', 'POST', '/copyright/notices', RouteAuth.public),
     body: body.toJson(), cancel: cancel, decode: CopyrightNoticeReceipt.decode,
-  );
-
-  /// Notices against the own content, without contact data of the claimant (BR-1321).
-  Future<CopyrightMyNoticePage> listMyNotices({String? cursor, int? limit, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('moderation.listMyNotices', 'GET', '/me/copyright-notices', RouteAuth.user),
-    query: {'cursor': ?cursor, 'limit': ?limit}, cancel: cancel, decode: CopyrightMyNoticePage.decode,
-  );
-
-  /// Object to a takedown of the own content (BR-1323).
-  Future<CopyrightMyNotice> submitCounterNotice({required String noticeId, required CopyrightCounterNoticeRequest body, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('moderation.submitCounterNotice', 'POST', '/me/copyright-notices/:noticeId/counter-notice', RouteAuth.user),
-    params: {'noticeId': noticeId}, body: body.toJson(), cancel: cancel, decode: CopyrightMyNotice.decode,
   );
 
 }
@@ -875,21 +726,6 @@ extension type const AnalyticsApi(ApiCaller _caller) {
   Future<ClientEventBatchResult> ingestEvents({required ClientEventBatch body, CancelSignal? cancel}) => _caller.call(
     const ApiRoute('analytics.ingestEvents', 'POST', '/events', RouteAuth.guest),
     body: body.toJson(), cancel: cancel, decode: ClientEventBatchResult.decode,
-  );
-
-}
-
-extension type const MarketingApi(ApiCaller _caller) {
-  /// Artwork and trailer openings this viewer gets in running tests.
-  Future<ExperimentAssignmentList> listAssignments({CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('marketing.listAssignments', 'GET', '/experiments/assignments', RouteAuth.guest),
-    cancel: cancel, decode: ExperimentAssignmentList.decode,
-  );
-
-  /// Report that the assigned artwork was visible.
-  Future<void> recordExposures({required RecordExperimentExposuresRequest body, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('marketing.recordExposures', 'POST', '/experiments/exposures', RouteAuth.guest),
-    body: body.toJson(), cancel: cancel, decode: asNothing,
   );
 
 }

@@ -1,7 +1,8 @@
 // Proves that schema.prisma + prisma/sql/*.sql really apply to PostgreSQL 17 (not just `prisma validate`).
 // Builds the init SQL from the Prisma datamodel, applies it to a throwaway database, then applies every
 // integrity SQL file TWICE (they must be idempotent). Prints table/trigger/check/index counts.
-// Needs the dev database running (`npm run db:start`). Usage: npm run db:check [-- --keep] [-- --db <name_test>]
+// Needs the dev database running (`npm run db:start`), or the server of DATABASE_URL. It creates its own database there.
+// Usage: npm run db:check [-- --keep] [-- --db <name_test>]
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -17,8 +18,11 @@ if (!/^[a-z0-9_]+_test$/.test(db)) {
   process.exit(2);
 }
 
-const PORT = Number(process.env.APP_DEV_PG_PORT ?? 54329);
-const BASE = `postgres://app:app_dev_only@localhost:${PORT}`;
+// The server of DATABASE_URL (CI), or the local development server. Only the host and the account are taken from it.
+const server = new URL(
+  process.env.DATABASE_URL ?? `postgres://app:app_dev_only@localhost:${process.env.APP_DEV_PG_PORT ?? 54329}`,
+);
+const urlOf = (name) => Object.assign(new URL(server), { pathname: `/${name}`, search: '' }).href;
 const schema = resolve('apps/backend/prisma/schema.prisma');
 const sqlDir = resolve('apps/backend/prisma/sql');
 const prismaCli = createRequire(import.meta.url).resolve('prisma/build/index.js');
@@ -27,19 +31,19 @@ const prisma = (...a) =>
   execFileSync(process.execPath, [prismaCli, ...a], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, DATABASE_URL: `${BASE}/${db}` },
+    env: { ...process.env, DATABASE_URL: urlOf(db) },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
 
 prisma('validate', '--schema', schema);
 const init = prisma('migrate', 'diff', '--from-empty', '--to-schema-datamodel', schema, '--script');
 
-const admin = new pg.Client({ connectionString: `${BASE}/postgres` });
+const admin = new pg.Client({ connectionString: urlOf('postgres') });
 await admin.connect();
 await admin.query(`drop database if exists ${db} with (force)`);
 await admin.query(`create database ${db} template template0 encoding 'UTF8'`);
 
-const client = new pg.Client({ connectionString: `${BASE}/${db}` });
+const client = new pg.Client({ connectionString: urlOf(db) });
 await client.connect();
 
 let failed = false;

@@ -1,7 +1,16 @@
 'use client';
 
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { useCallback, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { clsx } from 'clsx';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { IconButton } from '@/components/ui/IconButton';
 import { useI18n } from '@/i18n/provider';
 
@@ -23,6 +32,10 @@ export interface PlayerPagerProps<Item> {
   onNearEnd?: () => void;
   /** Name of the list for screen readers. */
   label: string;
+  /** Actions of the current item. From 840 px they stand beside the column and not on the picture (BRAND 11). */
+  aside?: ReactNode;
+  /** On a phone the strip is a part of a page that scrolls: a swipe belongs to the page then. */
+  embedded?: boolean;
 }
 
 /**
@@ -37,6 +50,8 @@ export function PlayerPager<Item>({
   renderItem,
   onNearEnd,
   label,
+  aside,
+  embedded,
 }: PlayerPagerProps<Item>) {
   const { t } = useI18n();
   const strip = useRef<HTMLOListElement>(null);
@@ -48,6 +63,7 @@ export function PlayerPager<Item>({
     element?.scrollTo?.({ top: target * element.clientHeight, behavior });
   }, []);
 
+  const changed = useEffectEvent(onIndexChange);
   useEffect(() => {
     const element = strip.current;
     if (!element || typeof IntersectionObserver === 'undefined') return;
@@ -57,7 +73,7 @@ export function PlayerPager<Item>({
           const position = Number((entry.target as HTMLElement).dataset.index);
           if (entry.intersectionRatio >= 0.5 && position !== current.current) {
             current.current = position;
-            onIndexChange(position);
+            changed(position);
           }
         }
       },
@@ -65,18 +81,29 @@ export function PlayerPager<Item>({
     );
     for (const child of element.children) observer.observe(child);
     return () => observer.disconnect();
-  }, [items.length, onIndexChange]);
+  }, [items.length]);
 
-  // The owner chose another episode (the episode list, "next episode").
-  useEffect(() => {
+  // The owner chose another episode (the episode list, "next episode"), or items arrived above the current one. Before
+  // the paint, so nobody sees the wrong picture.
+  useLayoutEffect(() => {
     if (current.current === index) return;
     current.current = index;
     scrollTo(index, 'instant');
   }, [index, scrollTo]);
-  useEffect(() => {
-    if (index > 0) scrollTo(index, 'instant');
-    // Only where the strip starts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // At the start, and whenever the height of the frame changes: the address bar of a phone, turning it, full screen.
+  const align = useEffectEvent(() => scrollTo(index, 'instant'));
+  useLayoutEffect(() => {
+    align();
+    const element = strip.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    let height = element.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (element.clientHeight === height) return;
+      height = element.clientHeight;
+      align();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
   }, []);
   useEffect(() => {
     if (items.length > 0 && index >= items.length - 3) onNearEnd?.();
@@ -99,7 +126,10 @@ export function PlayerPager<Item>({
       <ol
         ref={strip}
         aria-label={label}
-        className="no-scrollbar size-full snap-y snap-mandatory overflow-y-auto overscroll-contain"
+        className={clsx(
+          'no-scrollbar size-full snap-y snap-mandatory overflow-y-auto overscroll-contain',
+          embedded && 'max-md:overflow-y-hidden',
+        )}
         data-testid="app-pager"
       >
         {items.map((item, position) => {
@@ -110,28 +140,35 @@ export function PlayerPager<Item>({
               data-index={position}
               // An item off screen is not reachable: its controls would scroll the strip.
               inert={position !== index}
-              className="size-full snap-start snap-always overflow-hidden md:rounded-(--vy-radius-lg)"
+              // The browser opens the strip at the current item before any script runs.
+              className={clsx(
+                'size-full snap-start snap-always overflow-hidden md:rounded-(--vy-radius-lg)',
+                position === index && '[scroll-initial-target:nearest]',
+              )}
             >
               {near && renderItem(item, { active: position === index, preload: position === index + 1 })}
             </li>
           );
         })}
       </ol>
-      <div className="absolute start-full bottom-1/2 ms-4 hidden translate-y-1/2 flex-col gap-2 lg:flex">
-        <IconButton
-          icon={ChevronUp}
-          variant="tonal"
-          label={t('player.previous')}
-          disabled={index === 0}
-          onClick={() => go(-1)}
-        />
-        <IconButton
-          icon={ChevronDown}
-          variant="tonal"
-          label={t('player.next')}
-          disabled={index >= items.length - 1}
-          onClick={() => go(1)}
-        />
+      <div className="absolute start-full bottom-4 ms-3 hidden flex-col items-center gap-3 md:flex">
+        {aside}
+        <div className="mt-4 grid gap-2">
+          <IconButton
+            icon={ChevronUp}
+            variant="tonal"
+            label={t('player.previous')}
+            disabled={index === 0}
+            onClick={() => go(-1)}
+          />
+          <IconButton
+            icon={ChevronDown}
+            variant="tonal"
+            label={t('player.next')}
+            disabled={index >= items.length - 1}
+            onClick={() => go(1)}
+          />
+        </div>
       </div>
     </div>
   );

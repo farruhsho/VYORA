@@ -17,9 +17,12 @@ import { AuditService, type OverrideReason } from '../audit/audit.service';
 import { CacheService } from '../cache/cache.service';
 import { ContextService } from '../context/request-context';
 import { CryptoService } from '../crypto/crypto.service';
+import { knowsTimeZone } from '../util/time-zone';
 
 const SETTING_TTL_SECONDS = 30;
 const FLAG_TTL_SECONDS = 10;
+/** PostgreSQL computes the reward day with them, so a name it does not know would stop every unlock. */
+const TIME_ZONES: ReadonlySet<SettingKey> = new Set(['platform.time_zone', 'rewards.unlock.reset_time_zone']);
 
 export interface FlagSubject {
   userId?: string;
@@ -83,6 +86,11 @@ export class SettingsService {
           message: issue.message,
         })),
       );
+    }
+    if (TIME_ZONES.has(key) && typeof parsed.data === 'string' && !(await knowsTimeZone(tx, parsed.data))) {
+      throw new AppError('VALIDATION_FAILED', [
+        { path: key, code: 'custom', message: 'The database does not know this time zone' },
+      ]);
     }
     await tx.$queryRaw`SELECT key FROM platform_settings WHERE key = ${key} FOR UPDATE`;
     const before = await this.read(tx, key);

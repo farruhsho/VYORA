@@ -13,24 +13,32 @@ export interface TabItem {
   href?: string;
 }
 
-type TabsVariant = 'underline' | 'segmented' | 'pill';
+type TabsVariant = 'underline' | 'segmented' | 'pill' | 'media';
 
 export interface TabsProps {
   items: readonly TabItem[];
   value: string;
   onChange?: (id: string) => void;
-  /** `segmented` for 2 to 4 equal options, `pill` for sub-navigation. */
+  /** `segmented` for 2 to 4 equal options, `pill` for sub-navigation, `media` over a picture. */
   variant?: TabsVariant;
   /** Name of the group for screen readers. */
   label: string;
   /** Content of the selected tab. Leave it out for links. */
   children?: ReactNode;
+  /**
+   * Content of every tab instead of `children`. All of it is in the HTML, only the selected one is shown: for public
+   * pages, whose text a search engine reads without a click.
+   */
+  panels?: Readonly<Record<string, ReactNode>>;
+  /** Classes of the row itself, for example the inner margin of a full-width page. */
+  className?: string;
 }
 
 const LIST: Record<TabsVariant, string> = {
   underline: 'flex gap-6 border-b border-line-subtle',
   segmented: 'grid auto-cols-fr grid-flow-col rounded-control bg-surface-2 p-1',
   pill: 'flex gap-2',
+  media: 'flex gap-5 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]',
 };
 
 function tabClass(variant: TabsVariant, selected: boolean, disabled?: boolean): string {
@@ -42,11 +50,17 @@ function tabClass(variant: TabsVariant, selected: boolean, disabled?: boolean): 
     disabled && 'cursor-default opacity-40',
     variant === 'underline' && [
       'border-b-2',
-      selected ? 'border-accent text-fg' : 'border-transparent text-fg-muted hover:text-fg',
+      selected ? 'border-fg text-fg' : 'border-transparent text-fg-muted hover:text-fg',
     ],
     variant === 'segmented' && [
       'min-w-0 rounded-[calc(var(--vy-radius-control)-2px)] px-3',
       selected ? 'bg-surface-raised text-fg shadow-e1' : 'text-fg-muted hover:text-fg',
+    ],
+    variant === 'media' && [
+      'border-b-2 px-1',
+      selected
+        ? 'border-media-fg text-media-fg'
+        : 'border-transparent text-media-fg-muted hover:text-media-fg',
     ],
     variant === 'pill' && [
       'rounded-chip px-4',
@@ -57,7 +71,16 @@ function tabClass(variant: TabsVariant, selected: boolean, disabled?: boolean): 
   );
 }
 
-export function Tabs({ items, value, onChange, variant = 'underline', label, children }: TabsProps) {
+export function Tabs({
+  items,
+  value,
+  onChange,
+  variant = 'underline',
+  label,
+  children,
+  panels,
+  className,
+}: TabsProps) {
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const content = (item: TabItem) => (
@@ -66,7 +89,8 @@ export function Tabs({ items, value, onChange, variant = 'underline', label, chi
       {item.badge && <span className="text-label-sm tabular-nums opacity-70">{item.badge}</span>}
     </>
   );
-  const listClass = clsx('no-scrollbar overflow-x-auto', LIST[variant]);
+  const listClass = clsx('no-scrollbar overflow-x-auto', LIST[variant], className);
+  const panelId = (item: string) => (panels ? `${id}-panel-${item}` : `${id}-panel`);
 
   if (items.every((item) => item.href !== undefined)) {
     return (
@@ -112,7 +136,7 @@ export function Tabs({ items, value, onChange, variant = 'underline', label, chi
             type="button"
             role="tab"
             aria-selected={item.id === value}
-            aria-controls={children ? `${id}-panel` : undefined}
+            aria-controls={children || panels ? panelId(item.id) : undefined}
             // One stop for the Tab key; the arrows move inside the group.
             tabIndex={item.id === value ? 0 : -1}
             disabled={item.disabled}
@@ -125,7 +149,7 @@ export function Tabs({ items, value, onChange, variant = 'underline', label, chi
       </div>
       {children && (
         <div
-          id={`${id}-panel`}
+          id={panelId(value)}
           role="tabpanel"
           aria-labelledby={`${id}-${value}`}
           tabIndex={0}
@@ -134,6 +158,18 @@ export function Tabs({ items, value, onChange, variant = 'underline', label, chi
           {children}
         </div>
       )}
+      {panels &&
+        items.map((item) => (
+          <div
+            key={item.id}
+            id={panelId(item.id)}
+            role="tabpanel"
+            aria-labelledby={`${id}-${item.id}`}
+            hidden={item.id !== value}
+          >
+            {panels[item.id]}
+          </div>
+        ))}
     </>
   );
 }

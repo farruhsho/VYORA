@@ -1,11 +1,9 @@
 'use client';
 
-import type { EpisodeListItem, PlaybackGrant } from '@platform/contracts';
-import { useState } from 'react';
-import { EpisodeTile } from '@/components/media/EpisodeTile';
+import type { PlaybackGrant } from '@platform/contracts';
+import { EpisodeGrid, type EpisodeGridProps } from '@/components/media/EpisodeGrid';
 import { LanguagePicker, type LanguageOption } from '@/components/ui/LanguagePicker';
 import { Sheet } from '@/components/ui/Sheet';
-import { Tabs } from '@/components/ui/Tabs';
 import { localeFromCode } from '@/i18n/locales';
 import { useI18n } from '@/i18n/provider';
 
@@ -71,68 +69,24 @@ export function TracksSheet({
   );
 }
 
-const RANGE = 30;
-
 /** All episodes of the series with their lock state. A locked one opens the unlock sheet, which the screen does. */
 export function EpisodesSheet({
   open,
   onClose,
   seriesTitle,
-  episodes,
-  currentNumber,
-  onSelect,
+  ...grid
 }: {
   open: boolean;
   onClose: () => void;
   seriesTitle: string;
-  episodes: readonly EpisodeListItem[];
-  currentNumber: number;
-  onSelect: (episode: EpisodeListItem) => void;
-}) {
+} & EpisodeGridProps) {
   const { t } = useI18n();
-  const currentRange = Math.floor(
-    Math.max(
-      0,
-      episodes.findIndex((episode) => episode.number === currentNumber),
-    ) / RANGE,
-  );
-  const [range, setRange] = useState(currentRange);
-  const ranges = Array.from({ length: Math.ceil(episodes.length / RANGE) }, (_, index) => ({
-    id: String(index),
-    label: t('player.range', {
-      from: index * RANGE + 1,
-      to: Math.min((index + 1) * RANGE, episodes.length),
-    }),
-  }));
-  const grid = (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-2">
-      {episodes.slice(range * RANGE, (range + 1) * RANGE).map((episode) => (
-        <EpisodeTile
-          key={episode.id}
-          episode={episode}
-          variant="number"
-          isCurrent={episode.number === currentNumber}
-          onSelect={() => onSelect(episode)}
-        />
-      ))}
-    </div>
-  );
   return (
     <Sheet open={open} onClose={onClose} title={seriesTitle} media testId="app-episodes-sheet">
-      <p className="mb-4 text-body-sm text-fg-muted">{t('access.episodeCount', { n: episodes.length })}</p>
-      {ranges.length > 1 ? (
-        <Tabs
-          variant="pill"
-          label={t('player.episodes')}
-          items={ranges}
-          value={String(range)}
-          onChange={(id) => setRange(Number(id))}
-        >
-          {grid}
-        </Tabs>
-      ) : (
-        grid
-      )}
+      <p className="mb-4 text-body-sm text-fg-muted">
+        {t('access.episodeCount', { n: grid.episodes.length })}
+      </p>
+      <EpisodeGrid {...grid} />
     </Sheet>
   );
 }

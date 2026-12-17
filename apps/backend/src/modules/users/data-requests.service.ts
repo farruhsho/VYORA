@@ -17,7 +17,8 @@ import { MailService } from '../../kernel/mail/mail.service';
 import type { MailTemplateParams } from '../../kernel/mail/mail.templates';
 import { StorageService, type ObjectRef } from '../../kernel/storage/storage.service';
 import { decodeDateCursor, keysetWhere, toPage } from '../../kernel/util/pagination';
-import { DAY, MINUTE, addMs, iso, isoOrNull } from '../../kernel/util/time';
+import { SettingsService } from '../../kernel/settings/settings.service';
+import { DAY, MINUTE, addMs, addWorkingDays, iso, isoOrNull } from '../../kernel/util/time';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { AccountsService } from '../auth/accounts.service';
 import { DirectoryService } from './directory.service';
@@ -27,7 +28,6 @@ import { zip } from './zip';
 
 /** BR-1432 */
 const EXPORT_EVERY_MS = 7 * DAY;
-const EXPORT_DUE_MS = 30 * DAY;
 const DOWNLOAD_MS = 7 * DAY;
 const LINK_TTL_SECONDS = (5 * MINUTE) / 1000;
 /** BR-1430 */
@@ -49,6 +49,7 @@ export class DataRequestsService {
     private readonly analytics: AnalyticsService,
     private readonly contributors: UserDataContributors,
     private readonly directory: DirectoryService,
+    private readonly settings: SettingsService,
   ) {}
 
   // ---- export ----
@@ -85,7 +86,7 @@ export class DataRequestsService {
           type: 'EXPORT',
           requestedAt: now,
           createdAt: now,
-          dueAt: addMs(now, EXPORT_DUE_MS),
+          dueAt: addWorkingDays(now, await this.settings.getInTx(tx, 'privacy.request_due_working_days')),
         },
       });
       await this.jobs.enqueue('users.export', { requestId: row.id }, { tx, dedupeKey: row.id });

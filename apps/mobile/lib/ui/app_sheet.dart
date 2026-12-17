@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'app_icon_button.dart';
 import 'app_icons.dart';
+import 'app_sheet_route.dart';
 
 /// COMPONENTS 5.2. Comes from the bottom on phones and from the side on wide screens. Closes with the button, by pulling it
 /// down, by a tap outside and with Android back.
@@ -33,7 +34,7 @@ Future<T?> showAppSheet<T>(
         final towardsEnd = Directionality.of(context) == TextDirection.ltr ? 1.0 : -1.0;
         return SlideTransition(
           position: Tween(begin: Offset(towardsEnd, 0), end: Offset.zero).animate(
-            CurvedAnimation(parent: animation, curve: AppEasings.enter, reverseCurve: AppEasings.exit),
+            CurvedAnimation(parent: animation, curve: AppEasings.enter, reverseCurve: AppEasings.standard.flipped),
           ),
           child: child,
         );
@@ -44,21 +45,16 @@ Future<T?> showAppSheet<T>(
       ),
     );
   }
-  return showModalBottomSheet<T>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    isDismissible: dismissible,
-    enableDrag: dismissible,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    barrierColor: context.tokens.overlayScrim,
-    sheetAnimationStyle: AnimationStyle(
-      duration: AppMotion.adaptive(context, AppDurations.moderate),
-      reverseDuration: AppMotion.adaptive(context, AppDurations.base),
-      curve: AppEasings.enter,
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
+  return navigator.push(
+    AppSheetRoute<T>(
+      reduceMotion: MediaQuery.disableAnimationsOf(context),
+      barrierColor: context.tokens.overlayScrim,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierDismissible: dismissible,
+      builder: (context) => themes.wrap(Builder(builder: (context) => panel(context, fromSide: false))),
     ),
-    builder: (context) => panel(context, fromSide: false),
   );
 }
 

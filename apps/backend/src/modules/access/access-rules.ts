@@ -117,7 +117,10 @@ export function decideWithGrants(
     ['ADMIN_GRANT', grants.admin],
     ['PROMO', grants.promo],
     ['PREMIUM', grants.plan],
-    [unlock?.source === 'COINS' ? 'COIN_UNLOCK' : 'GRANTED_UNLOCK', unlock?.isRevoked === false ? FOREVER : null],
+    [
+      unlock?.source === 'COINS' ? 'COIN_UNLOCK' : 'GRANTED_UNLOCK',
+      unlock?.isRevoked === false ? FOREVER : null,
+    ],
     ['AD_UNLOCK', grants.ad],
   ]);
   if (allowed) return allowed;

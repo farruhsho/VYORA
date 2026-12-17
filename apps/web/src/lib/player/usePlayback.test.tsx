@@ -48,21 +48,41 @@ describe('usePlayback', () => {
     expect(result.current.grant?.token).toBe('t');
     expect(result.current.error).toBeNull();
   });
-  it('keeps the video running through a short failure of the renewal', async () => {
+  it.each([
+    ['503', () => apiError('SERVICE_UNAVAILABLE', 503)],
+    ['429', () => apiError('RATE_LIMITED', 429)],
+    ['no network', () => undefined],
+  ])('keeps the video running through a short failure of the renewal: %s', async (_, failure) => {
     let up = true;
+    let n = 0;
     stubApi(({ route }) =>
-      !route.endsWith('/playback-token')
-        ? json(null, 204)
-        : up
-          ? grant('t', 2)
-          : apiError('SERVICE_UNAVAILABLE', 503),
+      !route.endsWith('/playback-token') ? json(null, 204) : up ? grant(`t-${++n}`, 2) : failure(),
     );
     const { result } = start();
     await pass(0);
     up = false;
     await pass(62_000);
-    expect(result.current.grant?.token).toBe('t');
+    expect(result.current.grant?.token).toBe('t-1');
     expect(result.current.error).toBeNull();
+    up = true;
+    await pass(5000);
+    expect(result.current.grant?.token).toBe('t-2');
+  });
+  it('stops when the renewal is refused for good', async () => {
+    let open = true;
+    stubApi(({ route }) =>
+      !route.endsWith('/playback-token')
+        ? json(null, 204)
+        : open
+          ? grant('t', 2)
+          : apiError('ENTITLEMENT_REQUIRED', 403),
+    );
+    const { result } = start();
+    await pass(0);
+    open = false;
+    await pass(62_000);
+    expect(result.current.grant).toBeNull();
+    expect(result.current.error).toMatchObject({ code: 'ENTITLEMENT_REQUIRED' });
   });
   it('sends the last position and ends the session when the person swipes away', async () => {
     const calls = stubApi(({ route }) =>

@@ -57,7 +57,7 @@ function Buttons({ text }: { text: KitText }) {
         <Button label={text.addToList} iconStart={Plus} />
         <Button label={t('common.cancel')} variant="ghost" />
         <Button label={text.delete} variant="danger" />
-        <Button label={t('access.getPremium')} variant="premium" />
+        <Button label={t('access.seePlans')} variant="premium" />
         <Button label={t('common.seeAll')} variant="link" />
       </Row>
       <Row>

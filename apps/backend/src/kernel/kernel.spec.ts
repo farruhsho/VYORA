@@ -1,4 +1,10 @@
-import { RATE_LIMITS, routes, type SettingKey, type SettingValue } from '@platform/contracts';
+import {
+  RATE_LIMITS,
+  WEB_SERVER_TOKEN_HEADER,
+  routes,
+  type SettingKey,
+  type SettingValue,
+} from '@platform/contracts';
 import { Injectable, Module } from '@nestjs/common';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -177,6 +183,13 @@ describe('settings', () => {
     await set(owner, key, 60);
     expect(await app.get(SettingsService).get(key)).toBe(60);
     await set(owner, key, 90);
+  });
+
+  it('stores a time zone only when PostgreSQL knows it too', async () => {
+    const key = 'rewards.unlock.reset_time_zone';
+    await expect(set(owner, key, 'US/Pacific-New')).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await set(owner, key, 'Asia/Bishkek');
+    await set(owner, key, null);
   });
 
   it('opens a flag for a share of the people, always the same ones', async () => {
@@ -396,6 +409,11 @@ describe('HTTP', () => {
     const unknown = app.client({ ip });
     for (let i = 0; i < 5; i++) expect((await unknown.send(auth.config)).status).toBe(200);
     expect((await unknown.send(auth.config)).status).toBe(429);
+    // Our web server renders public pages for everybody from one address.
+    const askWith = (token: string) =>
+      unknown.send(auth.config, { headers: { [WEB_SERVER_TOKEN_HEADER]: token } });
+    expect((await askWith(process.env.WEB_SERVER_TOKEN!)).status).toBe(200);
+    expect((await askWith('0'.repeat(64))).status).toBe(429);
     for (let i = 0; i < 10; i++) {
       expect((await unknown.send(webhooks.receiveStripe, { rawBody: '{}' })).status).toBe(503);
     }

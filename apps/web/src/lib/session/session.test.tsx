@@ -6,6 +6,7 @@ import { renderApp } from '../../../test/render';
 import { announceSessionEnd } from './events';
 import { PermissionGate, StaffGate } from './gates';
 import { SessionProvider, useSession, type SessionProviderProps } from './provider';
+import { SessionRecovery } from './SessionRecovery';
 import * as server from './server';
 
 vi.mock('next/headers', () => ({
@@ -53,13 +54,27 @@ describe('SessionProvider', () => {
     await probe('error false false');
   });
   it('knows the permissions, and forgets them when the session ends', async () => {
-    const calls = stubApi(() => undefined);
+    const calls = stubApi(({ route }) => (route.endsWith('/guest-sessions') ? json({}) : undefined));
     start({ initialMe: person(['audit.read']), hasSession: true });
     await probe('user true true');
     expect(calls).toHaveLength(0);
     act(() => announceSessionEnd(new Error('ended')));
     await probe('guest true false');
+    // Without a guest session every next call would be refused, and the video with it.
+    expect(calls.map(({ route }) => route)).toEqual(['POST /api/v1/guest-sessions']);
     expect(screen.getByTestId('app-toast')).toBeVisible();
+  });
+});
+
+describe('SessionRecovery', () => {
+  it.each([
+    ['the API is down', () => apiError('SERVICE_UNAVAILABLE', 503)],
+    ['there is no network', () => undefined],
+    ['the session is over', () => apiError('REFRESH_TOKEN_INVALID', 401)],
+  ])('offers another try when %s', async (_, answer) => {
+    stubApi(answer);
+    renderApp(<SessionRecovery />);
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
   });
 });
 

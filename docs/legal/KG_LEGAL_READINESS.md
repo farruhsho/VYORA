@@ -357,6 +357,13 @@ The drafts use the text the law seems to ask for and mark it with the number. **
 | **B-16** | No ad switch by country and day; som not used in promotion | No ads on days of mourning; prices in som | Add an ad switch by country and date |
 | **B-17** | US-style notice with a statement under penalty of perjury; restored in 10-14 business days (BR-1320, BR-1323) | A notice with proof of rights is enough; a platform operator blocks for 30 calendar days | Accept the local form; use 30 days where creators upload their own work |
 
+**State of the product on 2026-12-17** (the lawyer has confirmed nothing yet):
+
+- **Built as default:** B-01 (14 in Kyrgyzstan), B-03 (7 working days), the 30 days' notice of B-02, B-15 (one ad, 15 a day, one time zone), B-16 (days without ads by country), the mark of B-08 in the web player.
+- **Prepared, off until the lawyer answers:** B-04 and B-05 (BR-627 and BR-727, two country lists that are empty), and with them the refund of B-02.
+- **Setting exists, the part that uses it follows:** B-06 (5 working days), B-11 (table and queue for receipts, no cash register service chosen).
+- **Open:** B-07, B-08 on mobile, B-09, B-10, B-12, B-13, B-14, B-17.
+
 **Three smaller points.** Ask at sign-up for permission to send service notices (Digital Code 44). Community rules that remove lawful comments may break Art. 117(1)(8). Guests may watch up to 16+ with no known age (BR-1402): consider 13+ for guests in Kyrgyzstan.
 
 ## 17. What the founder must do, in order

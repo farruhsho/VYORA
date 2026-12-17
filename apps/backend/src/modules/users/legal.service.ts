@@ -18,7 +18,8 @@ import { Clock } from '../../kernel/clock/clock';
 import { ContextService } from '../../kernel/context/request-context';
 import type { LegalStatePort } from '../../kernel/ports/ports';
 import { decodeDateCursor, keysetWhere, toPage } from '../../kernel/util/pagination';
-import { iso, isoOrNull } from '../../kernel/util/time';
+import { SettingsService } from '../../kernel/settings/settings.service';
+import { DAY, addMs, iso, isoOrNull } from '../../kernel/util/time';
 import type { RegistrationPolicyPort } from '../auth/auth.types';
 import { DirectoryService } from './directory.service';
 
@@ -40,6 +41,7 @@ export class LegalService implements LegalStatePort, RegistrationPolicyPort {
     private readonly context: ContextService,
     private readonly audit: AuditService,
     private readonly directory: DirectoryService,
+    private readonly settings: SettingsService,
   ) {}
 
   // ---- for everybody ----
@@ -239,7 +241,10 @@ export class LegalService implements LegalStatePort, RegistrationPolicyPort {
     });
   }
 
-  /** All languages of a version go live together, with one effective date: the latest of the drafts. */
+  /**
+   * All languages of a version go live together, with one effective date: the latest of the drafts. A major change of a text
+   * that applies today starts at the earliest `legal.terms_notice_days` from now; the old text applies until then (BR-1411).
+   */
   async publish({ docType, version }: LegalVersionRef) {
     const now = this.clock.now();
     const rows = await this.prisma.inTransaction(async (tx) => {
@@ -249,12 +254,20 @@ export class LegalService implements LegalStatePort, RegistrationPolicyPort {
       if (drafts.some(({ publishedAt }) => publishedAt !== null)) {
         throw new AppError('INVALID_STATE', { currentState: 'PUBLISHED' });
       }
-      const latest = new Date(Math.max(...drafts.map(({ effectiveAt }) => effectiveAt.getTime())));
+      const current = await tx.legalDocument.count({
+        where: { docType, publishedAt: { not: null }, versionMajor: { lt: drafts[0]!.versionMajor } },
+      });
+      const dates = drafts.map(({ effectiveAt }) => effectiveAt.getTime());
+      if (current > 0) {
+        const notice = await this.settings.getInTx(tx, 'legal.terms_notice_days');
+        dates.push(addMs(now, notice * DAY).getTime());
+      }
+      const latest = new Date(Math.max(...dates));
       await tx.legalDocument.updateMany({
         where: { docType, version },
         data: { publishedAt: now, effectiveAt: latest },
       });
-      this.record(tx, 'legal.version.publish', { ...drafts[0]!, publishedAt: now });
+      this.record(tx, 'legal.version.publish', { ...drafts[0]!, publishedAt: now, effectiveAt: latest });
       this.prisma.afterCommit(tx, () => this.cache.invalidateTag('legal'));
       return tx.legalDocument.findMany({ where: { docType, version }, orderBy: { locale: 'asc' } });
     });

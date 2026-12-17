@@ -9,6 +9,7 @@
   --animate-sheet-side: app-sheet-side var(--vy-duration-moderate) var(--ease-enter) both;
   --animate-like: app-like 240ms var(--ease-cinematic) both;
   --animate-ken-burns: app-ken-burns 24s var(--ease-cinematic) both;
+  --animate-page-picture: app-page-picture var(--vy-duration-slow) var(--ease-cinematic) both;
 
   @keyframes app-sheet-up {
     from {
@@ -23,6 +24,11 @@
   @keyframes app-like {
     50% {
       transform: scale(1.15);
+    }
+  }
+  @keyframes app-page-picture {
+    from {
+      transform: scale(1.05);
     }
   }
   @keyframes app-ken-burns {
@@ -112,6 +118,12 @@
   html:has(dialog[open]) {
     overflow: hidden;
     scrollbar-gutter: stable;
+  }
+  /* A phone shows the player alone: the page behind it does not move. */
+  @media (width < 52.5rem) {
+    html[data-immersive] {
+      overflow: hidden;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     *,

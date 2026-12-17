@@ -13,7 +13,7 @@ import 'video_engine.dart';
 /// At most three players exist, for the previous, the current and the next item, and one of them plays (NFR-PERF-10). Phones
 /// have few hardware decoders; a fourth one fails on some devices. So a player that left the window is closed before a new
 /// one opens.
-final class FeedController extends ChangeNotifier {
+final class FeedController extends ChangeNotifier implements PlayerRoom {
   FeedController({
     required this.service,
     required this.errors,
@@ -42,6 +42,11 @@ final class FeedController extends ChangeNotifier {
   bool _disposed = false;
   Future<void>? _arranging;
   bool _arrangeAgain = false;
+
+  /// The running video moves to its next token with a second player; a neighbour gives up its place meanwhile.
+  bool _isRoomReserved = false;
+
+  int get _capacity => _isRoomReserved ? maxPlayers - 1 : maxPlayers;
 
   List<PlayerItem> get items => List.unmodifiable(_items);
   int get index => _index;
@@ -103,6 +108,18 @@ final class FeedController extends ChangeNotifier {
     unawaited(_playOrPause());
   }
 
+  @override
+  Future<void> reserve() {
+    _isRoomReserved = true;
+    return _arrange();
+  }
+
+  @override
+  void release() {
+    _isRoomReserved = false;
+    if (!_disposed) unawaited(_arrange());
+  }
+
   Future<void> retry() async => currentSession?.load();
 
   /// The network is back: a video that failed without it loads by itself.
@@ -138,7 +155,7 @@ final class FeedController extends ChangeNotifier {
 
   Future<void> _arrangeOnce() async {
     final wanted = [
-      for (final index in [_index, _index + 1, _index - 1])
+      for (final index in [_index, _index + 1, _index - 1].take(_capacity))
         if (index >= 0 && index < _items.length && _items[index].isOpen) _items[index].episodeId,
     ];
     for (final id in [..._sessions.keys]) {
@@ -162,12 +179,13 @@ final class FeedController extends ChangeNotifier {
   }
 
   void _open(String episodeId) {
-    assert(_sessions.length < maxPlayers);
+    assert(_sessions.length < _capacity);
     final session = PlaybackSession(
       episodeId: episodeId,
       service: service,
       errors: errors,
       createEngine: createEngine,
+      room: this,
     );
     _sessions[episodeId] = session;
     session.addListener(_sessionChanged);
@@ -180,7 +198,7 @@ final class FeedController extends ChangeNotifier {
     if (_disposed) return;
     notifyListeners();
     // The current video is ready: now the neighbours may load.
-    if (currentSession?.phase == PlaybackPhase.ready && _sessions.length < maxPlayers) unawaited(_arrange());
+    if (currentSession?.phase == PlaybackPhase.ready && _sessions.length < _capacity) unawaited(_arrange());
   }
 
   @override

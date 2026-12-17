@@ -30,6 +30,10 @@ import { GrantsRepository } from './grants.repository';
 
 /** BR-201: one statement answers for a whole feed page. A longer list is a mistake of the caller. */
 const MAX_EPISODES = 100;
+/** Any of the three methods, with the offers it makes. */
+interface AnyPolicy {
+  offers(...args: Parameters<OfferPolicy<'COINS'>['offers']>): Promise<ReadonlyMap<string, AccessOffer>>;
+}
 /** Order of the buttons on the locked sheet (BR-202). */
 const OFFER_ORDER = ['COINS', 'REWARDED_AD', 'PREMIUM'] as const;
 
@@ -51,11 +55,7 @@ export class AccessService {
   ) {}
 
   /** NOT_FOUND when the episode was never public. With `tx` nothing comes from a cache. */
-  async resolve(
-    viewer: ViewerContext,
-    episodeId: string,
-    { tx }: { tx?: Tx } = {},
-  ): Promise<ResolvedAccess> {
+  async resolve(viewer: ViewerContext, episodeId: string, { tx }: { tx?: Tx } = {}): Promise<ResolvedAccess> {
     const facts = tx
       ? await this.catalog.episodeFactsInTx(tx, episodeId)
       : (await this.catalog.episodeFacts([episodeId])).get(episodeId);
@@ -65,8 +65,7 @@ export class AccessService {
     // A free episode needs no grant, but the plan of the person still decides about the picture.
     const isNeeded = early === null || (early.status === 'ALLOW' && viewer.actor.kind === 'user');
     const held = await this.grants.of(viewer, isNeeded ? [facts] : [], at, tx);
-    const verdict =
-      early ?? decideWithGrants(viewer, facts, held.byEpisode.get(episodeId) ?? NO_GRANTS, at);
+    const verdict = early ?? decideWithGrants(viewer, facts, held.byEpisode.get(episodeId) ?? NO_GRANTS, at);
     const [decision] = await this.withOffers(viewer, [{ facts, verdict }], at, tx);
     const free = await this.entitlements.freePlan(tx);
     return {
@@ -142,7 +141,7 @@ export class AccessService {
     at: Date,
     tx?: Tx,
   ): Promise<AccessDecision[]> {
-    const policies: Record<AccessOffer['type'], OfferPolicy<AccessOffer['type']>[]> = {
+    const policies: Record<AccessOffer['type'], AnyPolicy[]> = {
       COINS: this.coins.values(),
       REWARDED_AD: this.ads.values(),
       PREMIUM: this.plans.values(),
@@ -162,9 +161,7 @@ export class AccessService {
         if (offer) offers.set(facts.episodeId, [...(offers.get(facts.episodeId) ?? []), offer]);
       }
     }
-    return items.map(({ facts, verdict }) =>
-      toDecision(verdict, offers.get(facts.episodeId) ?? []),
-    );
+    return items.map(({ facts, verdict }) => toDecision(verdict, offers.get(facts.episodeId) ?? []));
   }
 }
 

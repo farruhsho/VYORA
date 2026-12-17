@@ -25,7 +25,7 @@ test('chooses the language once, and an address with a language stays', async ({
 });
 
 test('sends security headers with a fresh nonce, and the address of every language', async ({ request }) => {
-  const [first, second] = [await request.get('/en'), await request.get('/en')];
+  const [first, second] = [await request.get('/en/discover'), await request.get('/en/discover')];
   const policy = first.headers()['content-security-policy']!;
   expect(policy).toContain("'strict-dynamic'");
   expect(policy).not.toMatch(/script-src[^;]*unsafe/);
@@ -50,14 +50,9 @@ test('shows the catalog to a guest, at phone and desktop width', async ({ page }
     await page.waitForTimeout(500);
     await page.screenshot({ path: `test-results/pages/discover-${name}.png` });
   }
+  // The landing page comes later; until then the address of the site opens the catalog.
   await page.goto('/en');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  for (const [name, width, height] of SIZES) {
-    await page.setViewportSize({ width, height });
-    expect(await overflow(page)).toBe(0);
-    await page.waitForTimeout(500);
-    await page.screenshot({ path: `test-results/pages/landing-${name}.png`, fullPage: true });
-  }
+  await expect(page).toHaveURL(/\/en\/discover$/);
 });
 
 test('lets the keyboard skip the navigation', async ({ page }) => {

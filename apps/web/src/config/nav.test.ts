@@ -21,7 +21,7 @@ const pages = new Set(
     .filter((file) => file.endsWith('/page.tsx'))
     .map((file) => {
       const parts = file.split('/').slice(0, -1);
-      return `/${parts.filter((part) => !part.startsWith('(') && part !== '[locale]').join('/')}`;
+      return `/${parts.filter((part) => !part.startsWith('(') && part !== '[locale]' && !part.startsWith('[[...')).join('/')}`;
     }),
 );
 const viewer = [...VIEWER_TABS, ...VIEWER_EXTRA, ...VIEWER_FOOTER];

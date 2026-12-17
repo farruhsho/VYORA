@@ -35,13 +35,28 @@ export interface SystemGateCommand {
   evidenceId: string;
 }
 
+/** Where an artifact stands at one gate. STALE: there was a decision, about a version that is gone. */
+export interface GateState {
+  state: 'APPROVED' | 'MISSING' | 'REJECTED' | 'STALE';
+  /** Null for a decision of the system. */
+  decidedById: string | null;
+  decidedAt: Date | null;
+  comment: string | null;
+}
+
 /**
  * Knows one kind of artifact: its content now, and who made it. The gate service asks it inside the transaction, so an
  * approval never binds to something that changed while the reviewer was reading.
  */
 export interface ArtifactSource {
   /** Locks the artifact and returns its current hash and its makers. Null when it does not exist. */
-  current(tx: Tx, artifact: ArtifactRef): Promise<{ hash: string; makerIds: readonly string[] } | null>;
+  current(tx: Tx, artifact: ArtifactRef): Promise<CurrentArtifact | null>;
+}
+export interface CurrentArtifact {
+  hash: string;
+  makerIds: readonly string[];
+  /** The number people see, when the artifact has one. */
+  version?: number;
 }
 @Injectable()
 export class ArtifactSources extends Registry<ArtifactSource> {

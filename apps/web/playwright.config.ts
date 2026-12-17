@@ -35,6 +35,9 @@ export default defineConfig({
     ...kit,
     { name: 'pages', testMatch: 'pages.spec.ts', use: DESKTOP },
     { name: 'player', testMatch: 'player.spec.ts', use: DESKTOP },
+    { name: 'viewer-phone', testMatch: 'viewer.spec.ts', use: PHONE },
+    { name: 'viewer-desktop', testMatch: 'viewer.spec.ts', use: DESKTOP },
+    { name: 'screens', testMatch: 'screens.spec.ts' },
   ],
   webServer: [
     {

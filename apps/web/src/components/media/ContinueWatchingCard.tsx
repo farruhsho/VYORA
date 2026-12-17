@@ -11,17 +11,21 @@ import { CoinPrice } from './PriceTag';
 export function ContinueWatchingCard({
   item,
   href,
+  onClick,
   onRemove,
 }: {
   item: Pick<PlaybackContinueItem, 'series' | 'episode' | 'resume' | 'access'>;
   href: string;
+  onClick?: () => void;
   onRemove?: () => void;
 }) {
   const { t, format } = useI18n();
   const { series, episode, resume, access } = item;
   const isNext = resume.reason === 'NEXT_EPISODE';
   const duration = episode.durationMs ?? 0;
-  const short = t('access.episodeShort', { n: episode.number });
+  const film = series.contentType === 'FILM';
+  const short = film ? t('access.film') : t('access.episodeShort', { n: episode.number });
+  const spoken = film ? short : t('access.episode', { n: episode.number });
   const line = isNext
     ? t('access.nextUp', { episode: short })
     : duration > 0
@@ -32,8 +36,9 @@ export function ContinueWatchingCard({
     <div className="relative w-37 md:w-55">
       <Link
         href={href}
+        onClick={onClick}
         className="group block rounded-frame outline-offset-4"
-        aria-label={`${t('access.resume', { title: series.title, episode: t('access.episode', { n: episode.number }) })}, ${line}`}
+        aria-label={`${t('access.resume', { title: series.title, episode: spoken })}, ${line}`}
       >
         <span className="relative block aspect-poster overflow-hidden rounded-frame bg-surface-2">
           <MediaImage

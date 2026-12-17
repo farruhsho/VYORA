@@ -1,0 +1,246 @@
+import type { Page, Request } from '@playwright/test';
+import { expect, overflow, test } from './fixtures';
+
+const LONG = '/en/series/the-last-platform-stub0001';
+const SHORT = '/en/series/letters-to-osh-stub0002';
+
+const isPhone = (page: Page) => page.viewportSize()!.width < 840;
+/** The episode on screen. Its neighbours are loaded as well, and they wait. */
+const player = (page: Page) => page.locator('[data-testid="app-player"][data-active]');
+/** Every episode of the strip has its own sheets. Only the one on screen can be open. */
+const lockedSheet = (page: Page) => player(page).getByTestId('app-locked-sheet');
+const tracksSheet = (page: Page) => page.locator('dialog[open][data-testid="app-tracks-sheet"]');
+const seconds = (page: Page) =>
+  player(page)
+    .locator('video')
+    .evaluate((video: HTMLVideoElement) => video.currentTime);
+const playing = (page: Page, timeout = 20_000) =>
+  expect(player(page)).toHaveAttribute('data-status', 'playing', { timeout });
+
+/** Every request for a file of an episode, or for the right to load one. */
+function mediaRequests(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (request: Request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.includes('/media/v1/') || pathname.endsWith('/playback-token')) seen.push(pathname);
+  });
+  return seen;
+}
+
+async function refuseStatistics(page: Page) {
+  await page.getByTestId('app-consent').getByRole('button', { name: 'Refuse' }).click();
+  await expect(page.getByTestId('app-consent')).toBeHidden();
+}
+
+test('finds a series, watches episode 1 to its last second and goes on to the next one', async ({ page }) => {
+  const events: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/v1/events') events.push(request.url());
+  });
+  await page.goto('/en/discover');
+  await refuseStatistics(page);
+  await page.getByTestId('app-series-poster').filter({ hasText: 'The Last Platform' }).first().click();
+  await expect(page).toHaveURL(new RegExp(`${LONG}$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'The Last Platform' })).toBeVisible();
+  await page.getByTestId('app-series-watch').click();
+
+  await expect(page).toHaveURL(/\/ep\/1$/);
+  await playing(page);
+  if (isPhone(page)) await expect(page.getByTestId('app-watch')).toHaveAttribute('data-full');
+  // Played, not skipped: the whole episode.
+  await expect(page.getByTestId('app-end-card')).toBeVisible({ timeout: 45_000 });
+  expect(await seconds(page)).toBeGreaterThan(23);
+  await expect(page).toHaveURL(/\/ep\/2$/, { timeout: 10_000 });
+  await playing(page);
+  await expect(page).toHaveTitle(/episode 2/);
+
+  // The series page knows where to go on.
+  await page.goto(LONG);
+  await expect(page.getByTestId('app-series-watch')).toContainText('2');
+  expect(events, 'nothing optional was sent').toEqual([]);
+});
+
+test('explains a closed episode with the real reason and loads no media for it', async ({ page }) => {
+  const media = mediaRequests(page);
+  await page.goto(`${LONG}/ep/11`);
+  const sheet = lockedSheet(page);
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText("can't be opened yet");
+  await expect(sheet).toContainText('Episodes 1–10');
+  // Nothing is offered that does not work.
+  await expect(sheet.getByTestId(/^app-unlock-/)).toHaveCount(0);
+  await page.waitForTimeout(2500);
+  expect(media).toEqual([]);
+
+  // The same reason from inside of the site.
+  await page.goto(`${LONG}/episodes`);
+  await page.getByTestId('app-episode-11').click();
+  await expect(page).toHaveURL(/\/ep\/11$/);
+  await expect(lockedSheet(page)).toContainText("can't be opened yet");
+});
+
+test('keeps the second while the subtitles and the voice change', async ({ page }) => {
+  await page.goto(LONG);
+  await page.getByTestId('app-series-watch').click();
+  await playing(page);
+  await expect.poll(() => seconds(page), { timeout: 20_000 }).toBeGreaterThan(4);
+  const before = await seconds(page);
+  await player(page).getByTestId('app-player-languages').click();
+  const sheet = tracksSheet(page);
+  const voice = page.waitForRequest(/\/audio-ru/);
+  await sheet.getByRole('group', { name: 'Audio language' }).getByText('Русский').click();
+  await voice;
+  await sheet.getByRole('group', { name: 'Subtitles' }).getByText('Русский').click();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await playing(page);
+  const after = await seconds(page);
+  expect(after).toBeGreaterThanOrEqual(before);
+  expect(after).toBeLessThan(before + 12);
+  await expect(page.getByTestId('app-player-cue').first()).toHaveAttribute('lang', 'ru', { timeout: 15_000 });
+});
+
+test('renews a token that ends while the episode plays, without a pause', async ({ page }) => {
+  const tokens = new Set<string>();
+  const refused: string[] = [];
+  page.on('response', (response) => {
+    const token = /\/media\/v1\/([^/]+)\//.exec(response.url())?.[1];
+    if (token) tokens.add(token);
+    if (token && response.status() !== 200) refused.push(response.url());
+  });
+  // The tokens of this episode live for nine seconds.
+  await page.goto(`${SHORT}/ep/2`);
+  await playing(page);
+  await page.evaluate(() => {
+    const video = document.querySelector<HTMLVideoElement>('[data-testid="app-player"][data-active] video')!;
+    const log = ((window as unknown as { stops: string[] }).stops = [] as string[]);
+    for (const name of ['pause', 'waiting', 'emptied']) video.addEventListener(name, () => log.push(name));
+  });
+  await expect.poll(() => seconds(page), { timeout: 40_000 }).toBeGreaterThan(12);
+  expect(await page.evaluate(() => (window as unknown as { stops: string[] }).stops)).toEqual([]);
+
+  // The first token is over. What is loaded from here on has to come with the newest one.
+  const at = await seconds(page);
+  const known = new Set(tokens);
+  await player(page).getByTestId('app-player-languages').click();
+  await tracksSheet(page).getByRole('group', { name: 'Audio language' }).getByText('Русский').click();
+  await expect.poll(() => [...tokens].some((token) => !known.has(token))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => seconds(page)).toBeGreaterThan(at);
+  expect(refused).toEqual([]);
+});
+
+test('works with the keyboard alone: find, play, change the subtitles', async ({ page }) => {
+  test.skip(isPhone(page), 'a phone has no keyboard');
+  /** Steps through the page like a person, until the element has the focus. */
+  const tabTo = async (target: ReturnType<Page['getByTestId']>, limit = 60) => {
+    for (let step = 0; step < limit; step += 1) {
+      if (await target.evaluateAll((all) => all.some((element) => element.contains(document.activeElement))))
+        return;
+      await page.keyboard.press('Tab');
+    }
+    throw new Error(`not reached with Tab: ${target}`);
+  };
+  await page.goto('/en/search');
+  await tabTo(page.getByRole('searchbox'));
+  await page.keyboard.type('platform');
+  await expect(page.getByTestId('app-suggestions')).toContainText('The Last Platform');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/q=platform/);
+  await tabTo(page.getByTestId('app-series-poster').first());
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`${LONG}$`));
+  await tabTo(page.getByTestId('app-series-watch'));
+  await page.keyboard.press('Enter');
+  await playing(page);
+  await tabTo(player(page).getByTestId('app-player-languages'));
+  await page.keyboard.press('Enter');
+  const subtitles = tracksSheet(page).getByRole('group', { name: 'Subtitles' });
+  await tabTo(subtitles);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(player(page).getByTestId('app-player-languages')).toBeFocused();
+  await playing(page);
+});
+
+test('follows, saves and comes back to both', async ({ page }) => {
+  await page.goto(SHORT);
+  const save = page.getByTestId('app-series-save');
+  await save.click();
+  await expect(save).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(save).toHaveAttribute('aria-pressed', 'true');
+
+  // Following needs an account. The way there leads back to the series, and nothing is lost on it.
+  await page.getByTestId('app-series-follow').click();
+  await expect(page).toHaveURL(/\/en\/login\?next=/);
+  await page.getByLabel('Email').fill('viewer@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('browser-test');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).last().click();
+  await expect(page).toHaveURL(new RegExp(`${SHORT}$`));
+  const follow = page.getByTestId('app-series-follow');
+  await follow.click();
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await expect(save).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('shows the feed, moves through it and explains a closed episode in it', async ({ page }) => {
+  await page.goto('/en/feed');
+  await playing(page);
+  const at = page.getByTestId('app-feed');
+  await expect(at).toBeVisible();
+  const moves = async (text: string) => {
+    await page.keyboard.press('ArrowDown');
+    await expect(player(page)).toBeVisible();
+    await expect(page.getByText(text).first()).toBeVisible();
+  };
+  await player(page).focus();
+  await moves('Letters to Osh');
+  await playing(page);
+  expect(await overflow(page)).toBe(0);
+});
+
+test('puts titles and links into the HTML, for readers without scripts', async ({ request }) => {
+  const home = await (await request.get('/ru/discover')).text();
+  expect(home).toContain('Последняя платформа');
+  expect(home).toContain('/ru/series/the-last-platform-stub0001');
+  const series = await (await request.get('/ru/series/the-last-platform-stub0001')).text();
+  expect(series).toContain('Проводница находит');
+  expect(series).toContain('application/ld+json');
+  expect(series).toContain('/ru/series/the-last-platform-stub0001/ep/1"');
+  // An old title in the address leads to the new one, and an unknown series is not a page.
+  const old = await request.get('/ru/series/old-name-stub0001', { maxRedirects: 0 });
+  expect(old.status()).toBe(308);
+  expect(old.headers().location).toContain('/ru/series/the-last-platform-stub0001');
+  expect((await request.get('/ru/series/nothing-stub9999')).status()).toBe(404);
+  expect((await request.get(`${LONG}/ep/99`)).status()).toBe(404);
+});
+
+test('says what is wrong when there is no session, and works after the next try', async ({ page }) => {
+  await page.route('**/api/v1/guest-sessions', (route) =>
+    route.fulfill({ status: 503, json: { error: { code: 'SERVICE_UNAVAILABLE', message: 'down' } } }),
+  );
+  await page.goto('/en/feed');
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  // The public catalog stays readable.
+  await page.goto('/en/discover');
+  await expect(page.getByRole('heading', { name: 'Trending now' })).toBeVisible();
+  await expect(page.getByTestId('app-series-poster').first()).toBeVisible();
+  await page.goto('/en/feed');
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  await page.unroute('**/api/v1/guest-sessions');
+  await retry.click();
+  await playing(page);
+});
+
+test('tells a visitor from a country without the service, and offers no dead button', async ({ page }) => {
+  await page.route('**/api/v1/guest-sessions', (route) =>
+    route.fulfill({ status: 403, json: { error: { code: 'REGION_NOT_SERVED', message: 'region' } } }),
+  );
+  await page.goto('/en/discover');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText("isn't in your country yet");
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});

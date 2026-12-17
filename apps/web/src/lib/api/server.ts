@@ -3,7 +3,7 @@
  * cached. `sessionApi` forwards the cookies of the visitor: guards and personal data, never cached.
  */
 import { createClient, type ApiClient, type RouteRegistry } from '@platform/contracts/dist/client';
-import { COOKIES, HEADERS } from '@platform/contracts/dist/common';
+import { COOKIES, HEADERS, WEB_SERVER_TOKEN_HEADER } from '@platform/contracts/dist/common';
 import { cookies, headers } from 'next/headers';
 import { connection } from 'next/server';
 
@@ -18,7 +18,11 @@ export async function publicApi<T extends RouteRegistry<T>>(registry: T): Promis
   return createClient(registry, {
     baseUrl: apiOrigin(),
     credentials: 'omit',
-    headers: () => ({ [HEADERS.clientPlatform]: 'WEB' }),
+    headers: () => ({
+      [HEADERS.clientPlatform]: 'WEB',
+      // All visitors share the address of this server, so the limit per address does not fit it.
+      [WEB_SERVER_TOKEN_HEADER]: process.env.WEB_SERVER_TOKEN || undefined,
+    }),
     timeoutMs: 8000,
   });
 }

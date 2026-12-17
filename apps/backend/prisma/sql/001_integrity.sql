@@ -8,10 +8,14 @@
 --   4. coin ledger continuity triggers      9. optional least-privilege grants (commented)
 --   5. deferred wallet reconciliation
 --
--- How it is applied: appended verbatim to the init migration
---   (apps/backend/prisma/migrations/<ts>_init/migration.sql) by the orchestrator, and re-appended to any
---   later migration that recreates an affected table. Every statement is idempotent
---   (CREATE OR REPLACE / IF NOT EXISTS / DROP ... IF EXISTS + ADD), so re-running the file is safe.
+-- How it is applied: this file is the readable source. Migration 0002 holds its first version; a later change is copied
+--   statement by statement into a new migration (DATABASE.md section 6.1).
+--   Every statement is idempotent (CREATE OR REPLACE / IF NOT EXISTS / DROP ... IF EXISTS + ADD), so a second run gives the
+--   same schema. It is NOT harmless on a running database: the file takes an ACCESS EXCLUSIVE lock on about a hundred
+--   tables and keeps them to the end of its transaction. Run it as a whole only on an empty or scratch database.
+--
+-- NULL passes a CHECK: "coins > 0" is unknown for NULL, and unknown is not refused. A rule over a nullable column is written
+--   CHECK ((...) IS TRUE), or tests IS NOT NULL in the same branch.
 --
 -- Custom SQLSTATEs (mapped by AllExceptionsFilter -> 500 INTERNAL_ERROR with an alert; the client never sees them):
 --   VY001 append-only / immutable row mutation      VY004 episode sequence locked (BR-100)
@@ -258,18 +262,22 @@ CREATE TRIGGER trg_gate_approvals_guard_update BEFORE UPDATE ON gate_approvals
   FOR EACH ROW EXECUTE FUNCTION app_gate_approvals_guard_update();
 
 -- Approval decisions are final.
+-- The list names what may change, so a new column is protected from the start.
 CREATE OR REPLACE FUNCTION app_approvals_guard_update() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  v_open CONSTANT text[] := ARRAY['status', 'decided_by_id', 'is_owner_decision', 'decided_at', 'decision_note', 'executed_at', 'result_ref', 'updated_at'];
 BEGIN
-  IF (NEW.action, NEW.payload, NEW.payload_hash, NEW.requested_by_id, NEW.target_user_id, NEW.required_permission,
-      NEW.expires_at, NEW.created_at)
-     IS DISTINCT FROM
-     (OLD.action, OLD.payload, OLD.payload_hash, OLD.requested_by_id, OLD.target_user_id, OLD.required_permission,
-      OLD.expires_at, OLD.created_at) THEN
+  IF to_jsonb(NEW) - v_open IS DISTINCT FROM to_jsonb(OLD) - v_open THEN
     RAISE EXCEPTION 'approvals: the approved command is immutable' USING ERRCODE = 'VY001';
   END IF;
   IF OLD.decided_by_id IS NOT NULL
-     AND (NEW.decided_by_id, NEW.decided_at, NEW.is_owner_decision) IS DISTINCT FROM (OLD.decided_by_id, OLD.decided_at, OLD.is_owner_decision) THEN
+     AND (NEW.decided_by_id, NEW.decided_at, NEW.is_owner_decision, NEW.decision_note)
+         IS DISTINCT FROM (OLD.decided_by_id, OLD.decided_at, OLD.is_owner_decision, OLD.decision_note) THEN
     RAISE EXCEPTION 'approvals: decision is final' USING ERRCODE = 'VY006';
+  END IF;
+  -- REJECTED, EXPIRED, CANCELLED, EXECUTED and FAILED are the end. A new try is a new request.
+  IF OLD.status NOT IN ('PENDING', 'APPROVED') AND to_jsonb(NEW) - 'updated_at' IS DISTINCT FROM to_jsonb(OLD) - 'updated_at' THEN
+    RAISE EXCEPTION 'approvals: a request that is % is closed', OLD.status USING ERRCODE = 'VY006';
   END IF;
   -- FAILED straight from PENDING: the executor refused, its transaction was rolled back and a second one wrote this down.
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
@@ -735,9 +743,9 @@ ALTER TABLE wallet_debt_ledger ADD CONSTRAINT ck_wallet_debt_ledger_arithmetic C
     OR (type IN ('DEBT_REPAID', 'DEBT_CANCELLED') AND debt_after = debt_before - amount)));
 
 ALTER TABLE episode_unlocks DROP CONSTRAINT IF EXISTS ck_episode_unlocks_source;
-ALTER TABLE episode_unlocks ADD CONSTRAINT ck_episode_unlocks_source CHECK (
+ALTER TABLE episode_unlocks ADD CONSTRAINT ck_episode_unlocks_source CHECK ((
   (source = 'COINS' AND coins_spent > 0 AND price_snapshot BETWEEN 1 AND 5000 AND coins_spent = price_snapshot AND operation_id IS NOT NULL)
-  OR (source <> 'COINS' AND coins_spent = 0));
+  OR (source <> 'COINS' AND coins_spent = 0)) IS TRUE);
 ALTER TABLE episode_unlocks DROP CONSTRAINT IF EXISTS ck_episode_unlocks_links;
 ALTER TABLE episode_unlocks ADD CONSTRAINT ck_episode_unlocks_links CHECK (
   source <> 'ADMIN' OR granted_by_id IS NOT NULL);
@@ -755,9 +763,9 @@ ALTER TABLE access_grants ADD CONSTRAINT ck_access_grants_expiry CHECK (expires_
 ALTER TABLE promotions DROP CONSTRAINT IF EXISTS ck_promotions_window;
 ALTER TABLE promotions ADD CONSTRAINT ck_promotions_window CHECK (ends_at > starts_at AND app_all_countries(country_codes));
 ALTER TABLE promotions DROP CONSTRAINT IF EXISTS ck_promotions_type;
-ALTER TABLE promotions ADD CONSTRAINT ck_promotions_type CHECK (
+ALTER TABLE promotions ADD CONSTRAINT ck_promotions_type CHECK ((
   (type <> 'CODE_COINS' OR (coins_per_redemption > 0 AND bonus_expiry_days BETWEEN 7 AND 365))
-  AND (type <> 'CODE_PREMIUM' OR (premium_days > 0 AND plan_id IS NOT NULL)));
+  AND (type <> 'CODE_PREMIUM' OR (premium_days > 0 AND plan_id IS NOT NULL))) IS TRUE);
 ALTER TABLE promotions DROP CONSTRAINT IF EXISTS ck_promotions_budget;
 ALTER TABLE promotions ADD CONSTRAINT ck_promotions_budget CHECK (
   redemption_count >= 0 AND issued_coins >= 0
@@ -824,12 +832,12 @@ ALTER TABLE subscription_plans ADD CONSTRAINT ck_subscription_plans_values CHECK
   AND (tier <> 'FREE' OR (content_access = 'FREE_ONLY' AND NOT is_auto_renewing AND trial_days = 0 AND monthly_bonus_coins = 0)));
 
 ALTER TABLE products DROP CONSTRAINT IF EXISTS ck_products_type;
-ALTER TABLE products ADD CONSTRAINT ck_products_type CHECK (
+ALTER TABLE products ADD CONSTRAINT ck_products_type CHECK ((
   (type = 'COIN_PACK' AND coins > 0 AND plan_id IS NULL)
-  OR (type IN ('SUBSCRIPTION', 'PREMIUM_PASS') AND plan_id IS NOT NULL AND coins IS NULL));
+  OR (type IN ('SUBSCRIPTION', 'PREMIUM_PASS') AND plan_id IS NOT NULL AND coins IS NULL)) IS TRUE);
 ALTER TABLE products DROP CONSTRAINT IF EXISTS ck_products_misc;
 ALTER TABLE products ADD CONSTRAINT ck_products_misc CHECK (
-  (display_bonus_coins IS NULL OR (display_bonus_coins >= 0 AND display_bonus_coins < coins))
+  (display_bonus_coins IS NULL OR (coins IS NOT NULL AND display_bonus_coins >= 0 AND display_bonus_coins < coins))
   AND app_all_countries(country_codes));
 
 ALTER TABLE price_points DROP CONSTRAINT IF EXISTS ck_price_points_values;

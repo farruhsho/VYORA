@@ -656,27 +656,6 @@ enum AdUnlockFailureCode implements WireEnum {
   static AdUnlockFailureCode decode(Object? value) => asEnum(values, value, AdUnlockFailureCode.unknown);
 }
 
-final class AdminEpisodeRef {
-  const AdminEpisodeRef({required this.id, required this.seriesId, required this.seriesTitle, required this.seasonNumber, required this.episodeNumber, required this.title});
-
-  final String id;
-  final String seriesId;
-  final String seriesTitle;
-  final int seasonNumber;
-  final int episodeNumber;
-  final String title;
-
-  factory AdminEpisodeRef.fromJson(JsonMap json) => AdminEpisodeRef(
-    id: readField(json, 'id', asString),
-    seriesId: readField(json, 'seriesId', asString),
-    seriesTitle: readField(json, 'seriesTitle', asString),
-    seasonNumber: readField(json, 'seasonNumber', asInt),
-    episodeNumber: readField(json, 'episodeNumber', asInt),
-    title: readField(json, 'title', asString),
-  );
-  static AdminEpisodeRef decode(Object? value) => AdminEpisodeRef.fromJson(asMap(value));
-}
-
 enum AgeBand implements WireEnum {
   age1315('AGE_13_15'),
   age1617('AGE_16_17'),
@@ -688,28 +667,6 @@ enum AgeBand implements WireEnum {
   final String wire;
 
   static AgeBand decode(Object? value) => asEnum(values, value, AgeBand.unknown);
-}
-
-final class AppealCreateRequest {
-  const AppealCreateRequest({required this.body});
-
-  final String body;
-  JsonMap toJson() => {
-    'body': body,
-  };
-}
-
-enum AppealStatus implements WireEnum {
-  pending('PENDING'),
-  upheld('UPHELD'),
-  overturned('OVERTURNED'),
-  unknown('');
-
-  const AppealStatus(this.wire);
-  @override
-  final String wire;
-
-  static AppealStatus decode(Object? value) => asEnum(values, value, AppealStatus.unknown);
 }
 
 enum AudioTrackKind implements WireEnum {
@@ -1057,18 +1014,20 @@ final class CatalogGenreRef {
 }
 
 final class CatalogImage {
-  const CatalogImage({required this.url, this.width, this.height, this.dominantColor});
+  const CatalogImage({required this.url, this.width, this.height, this.dominantColor, this.focus});
 
   final String url;
   final int? width;
   final int? height;
   final String? dominantColor;
+  final ImageFocus? focus;
 
   factory CatalogImage.fromJson(JsonMap json) => CatalogImage(
     url: readField(json, 'url', asString),
     width: readField(json, 'width', nullable(asInt)),
     height: readField(json, 'height', nullable(asInt)),
     dominantColor: readField(json, 'dominantColor', nullable(asString)),
+    focus: readField(json, 'focus', nullable(ImageFocus.decode)),
   );
   static CatalogImage decode(Object? value) => CatalogImage.fromJson(asMap(value));
 }
@@ -1483,87 +1442,6 @@ enum ContentType implements WireEnum {
   static ContentType decode(Object? value) => asEnum(values, value, ContentType.unknown);
 }
 
-final class CopyrightCounterNoticeRequest {
-  const CopyrightCounterNoticeRequest({required this.fullName, required this.email, required this.contact, required this.explanation, required this.signature});
-
-  final String fullName;
-  final String email;
-  final String contact;
-  final String explanation;
-  final String signature;
-  JsonMap toJson() => {
-    'fullName': fullName,
-    'email': email,
-    'contact': contact,
-    'explanation': explanation,
-    'jurisdictionConsent': true,
-    'signature': signature,
-    'goodFaithStatement': true,
-    'accuracyStatement': true,
-  };
-}
-
-final class CopyrightMyNotice {
-  const CopyrightMyNotice({required this.id, required this.reference, this.episode, this.seriesTitle, required this.claimantName, required this.workDescription, required this.status, required this.receivedAt, this.actionedAt, required this.canCounter, this.counterNotice});
-
-  final String id;
-  final String reference;
-  final AdminEpisodeRef? episode;
-  final String? seriesTitle;
-  final String claimantName;
-  final String workDescription;
-  final CopyrightNoticeStatus status;
-  final DateTime receivedAt;
-  final DateTime? actionedAt;
-  final bool canCounter;
-  final CopyrightMyNoticeCounterNotice? counterNotice;
-
-  factory CopyrightMyNotice.fromJson(JsonMap json) => CopyrightMyNotice(
-    id: readField(json, 'id', asString),
-    reference: readField(json, 'reference', asString),
-    episode: readField(json, 'episode', nullable(AdminEpisodeRef.decode)),
-    seriesTitle: readField(json, 'seriesTitle', nullable(asString)),
-    claimantName: readField(json, 'claimantName', asString),
-    workDescription: readField(json, 'workDescription', asString),
-    status: readField(json, 'status', CopyrightNoticeStatus.decode),
-    receivedAt: readField(json, 'receivedAt', asDateTime),
-    actionedAt: readField(json, 'actionedAt', nullable(asDateTime)),
-    canCounter: readField(json, 'canCounter', asBool),
-    counterNotice: readField(json, 'counterNotice', nullable(CopyrightMyNoticeCounterNotice.decode)),
-  );
-  static CopyrightMyNotice decode(Object? value) => CopyrightMyNotice.fromJson(asMap(value));
-}
-
-final class CopyrightMyNoticeCounterNotice {
-  const CopyrightMyNoticeCounterNotice({required this.status, required this.receivedAt, this.restoreEligibleFrom, this.restoreDeadline});
-
-  final CopyrightNoticeStatus status;
-  final DateTime receivedAt;
-  final DateTime? restoreEligibleFrom;
-  final DateTime? restoreDeadline;
-
-  factory CopyrightMyNoticeCounterNotice.fromJson(JsonMap json) => CopyrightMyNoticeCounterNotice(
-    status: readField(json, 'status', CopyrightNoticeStatus.decode),
-    receivedAt: readField(json, 'receivedAt', asDateTime),
-    restoreEligibleFrom: readField(json, 'restoreEligibleFrom', nullable(asDateTime)),
-    restoreDeadline: readField(json, 'restoreDeadline', nullable(asDateTime)),
-  );
-  static CopyrightMyNoticeCounterNotice decode(Object? value) => CopyrightMyNoticeCounterNotice.fromJson(asMap(value));
-}
-
-final class CopyrightMyNoticePage {
-  const CopyrightMyNoticePage({required this.items, this.nextCursor});
-
-  final List<CopyrightMyNotice> items;
-  final String? nextCursor;
-
-  factory CopyrightMyNoticePage.fromJson(JsonMap json) => CopyrightMyNoticePage(
-    items: readField(json, 'items', listOf(CopyrightMyNotice.decode)),
-    nextCursor: readField(json, 'nextCursor', nullable(asString)),
-  );
-  static CopyrightMyNoticePage decode(Object? value) => CopyrightMyNoticePage.fromJson(asMap(value));
-}
-
 final class CopyrightNoticeReceipt {
   const CopyrightNoticeReceipt({required this.reference, required this.receivedAt});
 
@@ -1596,24 +1474,6 @@ final class CopyrightNoticeRequest {
     'goodFaithStatement': true,
     'accuracyStatement': true,
   };
-}
-
-enum CopyrightNoticeStatus implements WireEnum {
-  received('RECEIVED'),
-  incomplete('INCOMPLETE'),
-  valid('VALID'),
-  actioned('ACTIONED'),
-  forwarded('FORWARDED'),
-  restored('RESTORED'),
-  rejected('REJECTED'),
-  withdrawn('WITHDRAWN'),
-  unknown('');
-
-  const CopyrightNoticeStatus(this.wire);
-  @override
-  final String wire;
-
-  static CopyrightNoticeStatus decode(Object? value) => asEnum(values, value, CopyrightNoticeStatus.unknown);
 }
 
 final class CreateGuestSessionRequest {
@@ -1977,54 +1837,6 @@ final class EpisodeRef {
   static EpisodeRef decode(Object? value) => EpisodeRef.fromJson(asMap(value));
 }
 
-final class ExperimentAssignmentList {
-  const ExperimentAssignmentList({required this.items});
-
-  final List<ExperimentAssignmentListItemsItem> items;
-
-  factory ExperimentAssignmentList.fromJson(JsonMap json) => ExperimentAssignmentList(
-    items: readField(json, 'items', listOf(ExperimentAssignmentListItemsItem.decode)),
-  );
-  static ExperimentAssignmentList decode(Object? value) => ExperimentAssignmentList.fromJson(asMap(value));
-}
-
-final class ExperimentAssignmentListItemsItem {
-  const ExperimentAssignmentListItemsItem({required this.experimentId, required this.variantId, required this.factor, required this.seriesId, this.episodeId, required this.mediaUrl});
-
-  final String experimentId;
-  final String variantId;
-  final ExperimentFactor factor;
-  final String seriesId;
-  final String? episodeId;
-  final String mediaUrl;
-
-  factory ExperimentAssignmentListItemsItem.fromJson(JsonMap json) => ExperimentAssignmentListItemsItem(
-    experimentId: readField(json, 'experimentId', asString),
-    variantId: readField(json, 'variantId', asString),
-    factor: readField(json, 'factor', ExperimentFactor.decode),
-    seriesId: readField(json, 'seriesId', asString),
-    episodeId: readField(json, 'episodeId', nullable(asString)),
-    mediaUrl: readField(json, 'mediaUrl', asString),
-  );
-  static ExperimentAssignmentListItemsItem decode(Object? value) => ExperimentAssignmentListItemsItem.fromJson(asMap(value));
-}
-
-enum ExperimentFactor implements WireEnum {
-  thumbnail('THUMBNAIL'),
-  poster('POSTER'),
-  trailerOpening('TRAILER_OPENING'),
-  caption('CAPTION'),
-  publishTime('PUBLISH_TIME'),
-  other('OTHER'),
-  unknown('');
-
-  const ExperimentFactor(this.wire);
-  @override
-  final String wire;
-
-  static ExperimentFactor decode(Object? value) => asEnum(values, value, ExperimentFactor.unknown);
-}
-
 final class FavoriteItem {
   const FavoriteItem({required this.series, required this.addedAt, required this.completedEpisodes, this.resume});
 
@@ -2225,39 +2037,6 @@ final class FeedPage {
     isPersonalized: readField(json, 'isPersonalized', asBool),
   );
   static FeedPage decode(Object? value) => FeedPage.fromJson(asMap(value));
-}
-
-enum FeedSignal implements WireEnum {
-  cont('cont'),
-  aff('aff'),
-  qual('qual'),
-  lang('lang'),
-  pop('pop'),
-  fresh('fresh'),
-  eng('eng'),
-  rewatch('rewatch'),
-  unknown('');
-
-  const FeedSignal(this.wire);
-  @override
-  final String wire;
-
-  static FeedSignal decode(Object? value) => asEnum(values, value, FeedSignal.unknown);
-}
-
-final class FeedWhy {
-  const FeedWhy({required this.signals, this.genre, required this.isExploration});
-
-  final List<FeedSignal> signals;
-  final CatalogGenreRef? genre;
-  final bool isExploration;
-
-  factory FeedWhy.fromJson(JsonMap json) => FeedWhy(
-    signals: readField(json, 'signals', listOf(FeedSignal.decode)),
-    genre: readField(json, 'genre', nullable(CatalogGenreRef.decode)),
-    isExploration: readField(json, 'isExploration', asBool),
-  );
-  static FeedWhy decode(Object? value) => FeedWhy.fromJson(asMap(value));
 }
 
 final class FollowItem {
@@ -2537,6 +2316,23 @@ enum HomeRailKind implements WireEnum {
   final String wire;
 
   static HomeRailKind decode(Object? value) => asEnum(values, value, HomeRailKind.unknown);
+}
+
+final class ImageFocus {
+  const ImageFocus({this.head, this.brows, this.lips, this.chin});
+
+  final double? head;
+  final double? brows;
+  final double? lips;
+  final double? chin;
+
+  factory ImageFocus.fromJson(JsonMap json) => ImageFocus(
+    head: readField(json, 'head', nullable(asDouble)),
+    brows: readField(json, 'brows', nullable(asDouble)),
+    lips: readField(json, 'lips', nullable(asDouble)),
+    chin: readField(json, 'chin', nullable(asDouble)),
+  );
+  static ImageFocus decode(Object? value) => ImageFocus.fromJson(asMap(value));
 }
 
 enum LanguageDirection implements WireEnum {
@@ -2895,102 +2691,6 @@ final class MfaChallengeRequest {
   };
 }
 
-enum ModerationActionType implements WireEnum {
-  none('NONE'),
-  ageRestrict('AGE_RESTRICT'),
-  geoRestrict('GEO_RESTRICT'),
-  unpublish('UNPUBLISH'),
-  remove('REMOVE'),
-  warn('WARN'),
-  suspend7d('SUSPEND_7D'),
-  suspend30d('SUSPEND_30D'),
-  terminate('TERMINATE'),
-  restore('RESTORE'),
-  unknown('');
-
-  const ModerationActionType(this.wire);
-  @override
-  final String wire;
-
-  static ModerationActionType decode(Object? value) => asEnum(values, value, ModerationActionType.unknown);
-}
-
-final class ModerationMyDecision {
-  const ModerationMyDecision({required this.caseId, required this.reference, required this.targetType, this.targetTitle, required this.statement, this.endsAt, required this.canAppeal, this.appeal});
-
-  final String caseId;
-  final String reference;
-  final ReportTargetType targetType;
-  final String? targetTitle;
-  final ModerationStatement statement;
-  final DateTime? endsAt;
-  final bool canAppeal;
-  final ModerationMyDecisionAppeal? appeal;
-
-  factory ModerationMyDecision.fromJson(JsonMap json) => ModerationMyDecision(
-    caseId: readField(json, 'caseId', asString),
-    reference: readField(json, 'reference', asString),
-    targetType: readField(json, 'targetType', ReportTargetType.decode),
-    targetTitle: readField(json, 'targetTitle', nullable(asString)),
-    statement: readField(json, 'statement', ModerationStatement.decode),
-    endsAt: readField(json, 'endsAt', nullable(asDateTime)),
-    canAppeal: readField(json, 'canAppeal', asBool),
-    appeal: readField(json, 'appeal', nullable(ModerationMyDecisionAppeal.decode)),
-  );
-  static ModerationMyDecision decode(Object? value) => ModerationMyDecision.fromJson(asMap(value));
-}
-
-final class ModerationMyDecisionAppeal {
-  const ModerationMyDecisionAppeal({required this.status, this.decisionNote, required this.createdAt, this.decidedAt});
-
-  final AppealStatus status;
-  final String? decisionNote;
-  final DateTime createdAt;
-  final DateTime? decidedAt;
-
-  factory ModerationMyDecisionAppeal.fromJson(JsonMap json) => ModerationMyDecisionAppeal(
-    status: readField(json, 'status', AppealStatus.decode),
-    decisionNote: readField(json, 'decisionNote', nullable(asString)),
-    createdAt: readField(json, 'createdAt', asDateTime),
-    decidedAt: readField(json, 'decidedAt', nullable(asDateTime)),
-  );
-  static ModerationMyDecisionAppeal decode(Object? value) => ModerationMyDecisionAppeal.fromJson(asMap(value));
-}
-
-final class ModerationMyDecisionPage {
-  const ModerationMyDecisionPage({required this.items, this.nextCursor});
-
-  final List<ModerationMyDecision> items;
-  final String? nextCursor;
-
-  factory ModerationMyDecisionPage.fromJson(JsonMap json) => ModerationMyDecisionPage(
-    items: readField(json, 'items', listOf(ModerationMyDecision.decode)),
-    nextCursor: readField(json, 'nextCursor', nullable(asString)),
-  );
-  static ModerationMyDecisionPage decode(Object? value) => ModerationMyDecisionPage.fromJson(asMap(value));
-}
-
-final class ModerationStatement {
-  const ModerationStatement({required this.action, required this.ground, required this.facts, required this.automated, required this.decidedAt, this.appealDeadlineAt});
-
-  final ModerationActionType action;
-  final String ground;
-  final String facts;
-  final bool automated;
-  final DateTime decidedAt;
-  final DateTime? appealDeadlineAt;
-
-  factory ModerationStatement.fromJson(JsonMap json) => ModerationStatement(
-    action: readField(json, 'action', ModerationActionType.decode),
-    ground: readField(json, 'ground', asString),
-    facts: readField(json, 'facts', asString),
-    automated: readField(json, 'automated', asBool),
-    decidedAt: readField(json, 'decidedAt', asDateTime),
-    appealDeadlineAt: readField(json, 'appealDeadlineAt', nullable(asDateTime)),
-  );
-  static ModerationStatement decode(Object? value) => ModerationStatement.fromJson(asMap(value));
-}
-
 final class Money {
   const Money({required this.amountMinor, required this.currency});
 
@@ -3013,192 +2713,6 @@ enum NetworkMode implements WireEnum {
   const NetworkMode(this.wire);
   @override
   final String wire;
-}
-
-enum NotificationCategory implements WireEnum {
-  security('SECURITY'),
-  transactional('TRANSACTIONAL'),
-  newEpisodes('NEW_EPISODES'),
-  rewards('REWARDS'),
-  promotions('PROMOTIONS'),
-  unknown('');
-
-  const NotificationCategory(this.wire);
-  @override
-  final String wire;
-
-  static NotificationCategory decode(Object? value) => asEnum(values, value, NotificationCategory.unknown);
-}
-
-enum NotificationChannel implements WireEnum {
-  push('PUSH'),
-  email('EMAIL'),
-  inApp('IN_APP'),
-  unknown('');
-
-  const NotificationChannel(this.wire);
-  @override
-  final String wire;
-
-  static NotificationChannel decode(Object? value) => asEnum(values, value, NotificationChannel.unknown);
-}
-
-final class NotificationItem {
-  const NotificationItem({required this.id, required this.category, required this.title, required this.body, this.path, this.readAt, required this.createdAt});
-
-  final String id;
-  final NotificationCategory category;
-  final String title;
-  final String body;
-  final String? path;
-  final DateTime? readAt;
-  final DateTime createdAt;
-
-  factory NotificationItem.fromJson(JsonMap json) => NotificationItem(
-    id: readField(json, 'id', asString),
-    category: readField(json, 'category', NotificationCategory.decode),
-    title: readField(json, 'title', asString),
-    body: readField(json, 'body', asString),
-    path: readField(json, 'path', nullable(asString)),
-    readAt: readField(json, 'readAt', nullable(asDateTime)),
-    createdAt: readField(json, 'createdAt', asDateTime),
-  );
-  static NotificationItem decode(Object? value) => NotificationItem.fromJson(asMap(value));
-}
-
-final class NotificationPage {
-  const NotificationPage({required this.items, this.nextCursor});
-
-  final List<NotificationItem> items;
-  final String? nextCursor;
-
-  factory NotificationPage.fromJson(JsonMap json) => NotificationPage(
-    items: readField(json, 'items', listOf(NotificationItem.decode)),
-    nextCursor: readField(json, 'nextCursor', nullable(asString)),
-  );
-  static NotificationPage decode(Object? value) => NotificationPage.fromJson(asMap(value));
-}
-
-final class NotificationPreferences {
-  const NotificationPreferences({required this.categories, required this.quietHours});
-
-  final List<NotificationPreferencesCategoriesItem> categories;
-  final NotificationQuietHours quietHours;
-
-  factory NotificationPreferences.fromJson(JsonMap json) => NotificationPreferences(
-    categories: readField(json, 'categories', listOf(NotificationPreferencesCategoriesItem.decode)),
-    quietHours: readField(json, 'quietHours', NotificationQuietHours.decode),
-  );
-  static NotificationPreferences decode(Object? value) => NotificationPreferences.fromJson(asMap(value));
-}
-
-final class NotificationPreferencesCategoriesItem {
-  const NotificationPreferencesCategoriesItem({required this.category, required this.pushEnabled, required this.emailEnabled, required this.inAppEnabled, required this.mandatoryChannels});
-
-  final NotificationCategory category;
-  final bool pushEnabled;
-  final bool emailEnabled;
-  final bool inAppEnabled;
-  final List<NotificationChannel> mandatoryChannels;
-
-  factory NotificationPreferencesCategoriesItem.fromJson(JsonMap json) => NotificationPreferencesCategoriesItem(
-    category: readField(json, 'category', NotificationCategory.decode),
-    pushEnabled: readField(json, 'pushEnabled', asBool),
-    emailEnabled: readField(json, 'emailEnabled', asBool),
-    inAppEnabled: readField(json, 'inAppEnabled', asBool),
-    mandatoryChannels: readField(json, 'mandatoryChannels', listOf(NotificationChannel.decode)),
-  );
-  static NotificationPreferencesCategoriesItem decode(Object? value) => NotificationPreferencesCategoriesItem.fromJson(asMap(value));
-}
-
-final class NotificationPreferencesUpdateRequest {
-  const NotificationPreferencesUpdateRequest({this.categories, this.quietHours});
-
-  final List<NotificationPreferencesUpdateRequestCategoriesItem>? categories;
-  final NotificationQuietHours? quietHours;
-  JsonMap toJson() => {
-    if (categories case final v?) 'categories': [for (final v in v) v.toJson()],
-    if (quietHours case final v?) 'quietHours': v.toJson(),
-  };
-}
-
-final class NotificationPreferencesUpdateRequestCategoriesItem {
-  const NotificationPreferencesUpdateRequestCategoriesItem({required this.category, this.pushEnabled, this.emailEnabled, this.inAppEnabled});
-
-  final NotificationPreferencesUpdateRequestCategoriesItemCategory category;
-  final bool? pushEnabled;
-  final bool? emailEnabled;
-  final bool? inAppEnabled;
-  JsonMap toJson() => {
-    'category': category.wire,
-    'pushEnabled': ?pushEnabled,
-    'emailEnabled': ?emailEnabled,
-    'inAppEnabled': ?inAppEnabled,
-  };
-}
-
-enum NotificationPreferencesUpdateRequestCategoriesItemCategory implements WireEnum {
-  transactional('TRANSACTIONAL'),
-  newEpisodes('NEW_EPISODES'),
-  rewards('REWARDS'),
-  promotions('PROMOTIONS');
-
-  const NotificationPreferencesUpdateRequestCategoriesItemCategory(this.wire);
-  @override
-  final String wire;
-}
-
-final class NotificationQuietHours {
-  const NotificationQuietHours({required this.start, required this.end});
-
-  final String start;
-  final String end;
-
-  factory NotificationQuietHours.fromJson(JsonMap json) => NotificationQuietHours(
-    start: readField(json, 'start', asString),
-    end: readField(json, 'end', asString),
-  );
-  static NotificationQuietHours decode(Object? value) => NotificationQuietHours.fromJson(asMap(value));
-  JsonMap toJson() => {
-    'start': start,
-    'end': end,
-  };
-}
-
-/// One of: ids, all.
-sealed class NotificationReadRequest {
-  const NotificationReadRequest();
-
-  JsonMap toJson();
-}
-
-final class NotificationReadRequestIds extends NotificationReadRequest {
-  const NotificationReadRequestIds({required this.ids});
-
-  final List<String> ids;
-  @override
-  JsonMap toJson() => {
-    'ids': ids,
-  };
-}
-
-final class NotificationReadRequestAll extends NotificationReadRequest {
-  const NotificationReadRequestAll();
-  @override
-  JsonMap toJson() => {
-    'all': true,
-  };
-}
-
-final class NotificationUnreadCount {
-  const NotificationUnreadCount({required this.unreadCount});
-
-  final int unreadCount;
-
-  factory NotificationUnreadCount.fromJson(JsonMap json) => NotificationUnreadCount(
-    unreadCount: readField(json, 'unreadCount', asInt),
-  );
-  static NotificationUnreadCount decode(Object? value) => NotificationUnreadCount.fromJson(asMap(value));
 }
 
 final class OAuthCredential {
@@ -4128,85 +3642,6 @@ final class ProgressEvent {
   };
 }
 
-final class PromoRedeemRequest {
-  const PromoRedeemRequest({required this.code});
-
-  final String code;
-  JsonMap toJson() => {
-    'code': code,
-  };
-}
-
-/// One of: CODE_COINS, CODE_UNLOCK, CODE_PREMIUM.
-sealed class PromoRedeemResult {
-  const PromoRedeemResult();
-
-  static PromoRedeemResult decode(Object? value) {
-    final json = asMap(value);
-    return switch (readField(json, 'type', asString)) {
-      'CODE_COINS' => PromoRedeemResultCodeCoins.fromJson(json),
-      'CODE_UNLOCK' => PromoRedeemResultCodeUnlock.fromJson(json),
-      'CODE_PREMIUM' => PromoRedeemResultCodePremium.fromJson(json),
-      final tag => PromoRedeemResultUnknown(tag),
-    };
-  }
-}
-
-final class PromoRedeemResultCodeCoins extends PromoRedeemResult {
-  const PromoRedeemResultCodeCoins({required this.coins, this.expiresAt, required this.wallet});
-
-  final int coins;
-  final DateTime? expiresAt;
-  final Wallet wallet;
-
-  factory PromoRedeemResultCodeCoins.fromJson(JsonMap json) => PromoRedeemResultCodeCoins(
-    coins: readField(json, 'coins', asInt),
-    expiresAt: readField(json, 'expiresAt', nullable(asDateTime)),
-    wallet: readField(json, 'wallet', Wallet.decode),
-  );
-}
-
-final class PromoRedeemResultCodeUnlock extends PromoRedeemResult {
-  const PromoRedeemResultCodeUnlock({required this.unlocks});
-
-  final List<PromoRedeemResultCodeUnlockUnlocksItem> unlocks;
-
-  factory PromoRedeemResultCodeUnlock.fromJson(JsonMap json) => PromoRedeemResultCodeUnlock(
-    unlocks: readField(json, 'unlocks', listOf(PromoRedeemResultCodeUnlockUnlocksItem.decode)),
-  );
-}
-
-final class PromoRedeemResultCodePremium extends PromoRedeemResult {
-  const PromoRedeemResultCodePremium({required this.days, required this.premiumUntil});
-
-  final int days;
-  final DateTime premiumUntil;
-
-  factory PromoRedeemResultCodePremium.fromJson(JsonMap json) => PromoRedeemResultCodePremium(
-    days: readField(json, 'days', asInt),
-    premiumUntil: readField(json, 'premiumUntil', asDateTime),
-  );
-}
-
-/// A kind this build does not know yet.
-final class PromoRedeemResultUnknown extends PromoRedeemResult {
-  const PromoRedeemResultUnknown(this.tag);
-  final String tag;
-}
-
-final class PromoRedeemResultCodeUnlockUnlocksItem {
-  const PromoRedeemResultCodeUnlockUnlocksItem({required this.series, required this.episodeCount});
-
-  final SeriesRef series;
-  final int episodeCount;
-
-  factory PromoRedeemResultCodeUnlockUnlocksItem.fromJson(JsonMap json) => PromoRedeemResultCodeUnlockUnlocksItem(
-    series: readField(json, 'series', SeriesRef.decode),
-    episodeCount: readField(json, 'episodeCount', asInt),
-  );
-  static PromoRedeemResultCodeUnlockUnlocksItem decode(Object? value) => PromoRedeemResultCodeUnlockUnlocksItem.fromJson(asMap(value));
-}
-
 final class Purchase {
   const Purchase({required this.id, required this.store, required this.kind, required this.status, required this.coins, this.planName, required this.gross, required this.tax, required this.isTest, required this.purchasedAt, this.refundStatus, this.refundableUntil, this.storeRefundUrl});
 
@@ -4242,26 +3677,6 @@ final class Purchase {
   static Purchase decode(Object? value) => Purchase.fromJson(asMap(value));
 }
 
-final class PurchaseAppleRequest {
-  const PurchaseAppleRequest({required this.signedTransaction});
-
-  final String signedTransaction;
-  JsonMap toJson() => {
-    'signedTransaction': signedTransaction,
-  };
-}
-
-final class PurchaseGoogleRequest {
-  const PurchaseGoogleRequest({required this.storeProductId, required this.purchaseToken});
-
-  final String storeProductId;
-  final String purchaseToken;
-  JsonMap toJson() => {
-    'storeProductId': storeProductId,
-    'purchaseToken': purchaseToken,
-  };
-}
-
 final class PurchasePage {
   const PurchasePage({required this.items, this.nextCursor});
 
@@ -4295,133 +3710,6 @@ final class PurchaseRefundResult {
     wallet: readField(json, 'wallet', Wallet.decode),
   );
   static PurchaseRefundResult decode(Object? value) => PurchaseRefundResult.fromJson(asMap(value));
-}
-
-/// One of: APPLE, GOOGLE, WEB.
-sealed class PurchaseRestoreRequest {
-  const PurchaseRestoreRequest();
-
-  JsonMap toJson();
-}
-
-final class PurchaseRestoreRequestApple extends PurchaseRestoreRequest {
-  const PurchaseRestoreRequestApple({required this.signedTransactions});
-
-  final List<String> signedTransactions;
-  @override
-  JsonMap toJson() => {
-    'store': 'APPLE',
-    'signedTransactions': signedTransactions,
-  };
-}
-
-final class PurchaseRestoreRequestGoogle extends PurchaseRestoreRequest {
-  const PurchaseRestoreRequestGoogle({required this.purchases});
-
-  final List<PurchaseGoogleRequest> purchases;
-  @override
-  JsonMap toJson() => {
-    'store': 'GOOGLE',
-    'purchases': [for (final v in purchases) v.toJson()],
-  };
-}
-
-final class PurchaseRestoreRequestWeb extends PurchaseRestoreRequest {
-  const PurchaseRestoreRequestWeb();
-  @override
-  JsonMap toJson() => {
-    'store': 'WEB',
-  };
-}
-
-final class PurchaseRestoreResult {
-  const PurchaseRestoreResult({required this.restoredCount, required this.wasTransferred, required this.wallet, required this.premium});
-
-  final int restoredCount;
-  final bool wasTransferred;
-  final Wallet wallet;
-  final PremiumOverview premium;
-
-  factory PurchaseRestoreResult.fromJson(JsonMap json) => PurchaseRestoreResult(
-    restoredCount: readField(json, 'restoredCount', asInt),
-    wasTransferred: readField(json, 'wasTransferred', asBool),
-    wallet: readField(json, 'wallet', Wallet.decode),
-    premium: readField(json, 'premium', PremiumOverview.decode),
-  );
-  static PurchaseRestoreResult decode(Object? value) => PurchaseRestoreResult.fromJson(asMap(value));
-}
-
-final class PurchaseVerification {
-  const PurchaseVerification({required this.status, this.payment, required this.wallet, required this.premium});
-
-  final PurchaseVerificationStatus status;
-  final Purchase? payment;
-  final Wallet wallet;
-  final PremiumOverview premium;
-
-  factory PurchaseVerification.fromJson(JsonMap json) => PurchaseVerification(
-    status: readField(json, 'status', PurchaseVerificationStatus.decode),
-    payment: readField(json, 'payment', nullable(Purchase.decode)),
-    wallet: readField(json, 'wallet', Wallet.decode),
-    premium: readField(json, 'premium', PremiumOverview.decode),
-  );
-  static PurchaseVerification decode(Object? value) => PurchaseVerification.fromJson(asMap(value));
-}
-
-enum PurchaseVerificationStatus implements WireEnum {
-  completed('COMPLETED'),
-  pending('PENDING'),
-  creditedOtherAccount('CREDITED_OTHER_ACCOUNT'),
-  unknown('');
-
-  const PurchaseVerificationStatus(this.wire);
-  @override
-  final String wire;
-
-  static PurchaseVerificationStatus decode(Object? value) => asEnum(values, value, PurchaseVerificationStatus.unknown);
-}
-
-enum PushProvider implements WireEnum {
-  fcm('FCM'),
-  apns('APNS'),
-  webPush('WEB_PUSH'),
-  unknown('');
-
-  const PushProvider(this.wire);
-  @override
-  final String wire;
-
-  static PushProvider decode(Object? value) => asEnum(values, value, PushProvider.unknown);
-}
-
-final class PushToken {
-  const PushToken({required this.id, required this.provider, required this.permissionGranted, required this.isDeliveryConfigured});
-
-  final String id;
-  final PushProvider provider;
-  final bool permissionGranted;
-  final bool isDeliveryConfigured;
-
-  factory PushToken.fromJson(JsonMap json) => PushToken(
-    id: readField(json, 'id', asString),
-    provider: readField(json, 'provider', PushProvider.decode),
-    permissionGranted: readField(json, 'permissionGranted', asBool),
-    isDeliveryConfigured: readField(json, 'isDeliveryConfigured', asBool),
-  );
-  static PushToken decode(Object? value) => PushToken.fromJson(asMap(value));
-}
-
-final class PushTokenRequest {
-  const PushTokenRequest({required this.provider, required this.token, required this.permissionGranted});
-
-  final PushProvider provider;
-  final String token;
-  final bool permissionGranted;
-  JsonMap toJson() => {
-    'provider': provider.wire,
-    'token': token,
-    'permissionGranted': permissionGranted,
-  };
 }
 
 /// One of: PASSWORD, OAUTH.
@@ -4508,26 +3796,6 @@ enum RecordConsentsRequestSource implements WireEnum {
   final String wire;
 }
 
-final class RecordExperimentExposuresRequest {
-  const RecordExperimentExposuresRequest({required this.exposures});
-
-  final List<RecordExperimentExposuresRequestExposuresItem> exposures;
-  JsonMap toJson() => {
-    'exposures': [for (final v in exposures) v.toJson()],
-  };
-}
-
-final class RecordExperimentExposuresRequestExposuresItem {
-  const RecordExperimentExposuresRequestExposuresItem({required this.experimentId, required this.variantId});
-
-  final String experimentId;
-  final String variantId;
-  JsonMap toJson() => {
-    'experimentId': experimentId,
-    'variantId': variantId,
-  };
-}
-
 final class RecoveryCodes {
   const RecoveryCodes({required this.recoveryCodes});
 
@@ -4537,92 +3805,6 @@ final class RecoveryCodes {
     recoveryCodes: readField(json, 'recoveryCodes', listOf(asString)),
   );
   static RecoveryCodes decode(Object? value) => RecoveryCodes.fromJson(asMap(value));
-}
-
-final class ReferralApplyRequest {
-  const ReferralApplyRequest({required this.code});
-
-  final String code;
-  JsonMap toJson() => {
-    'code': code,
-  };
-}
-
-final class ReferralApplyResult {
-  const ReferralApplyResult({required this.status, required this.refereeCoins, required this.episodesRequired, required this.completeBy});
-
-  final ReferralStatus status;
-  final int refereeCoins;
-  final int episodesRequired;
-  final DateTime completeBy;
-
-  factory ReferralApplyResult.fromJson(JsonMap json) => ReferralApplyResult(
-    status: readField(json, 'status', ReferralStatus.decode),
-    refereeCoins: readField(json, 'refereeCoins', asInt),
-    episodesRequired: readField(json, 'episodesRequired', asInt),
-    completeBy: readField(json, 'completeBy', asDateTime),
-  );
-  static ReferralApplyResult decode(Object? value) => ReferralApplyResult.fromJson(asMap(value));
-}
-
-final class ReferralOverview {
-  const ReferralOverview({required this.code, required this.sharePath, required this.referrerCoins, required this.refereeCoins, required this.pendingCount, required this.creditedCount, required this.earnedCoins, required this.remainingThisMonth, required this.remainingLifetime, required this.applied});
-
-  final String code;
-  final String sharePath;
-  final int referrerCoins;
-  final int refereeCoins;
-  final int pendingCount;
-  final int creditedCount;
-  final int earnedCoins;
-  final int remainingThisMonth;
-  final int remainingLifetime;
-  final ReferralOverviewApplied applied;
-
-  factory ReferralOverview.fromJson(JsonMap json) => ReferralOverview(
-    code: readField(json, 'code', asString),
-    sharePath: readField(json, 'sharePath', asString),
-    referrerCoins: readField(json, 'referrerCoins', asInt),
-    refereeCoins: readField(json, 'refereeCoins', asInt),
-    pendingCount: readField(json, 'pendingCount', asInt),
-    creditedCount: readField(json, 'creditedCount', asInt),
-    earnedCoins: readField(json, 'earnedCoins', asInt),
-    remainingThisMonth: readField(json, 'remainingThisMonth', asInt),
-    remainingLifetime: readField(json, 'remainingLifetime', asInt),
-    applied: readField(json, 'applied', ReferralOverviewApplied.decode),
-  );
-  static ReferralOverview decode(Object? value) => ReferralOverview.fromJson(asMap(value));
-}
-
-final class ReferralOverviewApplied {
-  const ReferralOverviewApplied({required this.canApply, this.applyUntil, this.status});
-
-  final bool canApply;
-  final DateTime? applyUntil;
-  final ReferralStatus? status;
-
-  factory ReferralOverviewApplied.fromJson(JsonMap json) => ReferralOverviewApplied(
-    canApply: readField(json, 'canApply', asBool),
-    applyUntil: readField(json, 'applyUntil', nullable(asDateTime)),
-    status: readField(json, 'status', nullable(ReferralStatus.decode)),
-  );
-  static ReferralOverviewApplied decode(Object? value) => ReferralOverviewApplied.fromJson(asMap(value));
-}
-
-enum ReferralStatus implements WireEnum {
-  pending('PENDING'),
-  qualified('QUALIFIED'),
-  credited('CREDITED'),
-  held('HELD'),
-  rejected('REJECTED'),
-  void_('VOID'),
-  unknown('');
-
-  const ReferralStatus(this.wire);
-  @override
-  final String wire;
-
-  static ReferralStatus decode(Object? value) => asEnum(values, value, ReferralStatus.unknown);
 }
 
 final class RefreshRequest {
@@ -4853,153 +4035,6 @@ final class ResolveDeviceLimitRequest {
   };
 }
 
-final class RewardClaimResult {
-  const RewardClaimResult({required this.status, required this.coins, this.expiresAt, required this.wallet});
-
-  final RewardClaimResultStatus status;
-  final int coins;
-  final DateTime? expiresAt;
-  final Wallet wallet;
-
-  factory RewardClaimResult.fromJson(JsonMap json) => RewardClaimResult(
-    status: readField(json, 'status', RewardClaimResultStatus.decode),
-    coins: readField(json, 'coins', asInt),
-    expiresAt: readField(json, 'expiresAt', nullable(asDateTime)),
-    wallet: readField(json, 'wallet', Wallet.decode),
-  );
-  static RewardClaimResult decode(Object? value) => RewardClaimResult.fromJson(asMap(value));
-}
-
-enum RewardClaimResultStatus implements WireEnum {
-  credited('CREDITED'),
-  held('HELD'),
-  unknown('');
-
-  const RewardClaimResultStatus(this.wire);
-  @override
-  final String wire;
-
-  static RewardClaimResultStatus decode(Object? value) => asEnum(values, value, RewardClaimResultStatus.unknown);
-}
-
-final class RewardDaily {
-  const RewardDaily({required this.days, required this.streakDay, required this.canClaim, this.opensAt});
-
-  final List<RewardDailyDaysItem> days;
-  final int streakDay;
-  final bool canClaim;
-  final DateTime? opensAt;
-
-  factory RewardDaily.fromJson(JsonMap json) => RewardDaily(
-    days: readField(json, 'days', listOf(RewardDailyDaysItem.decode)),
-    streakDay: readField(json, 'streakDay', asInt),
-    canClaim: readField(json, 'canClaim', asBool),
-    opensAt: readField(json, 'opensAt', nullable(asDateTime)),
-  );
-  static RewardDaily decode(Object? value) => RewardDaily.fromJson(asMap(value));
-}
-
-final class RewardDailyClaimRequest {
-  const RewardDailyClaimRequest({this.timeZone});
-
-  final String? timeZone;
-  JsonMap toJson() => {
-    'timeZone': ?timeZone,
-  };
-}
-
-final class RewardDailyClaimResult {
-  const RewardDailyClaimResult({required this.status, required this.coins, this.expiresAt, required this.wallet, required this.daily});
-
-  final RewardDailyClaimResultStatus status;
-  final int coins;
-  final DateTime? expiresAt;
-  final Wallet wallet;
-  final RewardDaily daily;
-
-  factory RewardDailyClaimResult.fromJson(JsonMap json) => RewardDailyClaimResult(
-    status: readField(json, 'status', RewardDailyClaimResultStatus.decode),
-    coins: readField(json, 'coins', asInt),
-    expiresAt: readField(json, 'expiresAt', nullable(asDateTime)),
-    wallet: readField(json, 'wallet', Wallet.decode),
-    daily: readField(json, 'daily', RewardDaily.decode),
-  );
-  static RewardDailyClaimResult decode(Object? value) => RewardDailyClaimResult.fromJson(asMap(value));
-}
-
-enum RewardDailyClaimResultStatus implements WireEnum {
-  credited('CREDITED'),
-  held('HELD'),
-  unknown('');
-
-  const RewardDailyClaimResultStatus(this.wire);
-  @override
-  final String wire;
-
-  static RewardDailyClaimResultStatus decode(Object? value) => asEnum(values, value, RewardDailyClaimResultStatus.unknown);
-}
-
-final class RewardDailyDaysItem {
-  const RewardDailyDaysItem({required this.day, required this.coins, required this.state});
-
-  final int day;
-  final int coins;
-  final RewardDailyDaysItemState state;
-
-  factory RewardDailyDaysItem.fromJson(JsonMap json) => RewardDailyDaysItem(
-    day: readField(json, 'day', asInt),
-    coins: readField(json, 'coins', asInt),
-    state: readField(json, 'state', RewardDailyDaysItemState.decode),
-  );
-  static RewardDailyDaysItem decode(Object? value) => RewardDailyDaysItem.fromJson(asMap(value));
-}
-
-enum RewardDailyDaysItemState implements WireEnum {
-  claimed('CLAIMED'),
-  today('TODAY'),
-  upcoming('UPCOMING'),
-  unknown('');
-
-  const RewardDailyDaysItemState(this.wire);
-  @override
-  final String wire;
-
-  static RewardDailyDaysItemState decode(Object? value) => asEnum(values, value, RewardDailyDaysItemState.unknown);
-}
-
-final class RewardSummary {
-  const RewardSummary({required this.requiresAccount, this.rewardDay, this.rewardTimeZone, required this.earnedToday, required this.dailyEarnCap, required this.bonusExpiryDays, required this.daily, this.ads, required this.tasks, required this.claimableCount, required this.hasHeldRewards, required this.isReferralOpen});
-
-  final bool requiresAccount;
-  final String? rewardDay;
-  final String? rewardTimeZone;
-  final int earnedToday;
-  final int dailyEarnCap;
-  final int bonusExpiryDays;
-  final RewardDaily daily;
-  final AdEligibility? ads;
-  final List<TaskItem> tasks;
-  final int claimableCount;
-  final bool hasHeldRewards;
-  final bool isReferralOpen;
-
-  factory RewardSummary.fromJson(JsonMap json) => RewardSummary(
-    requiresAccount: readField(json, 'requiresAccount', asBool),
-    rewardDay: readField(json, 'rewardDay', nullable(asString)),
-    rewardTimeZone: readField(json, 'rewardTimeZone', nullable(asString)),
-    earnedToday: readField(json, 'earnedToday', asInt),
-    dailyEarnCap: readField(json, 'dailyEarnCap', asInt),
-    bonusExpiryDays: readField(json, 'bonusExpiryDays', asInt),
-    daily: readField(json, 'daily', RewardDaily.decode),
-    ads: readField(json, 'ads', nullable(AdEligibility.decode)),
-    tasks: readField(json, 'tasks', listOf(TaskItem.decode)),
-    claimableCount: readField(json, 'claimableCount', asInt),
-    hasHeldRewards: readField(json, 'hasHeldRewards', asBool),
-    isReferralOpen: readField(json, 'isReferralOpen', asBool),
-  );
-  static RewardSummary decode(Object? value) => RewardSummary.fromJson(asMap(value));
-}
-
 enum RewardedUnlockStatus implements WireEnum {
   pending('PENDING'),
   adRequested('AD_REQUESTED'),
@@ -5062,17 +4097,6 @@ final class SearchSuggestions {
     genres: readField(json, 'genres', listOf(CatalogGenreRef.decode)),
   );
   static SearchSuggestions decode(Object? value) => SearchSuggestions.fromJson(asMap(value));
-}
-
-final class SearchTrending {
-  const SearchTrending({required this.queries});
-
-  final List<String> queries;
-
-  factory SearchTrending.fromJson(JsonMap json) => SearchTrending(
-    queries: readField(json, 'queries', listOf(asString)),
-  );
-  static SearchTrending decode(Object? value) => SearchTrending.fromJson(asMap(value));
 }
 
 /// One of: TOTP, RECOVERY_CODE.
@@ -5697,73 +4721,6 @@ enum SupportTicketStatus implements WireEnum {
   final String wire;
 
   static SupportTicketStatus decode(Object? value) => asEnum(values, value, SupportTicketStatus.unknown);
-}
-
-enum TaskCompletionStatus implements WireEnum {
-  inProgress('IN_PROGRESS'),
-  completed('COMPLETED'),
-  claimed('CLAIMED'),
-  lapsed('LAPSED'),
-  unknown('');
-
-  const TaskCompletionStatus(this.wire);
-  @override
-  final String wire;
-
-  static TaskCompletionStatus decode(Object? value) => asEnum(values, value, TaskCompletionStatus.unknown);
-}
-
-final class TaskItem {
-  const TaskItem({required this.id, required this.title, this.description, required this.recurrence, required this.rewardCoins, required this.progress, required this.target, required this.status, this.resetsAt, this.path});
-
-  final String id;
-  final String title;
-  final String? description;
-  final TaskRecurrence recurrence;
-  final int rewardCoins;
-  final int progress;
-  final int target;
-  final TaskCompletionStatus status;
-  final DateTime? resetsAt;
-  final String? path;
-
-  factory TaskItem.fromJson(JsonMap json) => TaskItem(
-    id: readField(json, 'id', asString),
-    title: readField(json, 'title', asString),
-    description: readField(json, 'description', nullable(asString)),
-    recurrence: readField(json, 'recurrence', TaskRecurrence.decode),
-    rewardCoins: readField(json, 'rewardCoins', asInt),
-    progress: readField(json, 'progress', asInt),
-    target: readField(json, 'target', asInt),
-    status: readField(json, 'status', TaskCompletionStatus.decode),
-    resetsAt: readField(json, 'resetsAt', nullable(asDateTime)),
-    path: readField(json, 'path', nullable(asString)),
-  );
-  static TaskItem decode(Object? value) => TaskItem.fromJson(asMap(value));
-}
-
-final class TaskList {
-  const TaskList({required this.items});
-
-  final List<TaskItem> items;
-
-  factory TaskList.fromJson(JsonMap json) => TaskList(
-    items: readField(json, 'items', listOf(TaskItem.decode)),
-  );
-  static TaskList decode(Object? value) => TaskList.fromJson(asMap(value));
-}
-
-enum TaskRecurrence implements WireEnum {
-  once('ONCE'),
-  daily('DAILY'),
-  weekly('WEEKLY'),
-  unknown('');
-
-  const TaskRecurrence(this.wire);
-  @override
-  final String wire;
-
-  static TaskRecurrence decode(Object? value) => asEnum(values, value, TaskRecurrence.unknown);
 }
 
 final class Ticket {
