@@ -42,7 +42,7 @@ Waves 2 to 5: wallet, ads, payments, owner panel, finance, AI studio, marketing,
 | Ad network account with server proof | Ad unlocks | Founder. `docs/research/ads-providers-2026-12.md` |
 | Google Play developer account | Closed test on Android | Founder. Selling inside the app is a separate question (R-016) |
 | AI provider keys | Paid generation | Founder, with a budget. Nothing is sent before |
-| Qwen Cloud / Model Studio key (Singapore) | Benchmark pipelines C and D of brief 7, Qwen4-Max | On hold (D-032): the founder thought it was free. Hosted models are paid per second or image; a new Singapore account gets a small free quota for 90 days, and a "Free Quota Only" switch per model stops paid use. Waiting for his choice |
+| Qwen Cloud / Model Studio key (Singapore) | Benchmark pipelines C and D of brief 7, Qwen4-Max | Not needed: the founder chose free only (D-032). Pipelines C and D of the benchmark are not run |
 | Cloudflare account | Production video | Founder. Local FFmpeg HLS works without it |
 | Mac with Xcode | iOS build | Not available here. CI builds iOS without signing |
 | Domain and trademark check of DASTOVIA | Public name | Founder |
