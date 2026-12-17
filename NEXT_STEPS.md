@@ -12,7 +12,8 @@ _Last updated: 2026-12-17 (chief architect, after the collected requests)._
 4. **Green run of everything**: `npm run db:verify`, lint, typecheck and tests of all workspaces, web build, Android debug build. Two heavy commands at a time, through `node scripts/heavy.mjs`.
 5. **Review wave 1** with `docs/REVIEW_CHECKLISTS.md`, fix, commit, push.
 6. **Wave 2, money** (W2-1 to W2-6). Read BR-521, BR-627, BR-727, BR-728 and D-022 to D-029 first: they are new.
-7. Waves 3, 4 and 5 in the order of the plan. The founder's list of things only he can do is section 10 of the plan.
+7. **Brief 7, after the series** (D-031, D-032): integrate the result of workflow `dastovia-brief7`; write the founder's grant (alibaba, USD 50, until 2027-01-17) into `production/authorizations.json`; once episodes 1 to 3 are cut and the key is in `.env.production.local`, run the film benchmark of `production/benchmarks/2026-12-film/` (pipelines A to D, 3 takes per scene, blind scoring), write the comparison report and pick the production mix.
+8. Waves 3, 4 and 5 in the order of the plan. The founder's list of things only he can do is section 10 of the plan.
 
 ## Local setup (Windows, no Docker)
 
