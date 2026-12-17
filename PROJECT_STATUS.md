@@ -28,7 +28,7 @@ _2026-12-17 18:00: the second Claude account lost access at about 17:30 (billing
   - No shot is filmed yet.
 - **Brief 7 after the series:** the 40 character-reference jobs and benchmark arm A wait for the GPU. A free local text model (llama.cpp + Qwen3.5 9B or 4B GGUF) and the open-model arm B-local wait for disk space: C: has about 10 to 12 GB free while the shoot writes.
 
-- **Continuity of episodes 2 and 3** (D-034, lip-sync keyframes, qc.py, supporting cast in series.json): workflow `dastovia-continuity-e02-e03` (run `wf_f9a3fd5f-f0e`, script in the session folder). Lab files it edits keep a `.bak-2026-12-18` copy. Started 2026-12-18 about 00:45; the usage limit of this account was reached right after, so check its edits (build_character_refs.py --check, lint_shots.py on e02 and e03) before relying on them.
+- **Continuity of episodes 2 and 3** (D-034): applied and verified in commit `f072404` (Jorn's passport follows his picture, Gold rank insignia, four-leaf brooch, closed lips before lip sync, supporting cast with ages, qc.py for Jorn and Ida; e01 untouched; lab files keep `.bak-2026-12-18` copies). Small follow-ups of the review (sleeve side as the person's own left, one e03 brooch line, stale Bible text, a stricter check) run as workflow `dastovia-continuity-fixups` (run `wf_173bd287-9bb`).
 
 **If this account stops too:** relaunch the same two scripts from `.claude/workflows/` with the arguments kept in `.dev/resume/` and a resume note. Every agent first checks what already exists.
 
