@@ -19,13 +19,12 @@ _Last updated: 2026-12-18 05:40 (integrator of wave 1)._
 ## In flight
 
 - **Integrator leftovers of wave 1:** `scripts/check-routes.mjs` (plan section 2), `analytics.rollup` per title (S-7), handlers of `rights.expire` and `rights.warn`, VERSION_CONFLICT. Open defects: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) K-010 to K-016.
-- **Series «РАНГ: ПЕПЕЛ», episodes 1 to 3**: shoot, edit, critics, reshoot and dubs run as workflow `dastovia-rang-pepel-shoot` (run `wf_96a4983f-c51`, GPU), with output in `C:/project/vyora-lab/episodes/rang-pepel/`.
-  - Pre-production of episode 1 is finished (voices, 7 score cues, effects, temp mix).
-  - No shot is filmed yet.
+- **Series «РАНГ: ПЕПЕЛ», episodes 1 to 3**: episode 1 «Кристалл молчит» is cut and mixed (2026-12-18 ~05:00): `C:/project/vyora-lab/episodes/rang-pepel/e01/cuts/cut1.mp4` (1080x1920, 61.3 s, Russian captions burned in), `cut1_clean.mp4`, `cut1.ru.srt`, `cut1_720p.mp4` (sent to the founder). First critic scores 5, 5, 6 of 10; weak points in the edit report (s07a crystal grey, s08b crack reads as lightning, s09b sparkler, Aren's face drift in s07a and s09c, lip sync weakest on Jorn). The reshoot of episode 1, its dubs, and the shoot of episodes 2 and 3 failed on the usage limit and were resumed at 09:10 as the same run `wf_96a4983f-c51` (cached steps replay).
 - **Continuity of episodes 2 and 3** (D-034): applied and verified in commit `f072404` (Jorn's passport follows his picture, Gold rank insignia, four-leaf brooch, closed lips before lip sync, supporting cast with ages, qc.py for Jorn and Ida; e01 untouched; lab files keep `.bak-2026-12-18` copies). Follow-ups of the review done and verified: the insignia is on the left sleeve (garments follow the person's own side, as Mira's brooch), the e03 s12b brooch line, the Bible text, and a stricter check (a shot episode may keep an older passport only for Jorn and Ida).
 - **Brief 7 after the series:** the 40 character-reference jobs and benchmark arm A wait for the GPU. A free local text model (llama.cpp + Qwen3.5 9B or 4B GGUF) and the open-model arm B-local wait for disk space: C: has about 10 to 12 GB free while the shoot writes.
 
 - **Wave 2, money** (W2-1 wallet and coin unlock, W2-2 rewarded ads with the 15-a-day limit, W2-3 billing with Freedom Pay awaiting a contract, W2-4 web money screens, W2-5 owner control, W2-6 Android) plus **W1-X**, the wave 1 carry-over (route check, statistics rollup, rights jobs, VERSION_CONFLICT, install id): workflow `dastovia-waves` run `wf_e859b13f-8e3`, started 2026-12-18 05:25, target 22:00. Its arguments are in the run folder `~/.claude/projects/C--project-vyora/4f5dc1d0-8a3c-4d6d-9713-8ec2747c87fa/subagents/workflows/wf_e859b13f-8e3/`. The dev database on port 54329 was restarted at 05:20 after an orphaned API of the lost account was stopped.
+
 **If this account stops too:** relaunch the scripts from `.claude/workflows/` with the arguments kept in `.dev/resume/` and a resume note. Every agent first checks what already exists. What blocks work now: [docs/BLOCKERS.md](docs/BLOCKERS.md).
 
 ## Not started
