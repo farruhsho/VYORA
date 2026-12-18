@@ -2,7 +2,9 @@
 
 _Last updated: 2026-12-18 (integrator of wave 1)._
 
-1. **Free the dev database port** (docs/BLOCKERS.md): the process that holds 54329 has to stop, then `npm run db:start`. Until then use a private cluster: `APP_DEV_PG_PORT=54381 node scripts/dev-db.mjs` from an empty folder, and `DATABASE_URL=postgresql://app:app_dev_only@localhost:54381/app_test` for the tests.
+**Video generation is paused by the founder (2026-12-18 about 21:00): platform work only.** No shoot, dub, reference or benchmark job until he says so (PROJECT_STATUS, In flight).
+
+1. ~~Free the dev database port~~: done 2026-12-18 05:20, PostgreSQL runs on 54329 again.
 2. **Finish the integration of wave 1** (plan section 2):
    - `scripts/check-routes.mjs` and its CI step (the four rules of plan section 2), and bind or exempt `admin.listAuditLogs` and `studio.listProjects`, which wave-0 staff pages call.
    - `analytics.rollup` for `series_stats_daily` and `episode_stats_daily` in `modules/analytics/series-stats.*` (S-7); discovery reads it.
@@ -11,7 +13,7 @@ _Last updated: 2026-12-18 (integrator of wave 1)._
    - Contract fields of K-015 (`isLiked`, `likeCount`, `freeEpisodeCount`), Arabic `errors.json`, `X-Install-Id` from the web.
 3. **Walk the Android app** on an emulator against the same API and demo catalogue (W1-6), with screenshots in `docs/progress/wave-1/`.
 4. **Wave 2, money** (W2-1 to W2-6). Read BR-521, BR-627, BR-727, BR-728 and D-022 to D-029 first. Split the packages of S-9 before it starts.
-5. **Brief 7, after the series** (D-031 to D-034; status per item in `production/STATUS.md`): character references, the free benchmark arms A and B-local once the GPU and the disk allow, the comparison report.
+5. **Brief 7, after the series and only when the founder lifts the pause** (D-031 to D-034; status per item in `production/STATUS.md`): character references, the free benchmark arms A and B-local once the GPU and the disk allow, the comparison report.
 6. Waves 3, 4 and 5 in the order of the plan. The founder's list of things only he can do is section 10 of the plan.
 
 ## Walk of a wave (real Chrome, real API)
