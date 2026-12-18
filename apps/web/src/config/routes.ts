@@ -16,7 +16,13 @@ export const routes = {
   episodes: (series: Pick<SeriesRef, 'slug'>) => `/series/${series.slug}/episodes`,
   episode: (series: Pick<SeriesRef, 'slug'>, number: number) => `/series/${series.slug}/ep/${number}`,
   wallet: '/wallet',
+  walletHistory: '/wallet/history',
   coinStore: '/wallet/coins',
+  payments: '/wallet/payments',
+  payment: (id: string) => `/wallet/payments/${id}`,
+  /** The bank sends the buyer back here, with `?checkout={id}` added by the API. */
+  checkoutReturn: '/wallet/checkout',
   premium: '/premium',
+  unlocked: '/my-list/unlocked',
   security: '/settings/security',
 } as const;

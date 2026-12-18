@@ -12,10 +12,13 @@ import '../../ui/app_button.dart';
 import '../../ui/app_feedback.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/app_labels.dart';
+import '../../ui/app_layout.dart';
 import '../../ui/app_media_cards.dart';
+import '../../ui/app_money.dart';
 import '../../ui/app_navigation.dart';
 import '../common/page_states.dart';
 import '../settings/settings_screens.dart';
+import '../unlock/unlock_data.dart';
 
 /// The account of the person signed in; reloads for another person.
 final meProvider = FutureProvider.autoDispose<Me?>((ref) async {
@@ -24,8 +27,7 @@ final meProvider = FutureProvider.autoDispose<Me?>((ref) async {
   return ref.watch(apiProvider).users.getMe();
 });
 
-/// V18. A guest sees what an account adds and how to get one; an account sees who is signed in. Coins, rewards and plans
-/// join this page with wave 2.
+/// V18. A guest sees what an account adds and how to get one; an account sees who is signed in, its coins and its plan.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -105,6 +107,21 @@ class ProfileScreen extends ConsumerWidget {
                       ],
                     ),
             ),
+          if (isAccount) ...[
+            const SizedBox(height: AppSpacing.s6),
+            const _WalletCard(),
+            const SizedBox(height: AppSpacing.s2),
+            SettingsRow(
+              icon: AppIcons.premium,
+              label: l10n.planTitle,
+              onPressed: () => context.push('/premium'),
+            ),
+            SettingsRow(
+              icon: AppIcons.unlocked,
+              label: l10n.walletUnlocked,
+              onPressed: () => context.go('/my-list/unlocked'),
+            ),
+          ],
           const SizedBox(height: AppSpacing.s6),
           SettingsRow(
             icon: AppIcons.play,
@@ -138,6 +155,28 @@ class ProfileScreen extends ConsumerWidget {
             onPressed: () => context.push('/legal/privacy'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The balance of the server and the way to the wallet. Nothing is sold here (BR-400).
+class _WalletCard extends ConsumerWidget {
+  const _WalletCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final t = context.tokens;
+    final wallet = ref.watch(walletProvider);
+    return AppCard(
+      onPressed: () => context.push('/wallet'),
+      child: AppListRow(
+        start: AppCoinIcon(size: AppSizes.iconSm, color: t.featureCoin),
+        content: Text(l10n.walletTitle, style: context.text.titleSm.copyWith(color: t.textPrimary)),
+        end: wallet.hasError
+            ? Text(l10n.walletUnavailable, style: context.text.bodySm.copyWith(color: t.textSecondary))
+            : AppCoinBalance.chip(balance: wallet.value?.balance),
       ),
     );
   }

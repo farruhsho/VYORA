@@ -1,10 +1,4 @@
-import {
-  type AccessDecision,
-  type EpisodeAccessState,
-  type FeedItem,
-  type FeedPage,
-  type FeedQuery,
-} from '@platform/contracts';
+import { type AccessDecision, type EpisodeAccessState, type FeedQuery } from '@platform/contracts';
 import { Injectable, Logger } from '@nestjs/common';
 import { CryptoService } from '../../../kernel/crypto/crypto.service';
 import { actorKey } from '../../../kernel/context/actor';
@@ -12,6 +6,7 @@ import { MetricsService } from '../../../kernel/metrics/metrics.service';
 import { accessStateOf } from '../../access/access-rules';
 import type { EpisodeView, SeriesView } from '../../catalog/catalog.types';
 import { EngagementService } from '../../engagement/engagement.service';
+import type { FeedItemAhead, FeedPageAhead } from '../ahead-of-contract';
 import { Cards, episodeRef } from '../cards.service';
 import { CatalogIndex } from '../catalog-index.service';
 import { LockStates } from '../lock-states.service';
@@ -59,7 +54,7 @@ export class FeedService {
     private readonly cards: Cards,
   ) {}
 
-  async page(query: FeedQuery): Promise<FeedPage> {
+  async page(query: FeedQuery): Promise<FeedPageAhead> {
     const cursor = query.cursor === undefined ? null : decodeFeedCursor(query.cursor, query.mode);
     const viewer = await this.viewers.current(query.locale);
     const visible = await this.viewers.visible(viewer);
@@ -167,7 +162,7 @@ export class FeedService {
   private async present(
     items: readonly PlacedItem<Candidate>[],
     viewer: DiscoveryViewer,
-  ): Promise<FeedItem[]> {
+  ): Promise<FeedItemAhead[]> {
     const episodeIds = items.map(({ item }) => item.episode.id);
     const seriesIds = [...new Set(items.map(({ item }) => item.seriesId))];
     const [likes, liked, states, toCard] = await Promise.all([
@@ -192,6 +187,7 @@ export class FeedService {
         isLiked: liked.has(item.episode.id),
         isFavorite,
         isFollowing,
+        freeEpisodeCount: view.freeEpisodeCount,
       };
     });
   }

@@ -8,7 +8,7 @@ import { Clock } from '../../kernel/clock/clock';
 import type { UserActor } from '../../kernel/context/actor';
 import { iso, isoOrNull } from '../../kernel/util/time';
 import { MediaAssetsService } from '../media/media-assets.service';
-import type { AssetRightsPort } from '../media/media.types';
+import type { AssetRightsPort, LicenceEnd } from '../media/media.types';
 import { RIGHTS_PERMISSIONS } from '../media/permissions';
 import type { RightsCoverage, RightsSubject, VoiceUse } from './rights.types';
 
@@ -64,6 +64,35 @@ export class RightsService implements AssetRightsPort {
   async ofAsset(assetId: string): Promise<MediaRightsRecord | null> {
     const row = await this.find(assetId);
     return row && recordView(row);
+  }
+
+  async licencesEnding({
+    after,
+    until,
+    changedAfter,
+    assetIds,
+  }: {
+    after?: Date;
+    until: Date;
+    changedAfter?: Date;
+    assetIds?: readonly string[];
+  }): Promise<LicenceEnd[]> {
+    if (assetIds?.length === 0) return [];
+    const ids = assetIds ? [...assetIds] : null;
+    // A file has one record; should a second one appear, the newest speaks, as in `find`.
+    const rows = await this.prisma.$queryRaw<{ asset_id: string; record_id: string; ends_at: Date }[]>`
+      SELECT r.media_asset_id AS asset_id, r.id AS record_id, r.ends_at
+        FROM copyright_records r
+       WHERE r.media_asset_id IS NOT NULL
+         AND r.ends_at <= ${until}
+         AND (${after ?? null}::timestamptz IS NULL OR r.ends_at > ${after ?? null}::timestamptz
+              OR r.updated_at > ${changedAfter ?? null}::timestamptz)
+         AND (${ids}::uuid[] IS NULL OR r.media_asset_id = ANY(${ids}::uuid[]))
+         AND NOT EXISTS (
+           SELECT 1 FROM copyright_records n
+            WHERE n.media_asset_id = r.media_asset_id AND (n.created_at, n.id) > (r.created_at, r.id))
+       ORDER BY r.ends_at, r.media_asset_id`;
+    return rows.map((row) => ({ assetId: row.asset_id, recordId: row.record_id, endsAt: row.ends_at }));
   }
 
   /** The same for a person who edits the record of a file. */

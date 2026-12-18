@@ -31,7 +31,10 @@ const offering = <T extends AccessOffer['type']>(
   },
 });
 
-/** Stands in for wallet, ads and billing, which register the real offers. */
+/**
+ * Stands in for wallet, ads and billing. Their real offers are part of every test app and may register first; the resolver
+ * asks the first offer of each method, so `answerFor` puts these stand-ins in their place.
+ */
 @Injectable()
 class Offers implements OnModuleInit {
   constructor(
@@ -69,11 +72,25 @@ class Offers implements OnModuleInit {
 @Module({ imports: [AccessModule], providers: [Offers] })
 class OffersModule {}
 
+/** The first registered offer of a method answers like the stand-in registered as `test`. */
+function answerFor<T extends AccessOffer['type']>(registry: {
+  values(): OfferPolicy<T>[];
+  get(key: string): OfferPolicy<T> | undefined;
+}) {
+  const [first] = registry.values();
+  const standIn = registry.get('test')!;
+  if (first && first !== standIn)
+    jest.spyOn(first, 'offers').mockImplementation((...args) => standIn.offers(...args));
+}
+
 let app: TestApp;
 let staff: SignedIn;
 
 beforeAll(async () => {
   app = await TestApp.start({ imports: [AccessModule, OffersModule] });
+  answerFor(app.get(CoinOfferPolicy));
+  answerFor(app.get(AdOfferPolicy));
+  answerFor(app.get(PlanOfferPolicy));
   staff = await app.make.staff('owner');
 });
 afterAll(() => app.close());

@@ -120,6 +120,18 @@ export function EpisodeStage({
   const code = error instanceof ApiError ? error.code : undefined;
   if (REFUSALS.some((refusal) => refusal === code) && !refused) setRefused(true);
 
+  // An unlock in this path turns the decision to ALLOW while the stage still holds the refusal of the grant: ask again,
+  // once for each fresh answer of the server, so a server that still refuses does not cause a loop.
+  const stale =
+    refused && decision === 'ALLOW' && code !== undefined && REFUSALS.some((refusal) => refusal === code);
+  const retriedFor = useRef<number>(0);
+  const { retry: retryGrant } = playback;
+  useEffect(() => {
+    if (!stale || retriedFor.current === access.dataUpdatedAt) return;
+    retriedFor.current = access.dataUpdatedAt;
+    retryGrant();
+  }, [stale, retryGrant, access.dataUpdatedAt]);
+
   const [open, setOpen] = useState(true);
   const locked = decision !== 'ALLOW' && (refused || episode.canWatch === false || decision !== undefined);
 

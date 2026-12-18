@@ -145,7 +145,14 @@ enum AppLockKind {
 /// One ad opens one episode or film (D-017). The numbers are the server's; the app counts nothing itself.
 @immutable
 final class AppAdOffer {
-  const AppAdOffer({this.left, this.limit, this.hours, this.isPermanent = false, this.blockedReason});
+  const AppAdOffer({
+    this.left,
+    this.limit,
+    this.hours,
+    this.isPermanent = false,
+    this.blockedReason,
+    this.needsConsent = false,
+  });
 
   final int? left;
   final int? limit;
@@ -156,6 +163,9 @@ final class AppAdOffer {
 
   /// "You've used today's ad unlocks. Back tomorrow." The button stays visible and is disabled.
   final String? blockedReason;
+
+  /// The consent form of the network comes first (BR-1404). The button stays on: the tap opens the form.
+  final bool needsConsent;
 }
 
 @immutable
@@ -201,6 +211,21 @@ final class AppLockedView {
 
 enum AppLockedStatus { ready, loading, unlocking, offline }
 
+/// Where a rewarded ad of the sheet stands (SCREENS V15). The episode opens only on the word of the server.
+enum AppAdProgress {
+  /// "Loading the ad…" with Cancel.
+  loading,
+
+  /// The ad of the network covers the screen.
+  showing,
+
+  /// The ad ended; the server waits for the proof of the network.
+  confirming,
+
+  /// No proof after 30 s. The rest of the sheet works again.
+  pending,
+}
+
 /// COMPONENTS 5.3 as QUALITY_BAR replaced it: the episode title at the start, a small lock with "Episode 11 is locked" and
 /// the balance, then one Lumen button and secondary ones with price and conditions inside. It shows what the resolver
 /// answered, never decides about access, has no timers and no urgency, and "Not now" is always there.
@@ -212,6 +237,8 @@ class AppLockedEpisodePanel extends StatelessWidget {
     required this.onDismiss,
     this.status = AppLockedStatus.ready,
     this.notice,
+    this.adProgress,
+    this.onCancelAd,
     this.onUnlock,
     this.onGetCoins,
     this.onWatchAd,
@@ -228,6 +255,10 @@ class AppLockedEpisodePanel extends StatelessWidget {
 
   /// What changed or failed: "The price changed to 70 coins."
   final String? notice;
+  final AppAdProgress? adProgress;
+
+  /// "Cancel" while the ad loads.
+  final VoidCallback? onCancelAd;
   final ValueChanged<int>? onUnlock;
 
   /// With the number of coins that are missing.
@@ -332,19 +363,42 @@ class AppLockedEpisodePanel extends StatelessWidget {
             spacing: AppComponentSizes.lockedEpisodeCtaGap,
             children: actions,
           ),
+        if (_adLine(context) case final line?) ...[
+          const SizedBox(height: AppSpacing.s3),
+          Semantics(
+            liveRegion: true,
+            child: Text(line, style: context.text.bodyMd.copyWith(color: t.lockedEpisodeBody)),
+          ),
+        ],
         const SizedBox(height: AppSpacing.s2),
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: AppButton(
-            label: isClosedForGood ? l10n.actionClose : l10n.actionNotNow,
-            variant: AppButtonVariant.ghost,
-            size: AppButtonSize.lg,
-            onPressed: onDismiss,
-          ),
+          child: adProgress == AppAdProgress.loading && onCancelAd != null
+              ? AppButton(
+                  label: l10n.actionCancel,
+                  variant: AppButtonVariant.ghost,
+                  size: AppButtonSize.lg,
+                  onPressed: onCancelAd,
+                )
+              : AppButton(
+                  label: isClosedForGood ? l10n.actionClose : l10n.actionNotNow,
+                  variant: AppButtonVariant.ghost,
+                  size: AppButtonSize.lg,
+                  onPressed: onDismiss,
+                ),
         ),
       ],
     );
   }
+
+  /// What the ad is doing now, under the buttons and read out when it changes.
+  String? _adLine(BuildContext context) => switch (adProgress) {
+    AppAdProgress.loading => context.l10n.adLoading,
+    AppAdProgress.showing => context.l10n.adShowing,
+    AppAdProgress.confirming => context.l10n.adConfirming,
+    AppAdProgress.pending => context.l10n.adPending,
+    null => null,
+  };
 
   /// "Balance: 140 coins", only where coins are a way in.
   String? _balance(BuildContext context, AppLockedView view) {
@@ -393,7 +447,9 @@ class AppLockedEpisodePanel extends StatelessWidget {
   List<Widget> _actions(BuildContext context, AppLockedView view) {
     final l10n = context.l10n;
     final format = AppFormat.of(context);
-    final canAct = status == AppLockedStatus.ready;
+    final adProgress = this.adProgress;
+    final isAdRunning = adProgress != null && adProgress != AppAdProgress.pending;
+    final canAct = status == AppLockedStatus.ready && !isAdRunning;
     final isUnlocking = status == AppLockedStatus.unlocking;
     if (view.kind case AppLockKind.region || AppLockKind.rating || AppLockKind.account) return const [];
 
@@ -460,13 +516,19 @@ class AppLockedEpisodePanel extends StatelessWidget {
           notes: [l10n.lockedHave(format.coins(balance!), format.coins(price!))],
           onPressed: () => getCoins(price - balance),
         ),
+      if (canPay && balance < price && getCoins == null && onUnlock != null)
+        Text(
+          l10n.lockedHave(format.coins(balance), format.coins(price)),
+          style: context.text.bodyMd.copyWith(color: context.tokens.lockedEpisodeBody),
+        ),
       if (watchAd != null)
         wide(
           l10n.unlockWatchAd,
           icon: AppIcons.watchAd,
           variant: hasCoinWay ? AppButtonVariant.secondary : AppButtonVariant.primary,
-          notes: _adNotes(l10n, ad!),
-          onPressed: ad.blockedReason == null ? watchAd : null,
+          notes: adProgress == AppAdProgress.pending ? [l10n.adWaitingProof] : _adNotes(l10n, ad!),
+          loading: isAdRunning,
+          onPressed: ad!.blockedReason == null && adProgress == null ? watchAd : null,
         ),
       if (view.hasPlans && onSeePlans != null)
         wide(
@@ -477,7 +539,7 @@ class AppLockedEpisodePanel extends StatelessWidget {
           onPressed: onSeePlans,
         ),
     ];
-    if (buttons.isEmpty && onFreeEpisodes != null) {
+    if (!buttons.any((button) => button is AppButton) && onFreeEpisodes != null) {
       buttons.add(wide(l10n.lockedSeeFree, onPressed: onFreeEpisodes, isStep: true));
     }
     return buttons;
@@ -488,6 +550,7 @@ class AppLockedEpisodePanel extends StatelessWidget {
     if (ad.blockedReason case final reason?) return [reason];
     final (left, limit) = (ad.left, ad.limit);
     return [
+      if (ad.needsConsent) l10n.adBlockedConsent,
       if (ad.isPermanent) l10n.unlockAdForever else if (ad.hours case final hours?) l10n.unlockAdHours(hours),
       if (left != null && limit != null) l10n.unlockAdLeft('$left', '$limit'),
     ];
@@ -641,6 +704,7 @@ class AppLedgerRow extends StatelessWidget {
     this.note,
     this.reference,
     this.onCopied,
+    this.onPressed,
     super.key,
   });
 
@@ -659,55 +723,58 @@ class AppLedgerRow extends StatelessWidget {
   final String? reference;
   final VoidCallback? onCopied;
 
+  /// Opens the details of the row.
+  final VoidCallback? onPressed;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final format = AppFormat.of(context);
     final sign = amount > 0 ? '+' : '−';
-    return Semantics(
-      container: true,
-      onLongPressHint: reference == null ? null : context.l10n.ledgerReference(reference!),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onLongPress: reference == null
-            ? null
-            : () async {
-                await Clipboard.setData(ClipboardData(text: reference!));
-                onCopied?.call();
-              },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.s3),
-          child: AppListRow(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            start: AppIconView(icon, size: AppSizes.iconSm, color: t.textSecondary),
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: context.text.titleSm.copyWith(color: t.textPrimary)),
-                if (note case final note?)
-                  Text(note, style: context.text.bodySm.copyWith(color: t.textSecondary)),
-                Text(format.dateTime(date), style: context.text.caption.copyWith(color: t.textTertiary)),
-              ],
+    final reference = this.reference;
+    final copy = reference == null
+        ? null
+        : () async {
+            await Clipboard.setData(ClipboardData(text: reference));
+            onCopied?.call();
+          };
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.s3),
+      child: AppListRow(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        start: AppIconView(icon, size: AppSizes.iconSm, color: t.textSecondary),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: context.text.titleSm.copyWith(color: t.textPrimary)),
+            if (note case final note?)
+              Text(note, style: context.text.bodySm.copyWith(color: t.textSecondary)),
+            Text(format.dateTime(date), style: context.text.caption.copyWith(color: t.textTertiary)),
+          ],
+        ),
+        end: Column(
+          crossAxisAlignment: hasLargeText(context) ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+          children: [
+            Text(
+              '$sign${format.number(amount.abs())}',
+              textDirection: TextDirection.ltr,
+              style: context.text.numericMd.copyWith(color: amount > 0 ? t.statusSuccessFg : t.textPrimary),
             ),
-            end: Column(
-              crossAxisAlignment: hasLargeText(context) ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '$sign${format.number(amount.abs())}',
-                  textDirection: TextDirection.ltr,
-                  style: context.text.numericMd.copyWith(
-                    color: amount > 0 ? t.statusSuccessFg : t.textPrimary,
-                  ),
-                ),
-                Text(
-                  context.l10n.ledgerBalanceAfter(format.number(balanceAfter)),
-                  style: context.text.caption.copyWith(color: t.textTertiary),
-                ),
-              ],
+            Text(
+              context.l10n.ledgerBalanceAfter(format.number(balanceAfter)),
+              style: context.text.caption.copyWith(color: t.textTertiary),
             ),
-          ),
+          ],
         ),
       ),
+    );
+    if (onPressed case final onPressed?) {
+      return Pressable(onPressed: onPressed, onLongPress: copy, minTarget: 0, builder: (_, _) => row);
+    }
+    return Semantics(
+      container: true,
+      onLongPressHint: reference == null ? null : context.l10n.ledgerReference(reference),
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onLongPress: copy, child: row),
     );
   }
 }
@@ -719,8 +786,8 @@ class AppPremiumStatusCard extends StatelessWidget {
   const AppPremiumStatusCard({
     required this.planName,
     required this.state,
-    required this.actionLabel,
-    required this.onAction,
+    this.actionLabel,
+    this.onAction,
     this.renewsAt,
     this.accessUntil,
     super.key,
@@ -729,8 +796,8 @@ class AppPremiumStatusCard extends StatelessWidget {
   final String planName;
   final AppPremiumState state;
 
-  /// "Manage in App Store"
-  final String actionLabel;
+  /// "Manage in Google Play". Without both no button is shown.
+  final String? actionLabel;
   final VoidCallback? onAction;
   final DateTime? renewsAt;
   final DateTime? accessUntil;
@@ -764,7 +831,8 @@ class AppPremiumStatusCard extends StatelessWidget {
             end: Text(label, style: context.text.labelMd.copyWith(color: color)),
           ),
           if (date != null) Text(date, style: context.text.bodyMd.copyWith(color: t.textSecondary)),
-          AppButton(label: actionLabel, onPressed: onAction),
+          if ((actionLabel, onAction) case (final label?, final action?))
+            AppButton(label: label, onPressed: action),
         ],
       ),
     );

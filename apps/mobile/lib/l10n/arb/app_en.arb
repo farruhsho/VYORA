@@ -1041,5 +1041,260 @@
   "listStatusCompleted": "Completed",
   "@listStatusCompleted": {
     "description": "Filter chip: series with all episodes out."
-  }
+  },
+  "adLoading": "Loading the ad…",
+  "adShowing": "The ad is playing.",
+  "adConfirming": "Confirming your ad…",
+  "adPending": "We are confirming your ad. The episode opens as soon as it is confirmed.",
+  "adWaitingProof": "Waiting for confirmation",
+  "@adWaitingProof": {
+    "description": "Under the ad button while the server waits for the proof of the ad network."
+  },
+  "adBlockedUntil": "You've used all {limit} ad unlocks for today. More from {time}.",
+  "@adBlockedUntil": {
+    "description": "time is a time of day such as \"00:00\", or a date and time when it is more than a day away.",
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "adUnlocked": "Episode {number} is open.",
+  "@adUnlocked": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "adUnlockedFilm": "The film is open.",
+  "adUnlockedLeft": "Episode {number} is open. {left} of {limit} ad unlocks left today.",
+  "@adUnlockedLeft": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "left": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "adUnlockedFilmLeft": "The film is open. {left} of {limit} ad unlocks left today.",
+  "@adUnlockedFilmLeft": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "adNoFill": "No ads available right now. Try again later.",
+  "adClosedEarly": "Watch the full ad to unlock the episode.",
+  "adOffline": "You need a connection to watch ads. Check it and try again.",
+  "adFailed": "The ad couldn't play. Try again.",
+  "adInterrupted": "The ad stopped when the app closed. Try again.",
+  "adExpired": "We couldn't confirm the ad, so the episode is still locked. Try again.",
+  "unlockedToast": "Episode {number} is yours. Balance: {balance}",
+  "@unlockedToast": {
+    "description": "balance is a coinsAmount text such as \"60 coins\".",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "balance": {
+        "type": "String"
+      }
+    }
+  },
+  "unlockedFilmToast": "The film is yours. Balance: {balance}",
+  "@unlockedFilmToast": {
+    "placeholders": {
+      "balance": {
+        "type": "String"
+      }
+    }
+  },
+  "walletTitle": "Wallet",
+  "walletRecent": "Recent activity",
+  "walletHistory": "Coin history",
+  "walletUnlocked": "Unlocked episodes",
+  "walletNoCash": "Coins open episodes. They can't be exchanged for money.",
+  "walletTestCoins": "Of which test coins: {coins}. They work only for testing.",
+  "@walletTestCoins": {
+    "placeholders": {
+      "coins": {
+        "type": "String"
+      }
+    }
+  },
+  "walletUnavailable": "Can't load",
+  "@walletUnavailable": {
+    "description": "Instead of the balance on the profile when the wallet failed to load."
+  },
+  "ledgerAll": "All",
+  "ledgerPurchased": "Purchased",
+  "ledgerEarned": "Earned",
+  "ledgerSpent": "Spent",
+  "ledgerExpiredTab": "Expired",
+  "ledgerEmptyTitle": "No coin activity yet",
+  "ledgerEmptyBody": "Coins you buy, earn and spend show up here.",
+  "ledgerEmptyFilterTitle": "Nothing here",
+  "ledgerEmptyFilterBody": "There are no rows of this kind yet.",
+  "ledgerCopied": "Reference copied",
+  "ledgerDebtRepaid": "Coin debt repaid",
+  "ledgerRefundTaken": "Taken back after a refund",
+  "ledgerChargebackTaken": "Taken back after a disputed payment",
+  "ledgerRefundReversed": "Returned: the refund was reversed",
+  "ledgerForfeit": "Removed",
+  "ledgerEpisodeUnlock": "Episode {number} unlocked",
+  "@ledgerEpisodeUnlock": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "ledgerPurchase": "Coins bought",
+  "ledgerPlanBonus": "Plan bonus",
+  "ledgerDaily": "Daily reward",
+  "ledgerTask": "Task reward",
+  "ledgerAdReward": "Ad reward",
+  "ledgerReferral": "Invite reward",
+  "ledgerPromo": "Promo code",
+  "ledgerFromTeam": "Gift from the team",
+  "ledgerCompensation": "Compensation",
+  "ledgerTest": "Test coins",
+  "ledgerEpisodeUnlocked": "Episode unlocked",
+  "ledgerFilmUnlocked": "Film unlocked",
+  "ledgerExpired": "Bonus coins expired",
+  "ledgerRefund": "Refund",
+  "ledgerChargeback": "Disputed payment",
+  "ledgerDebt": "Coin debt",
+  "ledgerContentRemoved": "Returned: the title was removed",
+  "ledgerCorrection": "Correction",
+  "ledgerMerge": "Moved from your guest profile",
+  "ledgerAccountDeleted": "Account deleted",
+  "ledgerOther": "Coins",
+  "@ledgerOther": {
+    "description": "A ledger row of a kind this version of the app does not know yet."
+  },
+  "ledgerTestNote": "Test coins, for testing only",
+  "ledgerExpires": "Expires on {date}",
+  "@ledgerExpires": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "ledgerCopyReference": "Copy reference",
+  "@ledgerCopyReference": {
+    "description": "Button in the sheet of one coin transaction; support asks for this reference."
+  },
+  "ledgerPaidWith": "Paid with",
+  "@ledgerPaidWith": {
+    "description": "Heading above the kinds of coins one spend used: bonus coins first, then purchased ones."
+  },
+  "ledgerPartBonus": "Bonus coins: {coins}",
+  "@ledgerPartBonus": {
+    "placeholders": {
+      "coins": {
+        "type": "String"
+      }
+    }
+  },
+  "ledgerPartPurchased": "Purchased coins: {coins}",
+  "@ledgerPartPurchased": {
+    "placeholders": {
+      "coins": {
+        "type": "String"
+      }
+    }
+  },
+  "ledgerPartTest": "Test coins: {coins}",
+  "@ledgerPartTest": {
+    "placeholders": {
+      "coins": {
+        "type": "String"
+      }
+    }
+  },
+  "planTitle": "Your plan",
+  "planGuestTitle": "A plan belongs to an account",
+  "planGuestBody": "Sign in to see your plan on every device.",
+  "planFree": "Free",
+  "planGives": "What you get",
+  "planPaymentProblem": "The last payment didn't go through. Your plan stays active while the store tries again.",
+  "planManageGoogle": "Manage in Google Play",
+  "planManageApple": "Manage in the App Store",
+  "tierFree": "Free",
+  "tierBasic": "Basic",
+  "tierStandard": "Standard",
+  "tierPremium": "Premium",
+  "tierCustom": "Special plan",
+  "planEveryEpisode": "Every episode and film",
+  "planStandardSeries": "Series of the Standard plan",
+  "planSelectedSeries": "Selected series",
+  "planFreeEpisodes": "Free episodes",
+  "planNoAds": "No ads",
+  "planFewerAds": "Fewer ads",
+  "planEarlyAccess": "New episodes before everyone",
+  "planQuality": "Video up to {height}p",
+  "@planQuality": {
+    "placeholders": {
+      "height": {
+        "type": "String"
+      }
+    }
+  },
+  "planScreens": "{count, plural, one{Watch on {count} screen at a time} other{Watch on {count} screens at a time}}",
+  "@planScreens": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myListUnlocked": "Unlocked",
+  "unlockedGuestTitle": "Your unlocks live in your account",
+  "unlockedGuestBody": "Sign in to see the episodes and films you opened, on every device.",
+  "unlockedEmptyTitle": "Nothing unlocked yet",
+  "unlockedEmptyBody": "Episodes you open with coins, ads or a code stay here.",
+  "unlockedEpisodes": "{count, plural, one{{count} episode unlocked} other{{count} episodes unlocked}}",
+  "@unlockedEpisodes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unlockedFilm": "Film unlocked",
+  "unlockedShow": "Show episodes",
+  "unlockedHide": "Hide episodes",
+  "unlockedUntil": "until {time}",
+  "@unlockedUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "unlockedEnded": "ended",
+  "@unlockedEnded": {
+    "description": "An episode opened by an ad for a limited time whose time is over."
+  },
+  "unlockedByCoins": "Coins",
+  "unlockedByAd": "Ad",
+  "unlockedByCode": "Code",
+  "unlockedByGift": "Gift",
+  "unlockedByMerge": "From guest profile",
+  "unlockedKept": "Kept"
 }

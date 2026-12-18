@@ -3,33 +3,28 @@
 import type { AdminAuditRecord } from '@platform/contracts';
 import { adminRoutes } from '@platform/contracts/dist/routes/admin.routes';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Badge, type BadgeVariant } from '@/components/ui/Badge';
+import { useState } from 'react';
+import { Badge } from '@/components/ui/Badge';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { CursorPager } from '@/components/ui/Pagination';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { Select } from '@/components/ui/Select';
 import { PageHeader } from '@/components/shell/StaffShell';
+import { useEconomyText } from '@/features/economy/useEconomyText';
 import { useI18n } from '@/i18n/provider';
 import { apiFor } from '@/lib/api/client';
 import { useCursorPages } from '@/lib/utils/useCursorPages';
+import { AuditDetail } from './AuditDetail';
+import { ChainStatus } from './ChainStatus';
+import { RESULT, isResult, reasonLine } from './labels';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
 
 const api = apiFor({ admin: adminRoutes });
 
-type Result = AdminAuditRecord['result'];
-const RESULT: Record<
-  Result,
-  { variant: BadgeVariant; text: 'staff.success' | 'staff.denied' | 'staff.failed' }
-> = {
-  SUCCESS: { variant: 'success', text: 'staff.success' },
-  DENIED: { variant: 'warning', text: 'staff.denied' },
-  FAILED: { variant: 'danger', text: 'staff.failed' },
-};
-const isResult = (value: string): value is Result => value in RESULT;
-
 /** A31. Read only: the log has no edit and no delete anywhere in the product. */
 export function AuditLog() {
   const { t, format } = useI18n();
+  const e = useEconomyText();
   const { values, set } = useUrlFilters(['action', 'result', 'requestId']);
   const pages = useCursorPages(JSON.stringify(values));
   const query = useQuery({
@@ -49,13 +44,15 @@ export function AuditLog() {
     placeholderData: keepPreviousData,
   });
   const filtered = Object.values(values).some(Boolean);
+  const [open, setOpen] = useState<string | null>(null);
 
   const columns: Column<AdminAuditRecord>[] = [
     {
       id: 'time',
       header: t('staff.time'),
       mono: true,
-      cell: (row) => format.date(row.occurredAt, 'dateTime'),
+      width: '12rem',
+      cell: (row) => <span className="whitespace-nowrap">{format.date(row.occurredAt, 'dateTime')}</span>,
     },
     {
       id: 'actor',
@@ -92,18 +89,17 @@ export function AuditLog() {
       id: 'reason',
       header: t('staff.reason'),
       width: '18rem',
-      cell: (row) => [row.reasonCode, row.reasonText].filter(Boolean).join(': '),
+      cell: (row) => reasonLine(e, row),
     },
     { id: 'request', header: t('staff.requestId'), mono: true, cell: (row) => row.requestId ?? '' },
   ];
 
   return (
     <>
-      <PageHeader title={t('staff.auditTitle')} body={t('staff.auditBody')} />
+      <PageHeader title={t('staff.auditTitle')} body={t('staff.auditBody')} actions={<ChainStatus />} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="w-full sm:w-72">
+        <div className="w-full sm:w-80">
           <SearchBar
-            variant="filter"
             placeholder={t('staff.filterActionHint')}
             value={values.action}
             onChange={(action) => set({ action })}
@@ -111,7 +107,6 @@ export function AuditLog() {
         </div>
         <div className="w-44">
           <Select
-            dense
             ariaLabel={t('staff.filterResult')}
             value={values.result}
             onChange={(result) => set({ result })}
@@ -128,7 +123,7 @@ export function AuditLog() {
         rows={query.data?.items}
         rowKey={(row) => row.id}
         rowLabel={(row) => `${row.action} ${row.seq}`}
-        density="compact"
+        onRowOpen={(row) => setOpen(row.id)}
         loading={query.isFetching}
         error={query.isError ? query.error : undefined}
         onRetry={() => void query.refetch()}
@@ -155,6 +150,7 @@ export function AuditLog() {
           />
         }
       />
+      <AuditDetail id={open} onClose={() => setOpen(null)} />
     </>
   );
 }

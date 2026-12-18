@@ -253,5 +253,6 @@
   "suspendedOpen": "There is no end date yet.",
   "suspendedReason": "Reason",
   "suspendedRights": "Your data still belongs to you. You can get a copy of it or delete the account.",
-  "continueTitle": "Continue watching"
+  "continueTitle": "Continue watching",
+  "tabUnlocked": "Unlocked"
 }

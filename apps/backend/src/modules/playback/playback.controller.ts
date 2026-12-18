@@ -10,6 +10,7 @@ import { HistoryService } from './history.service';
 import { isWatcher, type Watcher } from './owner';
 import { PlaybackService } from './playback.service';
 import { ProgressService } from './progress.service';
+import { UnlockService } from './unlock.service';
 
 const api = routes.playback;
 
@@ -27,6 +28,7 @@ export class PlaybackController {
     private readonly history: HistoryService,
     private readonly continues: ContinueService,
     private readonly users: UsersService,
+    private readonly unlocks: UnlockService,
   ) {}
 
   @Route(api.createPlaybackToken)
@@ -43,6 +45,15 @@ export class PlaybackController {
     @Input() { params, body }: RouteInput<typeof api.createPreviewToken>,
   ) {
     return this.playback.preview(actor, params.episodeId, body);
+  }
+
+  /** A route of the wallet domain, served here because its answer carries a playback grant (ARCHITECTURE 9.2). */
+  @Route(routes.wallet.unlockEpisode, { keyStore: 'coin_operations' })
+  unlockEpisode(
+    @CurrentUser() actor: UserActor,
+    @Input() { params, body }: RouteInput<typeof routes.wallet.unlockEpisode>,
+  ) {
+    return this.unlocks.unlock(actor, params.episodeId, body);
   }
 
   @Route(api.reportProgress)

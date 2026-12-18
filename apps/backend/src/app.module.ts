@@ -5,18 +5,24 @@ import { AppConfigModule } from './config/config.module';
 import { loggerOptions } from './config/logging';
 import { KernelModule } from './kernel/kernel.module';
 import { AccessModule } from './modules/access/access.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { AdsModule } from './modules/ads/ads.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { BillingModule } from './modules/billing/billing.module';
+import { SubscriptionsModule } from './modules/billing/subscriptions/subscriptions.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { EngagementModule } from './modules/engagement/engagement.module';
 import { MediaModule } from './modules/media/media.module';
 import { PlaybackModule } from './modules/playback/playback.module';
 import { RightsModule } from './modules/rights/rights.module';
+import { SecurityModule } from './modules/security/security.module';
 import { PublicationModule } from './modules/studio/publication/publication.module';
 import { StudioCoreModule } from './modules/studio-core/studio-core.module';
 import { UsersModule } from './modules/users/users.module';
+import { WalletModule } from './modules/wallet/wallet.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -42,15 +48,23 @@ import { PrismaModule } from './prisma/prisma.module';
     // Layer 3
     CatalogModule,
     RightsModule,
+    SecurityModule,
     // Layer 4
     AccessModule,
     EngagementModule,
     StudioCoreModule,
+    // Layer 5
+    WalletModule,
     // Layer 6
     PlaybackModule,
+    BillingModule,
+    SubscriptionsModule,
     // Layer 7
     DiscoveryModule,
+    AdsModule,
     PublicationModule,
+    // Layer 9
+    AdminModule,
   ],
 })
 export class AppModule {}

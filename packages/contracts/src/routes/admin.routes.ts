@@ -1072,7 +1072,7 @@ export const adminRoutes = defineRoutes('admin', {
     status: 201,
     audited: true,
     reauth: true,
-    errors: ['UNIQUE_CONSTRAINT'],
+    errors: ['UNIQUE_CONSTRAINT', 'LANGUAGE_NOT_SUPPORTED'],
   },
   updatePlan: {
     method: 'PATCH',
@@ -1084,7 +1084,7 @@ export const adminRoutes = defineRoutes('admin', {
     response: AdminPlanSchema,
     audited: true,
     reauth: true,
-    errors: ['PRODUCT_NOT_AVAILABLE'],
+    errors: ['PRODUCT_NOT_AVAILABLE', 'LANGUAGE_NOT_SUPPORTED'],
   },
 
   // ---- rewarded unlocks and bundles (BR-214..219) ----

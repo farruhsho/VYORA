@@ -1,27 +1,30 @@
 'use client';
 
 import type { Me } from '@platform/contracts';
-import { List } from 'lucide-react';
+import { Crown, List, LockOpen, ReceiptText, WalletMinimal } from 'lucide-react';
 import { useState } from 'react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { routes } from '@/config/routes';
 import { authPaths } from '@/features/auth/addresses';
 import { documentTitle, PUBLIC_DOCUMENTS } from '@/features/legal/documents';
 import { ContinueStrip } from '@/features/library/ContinueStrip';
 import { SETTINGS } from '@/features/settings/pages';
 import { Rows, type Row } from '@/features/settings/Rows';
+import { useWallet } from '@/features/wallet/queries';
 import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
 import { AccountNotices } from './AccountNotices';
 import { EditProfile } from './EditProfile';
 import { OfflineNotice } from './OfflineNotice';
 
-/** V18. The wallet, Premium and the notifications join with their own packages. */
+/** V18. The notifications join with their own package. */
 export function Profile() {
   const { t, path } = useI18n();
   const { status, me, error, retry, signOut } = useSession();
+  const wallet = useWallet();
 
   if (status === 'error') return <ErrorState error={error} onRetry={retry} />;
   if (status === 'loading') {
@@ -45,6 +48,32 @@ export function Profile() {
     href: path(authPaths.legal(name)),
     label: t(documentTitle(name)),
   }));
+  const money: Row[] = [
+    ...(me
+      ? [
+          {
+            href: path(routes.wallet),
+            label: t('access.walletTitle'),
+            hint: wallet.data
+              ? t('access.balance', { coins: t('common.coins', { n: wallet.data.balance }) })
+              : undefined,
+            icon: WalletMinimal,
+          },
+        ]
+      : []),
+    {
+      href: path(routes.premium),
+      label: t('nav.premium'),
+      hint: me?.premium.isActive ? undefined : t('nav.premiumPitch'),
+      icon: Crown,
+    },
+    ...(me
+      ? [
+          { href: path(routes.payments), label: t('access.paymentsTitle'), icon: ReceiptText },
+          { href: path(routes.unlocked), label: t('account.tabUnlocked'), icon: LockOpen },
+        ]
+      : []),
+  ];
   // The areas show each person only what the roles allow.
   const work: Row[] =
     me && (me.permissions.length > 0 || me.mfa.required)
@@ -63,6 +92,7 @@ export function Profile() {
       <div className="mt-12 grid gap-12 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-16">
         <Rows label={t('nav.settings')} rows={settings} />
         <div className="grid content-start gap-12">
+          <Rows label={t('access.walletTitle')} rows={money} />
           <Rows
             label={t('nav.myList')}
             rows={[{ href: path('/my-list'), label: t('account.openList'), icon: List }]}

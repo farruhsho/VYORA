@@ -1,5 +1,4 @@
 import type {
-  EpisodeList,
   EpisodeListQuery,
   EpisodePage,
   SeriesDetails,
@@ -16,6 +15,7 @@ import { CatalogReadService } from '../catalog/catalog-read.service';
 import type { EpisodeView, SeriesView } from '../catalog/catalog.types';
 import { EngagementService } from '../engagement/engagement.service';
 import { UsersService } from '../users/users.service';
+import type { EpisodeListAhead } from './ahead-of-contract';
 import { matchesLanguages, unavailableBecause } from './audience';
 import { Cards, episodeRef, trailer } from './cards.service';
 import { CatalogIndex } from './catalog-index.service';
@@ -101,7 +101,7 @@ export class SeriesService {
     };
   }
 
-  async episodes(seriesId: string, query: EpisodeListQuery): Promise<EpisodeList> {
+  async episodes(seriesId: string, query: EpisodeListQuery): Promise<EpisodeListAhead> {
     const viewer = await this.viewers.current(query.locale);
     const view = await this.requireAvailable(seriesId, viewer);
     const all = await this.index.episodes(seriesId, viewer.locale);
@@ -110,12 +110,12 @@ export class SeriesService {
     const rows = all.filter(({ number }) => number! >= first).slice(0, query.limit + 1);
     const page = rows.slice(0, query.limit);
     const last = page.at(-1);
-    const [decisions, watched] = await Promise.all([
-      this.locks.decide(
-        viewer,
-        page.map(({ id }) => id),
-      ),
+    const episodeIds = page.map(({ id }) => id);
+    const [decisions, watched, likes, liked] = await Promise.all([
+      this.locks.decide(viewer, episodeIds),
       this.watching.of(viewer.actor, [seriesId]),
+      this.engagement.likesOfEpisodes(episodeIds),
+      this.engagement.likedEpisodeIds(viewer.actor, episodeIds),
     ]);
     const progress = new Map(watched.get(seriesId)?.episodes.map((row) => [row.episodeId, row]));
     return {
@@ -130,6 +130,8 @@ export class SeriesService {
             publishedAt: iso(episode.publishedAt),
             access: accessStateOf(decision),
             progress: progressOf(progress.get(episode.id)),
+            likeCount: likes.get(episode.id)!,
+            isLiked: liked.has(episode.id),
           },
         ];
       }),

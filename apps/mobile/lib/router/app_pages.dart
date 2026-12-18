@@ -10,10 +10,12 @@ import '../features/feed/feed_screen.dart';
 import '../features/language/language_screen.dart';
 import '../features/legal/legal_screens.dart';
 import '../features/my_list/my_list_screen.dart';
+import '../features/premium/premium_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/series/episodes_screen.dart';
 import '../features/series/series_screen.dart';
 import '../features/settings/settings_screens.dart';
+import '../features/wallet/wallet_screen.dart';
 import '../features/watch/watch_screen.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../ui/app_icons.dart';
@@ -136,6 +138,12 @@ final class AppPages {
       GoRoute(path: '/settings/privacy', builder: (_, _) => const PrivacySettingsScreen()),
       GoRoute(path: '/settings/account', builder: (_, _) => const AccountSettingsScreen()),
       GoRoute(path: '/settings/delete-account', builder: (_, _) => const DeleteAccountScreen()),
+      GoRoute(
+        path: '/wallet',
+        builder: (_, _) => const WalletScreen(),
+        routes: [GoRoute(path: 'history', builder: (_, _) => const WalletHistoryScreen())],
+      ),
+      GoRoute(path: '/premium', builder: (_, _) => const PremiumScreen()),
       GoRoute(
         path: AppPaths.auth,
         builder: (_, state) => AuthEntryScreen(

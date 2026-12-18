@@ -116,7 +116,7 @@ void main() {
     ) async {
       final app = AppHarness(tester);
       await app.start();
-      await app.go('/wallet');
+      await app.go('/notifications');
       expect(app.location, '/not-found');
       await app.stop();
     });

@@ -47,7 +47,12 @@ const closed = (over: TitleOptions = {}) =>
 const soon = () => addMs(app.clock.now(), 2 * DAY);
 
 const FREE = { status: 'ALLOW', source: 'FREE', until: null };
-const LOCKED = { status: 'LOCKED', requiresAccount: false, offers: [] };
+/**
+ * The coin offer of the wallet, at the default price: every title of these tests can be opened with coins. Ads and plans
+ * offer nothing here, because no ad network is configured and no plan is on sale.
+ */
+const COINS = { type: 'COINS', price: 40, approximateMoney: null };
+const LOCKED = { status: 'LOCKED', requiresAccount: false, offers: [COINS] };
 const denied = (reason: string) => ({ status: 'DENY', reason });
 const allowed = (source: string) => ({ status: 'ALLOW', source, until: null });
 const allowedUntil = (source: string) => ({ status: 'ALLOW', source, until: expect.any(String) as string });
@@ -311,7 +316,7 @@ describe('the decision table (ARCHITECTURE section 8)', () => {
       })),
     },
     {
-      step: '17. LOCKED: no offer without a module that can keep it',
+      step: '17. LOCKED: the offers of the modules that can keep them',
       run: async () => [await decide(app, await person(), (await closed()).episodes[0]!)],
       is: [LOCKED],
     },

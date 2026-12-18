@@ -18,6 +18,7 @@ import {
 import { COOKIES, HEADERS } from '@platform/contracts/dist/common';
 import { authRoutes } from '@platform/contracts/dist/routes/auth.routes';
 import { announceSessionEnd } from '@/lib/session/events';
+import { newId } from '@/lib/utils/id';
 import { readStorage, writeStorage } from '@/lib/utils/storage';
 
 export function readCookie(name: string): string | undefined {
@@ -26,11 +27,27 @@ export function readCookie(name: string): string | undefined {
   return entry ? decodeURIComponent(entry.slice(name.length + 1)) : undefined;
 }
 
+const INSTALL_ID = 'app_install_id';
+let unstoredInstallId: string | undefined;
+
+/**
+ * Random id of this browser, like the install id of the apps (BR-540): the API tells devices and stream places apart by
+ * it and keeps only its hash. Without storage it lasts as long as the page.
+ */
+export function installId(): string {
+  const stored = readStorage(INSTALL_ID);
+  if (stored) return stored;
+  unstoredInstallId ??= newId();
+  writeStorage(INSTALL_ID, unstoredInstallId);
+  return unstoredInstallId;
+}
+
 const options: ClientOptions = {
   baseUrl: '',
   credentials: 'same-origin',
   headers: () => ({
     [HEADERS.clientPlatform]: 'WEB',
+    [HEADERS.installId]: installId(),
     'Accept-Language': document.documentElement.lang || undefined,
   }),
   csrfToken: () => readCookie(COOKIES.csrfToken),

@@ -286,6 +286,11 @@ describe('CoinBalance', () => {
     expect(screen.getByText('Balance 1,220 coins')).toHaveAttribute('aria-live', 'polite');
     await waitFor(() => expect(screen.getByText('1,220')).toBeVisible());
   });
+  it('names the test coins of a test account, which the split of real coins leaves out', () => {
+    renderApp(<CoinBalance variant="header" wallet={{ ...wallet, balance: 1750, test: 500 }} />);
+    expect(screen.getByText('Purchased 1,000 · Bonus 250')).toBeVisible();
+    expect(screen.getByText('Of which test coins: 500. They work only for testing.')).toBeVisible();
+  });
   it('never invents a balance', () => {
     const onRetry = vi.fn();
     renderApp(<CoinBalance wallet={undefined} error onRetry={onRetry} />);

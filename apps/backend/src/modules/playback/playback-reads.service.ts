@@ -21,9 +21,16 @@ export interface NextEpisode {
   positionMs: number;
 }
 
+/** The published episode after another one in its series. */
+export interface FollowingEpisode {
+  episodeId: string;
+  seriesId: string;
+  number: number;
+}
+
 /**
- * What playback needs to know from the owners below it. The credits marker, the next episodes and the subtitle preference
- * are read from their tables, because the services of `catalog` and `users` do not offer them yet.
+ * What playback needs to know from the owners below it. The credits marker, the next episodes, the subtitle and the
+ * auto-unlock preference are read from their tables, because the services of `catalog` and `users` do not offer them yet.
  */
 @Injectable()
 export class PlaybackReads {
@@ -85,6 +92,30 @@ export class PlaybackReads {
              AND e.status = 'PUBLISHED' AND e.deleted_at IS NULL AND p.completed IS NOT TRUE
            ORDER BY e.sequence_index LIMIT 1) AS next`;
     return new Map(rows.map(({ seriesId, ...next }) => [seriesId, next]));
+  }
+
+  /** The published episode right after each of these, by position in the series. One statement for all of them. */
+  async following(episodes: readonly EpisodeAccessFacts[]): Promise<FollowingEpisode[]> {
+    const places = episodes.filter(({ kind, sequenceIndex }) => kind === 'EPISODE' && sequenceIndex !== null);
+    if (places.length === 0) return [];
+    return this.prisma.$queryRaw<FollowingEpisode[]>`
+      SELECT DISTINCT next.id AS "episodeId", next.series_id AS "seriesId", next.sequence_index AS number
+        FROM unnest(${places.map(({ seriesId }) => seriesId)}::uuid[],
+                    ${places.map(({ sequenceIndex }) => sequenceIndex!)}::int[]) AS place(series_id, after)
+       CROSS JOIN LATERAL (
+          SELECT e.id, e.series_id, e.sequence_index FROM episodes e
+           WHERE e.series_id = place.series_id AND e.sequence_index > place.after AND e.kind = 'EPISODE'
+             AND e.status = 'PUBLISHED' AND e.deleted_at IS NULL
+           ORDER BY e.sequence_index LIMIT 1) AS next`;
+  }
+
+  /** BR-215: off by default, and never on for a minor (`profiles` refuses it). Read fresh: switching it off counts at once. */
+  async autoUnlockOn(userId: string): Promise<boolean> {
+    const profile = await this.prisma.profile.findUnique({
+      where: { userId },
+      select: { autoUnlockEnabled: true },
+    });
+    return profile?.autoUnlockEnabled === true;
   }
 
   subtitles(actor: Watcher): Promise<SubtitlePreference> {

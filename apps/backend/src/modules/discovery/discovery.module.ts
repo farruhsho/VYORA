@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AccessModule } from '../access/access.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
 import { AuthModule } from '../auth/auth.module';
 import { CatalogModule } from '../catalog/catalog.module';
 import { EngagementModule } from '../engagement/engagement.module';
@@ -31,7 +32,7 @@ import { WatchStates } from './watching/watch-state.service';
 
 /** Feed, home, browsing, search and series pages (layer 7). Reads the catalog, writes only what people told the feed. */
 @Module({
-  imports: [AuthModule, UsersModule, CatalogModule, AccessModule, EngagementModule],
+  imports: [AnalyticsModule, AuthModule, UsersModule, CatalogModule, AccessModule, EngagementModule],
   controllers: [DiscoveryController, FeedController],
   providers: [
     AffinityService,

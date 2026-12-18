@@ -21,6 +21,7 @@ import {
   type AnalyticsTrackerPort,
 } from '../../kernel/ports/ports';
 import { DAY, HOUR, addMs } from '../../kernel/util/time';
+import { SeriesStatsStore, type SeriesStats, type SeriesStatsWindow } from './series-stats';
 
 export interface EventSubject {
   userId?: string;
@@ -40,7 +41,17 @@ export class AnalyticsService implements AnalyticsTrackerPort {
     private readonly context: ContextService,
     private readonly crypto: CryptoService,
     private readonly ports: PortsService,
+    private readonly stats: SeriesStatsStore,
   ) {}
+
+  /** Ranking signals for discovery from `series_stats_daily`, which `analytics.rollup` fills (BR-903). */
+  seriesStats(
+    seriesIds: readonly string[],
+    days: number,
+    window?: SeriesStatsWindow,
+  ): Promise<Map<string, SeriesStats>> {
+    return this.stats.seriesStats(seriesIds, days, window);
+  }
 
   /** Records a fact of the server. With `tx` it exists only when the caller's transaction commits. */
   async track<E extends ServerEventName>(

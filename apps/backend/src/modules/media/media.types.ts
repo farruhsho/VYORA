@@ -254,6 +254,22 @@ export interface AssetRightsPort {
     byUserId: string | null,
   ): Promise<MediaRightsRecord>;
   ofAsset(assetId: string): Promise<MediaRightsRecord | null>;
+  /**
+   * Files whose licence ends after `after` (when given) and at `until` or before, by the current record of each file
+   * (BR-1325). With `changedAfter` also the records written since then, however early their end: an end corrected into
+   * the past. `assetIds` limits the answer to these files.
+   */
+  licencesEnding(range: {
+    after?: Date;
+    until: Date;
+    changedAfter?: Date;
+    assetIds?: readonly string[];
+  }): Promise<LicenceEnd[]>;
+}
+export interface LicenceEnd {
+  assetId: string;
+  recordId: string;
+  endsAt: Date;
 }
 
 /** Provided by `catalog` (layer 3), which owns the table `episodes`. Register it with `{ provide: EPISODE_DIRECTORY, … }`. */

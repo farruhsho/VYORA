@@ -6,6 +6,7 @@ import {
   Coins,
   Crown,
   Lock,
+  LockOpen,
   LogIn,
   TvMinimalPlay,
   UserRoundPlus,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import {
+  use,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -32,6 +34,7 @@ import { useI18n } from '@/i18n/provider';
 import type { Translator } from '@/i18n/translator';
 import { useOnline } from '@/lib/utils/useOnline';
 import { coverSize, faceOf, placeFace, type Placement } from './framing';
+import { LockedSheetActionsContext } from './lockedSheetActions';
 import { MediaImage } from './MediaImage';
 
 export interface LockedEpisodeSheetProps {
@@ -53,9 +56,12 @@ export interface LockedEpisodeSheetProps {
   pending?: AccessOffer['type'];
   /** After PRICE_CHANGED: says that nothing was charged. `access` already holds the new price. */
   priceChanged?: boolean;
+  /** Paid: the shackle opens and the balance after the payment shows, until the player takes the frame. */
+  opened?: boolean;
   /**
    * The price on the button. The server refuses when it has changed. This and the next handlers are optional: an offer
-   * without one has no screen behind it yet and is left out, so no button leads nowhere.
+   * without one has no screen behind it yet and is left out, so no button leads nowhere. Left out, they come from a
+   * `LockedSheetActionsContext` above the sheet, if there is one.
    */
   onUnlockCoins?: (expectedPrice: number) => void;
   /** Coins that are missing. */
@@ -83,8 +89,9 @@ const CLOSE_PAST = 0.4;
  *
  * The picture moves together with the sheet, so that the face stays visible above it. Both follow the finger.
  */
-export function LockedEpisodeSheet(props: LockedEpisodeSheetProps) {
-  const { cover, open, onOpenChange, episodeNumber, title, access, error, onRetry } = props;
+export function LockedEpisodeSheet(given: LockedEpisodeSheetProps) {
+  const props = useWiredActions(given);
+  const { cover, open, onOpenChange, episodeNumber, title, access, error, onRetry, opened } = props;
   const { t } = useI18n();
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -314,7 +321,7 @@ export function LockedEpisodeSheet(props: LockedEpisodeSheetProps) {
           <div className="mt-1 flex flex-wrap items-center gap-x-4 text-body-md text-fg-muted">
             {title && (
               <span id={`${id}-state`} className="flex items-center gap-2">
-                <Lock size={18} strokeWidth={2} className="shrink-0 text-accent-fg" aria-hidden />
+                <Shackle opened={opened} />
                 {state}
               </span>
             )}
@@ -341,6 +348,46 @@ export function LockedEpisodeSheet(props: LockedEpisodeSheetProps) {
         </div>
       </section>
     </div>
+  );
+}
+
+/** Handlers the page did not pass come from the provider above, bound to this episode and its address. */
+function useWiredActions(props: LockedEpisodeSheetProps): LockedEpisodeSheetProps {
+  const actions = use(LockedSheetActionsContext);
+  const { access, seriesHref } = props;
+  if (!actions || !access) return props;
+  const here = () =>
+    seriesHref && access.number !== null ? `${seriesHref}/ep/${access.number}` : window.location.pathname;
+  const given = Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
+  return {
+    ...actions.stateOf(access.episodeId),
+    onUnlockCoins: (price) => actions.unlockCoins(access, price, here()),
+    onGetCoins: (shortfall) => actions.getCoins(access, shortfall, here()),
+    onGetPremium: () => actions.getPremium(access, here()),
+    onSignUp: () => actions.signUp(access, here()),
+    onSignIn: () => actions.signIn(access, here()),
+    ...(given as Partial<LockedEpisodeSheetProps>),
+    access,
+  } as LockedEpisodeSheetProps;
+}
+
+/** The closed lock, and after paying the open one: the shackle lifts while the closed one fades. */
+function Shackle({ opened }: { opened?: boolean }) {
+  const motion =
+    'transition-[opacity,translate] duration-(--vy-duration-slow) ease-cinematic motion-reduce:duration-100';
+  return (
+    <span className="relative size-[18px] shrink-0 text-accent-fg" aria-hidden>
+      <Lock size={18} strokeWidth={2} className={clsx('absolute inset-0', motion, opened && 'opacity-0')} />
+      <LockOpen
+        size={18}
+        strokeWidth={2}
+        className={clsx(
+          'absolute inset-0',
+          motion,
+          opened ? 'opacity-100' : 'translate-y-0.5 opacity-0 motion-reduce:translate-y-0',
+        )}
+      />
+    </span>
   );
 }
 
@@ -373,6 +420,7 @@ function Offers({
   access,
   pending,
   priceChanged,
+  opened,
   autoUnlock,
   freeEpisodeCount,
   episodeNumber,
@@ -390,14 +438,15 @@ function Offers({
   const coins = (n: number) => t('common.coins', { n });
   const padding = 'px-5 max-[23.4em]:px-4';
 
-  if (decision.status === 'ALLOW') {
+  if (decision.status === 'ALLOW' || opened) {
     return (
       <p
         className={clsx('flex items-center gap-3 pt-4 pb-2 text-body-md text-fg-muted', padding)}
         role="status"
+        data-testid="app-locked-opening"
       >
         <Spinner size={20} />
-        {t('access.opening')}
+        {t(opened ? 'access.unlockedOpening' : 'access.opening')}
       </p>
     );
   }

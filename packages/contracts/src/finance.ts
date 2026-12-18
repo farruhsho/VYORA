@@ -651,7 +651,7 @@ export const FinanceRefundPreviewSchema = z.object({
     fromOtherCoins: CoinsSchema,
     becomesDebt: CoinsSchema,
   }),
-  /** Premium that ends at once (BR-715). */
+  /** Premium that ends at once (BR-715): the plan of this payment still runs, or only the extra days it bought for an upgrade are left. */
   endsPremium: z.boolean(),
   /** Earlier refunds and disputes within 180 days. Two of them block web purchases (BR-713). */
   recentRefunds: count,

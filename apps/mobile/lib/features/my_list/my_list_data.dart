@@ -65,6 +65,37 @@ final historyProvider = AsyncNotifierProvider.autoDispose<HistoryNotifier, Paged
   HistoryNotifier.new,
 );
 
+/// Series with episodes this person opened with coins, an ad, a code or a gift (V19 Unlocked).
+final class UnlockedSeriesNotifier extends PagedNotifier<UnlockSeriesPageItemsItem> {
+  @override
+  Future<(List<UnlockSeriesPageItemsItem>, String?)> fetch(String? cursor) async {
+    final page = await ref.read(apiProvider).wallet.listUnlockedSeries(cursor: cursor);
+    return (page.items, page.nextCursor);
+  }
+}
+
+final unlockedSeriesProvider =
+    AsyncNotifierProvider.autoDispose<UnlockedSeriesNotifier, Paged<UnlockSeriesPageItemsItem>>(
+      UnlockedSeriesNotifier.new,
+    );
+
+/// The unlocked episodes of one series and how each was opened.
+final unlockedEpisodesProvider = FutureProvider.autoDispose.family<List<UnlockedEpisode>, String>((
+  ref,
+  seriesId,
+) async {
+  await sessionReady(ref);
+  final api = ref.watch(apiProvider).wallet;
+  final items = <UnlockedEpisode>[];
+  String? cursor;
+  do {
+    final page = await api.listUnlockedEpisodes(seriesId: seriesId, cursor: cursor);
+    items.addAll(page.items);
+    cursor = page.nextCursor;
+  } while (cursor != null);
+  return items;
+});
+
 /// Removes at once and puts back when the server says no (V19).
 Future<void> removeOptimistically<T>(
   BuildContext context,

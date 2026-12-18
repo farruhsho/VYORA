@@ -11,6 +11,7 @@ import { AccessService } from '../access/access.service';
 import type { WatchedEpisodesPort } from '../access/access.types';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { UsersService } from '../users/users.service';
+import type { WatchedSharePort } from '../wallet/wallet.types';
 import { ContinueService } from './continue.service';
 import { lockProgress, ownerId, ownerOf, subjectOf, type Watcher } from './owner';
 import { PlaybackReads, type WatchableEpisode } from './playback-reads.service';
@@ -27,6 +28,7 @@ import {
   type RejectReason,
   type ValidViewRule,
 } from './progress-rules';
+import { UnlockService } from './unlock.service';
 
 /** `AccessService.resolveMany` takes this many. */
 const ACCESS_PAGE = 100;
@@ -41,7 +43,7 @@ interface Report extends ProgressEvent {
 
 /** How far people are, across their devices (BR-760 to BR-765). */
 @Injectable()
-export class ProgressService implements WatchedEpisodesPort {
+export class ProgressService implements WatchedEpisodesPort, WatchedSharePort {
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
@@ -53,6 +55,7 @@ export class ProgressService implements WatchedEpisodesPort {
     private readonly access: AccessService,
     private readonly reads: PlaybackReads,
     private readonly continues: ContinueService,
+    private readonly unlocks: UnlockService,
   ) {}
 
   /** One transaction for the batch. The same batch again gives the same answer and changes nothing. */
@@ -75,7 +78,7 @@ export class ProgressService implements WatchedEpisodesPort {
       else
         reports.push({ ...event, episode: episode!, session: own, at: momentOf(event.clientTs, own, now) });
     });
-    if (reports.length > 0) await this.store(actor, reports, now);
+    const firstCompleted = reports.length > 0 ? await this.store(actor, reports, now) : [];
     return {
       accepted: events.length - rejected.length,
       rejected,
@@ -86,13 +89,35 @@ export class ProgressService implements WatchedEpisodesPort {
             .map(({ episodeId }) => episodeId),
         ),
       ],
-      autoUnlocks: [],
+      autoUnlocks: await this.unlocks.afterCompletion(
+        actor,
+        firstCompleted.map((episodeId) => episodes.get(episodeId)!),
+        this.context.get().countryCode,
+      ),
     };
   }
 
   /** For the feed: where this person goes on. One row per unfinished series, last watched first. */
   continueCandidates(actor: Watcher, limit: number): Promise<ContinueCandidate[]> {
     return this.continues.candidates(actor, limit);
+  }
+
+  /**
+   * WATCHED_SHARE of `wallet`: the farthest point of each person in one episode, as a share of it (BR-260). Not
+   * `completed`: whoever stops when the credits begin at 85 % has completed the episode but seen less than 90 %.
+   */
+  async maxShares(episodeId: string, userIds: readonly string[]): Promise<Map<string, number>> {
+    if (userIds.length === 0) return new Map();
+    const rows = await this.prisma.watchProgress.findMany({
+      where: { episodeId, userId: { in: [...userIds] } },
+      select: { userId: true, maxPositionMs: true, durationMs: true },
+    });
+    return new Map(
+      rows.map(({ userId, maxPositionMs, durationMs }) => [
+        userId!,
+        durationMs > 0 ? Math.min(1, maxPositionMs / durationMs) : 0,
+      ]),
+    );
   }
 
   watchers(episodeIds: readonly string[]): Prisma.Sql {
@@ -137,11 +162,12 @@ export class ProgressService implements WatchedEpisodesPort {
     return open;
   }
 
-  private async store(actor: Watcher, reports: readonly Report[], now: Date): Promise<void> {
+  /** Returns the episodes that this batch completed for the first time. */
+  private async store(actor: Watcher, reports: readonly Report[], now: Date): Promise<string[]> {
     const rule = await this.settings.get('analytics.valid_view');
     const episodeIds = [...new Set(reports.map(({ episodeId }) => episodeId))].sort();
     const sessions = new Map(reports.flatMap(({ session }) => (session ? [[session.id, session]] : [])));
-    await this.prisma.inTransaction(async (tx) => {
+    return this.prisma.inTransaction(async (tx) => {
       await lockProgress(tx, ownerId(actor));
       const progress = new Map(
         (
@@ -157,15 +183,18 @@ export class ProgressService implements WatchedEpisodesPort {
         ({ session, clientTs }) =>
           session === null || !isRepeated(clientTs, session, views.get(session.id)?.endedAt ?? null),
       );
+      const firstCompleted: string[] = [];
       for (const episodeId of episodeIds) {
         const own = fresh.filter((report) => report.episodeId === episodeId);
-        if (own.length > 0) await this.advance(tx, actor, own, progress.get(episodeId) ?? null, now);
+        if (own.length > 0 && (await this.advance(tx, actor, own, progress.get(episodeId) ?? null, now)))
+          firstCompleted.push(episodeId);
       }
       for (const session of sessions.values()) {
         const own = fresh.filter((report) => report.session?.id === session.id);
         if (own.length > 0)
           await this.count(tx, actor, session, own, views.get(session.id) ?? null, { now, rule });
       }
+      return firstCompleted;
     });
   }
 
@@ -182,14 +211,17 @@ export class ProgressService implements WatchedEpisodesPort {
     });
   }
 
-  /** The position of one episode. The later moment wins, `completed` and the farthest position never go back. */
+  /**
+   * The position of one episode. The later moment wins, `completed` and the farthest position never go back. True when
+   * this completed the episode for the first time.
+   */
   private async advance(
     tx: Tx,
     actor: Watcher,
     reports: readonly Report[],
     before: WatchProgress | null,
     now: Date,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const latest = reports.reduce((last, report) => (report.at >= last.at ? report : last));
     const { episode, episodeId } = latest;
     const durationMs = episode.durationMs!;
@@ -219,13 +251,14 @@ export class ProgressService implements WatchedEpisodesPort {
     const { seriesId } = episode.facts;
     if (before) await tx.watchProgress.update({ where: { id: before.id }, data });
     else await tx.watchProgress.create({ data: { ...ownerOf(actor), episodeId, seriesId, ...data } });
-    if (!isFirstCompletion) return;
+    if (!isFirstCompletion) return false;
     await this.outbox.publish(tx, 'episode.completed', {
       userId: actor.kind === 'user' ? actor.userId : null,
       guestSessionId: actor.kind === 'guest' ? actor.guestSessionId : null,
       episodeId,
       seriesId,
     });
+    return true;
   }
 
   /** Watch time of one session, and whether it is a valid view (BR-765). */

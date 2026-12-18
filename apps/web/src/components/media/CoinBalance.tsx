@@ -36,14 +36,19 @@ function useCountedValue(target: number | null): number | null {
 
 export interface CoinBalanceProps {
   /** Undefined while loading. Always the number of the server (WAL-003). */
-  wallet: Pick<Wallet, 'balance' | 'purchased' | 'bonus' | 'debt' | 'status' | 'nextExpiry'> | undefined;
+  wallet:
+    | (Pick<Wallet, 'balance' | 'purchased' | 'bonus' | 'debt' | 'status' | 'nextExpiry'> &
+        Partial<Pick<Wallet, 'test'>>)
+    | undefined;
   variant?: 'chip' | 'header';
   error?: boolean;
   onRetry?: () => void;
   href?: string;
+  /** `header` only: when the shown balance was read, said while it cannot be read again (offline). */
+  readAt?: number;
 }
 
-export function CoinBalance({ wallet, variant = 'chip', error, onRetry, href }: CoinBalanceProps) {
+export function CoinBalance({ wallet, variant = 'chip', error, onRetry, href, readAt }: CoinBalanceProps) {
   const { t, format } = useI18n();
   const shown = useCountedValue(wallet?.balance ?? null);
   const spoken = wallet ? t('access.balance', { coins: t('common.coins', { n: wallet.balance }) }) : '';
@@ -109,6 +114,9 @@ export function CoinBalance({ wallet, variant = 'chip', error, onRetry, href }: 
           {t('access.purchasedSplit', { purchased: wallet.purchased, bonus: wallet.bonus })}
         </p>
       )}
+      {wallet?.test ? (
+        <p className="text-body-sm text-fg-muted">{t('access.testCoinsInBalance', { n: wallet.test })}</p>
+      ) : null}
       {wallet?.nextExpiry && (
         <p className="text-body-sm text-fg-muted">
           {t('access.bonusExpires', {
@@ -123,6 +131,11 @@ export function CoinBalance({ wallet, variant = 'chip', error, onRetry, href }: 
         </p>
       )}
       {wallet?.status === 'FROZEN' && <p className="text-body-sm text-warning">{t('access.walletReview')}</p>}
+      {wallet && readAt !== undefined && (
+        <p className="text-body-sm text-fg-muted" data-testid="app-balance-age">
+          {t('access.balanceUpdated', { time: format.relative(new Date(readAt).toISOString()) })}
+        </p>
+      )}
     </div>
   );
 }

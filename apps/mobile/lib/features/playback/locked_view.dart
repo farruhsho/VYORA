@@ -78,6 +78,7 @@ AppLockedView _withOffers(
             },
             isPermanent: ad.duration is AccessDurationPermanent,
             blockedReason: _blockedReason(ad, l10n, now ?? DateTime.now()),
+            needsConsent: ad.blockedBy == AccessRewardBlock.consentRequired,
           ),
     hasPlans: offers.any((offer) => offer is AccessOfferPremium),
     isWalletFrozen: result.isWalletFrozen,
@@ -88,13 +89,20 @@ AppLockedView _withOffers(
 String? _blockedReason(AccessOfferRewardedAd ad, AppLocalizations l10n, DateTime now) {
   final retryAt = ad.retryAt;
   final minutes = retryAt == null ? null : (retryAt.difference(now).inSeconds / 60).ceil();
+  final quota = ad.quota;
   return switch (ad.blockedBy) {
     null => null,
+    // The button stays off and names the time of the next day (BR-216).
+    AccessRewardBlock.limitDaily when quota != null => l10n.adBlockedUntil(
+      AppFormat(l10n).number(quota.dailyLimit),
+      AppFormat(l10n).soon(retryAt ?? quota.resetsAt, now),
+    ),
     AccessRewardBlock.limitDaily => l10n.adBlockedDay,
     AccessRewardBlock.limitWeekly || AccessRewardBlock.limitTitle => l10n.adBlockedLimit,
     AccessRewardBlock.cooldown when minutes != null && minutes > 0 => l10n.adBlockedMinutes(minutes),
     AccessRewardBlock.attemptInProgress => l10n.adBlockedRunning,
-    AccessRewardBlock.consentRequired => l10n.adBlockedConsent,
+    // Not a block: the tap shows the consent form before the ad (BR-1404).
+    AccessRewardBlock.consentRequired => null,
     _ => l10n.adBlockedNow,
   };
 }

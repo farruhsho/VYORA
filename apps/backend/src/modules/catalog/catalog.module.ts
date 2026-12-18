@@ -10,6 +10,7 @@ import { EpisodeDirectory } from './episode-directory.service';
 import { EpisodesController } from './episodes.controller';
 import { EpisodesService } from './episodes.service';
 import { HomeRailsService } from './home-rails.service';
+import { LicenceExpiryHandler, LicenceWarningHandler, LicencedEpisodes } from './licences.handler';
 import { PublishDueHandler } from './publish-due.handler';
 import { PublishingQueueService } from './publishing-queue.service';
 import { SeriesController } from './series.controller';
@@ -29,6 +30,9 @@ import { TaxonomyService } from './taxonomy.service';
     EpisodeContentListeners,
     EpisodesService,
     HomeRailsService,
+    LicenceExpiryHandler,
+    LicenceWarningHandler,
+    LicencedEpisodes,
     PublicationChecks,
     PublishDueHandler,
     PublishingQueueService,

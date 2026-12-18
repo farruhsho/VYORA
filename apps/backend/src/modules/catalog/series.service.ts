@@ -26,6 +26,7 @@ import { isUniqueViolation } from '../../prisma/sqlstate';
 import { MediaAssetsService } from '../media/media-assets.service';
 import { AdminViews, SERIES_ROW } from './admin-views';
 import { lockSeries } from './catalog.locks';
+import { claimVersion, readVersion, withVersion, type EditRequest } from './edit-versions';
 import { CatalogService } from './catalog.service';
 import { ContentScope } from './content-scope';
 import { latinSlug, shortId, shortIdNumber } from './slugs';
@@ -121,7 +122,7 @@ export class SeriesService {
       this.views.staff(row.translations.map(({ reviewedById }) => reviewedById)),
       this.settings.get('access.episode_price_default_coins'),
     ]);
-    return {
+    const detail: AdminSeriesDetail = {
       ...item!,
       originalLanguageCode: row.originalLanguageCode,
       completion: row.completion,
@@ -162,6 +163,7 @@ export class SeriesService {
       firstPublishedAt: isoOrNull(row.firstPublishedAt),
       createdAt: iso(row.createdAt),
     };
+    return withVersion(detail, await readVersion(this.prisma, 'series', seriesId));
   }
 
   async create(actor: UserActor, request: AdminCreateSeriesRequest): Promise<AdminSeriesDetail> {
@@ -230,10 +232,11 @@ export class SeriesService {
   async update(
     actor: UserActor,
     seriesId: string,
-    request: AdminUpdateSeriesRequest,
+    request: EditRequest<AdminUpdateSeriesRequest>,
   ): Promise<AdminSeriesDetail> {
     await this.prisma.inTransaction(async (tx) => {
       const before = await this.lockForEdit(tx, actor, seriesId);
+      await claimVersion(tx, 'series', seriesId, request.expectedVersion);
       // Members of the production edit the title, but it stays with its owner.
       const isOtherOwner = request.ownerUserId !== undefined && request.ownerUserId !== before.ownerUserId;
       if (isOtherOwner && permissionScope(actor.permissions, 'content.edit') !== 'any')

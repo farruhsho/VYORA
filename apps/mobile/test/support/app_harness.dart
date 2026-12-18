@@ -4,6 +4,7 @@ import 'package:app_mobile/app/app.dart';
 import 'package:app_mobile/app/environment.dart';
 import 'package:app_mobile/app/providers.dart';
 import 'package:app_mobile/app/start_values.dart';
+import 'package:app_mobile/core/ads/rewarded_ads.dart';
 import 'package:app_mobile/core/language/app_language.dart';
 import 'package:app_mobile/l10n/generated/app_localizations.dart';
 import 'package:app_mobile/player/player_providers.dart';
@@ -14,6 +15,7 @@ import 'package:app_mobile/ui/app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -33,7 +35,8 @@ final class AppHarness {
   final requests = <http.Request>[];
   bool isOffline = false;
 
-  /// "GET /app-config" → body, a status, (status, code), or a function of the request that returns one of them.
+  /// "GET /app-config" → body, a status, (status, code), (status, code, details), or a function of the request that
+  /// returns one of them or a future of one (a slow network).
   final answers = <String, Object?>{
     'POST /guest-sessions': guestSession(),
     'GET /app-config': 503,
@@ -60,12 +63,19 @@ final class AppHarness {
     requests.add(request);
     if (isOffline) throw http.ClientException('offline');
     final stored = answers['${request.method} ${request.url.path.substring(7)}'] ?? 404;
-    final answer = stored is Object? Function(http.Request) ? stored(request) : stored;
+    var answer = stored is Object? Function(http.Request) ? stored(request) : stored;
+    if (answer is Future<Object?>) answer = await answer;
     const headers = {'content-type': 'application/json; charset=utf-8'};
     if (answer is int) return http.Response('{}', answer, headers: headers);
     if (answer case (final int status, final String code)) {
       final body = {
         'error': {'code': code, 'message': 'stub', 'requestId': 'req-1'},
+      };
+      return http.Response(jsonEncode(body), status, headers: headers);
+    }
+    if (answer case (final int status, final String code, final Object details)) {
+      final body = {
+        'error': {'code': code, 'message': 'stub', 'requestId': 'req-1', 'details': details},
       };
       return http.Response(jsonEncode(body), status, headers: headers);
     }
@@ -77,9 +87,11 @@ final class AppHarness {
     AppFlavor flavor = AppFlavor.dev,
     AppPages? pages,
     FakeEngines? engines,
+    RewardedAds? ads,
     Size size = const Size(390, 844),
     double textScale = 1,
     List<String> Function()? connectivity,
+    List<Override> overrides = const [],
   }) async {
     final isDataSaverOn = await local.read(StartValues.dataSaverKey) == 'true';
     mockConnectivity(tester, now: connectivity);
@@ -100,6 +112,8 @@ final class AppHarness {
           ),
           if (pages != null) appPagesProvider.overrideWithValue(pages),
           if (engines != null) videoEngineProvider.overrideWithValue(engines.create),
+          if (ads != null) rewardedAdsProvider.overrideWithValue(ads),
+          ...overrides,
         ],
         retry: (_, _) => null,
         child: const App(),

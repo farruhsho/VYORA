@@ -116,7 +116,13 @@ export function ViewerShell({
             className="grid min-h-11 place-items-center rounded-control md:hidden"
             aria-label={t('nav.home')}
           >
-            <Wordmark width={118} />
+            {/* Below 360 px the wordmark and the account corner (language, coins, avatar) don't fit side by side. */}
+            <span className="contents max-[22.5em]:hidden">
+              <Wordmark width={118} />
+            </span>
+            <span className="contents min-[22.5em]:hidden">
+              <LogoSymbol size={30} />
+            </span>
           </Link>
           <div className="ms-auto flex items-center gap-2">{actions}</div>
         </header>

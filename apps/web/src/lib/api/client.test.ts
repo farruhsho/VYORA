@@ -5,7 +5,7 @@ import { createTranslator } from '@/i18n/translator';
 import { resolveMessages } from '@/i18n/resolve';
 import { onSessionEnd } from '@/lib/session/events';
 import { apiError, json, stubApi } from '../../../test/network';
-import { apiFor } from './client';
+import { apiFor, installId } from './client';
 import { ApiError, describeError, fieldErrors, isTransient } from './errors';
 
 const api = apiFor({ users: usersRoutes });
@@ -35,6 +35,19 @@ describe('browser client', () => {
     expect(calls).toHaveLength(7);
     expect(calls.at(-1)!.headers.get(HEADERS.csrfToken)).toBe('csrf=1');
     expect(calls.at(-1)!.headers.get(HEADERS.clientPlatform)).toBe('WEB');
+  });
+  it('names this browser with one install id on every call, also when the storage is cleared', async () => {
+    const calls = stubApi(() => json(null, 204));
+    await revoke('a');
+    await revoke('b');
+    const sent = calls.map(({ headers }) => headers.get(HEADERS.installId));
+    expect(sent[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(sent[1]).toBe(sent[0]);
+    expect(localStorage.getItem('app_install_id')).toBe(sent[0]);
+    localStorage.setItem('app_install_id', 'stored-in-another-tab');
+    expect(installId()).toBe('stored-in-another-tab');
+    localStorage.clear();
+    expect(installId()).toBe(sent[0]);
   });
   it.each([
     ['503', () => apiError('SERVICE_UNAVAILABLE', 503), 503],

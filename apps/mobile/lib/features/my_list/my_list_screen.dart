@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import '../../app/providers.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/session/session_manager.dart';
+import '../../generated/models.g.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../ui/app_button.dart';
 import '../../ui/app_dialog.dart';
@@ -17,6 +19,7 @@ import '../../ui/app_icons.dart';
 import '../../ui/app_layout.dart';
 import '../../ui/app_media_cards.dart';
 import '../../ui/app_navigation.dart';
+import '../../ui/pressable.dart';
 import '../common/catalog_view.dart';
 import '../common/page_states.dart';
 import '../common/paged.dart';
@@ -26,7 +29,8 @@ enum MyListTab {
   continueWatching('continue'),
   saved('saved'),
   following('following'),
-  history('history');
+  history('history'),
+  unlocked('unlocked');
 
   const MyListTab(this.segment);
 
@@ -36,7 +40,7 @@ enum MyListTab {
       values.where((tab) => tab.segment == segment).firstOrNull ?? MyListTab.continueWatching;
 }
 
-/// V19 to V21: what this person watches, saved, follows and watched. Unlocked episodes come with the wallet in wave 2.
+/// V19 to V21: what this person watches, saved, follows, watched and unlocked.
 class MyListScreen extends ConsumerWidget {
   const MyListScreen({this.tab = MyListTab.continueWatching, super.key});
 
@@ -61,6 +65,7 @@ class MyListScreen extends ConsumerWidget {
                 AppTab(MyListTab.saved, l10n.myListSaved),
                 AppTab(MyListTab.following, l10n.feedFollowing),
                 AppTab(MyListTab.history, l10n.myListHistory),
+                AppTab(MyListTab.unlocked, l10n.myListUnlocked),
               ],
               value: tab,
               onChanged: (tab) =>
@@ -74,6 +79,7 @@ class MyListScreen extends ConsumerWidget {
               MyListTab.saved => const _SavedList(),
               MyListTab.following => const _FollowingList(),
               MyListTab.history => const _HistoryList(),
+              MyListTab.unlocked => const _UnlockedList(),
             },
           ),
         ],
@@ -305,6 +311,169 @@ class _HistoryList extends ConsumerWidget {
     );
   }
 }
+
+class _UnlockedList extends ConsumerWidget {
+  const _UnlockedList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    if (ref.watch(sessionProvider) is! SessionAccount) {
+      return AppEmptyState(
+        icon: AppIcons.unlocked,
+        title: l10n.unlockedGuestTitle,
+        body: l10n.unlockedGuestBody,
+        action: AppButton.primary(
+          label: l10n.accountSignIn,
+          onPressed: () => context.push('/login?next=/my-list/unlocked'),
+        ),
+      );
+    }
+    return _PagedList(
+      provider: unlockedSeriesProvider,
+      item: (context, item) => _UnlockedSeries(item: item),
+      empty: AppEmptyState(
+        icon: AppIcons.unlocked,
+        title: l10n.unlockedEmptyTitle,
+        body: l10n.unlockedEmptyBody,
+        action: AppButton.primary(label: l10n.tabDiscover, onPressed: () => context.go('/discover')),
+      ),
+    );
+  }
+}
+
+/// A series with its count; opened, it lists the episodes with how each was unlocked and, for an ad, until when.
+class _UnlockedSeries extends ConsumerStatefulWidget {
+  const _UnlockedSeries({required this.item});
+
+  final UnlockSeriesPageItemsItem item;
+
+  @override
+  ConsumerState<_UnlockedSeries> createState() => _UnlockedSeriesState();
+}
+
+class _UnlockedSeriesState extends ConsumerState<_UnlockedSeries> {
+  bool _isOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final t = context.tokens;
+    final series = widget.item.series;
+    final isFilm = series.contentType == ContentType.film;
+    final count = isFilm ? l10n.unlockedFilm : l10n.unlockedEpisodes(widget.item.episodeCount);
+    final view = seriesRefView(context, series, meta: count, width: 56);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Pressable(
+            onPressed: () => context.push('/series/${series.slug}'),
+            label: '${series.title}, $count',
+            radius: AppRadii.sm,
+            builder: (_, _) => ExcludeSemantics(
+              child: AppListRow(
+                start: SizedBox(
+                  width: 56,
+                  height: 84,
+                  child: AppPicture(image: view.image, color: view.color, radius: AppRadii.xs),
+                ),
+                content: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppSpacing.sHalf,
+                  children: [
+                    Text(
+                      series.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.titleSm.copyWith(color: t.textPrimary),
+                    ),
+                    Text(count, style: context.text.bodySm.copyWith(color: t.textSecondary)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (!isFilm)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AppButton(
+                label: _isOpen ? l10n.unlockedHide : l10n.unlockedShow,
+                variant: AppButtonVariant.ghost,
+                iconEnd: _isOpen ? AppIcons.up : AppIcons.down,
+                onPressed: () => setState(() => _isOpen = !_isOpen),
+              ),
+            ),
+          if (_isOpen) _UnlockedEpisodes(series: series),
+        ],
+      ),
+    );
+  }
+}
+
+class _UnlockedEpisodes extends ConsumerWidget {
+  const _UnlockedEpisodes({required this.series});
+
+  final SeriesRef series;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final t = context.tokens;
+    final format = AppFormat.of(context);
+    final episodes = ref.watch(unlockedEpisodesProvider(series.id));
+    return AsyncBody(
+      value: episodes,
+      onRetry: () => ref.invalidate(unlockedEpisodesProvider(series.id)),
+      loading: const AppSkeleton(shape: AppSkeletonShape.row, width: double.infinity),
+      data: (context, items) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final item in items)
+            Pressable(
+              onPressed: () => context.push(episodePath(series.slug, item.episode.number)),
+              radius: AppRadii.sm,
+              builder: (_, _) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.s2, horizontal: AppSpacing.s1),
+                child: Row(
+                  spacing: AppSpacing.s3,
+                  children: [
+                    Text(
+                      l10n.episodeShort(item.episode.number),
+                      style: context.text.bodyMd.copyWith(color: t.textPrimary),
+                    ),
+                    Expanded(
+                      child: Text(
+                        [
+                          unlockSource(l10n, item.source),
+                          if (item.accessUntil case final until?)
+                            until.isAfter(DateTime.now())
+                                ? l10n.unlockedUntil(format.dateTime(until))
+                                : l10n.unlockedEnded,
+                        ].join(' · '),
+                        textAlign: TextAlign.end,
+                        style: context.text.bodySm.copyWith(color: t.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How an episode was unlocked (V19): coins, an ad, a code or a gift of support.
+String unlockSource(AppLocalizations l10n, UnlockedEpisodeSource source) => switch (source) {
+  UnlockedEpisodeSource.coins => l10n.unlockedByCoins,
+  UnlockedEpisodeSource.rewardedAd => l10n.unlockedByAd,
+  UnlockedEpisodeSource.promo => l10n.unlockedByCode,
+  UnlockedEpisodeSource.admin => l10n.unlockedByGift,
+  UnlockedEpisodeSource.merge => l10n.unlockedByMerge,
+  UnlockedEpisodeSource.policyGrandfather || UnlockedEpisodeSource.unknown => l10n.unlockedKept,
+};
 
 class _ClearHistoryButton extends ConsumerWidget {
   const _ClearHistoryButton();

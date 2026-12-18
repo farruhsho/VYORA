@@ -20,6 +20,7 @@
   "resume": "تابع مشاهدة {title}، {episode}",
   "balance": "الرصيد: {coins}",
   "purchasedSplit": "مشتراة {purchased, number} · إضافية {bonus, number}",
+  "testCoinsInBalance": "منها عملات اختبار: {n, number}. للاختبار فقط.",
   "bonusExpires": "{coins} تنتهي في {date}",
   "coinDebt": "دين: {coins}",
   "walletReview": "المحفظة قيد المراجعة",

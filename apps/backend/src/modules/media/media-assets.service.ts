@@ -242,6 +242,21 @@ export class MediaAssetsService {
   }
 
   /**
+   * Episodes that use or used one of these files: as the source of a cut, of a track, or as one of their files.
+   * `ofEpisode` says which of them still need it.
+   */
+  async episodesWith(assetIds: readonly string[]): Promise<string[]> {
+    if (assetIds.length === 0) return [];
+    const ids = [...assetIds];
+    const rows = await this.prisma.$queryRaw<{ episode_id: string }[]>`
+      SELECT episode_id FROM video_assets WHERE source_asset_id = ANY(${ids}::uuid[])
+      UNION SELECT episode_id FROM audio_tracks WHERE source_asset_id = ANY(${ids}::uuid[])
+      UNION SELECT episode_id FROM subtitle_tracks WHERE asset_id = ANY(${ids}::uuid[])
+      UNION SELECT episode_id FROM episode_assets WHERE asset_id = ANY(${ids}::uuid[])`;
+    return rows.map(({ episode_id }) => episode_id).sort();
+  }
+
+  /**
    * Row for a file that a render job made from `source`. It has the rights of its source, because it contains nothing
    * else.
    */

@@ -7,6 +7,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { VIEWER_EXTRA, VIEWER_FOOTER, VIEWER_TABS } from '@/config/nav';
 import { routes } from '@/config/routes';
 import { ConsentPrompt } from '@/features/legal/ConsentPrompt';
+import { CoinChip } from '@/features/wallet/CoinChip';
 import { splitLocale } from '@/i18n/locales';
 import { useI18n } from '@/i18n/provider';
 import { ScreenViews } from '@/lib/analytics/ScreenViews';
@@ -29,6 +30,7 @@ export function AccountActions() {
   return (
     <>
       <LanguageMenu />
+      <CoinChip />
       {status === 'guest' && <Button size="sm" label={t('nav.signIn')} href={path(routes.login(pathname))} />}
       {me && (
         <Link href={path('/profile')} className="grid size-11 place-items-center rounded-full">

@@ -1,6 +1,7 @@
 'use client';
 
 import { Tabs } from '@/components/ui/Tabs';
+import { routes } from '@/config/routes';
 import { OfflineNotice } from '@/features/account/OfflineNotice';
 import { authPaths } from '@/features/auth/addresses';
 import { useI18n } from '@/i18n/provider';
@@ -37,7 +38,11 @@ export function Library({ tab }: { tab: LibraryTab }) {
       <Tabs
         label={t('nav.myList')}
         value={tab}
-        items={LIBRARY_TABS.map((id) => ({ id, label: t(LABEL[id]), href: path(libraryPath(id)) }))}
+        items={[
+          ...LIBRARY_TABS.map((id) => ({ id, label: t(LABEL[id]), href: path(libraryPath(id)) })),
+          // V19: the fifth tab of My List lives in features/wallet, with the same bar.
+          { id: 'unlocked', label: t('account.tabUnlocked'), href: path(routes.unlocked) },
+        ]}
       />
       <div className="mt-8">
         <OfflineNotice />

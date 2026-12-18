@@ -35,7 +35,14 @@ final class AppFormat {
   String date(DateTime value) => DateFormat.MMMd(_locale).format(value.toLocal());
 
   /// "20 Dec, 14:05"
-  String dateTime(DateTime value) => '${date(value)}, ${DateFormat.jm(_locale).format(value.toLocal())}';
+  String dateTime(DateTime value) => '${date(value)}, ${time(value)}';
+
+  /// "14:05"
+  String time(DateTime value) => DateFormat.jm(_locale).format(value.toLocal());
+
+  /// A moment within the next day by its time only, a later one with its date.
+  String soon(DateTime value, DateTime now) =>
+      value.difference(now) < const Duration(hours: 24) ? time(value) : dateTime(value);
 
   /// "1:12" or "1:02:05". Always left to right, as on every player.
   static String clock(Duration value) {

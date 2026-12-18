@@ -26,6 +26,7 @@ import { ASSET_RIGHTS, type AssetRightsPort } from '../media/media.types';
 import { QcService } from '../media/qc.service';
 import { AdminViews, EPISODE_ROW, accessFilter } from './admin-views';
 import { lockEpisode, lockSeries, type LockedEpisode } from './catalog.locks';
+import { claimVersion, readVersion, withVersion, type EditRequest } from './edit-versions';
 import { CatalogService } from './catalog.service';
 import { ContentScope, holdsAll } from './content-scope';
 import { renumber } from './sequence';
@@ -123,7 +124,7 @@ export class EpisodesService {
       video ? this.ports.find<AssetRightsPort>(ASSET_RIGHTS)?.ofAsset(video.sourceAssetId) : null,
     ]);
     const text = (value: string | number | null) => (value === null ? null : String(value));
-    return {
+    const detail: AdminEpisodeDetail = {
       ...item!,
       originalLanguageCode: row.originalLanguageCode,
       origin: row.origin,
@@ -157,6 +158,7 @@ export class EpisodesService {
       removedAt: isoOrNull(row.removedAt),
       createdAt: iso(row.createdAt),
     };
+    return withVersion(detail, await readVersion(this.prisma, 'episodes', episodeId));
   }
 
   async create(actor: UserActor, request: AdminCreateEpisodeRequest): Promise<AdminEpisodeDetail> {
@@ -205,10 +207,11 @@ export class EpisodesService {
   async update(
     actor: UserActor,
     episodeId: string,
-    request: AdminUpdateEpisodeRequest,
+    request: EditRequest<AdminUpdateEpisodeRequest>,
   ): Promise<AdminEpisodeDetail> {
     await this.prisma.inTransaction(async (tx) => {
       const before = await this.lockForEdit(tx, actor, episodeId);
+      await claimVersion(tx, 'episodes', episodeId, request.expectedVersion);
       const approved = await this.catalog.details(tx, { episodeIds: [episodeId] });
       const { seriesId, kind } = before;
       const { isAiGenerated, creditsStartMs, ratingOverride, geo } = request;

@@ -1,0 +1,232 @@
+'use client';
+
+import type { AdminFlag, AdminReasonCode, FeatureFlagKey } from '@platform/contracts';
+import { AdminReasonCodeSchema } from '@platform/contracts/dist/generated/enums';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Badge } from '@/components/ui/Badge';
+import { Banner } from '@/components/ui/Banner';
+import { Switch } from '@/components/ui/Choice';
+import { Dialog } from '@/components/ui/Dialog';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { FormField } from '@/components/ui/FormField';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { useToast } from '@/components/ui/Toast';
+import { useReauth, visibleError } from '@/features/account/useReauth';
+import { api, keys } from '@/features/economy/api';
+import type { EconomyText } from '@/features/economy/text';
+import { useEconomyText } from '@/features/economy/useEconomyText';
+import { useI18n } from '@/i18n/provider';
+import { describeError } from '@/lib/api/errors';
+import { useSession } from '@/lib/session/provider';
+
+const REASON_MIN = 10;
+
+export function useFlags() {
+  return useQuery({
+    queryKey: keys.flags,
+    queryFn: ({ signal }) => api.admin.listFlags(undefined, { signal }),
+  });
+}
+
+export const flagLabel = (e: EconomyText, flag: Pick<AdminFlag, 'key' | 'description'>): string => {
+  const key = `flag_${flag.key.replaceAll('.', '_')}`;
+  return e.has(key) ? e(key) : flag.description;
+};
+
+/** Feature flags or kill switches. A switch takes effect on every server within 30 seconds, without a restart. */
+export function FlagList({
+  killSwitches,
+  only,
+}: {
+  killSwitches: boolean;
+  only?: readonly FeatureFlagKey[];
+}) {
+  const e = useEconomyText();
+  const query = useFlags();
+  const items = query.data?.items.filter(
+    (flag) => flag.isKillSwitch === killSwitches && (!only || only.includes(flag.key)),
+  );
+  if (query.isError && !query.data) {
+    return <ErrorState error={query.error} compact onRetry={() => void query.refetch()} />;
+  }
+  if (!items) {
+    return (
+      <LoadingRegion className="grid gap-2">
+        <Skeleton shape="row" />
+        <Skeleton shape="row" />
+      </LoadingRegion>
+    );
+  }
+  if (items.length === 0) {
+    return <EmptyState compact title={e('flagsEmptyTitle')} body={e('flagsEmptyBody')} />;
+  }
+  return (
+    <ul className="divide-y divide-line-subtle border-y border-line-subtle" data-testid="app-flags">
+      {items.map((flag) => (
+        <FlagRow key={flag.key} flag={flag} />
+      ))}
+    </ul>
+  );
+}
+
+function FlagRow({ flag }: { flag: AdminFlag }) {
+  const e = useEconomyText();
+  const { format } = useI18n();
+  const { can } = useSession();
+  const [next, setNext] = useState<boolean | null>(null);
+  const label = flagLabel(e, flag);
+  const stopped = flag.isKillSwitch && !flag.enabled;
+  return (
+    <li
+      className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3"
+      data-testid="app-flag"
+      data-key={flag.key}
+    >
+      <div className="min-w-0 flex-[1_1_16rem]">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-body-md">{label}</p>
+          <Badge
+            variant={stopped ? 'danger' : flag.enabled ? 'success' : 'neutral'}
+            label={
+              flag.isKillSwitch
+                ? flag.enabled
+                  ? e('running')
+                  : e('stopped')
+                : flag.enabled
+                  ? e('on')
+                  : e('off')
+            }
+          />
+        </div>
+        <p className="type-mono-md text-caption text-fg-subtle">{flag.key}</p>
+        <p className="text-caption text-fg-muted">
+          {[
+            rulesLine(e, flag),
+            flag.updatedAt &&
+              e('changedByAt', {
+                name: flag.updatedBy?.displayName ?? e('system'),
+                when: format.date(flag.updatedAt, 'dateTime'),
+              }),
+          ]
+            .filter(Boolean)
+            .join('. ')}
+        </p>
+      </div>
+      <Switch
+        checked={flag.enabled}
+        onChange={setNext}
+        disabled={!can('platform.flags.edit')}
+        hideLabel
+        label={e('switchNamed', { name: label })}
+        testId={`app-flag-${flag.key}`}
+      />
+      {next !== null && <FlagChange flag={flag} enabled={next} onClose={() => setNext(null)} />}
+    </li>
+  );
+}
+
+function rulesLine(e: EconomyText, { rules }: AdminFlag): string {
+  const parts = [
+    rules.platforms &&
+      e('rulePlatforms', { list: rules.platforms.map((platform) => e(`platform_${platform}`)).join(', ') }),
+    rules.countries && e('ruleCountries', { list: rules.countries.join(', ') }),
+    rules.percentage !== null && e('rulePercentage', { n: rules.percentage }),
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(', ') : e('ruleEveryone');
+}
+
+/** Every switch needs a reason for the audit log; stopping a kill switch also needs its key typed out. */
+function FlagChange({ flag, enabled, onClose }: { flag: AdminFlag; enabled: boolean; onClose: () => void }) {
+  const e = useEconomyText();
+  const { t } = useI18n();
+  const toast = useToast();
+  const client = useQueryClient();
+  const { confirmed, dialog } = useReauth();
+  const [code, setCode] = useState('');
+  const [text, setText] = useState('');
+  const [typed, setTyped] = useState('');
+  const label = flagLabel(e, flag);
+  const stopping = flag.isKillSwitch && !enabled;
+  const ready = code !== '' && text.trim().length >= REASON_MIN && (!stopping || typed.trim() === flag.key);
+  const change = useMutation({
+    mutationFn: () =>
+      confirmed(() =>
+        api.admin.updateFlag({
+          params: { flagKey: flag.key },
+          body: {
+            enabled,
+            reasonCode: code as AdminReasonCode,
+            reasonText: text.trim(),
+          },
+        }),
+      ),
+    onSuccess: async (outcome) => {
+      await client.invalidateQueries({ queryKey: keys.flags });
+      toast.show(
+        outcome.outcome === 'PENDING_APPROVAL'
+          ? { message: e('sentForApproval') }
+          : {
+              message: enabled ? e('flagOnDone', { name: label }) : e('flagOffDone', { name: label }),
+              variant: 'success',
+            },
+      );
+      onClose();
+    },
+  });
+  const failure = visibleError(change.error);
+  return (
+    <>
+      <Dialog
+        open
+        onClose={onClose}
+        dismissible={!change.isPending}
+        title={enabled ? e('flagOnTitle', { name: label }) : e('flagOffTitle', { name: label })}
+        description={
+          flag.isKillSwitch ? (enabled ? e('killSwitchOnBody') : e('killSwitchOffBody')) : e('flagBody')
+        }
+        size="sm"
+        testId="app-flag-change"
+        secondaryAction={{ label: t('common.cancel'), onClick: onClose, disabled: change.isPending }}
+        primaryAction={{
+          label: enabled ? e('turnOn') : flag.isKillSwitch ? e('stopNow') : e('turnOff'),
+          variant: stopping ? 'danger' : 'primary',
+          disabled: !ready,
+          loading: change.isPending,
+          onClick: () => change.mutate(),
+        }}
+      >
+        <div className="grid gap-4">
+          {failure !== null && failure !== undefined && (
+            <Banner variant="danger" body={describeError(t, failure).message} />
+          )}
+          <FormField label={t('common.reasonCode')} required>
+            <Select
+              value={code}
+              onChange={setCode}
+              placeholder={t('common.reasonCode')}
+              options={AdminReasonCodeSchema.options.map((value) => ({ value, label: e(`reason_${value}`) }))}
+            />
+          </FormField>
+          <FormField
+            label={t('common.reasonText')}
+            required
+            helper={t('common.reasonHelper', { n: REASON_MIN })}
+            counter={{ current: text.length, max: 1000 }}
+          >
+            <Input multiline value={text} onChange={setText} maxLength={1000} />
+          </FormField>
+          {stopping && (
+            <FormField label={t('common.typeToConfirm', { name: flag.key })}>
+              <Input value={typed} onChange={setTyped} autoComplete="off" />
+            </FormField>
+          )}
+        </div>
+      </Dialog>
+      {dialog}
+    </>
+  );
+}
