@@ -10,20 +10,18 @@ import {
   type MailContent,
   type MailToRender,
 } from '../../../kernel/mail/mail.templates';
-import { PortsService, USER_DIRECTORY, type UserDirectoryPort } from '../../../kernel/ports/ports';
+import {
+  PortsService,
+  USER_DIRECTORY,
+  type OwnerAlertsPort,
+  type OwnerSecurityAlertKind,
+  type UserDirectoryPort,
+} from '../../../kernel/ports/ports';
 import { iso } from '../../../kernel/util/time';
 import type { Tx } from '../../../prisma/prisma.service';
 
-/** What happened, for the owners (BR-858). Names and keys only: never a value, a secret or a link. */
-export type SecurityAlertKind =
-  | 'CREDENTIALS_SET'
-  | 'CREDENTIALS_REMOVED'
-  | 'SWITCH_ON'
-  | 'SWITCH_OFF'
-  | 'PROVIDER_CHANGED'
-  | 'ROLES_CHANGED'
-  | 'SECOND_FACTOR_RESET'
-  | 'AUDIT_CHAIN_BROKEN';
+/** What happened, for the owners (BR-858). Names and keys only: never a value, a secret or a link. The kernel port's union. */
+export type SecurityAlertKind = OwnerSecurityAlertKind;
 
 export interface OwnerSecurityAlert {
   kind: SecurityAlertKind;
@@ -132,7 +130,7 @@ const utc = (at: string) => `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
  * change that is rolled back leaves no mail.
  */
 @Injectable()
-export class OwnerAlerts implements OnModuleInit {
+export class OwnerAlerts implements OnModuleInit, OwnerAlertsPort {
   constructor(
     private readonly mail: MailService,
     private readonly templates: MailTemplates,

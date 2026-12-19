@@ -4,11 +4,14 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { API_PREFIX } from '@platform/contracts';
 import { TestApp, type SignedIn } from '../../../../test/harness';
 import { ContextService } from '../../../kernel/context/request-context';
+import { IntegrationVault } from '../../../kernel/integrations/integration-vault';
 import { DAY, MINUTE, addMs, iso } from '../../../kernel/util/time';
 import { EntitlementsService } from '../../access/entitlements.service';
 import { UserDataContributors } from '../../users/users.types';
 import { RENEWAL_TERMS_VERSION } from '../billing.texts';
-import { FakeBank, PROVIDER_KEY, coinPack, connectFakeBank } from '../fake-bank.fixture-spec';
+import { FAKE_BANK, FakeBank, PROVIDER_KEY, coinPack, connectFakeBank } from '../fake-bank.fixture-spec';
+import { gatewayVaultKey } from '../freedompay.adapter';
+import { PaymentProvidersService } from '../payment-providers.service';
 import { GatewayHttp } from '../gateway-http';
 import { SubscriptionsModule } from './subscriptions.module';
 import { SubscriptionsService } from './subscriptions.service';
@@ -37,15 +40,15 @@ const buyer = () => app.make.signedIn({ platform: 'WEB', countryCode: 'KG' });
 /** The same person signed in at the instant the clock shows: a token of an earlier period has expired by then. */
 const now = async (person: SignedIn) => (await app.make.signIn(person.user, { platform: 'WEB', countryCode: 'KG' })).client;
 
-/** An active plan with its product and a som price for Kyrgyzstan. */
-async function plan(tier: PlanTier, period: PlanPeriod, amountMinor: number, periodDays: number | null = null) {
+/** An active plan with its product and a som price for Kyrgyzstan; `isAutoRenewing` false makes it a pass. */
+async function plan(tier: PlanTier, period: PlanPeriod, amountMinor: number, periodDays: number | null = null, isAutoRenewing = true) {
   const created = await app.prisma.subscriptionPlan.create({
     data: {
       code: `${tier}_${period}_${randomInt(1_000_000)}`.toLowerCase(),
       tier,
       period,
       periodDays,
-      isAutoRenewing: true,
+      isAutoRenewing,
       graceDays: 7,
       contentAccess: 'STANDARD',
       adExperience: 'AD_FREE',
@@ -137,6 +140,30 @@ describe('buying a web plan (BR-611, BR-626)', () => {
     const overview = await person.client.call(shop.getEntitlements);
     expect(overview).toMatchObject({ isActive: true, tier: 'PREMIUM' });
     expect(overview.items[0]).toMatchObject({ subscriptionId: subscription.id, store: 'GATEWAY', autoRenew: true });
+    // W2-4 CR3, CR9: the plan to match against /store/plans, and the gateway to pay again with.
+    expect(overview.items[0]).toMatchObject({ planId: premium.id, providerKey: PROVIDER_KEY });
+  });
+
+  it('[W2-4 CR8] sells a pass without renewal terms or a saved card, and it ends by itself', async () => {
+    const pass = await plan('PREMIUM', 'CUSTOM', 9_900, 7, false);
+    const person = await buyer();
+    const page = await person.client.call(shop.createSubscriptionCheckout, { body: { planId: pass.id } });
+    const order = await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: page.id } });
+    expect(order).toMatchObject({ renewalAmountMinor: null, recurringConsentVersion: null, recurringConsentAt: null });
+    await pay(page.id);
+    const bought = await app.prisma.subscription.findFirstOrThrow({ where: { userId: person.user.id, planId: pass.id } });
+    expect(bought).toMatchObject({ status: 'ACTIVE', autoRenew: false, nextChargeAt: null, savedPaymentMethodId: null, renewalAmountMinor: null });
+    expect(bought.currentPeriodEnd.getTime() - bought.currentPeriodStart.getTime()).toBe(7 * DAY);
+    expect(await app.prisma.savedPaymentMethod.count({ where: { userId: person.user.id } })).toBe(0);
+    expect(await hasAccess(person)).toBe(true);
+    const [item] = (await (await now(person)).call(shop.getEntitlements)).items;
+    expect(item).toMatchObject({ planId: pass.id, providerKey: PROVIDER_KEY, autoRenew: false });
+
+    // Nothing is charged at the end: the pass expires.
+    await renewAt(addMs(bought.currentPeriodEnd, MINUTE));
+    expect(await renewalOrders(bought)).toEqual([]);
+    expect(await reload(bought)).toMatchObject({ status: 'EXPIRED', autoRenew: false });
+    expect(await hasAccess(person)).toBe(false);
   });
 
   it('[B6-22] refuses a second renewing web plan without a fresh quote', async () => {
@@ -485,6 +512,11 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     const start = upgraded.currentPeriodStart;
     expect(upgraded).toMatchObject({ currentPeriodEnd: addMs(start, 67 * DAY), periodValueMinor: 335_000 });
     const oldPayment = await app.prisma.payment.findFirstOrThrow({ where: { subscriptionId: old.id } });
+    // W2-3: the applied credit has its own columns on the new plan, not the facts of a payment.
+    const upgradePayment = await app.prisma.payment.findFirstOrThrow({ where: { subscriptionId: upgraded.id } });
+    expect(upgraded).toMatchObject({ upgradeCreditDays: 60, upgradeCreditTakenMs: 0n, upgradeCreditPaymentId: upgradePayment.id });
+    expect(upgradePayment.verificationFacts).not.toHaveProperty('upgradeExtraDays');
+    expect(old).toMatchObject({ upgradeCreditDays: 0, upgradeCreditTakenMs: 0n, upgradeCreditPaymentId: null });
 
     // Within the 7 paid days the refund shortens the new plan and ends nothing.
     bank.refundMode = 'refuse';
@@ -495,6 +527,7 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
         currentPeriodEnd: addMs(start, 7 * DAY),
         nextChargeAt: addMs(start, 7 * DAY),
         periodValueMinor: 35_000,
+        upgradeCreditTakenMs: BigInt(60 * DAY),
       });
       expect(await hasAccess(person)).toBe(true);
       await app.jobs.drain(['billing.refund']);
@@ -502,12 +535,23 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
       bank.refundMode = 'ok';
     }
     expect(await app.prisma.refund.findFirstOrThrow({ where: { paymentId: oldPayment.id } })).toMatchObject({ status: 'FAILED' });
-    expect(await reload(upgraded)).toMatchObject({ currentPeriodEnd: addMs(start, 67 * DAY), nextChargeAt: addMs(start, 67 * DAY), periodValueMinor: 335_000 });
+    expect(await reload(upgraded)).toMatchObject({
+      currentPeriodEnd: addMs(start, 67 * DAY),
+      nextChargeAt: addMs(start, 67 * DAY),
+      periodValueMinor: 335_000,
+      upgradeCreditDays: 60,
+      upgradeCreditTakenMs: 0n,
+    });
 
     // After the 7 paid days only extra days are left: the refund ends premium at once.
     app.clock.set(addMs(start, 10 * DAY));
     expect((await refundAsFinance(oldPayment.id)).endsPremium).toBe(true);
-    expect(await reload(upgraded)).toMatchObject({ status: 'ACTIVE', currentPeriodEnd: app.clock.now(), nextChargeAt: app.clock.now() });
+    expect(await reload(upgraded)).toMatchObject({
+      status: 'ACTIVE',
+      currentPeriodEnd: app.clock.now(),
+      nextChargeAt: app.clock.now(),
+      upgradeCreditTakenMs: BigInt(57 * DAY),
+    });
     expect(await hasAccess(person)).toBe(false);
     await app.jobs.drain(['billing.refund']);
     expect(await app.prisma.payment.findUniqueOrThrow({ where: { id: oldPayment.id } })).toMatchObject({ status: 'REFUNDED' });
@@ -554,6 +598,77 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     expect(await hasAccess(person)).toBe(false);
     const detail = await staff.client.call(routes.finance.getSubscription, { params: { subscriptionId: subscription.id } });
     expect(detail.events.map((event) => event.event)).toEqual(['PURCHASED', 'REFUNDED']);
+  });
+});
+
+describe('paying again in GRACE or ON_HOLD (W2-4 CR9)', () => {
+  const OTHER = 'freedom-pay-second';
+
+  /** A second gateway on the same adapter, offered first in Kyrgyzstan for plans. */
+  async function secondGateway() {
+    const main = await app.prisma.paymentProvider.findUniqueOrThrow({ where: { key: PROVIDER_KEY } });
+    const { id: _id, key: _key, createdAt: _created, updatedAt: _updated, config, ...fields } = main;
+    const other = await app.prisma.paymentProvider.upsert({
+      where: { key: OTHER },
+      create: { ...fields, config: config ?? {}, key: OTHER, displayName: 'Second gateway' },
+      update: { status: main.status },
+    });
+    await app.asSystem(() =>
+      app.prisma.inTransaction((tx) =>
+        app.get(IntegrationVault).set(tx, gatewayVaultKey(OTHER), { secret_key: FAKE_BANK.secretKey }, {
+          reasonCode: 'TEST',
+          reasonText: 'Credentials of the second fake gateway of the tests',
+        }),
+      ),
+    );
+    const route = await app.prisma.paymentRoute.findFirstOrThrow({
+      where: { providerId: main.id, countryCode: 'KG', platform: 'WEB', productType: 'SUBSCRIPTION' },
+    });
+    await app.prisma.paymentRoute.upsert({
+      where: { countryCode_platform_productType_providerId: { countryCode: 'KG', platform: 'WEB', productType: 'SUBSCRIPTION', providerId: other.id } },
+      create: { providerId: other.id, countryCode: 'KG', platform: 'WEB', productType: 'SUBSCRIPTION', priority: 0, isEnabled: true },
+      update: { priority: 0, isEnabled: true },
+    });
+    await app.prisma.paymentRoute.update({ where: { id: route.id }, data: { priority: route.priority + 1 } });
+    await app.get(PaymentProvidersService).refresh();
+    return async () => {
+      await app.prisma.paymentRoute.update({ where: { id: route.id }, data: { priority: route.priority } });
+      await app.prisma.paymentRoute.updateMany({ where: { providerId: other.id }, data: { isEnabled: false } });
+      await app.get(PaymentProvidersService).refresh();
+    };
+  }
+
+  it('uses the gateway of the plan when none is named, and refuses another one with CONFLICT before any money moves', async () => {
+    const premium = await plan('PREMIUM', 'MONTHLY', 49_900);
+    const person = await buyer();
+    const subscription = await subscribe(person, premium.id);
+    bank.chargeMode = 'decline';
+    try {
+      await renewAt(subscription.currentPeriodEnd);
+    } finally {
+      bank.chargeMode = 'ok';
+    }
+    expect((await reload(subscription)).status).toBe('IN_GRACE');
+    const restore = await secondGateway();
+    try {
+      const options = (await (await now(person)).call(shop.listPlans)).paymentOptions.map(({ key }) => key);
+      expect(options.slice(0, 2)).toEqual([OTHER, PROVIDER_KEY]);
+      const [item] = (await (await now(person)).call(shop.getEntitlements)).items;
+      expect(item).toMatchObject({ state: 'GRACE', planId: premium.id, providerKey: PROVIDER_KEY });
+
+      const body = { planId: premium.id, renewalTermsVersion: RENEWAL_TERMS_VERSION };
+      const refused = await (await now(person)).fail(shop.createSubscriptionCheckout, { body: { ...body, paymentOption: OTHER } });
+      expect(refused.code).toBe('CONFLICT');
+      expect(await app.prisma.checkoutSession.count({ where: { userId: person.user.id, providerKey: OTHER } })).toBe(0);
+
+      // Without a named option the gateway of the plan is taken, although another one is listed first.
+      const page = await (await now(person)).call(shop.createSubscriptionCheckout, { body });
+      expect(await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: page.id } })).toMatchObject({ providerKey: PROVIDER_KEY });
+      await pay(page.id);
+      expect(await reload(subscription)).toMatchObject({ status: 'ACTIVE', chargeAttempts: 0 });
+    } finally {
+      await restore();
+    }
   });
 });
 

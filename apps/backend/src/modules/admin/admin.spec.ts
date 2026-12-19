@@ -22,7 +22,6 @@ import { GatewayHttp } from '../billing/gateway-http';
 import { PaymentProvidersService } from '../billing/payment-providers.service';
 import { AdminModule } from './admin.module';
 import { OwnerAlerts } from './alerts/owner-alerts';
-import { AuditLogService } from './audit/audit-log.service';
 
 const { admin, auth, monetization, playback } = routes;
 
@@ -623,6 +622,92 @@ describe('[W2-5] credentials', () => {
   });
 });
 
+describe('[W2-5] owner alerts of the money routes (BR-858)', () => {
+  it('mails every owner once when a payment provider or its routes change, and nothing when the change fails', async () => {
+    const boss = await owner();
+    await owner();
+    const owners = await app.prisma.userRoleAssignment.findMany({
+      where: {
+        revokedAt: null,
+        role: { key: 'owner' },
+        user: { status: 'ACTIVE', email: { not: null } },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: app.clock.now() } }],
+      },
+      distinct: ['userId'],
+      select: { userId: true },
+    });
+    expect(owners.length).toBeGreaterThanOrEqual(2);
+    const alerts = async () =>
+      (await app.prisma.emailOutbox.findMany({ where: { templateKey: 'owner.security-alert' } }))
+        .map(({ userId, params }) => ({ userId, ...(params as { kind: string; subject: string }) }))
+        .filter(({ kind }) => kind === 'PROVIDER_CHANGED');
+    const provider = await app.prisma.paymentProvider.findUniqueOrThrow({ where: { key: PROVIDER_KEY } });
+    const routes = await app.prisma.paymentRoute.findMany({ where: { providerId: provider.id } });
+    // Counted by subject, not by position: Postgres returns the rows in no promised order.
+    const about = async (subject: string) => (await alerts()).filter((alert) => alert.subject === subject);
+    const providerBefore = (await about(PROVIDER_KEY)).length;
+    const routesBefore = (await about(`${PROVIDER_KEY}:routes`)).length;
+    const before = (await alerts()).length;
+    // How many alerts of a subject each owner holds; a change adds exactly one to every owner.
+    const perOwner = async (subject: string) => {
+      const sent = await about(subject);
+      return Object.fromEntries(owners.map(({ userId }) => [userId, sent.filter((alert) => alert.userId === userId).length]));
+    };
+    const plusOne = (tally: Record<string, number>) =>
+      Object.fromEntries(Object.entries(tally).map(([userId, count]) => [userId, count + 1]));
+    const providerTally = await perOwner(PROVIDER_KEY);
+    const routesTally = await perOwner(`${PROVIDER_KEY}:routes`);
+
+    await boss.client.call(admin.updatePaymentProvider, {
+      params: { paymentProviderId: provider.id },
+      body: { displayName: provider.displayName, note: 'Same name, saved again' },
+    });
+    const first = await about(PROVIDER_KEY);
+    expect(first).toHaveLength(providerBefore + owners.length);
+    expect(await about(`${PROVIDER_KEY}:routes`)).toHaveLength(routesBefore);
+    expect(await alerts()).toHaveLength(before + owners.length);
+    expect(await perOwner(PROVIDER_KEY)).toEqual(plusOne(providerTally));
+
+    await boss.client.call(admin.setPaymentRoutes, {
+      params: { paymentProviderId: provider.id },
+      body: {
+        routes: routes.map((route) => ({
+          countryCode: route.countryCode === 'ZZ' ? null : route.countryCode,
+          platform: route.platform,
+          productType: route.productType,
+          priority: route.priority,
+          isEnabled: route.isEnabled,
+          storePolicyRef: route.storePolicyRef,
+        })),
+        note: 'Routes saved unchanged',
+      },
+    });
+    const second = await about(`${PROVIDER_KEY}:routes`);
+    expect(second).toHaveLength(routesBefore + owners.length);
+    expect(await about(PROVIDER_KEY)).toHaveLength(providerBefore + owners.length);
+    expect(await alerts()).toHaveLength(before + 2 * owners.length);
+    expect(await perOwner(`${PROVIDER_KEY}:routes`)).toEqual(plusOne(routesTally));
+
+    // A route listed twice is refused before anything is written: no mail.
+    const twice = routes[0]!;
+    const refused = await boss.client.fail(admin.setPaymentRoutes, {
+      params: { paymentProviderId: provider.id },
+      body: {
+        routes: [twice, twice].map((route) => ({
+          countryCode: route.countryCode === 'ZZ' ? null : route.countryCode,
+          platform: route.platform,
+          productType: route.productType,
+          priority: route.priority,
+          isEnabled: route.isEnabled,
+          storePolicyRef: route.storePolicyRef,
+        })),
+      },
+    });
+    expect(refused.code).toBe('INVALID_STATE');
+    expect(await alerts()).toHaveLength(before + 2 * owners.length);
+  });
+});
+
 describe('[W2-5] the audit log', () => {
   it('shows a domain only to its readers and checks the chain on request', async () => {
     const boss = await owner();
@@ -682,9 +767,13 @@ describe('[W2-5] the audit log', () => {
         ({ params }) => (params as { kind?: string }).kind === 'AUDIT_CHAIN_BROKEN',
       );
     const before = (await mails()).length;
-    // The job `audit.verify-chain` runs as the system in the context of its queue.
-    const nightly = () =>
-      app.as({ kind: 'system', name: 'audit.verify-chain' }, () => app.get(AuditLogService).check());
+    // The real nightly job: the kernel handler reaches AuditLogService through the AUDIT_CHAIN_CHECK port (W2-5 finding 5).
+    const nightly = async () => {
+      const run = await app.jobs.runCron('audit.verify-chain');
+      expect(run).toMatchObject({ completed: { 'audit.verify-chain': 1 }, failed: [] });
+      // The owner alerts of a break wait in the outbox; they are not sent here.
+      return boss.client.call(admin.getAuditChain);
+    };
 
     const intact = await nightly();
     expect(intact).toMatchObject({ state: 'VERIFIED', brokenAtSeq: null });

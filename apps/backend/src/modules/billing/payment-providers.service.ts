@@ -14,6 +14,7 @@ import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AuditService } from '../../kernel/audit/audit.service';
 import { Clock } from '../../kernel/clock/clock';
 import { ContextService } from '../../kernel/context/request-context';
+import { OWNER_ALERTS, PortsService, type OwnerAlertsPort } from '../../kernel/ports/ports';
 import { SettingsService } from '../../kernel/settings/settings.service';
 import { iso, isoOrNull, MINUTE } from '../../kernel/util/time';
 import {
@@ -49,6 +50,7 @@ export class PaymentProvidersService implements OnApplicationBootstrap, OnModule
     private readonly config: AppConfig,
     private readonly context: ContextService,
     private readonly clock: Clock,
+    private readonly ports: PortsService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -249,6 +251,8 @@ export class PaymentProvidersService implements OnApplicationBootstrap, OnModule
         after: providerAudit(updated),
         reasonText: note,
       });
+      // BR-858: every owner hears of a change to where the money goes, in this transaction (no mail if it rolls back).
+      await this.ports.find<OwnerAlertsPort>(OWNER_ALERTS)?.security(tx, 'PROVIDER_CHANGED', current.key);
       return updated;
     });
     await this.refresh();
@@ -265,8 +269,8 @@ export class PaymentProvidersService implements OnApplicationBootstrap, OnModule
       seen.add(key);
     }
     await this.prisma.inTransaction(async (tx) => {
-      const [provider] = await tx.$queryRaw<{ id: string; store: string }[]>`
-        SELECT id, store::text AS store FROM payment_providers WHERE id = ${id}::uuid FOR UPDATE`;
+      const [provider] = await tx.$queryRaw<{ id: string; key: string; store: string }[]>`
+        SELECT id, key, store::text AS store FROM payment_providers WHERE id = ${id}::uuid FOR UPDATE`;
       if (!provider) throw notFound('payment_provider');
       const before = await tx.paymentRoute.findMany({ where: { providerId: id } });
       const keep = new Set(body.routes.map((route) => `${route.countryCode ?? 'ZZ'}|${route.platform}|${route.productType}`));
@@ -301,6 +305,8 @@ export class PaymentProvidersService implements OnApplicationBootstrap, OnModule
         after: { routes: body.routes.map((route) => routeAudit({ ...route, countryCode: route.countryCode ?? 'ZZ' })) },
         reasonText: body.note,
       });
+      // BR-858: the routes decide which provider takes the money of which country.
+      await this.ports.find<OwnerAlertsPort>(OWNER_ALERTS)?.security(tx, 'PROVIDER_CHANGED', `${provider.key}:routes`);
     });
     return this.list();
   }

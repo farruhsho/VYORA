@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { TestApp } from '../../../test/harness';
 import { DAY, HOUR, MINUTE, addMs, addWorkingDays, dateInZone } from '../../kernel/util/time';
+import { ContextService } from '../../kernel/context/request-context';
+import { AccountsService } from '../auth/accounts.service';
 import { GuestMergeContributors } from '../auth/auth.types';
 import { ProfilesService } from './profiles.service';
 import { UsersService } from './users.service';
@@ -380,6 +382,25 @@ describe('testers', () => {
     );
     // The list does not turn anybody into a test account (BR-804).
     expect((await app.prisma.user.findUniqueOrThrow({ where: { id: user.id } })).isTestAccount).toBe(false);
+  });
+});
+
+describe('the cached facts about a viewer (W2-4 CR7)', () => {
+  it('sees an account marked as a test account at once, not after the 30 s of the cache (BR-804)', async () => {
+    const { client, user } = await app.make.signedIn({ countryCode: 'KG' });
+    const service = app.get(UsersService);
+    const actorNow = () => app.asPerson({ client }, () => Promise.resolve(app.get(ContextService).user()));
+    const before = await actorNow();
+    expect(before.isTestAccount).toBe(false);
+    expect((await service.viewerContext(before, 'KG')).isTest).toBe(false);
+    await app.asSystem(() =>
+      app.prisma.inTransaction((tx) => app.get(AccountsService).markAsTest(tx, user.id)),
+    );
+    // The same clock instant: only the invalidation after the commit can make these fresh.
+    const after = await actorNow();
+    expect(after.isTestAccount).toBe(true);
+    expect((await service.viewerContext(after, 'KG')).isTest).toBe(true);
+    expect((await service.viewerContext(before, 'KG')).isTest).toBe(true);
   });
 });
 

@@ -11,7 +11,6 @@ import type {
   CheckoutSession,
   Payment,
   PricePoint,
-  Prisma,
   Subscription,
   SubscriptionPlan,
   SubscriptionPlanTranslation,
@@ -55,8 +54,12 @@ interface Quote {
   productId: string;
   price: PricePoint;
 }
-/** The extra days of an upgrade (BR-613), kept in the facts of the payment that started the new plan. */
+/**
+ * The extra days of an upgrade (BR-613), kept on the new subscription (`upgrade_credit_*`) with the payment that started
+ * it.
+ */
 interface UpgradeCredit {
+  /** The payment of the upgrade that applied the credit. */
   payment: Payment;
   successorId: string;
   extraDays: number;
@@ -91,8 +94,9 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
   // ---- buying -----------------------------------------------------------------------------------
 
   /**
-   * BR-611, BR-613, BR-626: one renewing web plan per account. Paying the same plan in GRACE or ON_HOLD settles it; another
-   * plan needs a fresh `planChangeQuotedAt` of an upgrade; a renewing store plan needs `acceptDoubleBilling`.
+   * BR-611, BR-613, BR-626: one renewing web plan per account. Paying the same plan in GRACE or ON_HOLD settles it, on the
+   * gateway that holds it; another plan needs a fresh `planChangeQuotedAt` of an upgrade; a renewing store plan needs
+   * `acceptDoubleBilling`. A pass (`isAutoRenewing` false) renews nothing: it needs no saved card and no renewal terms.
    */
   async checkout(user: UserActor, where: Where, body: CheckoutSubscriptionRequest): Promise<CheckoutSessionView> {
     const product = await this.prisma.product.findFirst({
@@ -106,15 +110,21 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
     }
     const price = await this.products.webPrice(this.prisma, product.id, where.countryCode);
     if (!price) throw new AppError('PRODUCT_NOT_AVAILABLE');
-    const option = await this.checkouts.optionFor(user, where, 'SUBSCRIPTION', price.currency, body.paymentOption);
-    // A gateway without saved cards sells no renewing plan (BR-626).
-    if (!option.supportsRenewal) throw new AppError('PRODUCT_NOT_AVAILABLE');
+    const current = await this.liveWebPlan(this.prisma, user.userId, plan.planGroup);
+    // Paying the same plan again in GRACE or ON_HOLD settles the open period; only the gateway that holds the plan can.
+    const settles = current !== null && current.planId === plan.id && ['IN_GRACE', 'ON_HOLD'].includes(current.status);
+    const optionKey = body.paymentOption ?? (settles ? current.providerKey : undefined);
+    const option = await this.checkouts.optionFor(user, where, 'SUBSCRIPTION', price.currency, optionKey);
+    // Another gateway cannot take over the subscription: its payment would deliver nothing (W2-4 CR9).
+    if (settles && option.key !== current.providerKey) throw new AppError('CONFLICT');
+    const renews = plan.isAutoRenewing;
+    // A gateway without saved cards sells no renewing plan (BR-626); a pass is paid once and needs none.
+    if (renews && !option.supportsRenewal) throw new AppError('PRODUCT_NOT_AVAILABLE');
     // The test mode of the gateway gives a plan only to a test account (TV-23); anybody else would pay for nothing.
     if (option.isTestMode && !user.isTestAccount) throw new AppError('PRODUCT_NOT_AVAILABLE');
-    if (body.renewalTermsVersion !== RENEWAL_TERMS_VERSION) throw new AppError('RENEWAL_CONSENT_REQUIRED');
+    if (renews && body.renewalTermsVersion !== RENEWAL_TERMS_VERSION) throw new AppError('RENEWAL_CONSENT_REQUIRED');
     let replaces: { id: string; extraDays: number } | null = null;
-    const current = await this.liveWebPlan(this.prisma, user.userId, plan.planGroup);
-    if (current && !(current.planId === plan.id && ['IN_GRACE', 'ON_HOLD'].includes(current.status))) {
+    if (current && !settles) {
       const quotedAt = body.planChangeQuotedAt ? new Date(body.planChangeQuotedAt) : null;
       if (!quotedAt || !this.isFresh(quotedAt)) throw new AppError('CONFLICT');
       const quote = await this.quote(current, plan.id, where.countryCode, quotedAt);
@@ -136,7 +146,7 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
       description: `Plan ${plan.code}`,
       returnPath: body.returnPath,
       withdrawalWaiverVersion: this.checkouts.withdrawalVersion(where, body.withdrawalTextVersion),
-      renewal: { termsVersion: body.renewalTermsVersion, amountMinor: price.amountMinor },
+      renewal: renews ? { termsVersion: RENEWAL_TERMS_VERSION, amountMinor: price.amountMinor } : null,
       replacesSubscriptionId: replaces?.id ?? null,
       extraDays: replaces?.extraDays ?? 0,
       // A second tab must not open a second renewing plan, nor a second order for one, while this one waits (BR-611).
@@ -326,8 +336,11 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
       source: row.source,
       state: row.state,
       tier: row.plan?.tier ?? row.planTier,
+      planId: row.planId ?? row.subscription?.planId ?? null,
       planName: row.plan ? planName(row.plan, locale) : null,
       store: row.subscription?.provider ?? null,
+      // The gateway of a web plan, so a client pays again in GRACE or ON_HOLD with the same one (W2-4 CR9).
+      providerKey: row.subscription?.provider === 'GATEWAY' && row.subscription.providerKey ? row.subscription.providerKey : null,
       autoRenew: row.autoRenew,
       isTrial: false,
       startsAt: iso(row.startsAt),
@@ -415,9 +428,6 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
     // opened are kept; if the old plan renewed meanwhile, the period it just paid is counted instead.
     const credited = replaced && ['ACTIVE', 'IN_GRACE'].includes(replaced.status) ? replaced : null;
     const extraDays = credited ? Math.max(order.extraDays, await this.creditNow(tx, credited, plan, payment, start)) : 0;
-    if (extraDays > 0) {
-      await tx.payment.update({ where: { id: payment.id }, data: { verificationFacts: { ...factsOf(payment), upgradeExtraDays: extraDays } } });
-    }
     const id = this.crypto.newId();
     if (replaced) {
       await tx.subscription.update({
@@ -442,6 +452,8 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
         currentPeriodStart: start,
         currentPeriodEnd: end(extraDays),
         periodValueMinor: payment.grossMinor + Math.floor((extraDays * payment.grossMinor) / periodDaysOf(plan)),
+        upgradeCreditDays: extraDays,
+        upgradeCreditPaymentId: extraDays > 0 ? payment.id : null,
         environment: payment.environment,
         isTest: payment.isTest,
       },
@@ -507,21 +519,22 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
 
   /**
    * The upgrade credit that `payment` paid for, or null. Only the payment of the period that the upgrade counted (the
-   * last one of the old plan) brought extra days; they are kept on the payment that started the new plan.
+   * last one of the old plan) brought extra days; they are kept on the subscription that the upgrade started.
    */
   private async creditOf(db: Tx | PrismaService, payment: Payment, old: Subscription): Promise<UpgradeCredit | null> {
     if (old.status !== 'SUPERSEDED' || !old.supersededById) return null;
     if ((await this.lastPayment(db, old.id))?.id !== payment.id) return null;
-    const first = await db.payment.findFirst({
-      where: { subscriptionId: old.supersededById, kind: 'SUBSCRIPTION_INITIAL', capturedAt: { not: null } },
-      orderBy: [{ capturedAt: 'asc' }, { id: 'asc' }],
+    const next = await db.subscription.findUniqueOrThrow({
+      where: { id: old.supersededById },
+      include: { upgradeCreditPayment: true },
     });
-    if (!first) return null;
-    const facts = factsOf(first);
-    const extraDays = typeof facts.upgradeExtraDays === 'number' ? facts.upgradeExtraDays : 0;
-    if (extraDays <= 0) return null;
-    const takenMs = typeof facts.upgradeTakenMs === 'number' ? facts.upgradeTakenMs : 0;
-    return { payment: first, successorId: old.supersededById, extraDays, takenMs };
+    if (next.upgradeCreditDays <= 0 || !next.upgradeCreditPayment) return null;
+    return {
+      payment: next.upgradeCreditPayment,
+      successorId: next.id,
+      extraDays: next.upgradeCreditDays,
+      takenMs: Number(next.upgradeCreditTakenMs),
+    };
   }
 
   /** BR-613: a refund or dispute of the old payment takes the extra days back from the new plan, at most down to now. */
@@ -533,10 +546,10 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
     if (!credit || !this.inFirstPeriod(next, credit)) return;
     const end = new Date(Math.max(plainEnd(next).getTime(), this.clock.now().getTime()));
     if (end >= next.currentPeriodEnd) return;
-    await this.noteTaken(tx, credit, credit.takenMs + (next.currentPeriodEnd.getTime() - end.getTime()));
     const saved = await tx.subscription.update({
       where: { id: next.id },
       data: {
+        upgradeCreditTakenMs: BigInt(credit.takenMs + (next.currentPeriodEnd.getTime() - end.getTime())),
         currentPeriodEnd: end,
         nextChargeAt: next.nextChargeAt ? end : null,
         periodValueMinor: credit.payment.grossMinor,
@@ -553,7 +566,7 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
     const next = await this.lock(tx, old.supersededById);
     const credit = await this.creditOf(tx, payment, old);
     if (!credit || credit.takenMs <= 0) return;
-    await this.noteTaken(tx, credit, 0);
+    await tx.subscription.update({ where: { id: next.id }, data: { upgradeCreditTakenMs: BigInt(0) } });
     if (next.status !== 'ACTIVE') {
       await this.billing.flag(tx, 'STATUS_MISMATCH', payment, {
         reason: 'extra days of an upgrade to give back',
@@ -577,13 +590,6 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
       include: { plan: { include: { translations: true } } },
     });
     await this.entitle(tx, saved, 'ACTIVE', 'REFUND_REVERSED', payment.id, { type: 'SYSTEM', id: null });
-  }
-
-  private noteTaken(tx: Tx, credit: UpgradeCredit, takenMs: number) {
-    return tx.payment.update({
-      where: { id: credit.payment.id },
-      data: { verificationFacts: { ...factsOf(credit.payment), upgradeTakenMs: takenMs } },
-    });
   }
 
   /** The new plan still runs the period that the upgrade started, with the extra days in it. */
@@ -779,8 +785,6 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
 }
 
 const TIERS = ['FREE', 'BASIC', 'STANDARD', 'CUSTOM', 'PREMIUM'] as const;
-
-const factsOf = (payment: Payment): Prisma.JsonObject => (payment.verificationFacts as Prisma.JsonObject | null) ?? {};
 
 /** The end of the running period without any extra days. */
 const plainEnd = (subscription: Subscription & { plan: SubscriptionPlan }): Date =>
