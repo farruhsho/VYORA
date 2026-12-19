@@ -733,24 +733,24 @@ describe('what the module refuses before an ad', () => {
     ).toBe('NOT_FOUND');
   });
 
-  it('rejects a proof for the session of another person and flags the account that sent it', async () => {
+  it('rejects a proof for the session of another person and flags the owner of the session', async () => {
     const person = await viewer(app);
-    const thief = await viewer(app);
+    const other = await viewer(app);
     const { episodes } = await title(1);
     const session = await httpChannel(app).start(person, episodes[0]!.id);
-    await httpChannel(app).prove(session, { userId: thief.user.id });
+    await httpChannel(app).prove(session, { userId: other.user.id });
     expect((await httpChannel(app).session(person, session.id)).unlock!.status).toBe('AD_REQUESTED');
-    // The owner of the session did nothing (BR-546).
-    expect(await app.prisma.riskFlag.findMany({ where: { userId: person.user.id } })).toEqual([]);
-    expect(await app.prisma.riskFlag.findMany({ where: { userId: thief.user.id } })).toMatchObject([
+    // Only the client of the owner received the session id; the user id beside it is free text of that client (BR-546).
+    expect(await app.prisma.riskFlag.findMany({ where: { userId: person.user.id } })).toMatchObject([
       {
         kind: 'AD_FRAUD',
         status: 'OPEN',
-        signals: { rule: 'ads.other_user', adSessionId: session.id, sessionUserId: person.user.id },
+        signals: { rule: 'ads.other_user', adSessionId: session.id, namedUserId: other.user.id },
       },
     ]);
+    expect(await app.prisma.riskFlag.findMany({ where: { userId: other.user.id } })).toEqual([]);
     expect(
-      (await app.securityEvents({ userId: thief.user.id, type: 'WEBHOOK_REJECTED' })).map(
+      (await app.securityEvents({ userId: person.user.id, type: 'WEBHOOK_REJECTED' })).map(
         ({ signals }) => (signals as { reason: string }).reason,
       ),
     ).toEqual(['OTHER_USER']);
