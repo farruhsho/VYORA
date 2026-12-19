@@ -22,6 +22,7 @@ final class PlayerItem {
     this.likeCount = 0,
     this.isLiked = false,
     this.isSaved = false,
+    this.freeEpisodeCount,
   });
 
   final String episodeId;
@@ -55,6 +56,9 @@ final class PlayerItem {
   final bool isLiked;
   final bool isSaved;
 
+  /// How many episodes of the series are free, as the server counts them; the locked panel names it (K-015).
+  final int? freeEpisodeCount;
+
   PlayerItem copyWith({bool? isOpen, int? likeCount, bool? isLiked, bool? isSaved, String? meta}) =>
       PlayerItem(
         episodeId: episodeId,
@@ -75,5 +79,6 @@ final class PlayerItem {
         likeCount: likeCount ?? this.likeCount,
         isLiked: isLiked ?? this.isLiked,
         isSaved: isSaved ?? this.isSaved,
+        freeEpisodeCount: freeEpisodeCount,
       );
 }

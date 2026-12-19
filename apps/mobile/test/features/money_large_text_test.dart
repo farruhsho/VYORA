@@ -184,7 +184,7 @@ void main() {
         ..answers.addAll({
           'GET /me': meJson(),
           'GET /feed': feedPageJson([feedItemJson(0, locked: true)]),
-          'GET /episodes/f0/access': adAccessJson('f0', coins: 12, price: 60, blockedBy: 'CONSENT_REQUIRED'),
+          'GET /episodes/f0/access': adAccessJson('f0', coins: 12, price: 60, consentRequired: true),
           'POST /playback/heartbeat': {'leaseExpiresAt': at(const Duration(minutes: 1))},
           'POST /feed/feedback': <String, Object?>{},
           'GET /ads/config': adConfigJson(),

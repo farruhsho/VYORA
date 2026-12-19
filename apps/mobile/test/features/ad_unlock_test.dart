@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:app_mobile/app/environment.dart';
 import 'package:app_mobile/app/providers.dart';
+import 'package:app_mobile/core/ads/admob_rewarded_ads.dart';
 import 'package:app_mobile/core/ads/rewarded_ads.dart';
 import 'package:app_mobile/core/api/json.dart';
 import 'package:app_mobile/features/unlock/ad_unlock.dart';
@@ -18,6 +19,7 @@ import 'package:intl/intl.dart';
 
 import '../support/app_harness.dart';
 import '../support/catalog_json.dart';
+import '../support/fake_admob_platform.dart';
 import '../support/fake_ads.dart';
 import '../support/fake_engine.dart';
 import '../support/money_json.dart';
@@ -130,6 +132,12 @@ void main() {
     expect(reports(), ['SHOWN', 'EARNED'], reason: 'reported in the order the SDK said them');
     final start = app.sent('POST /ads/rewarded/sessions').single;
     expect(start.body, contains('"episodeId":"f0"'));
+    expect(ads.consentRequired, isFalse, reason: 'what the offer of the server says');
+    expect(
+      (jsonDecode(start.body) as Map<String, Object?>).containsKey('adConsent'),
+      isFalse,
+      reason: 'no form applies here: no consent is reported, none is invented',
+    );
     expect(start.headers[ApiHeaders.idempotencyKey], isNotEmpty);
     final request = ads.requests.single;
     expect(
@@ -645,7 +653,7 @@ void main() {
     (tester) async {
       app = AppHarness(tester);
       serve();
-      app.answers['GET /episodes/f0/access'] = adAccessJson('f0', blockedBy: 'CONSENT_REQUIRED');
+      app.answers['GET /episodes/f0/access'] = adAccessJson('f0', consentRequired: true);
       ads.answer = AdConsent.nonPersonalized;
       int? startsBeforeConsent;
       ads.onConsent = () => startsBeforeConsent = app.sent('POST /ads/rewarded/sessions').length;
@@ -658,10 +666,111 @@ void main() {
       await app.settle();
       expect((ads.consentForms, startsBeforeConsent), (1, 0));
       expect(ads.requests.single.nonPersonalized, isTrue);
+      expect(
+        (jsonDecode(app.sent('POST /ads/rewarded/sessions').single.body)
+            as Map<String, Object?>)['adConsent'],
+        'NON_PERSONALIZED',
+      );
       expect(find.text(opened), findsOneWidget);
       await app.stop();
     },
   );
+
+  /// The body of the one start of an attempt.
+  Map<String, Object?> startBody() =>
+      jsonDecode(app.sent('POST /ads/rewarded/sessions').single.body) as Map<String, Object?>;
+
+  testWidgets('a form answered with consent to personal ads: the answer goes with the start (BR-1404)', (
+    tester,
+  ) async {
+    app = AppHarness(tester);
+    serve();
+    ads.answer = AdConsent.personalized;
+    await app.start(engines: engines, ads: ads);
+    await tapWatchAd(tester);
+    await tester.pump(AdUnlockController.pollEvery);
+    await app.settle();
+    expect(startBody()['adConsent'], 'PERSONALIZED');
+    expect(ads.requests.single.nonPersonalized, isFalse);
+    expect(find.text(opened), findsOneWidget);
+    await app.stop();
+  });
+
+  testWidgets('where the offer asks for consent and no form answer exists, the ad is non-personalised', (
+    tester,
+  ) async {
+    app = AppHarness(tester);
+    serve();
+    app.answers['GET /episodes/f0/access'] = adAccessJson('f0', consentRequired: true);
+    // A network that says no form applies: the offer of the server still decides.
+    ads.answer = AdConsent.notNeeded;
+    await app.start(engines: engines, ads: ads);
+    await tapWatchAd(tester);
+    await tester.pump(AdUnlockController.pollEvery);
+    await app.settle();
+    expect(ads.consentRequired, isTrue);
+    expect(startBody()['adConsent'], 'NON_PERSONALIZED');
+    expect(ads.requests.single.nonPersonalized, isTrue);
+    await app.stop();
+  });
+
+  group('through AdMob with its plugin faked', () {
+    late FakeAdMobPlatform platform;
+
+    /// Plays the ad that the fake plugin loaded to its end, as the network would.
+    Future<void> playLoadedAd(WidgetTester tester) async {
+      final ad = FakeAdMobAd();
+      platform.loaded(ad);
+      await app.settle();
+      ad.callbacks!
+        ..onShown()
+        ..onEarned()
+        ..onDismissed();
+      await app.settle();
+      await tester.pump(AdUnlockController.pollEvery);
+      await app.settle();
+    }
+
+    setUp(() => platform = FakeAdMobPlatform());
+
+    testWidgets(
+      'consent required by the offer, nothing stored by the form: NON_PERSONALIZED in the ad and the start',
+      (tester) async {
+        app = AppHarness(tester);
+        serve();
+        app.answers['GET /episodes/f0/access'] = adAccessJson('f0', consentRequired: true);
+        platform.tcfValues = const TcfValues();
+        await app.start(
+          engines: engines,
+          ads: AdMobRewardedAds(platform, platform: TargetPlatform.android),
+        );
+        await tapWatchAd(tester);
+        expect(startBody()['adConsent'], 'NON_PERSONALIZED');
+        expect(platform.loads.single.nonPersonalized, isTrue);
+        await playLoadedAd(tester);
+        expect(find.text(opened), findsOneWidget);
+        await app.stop();
+      },
+    );
+
+    testWidgets('no consent required and no form shown: personal ads, and no adConsent in the start', (
+      tester,
+    ) async {
+      app = AppHarness(tester);
+      serve();
+      platform.tcfValues = const TcfValues();
+      await app.start(
+        engines: engines,
+        ads: AdMobRewardedAds(platform, platform: TargetPlatform.android),
+      );
+      await tapWatchAd(tester);
+      expect(startBody().containsKey('adConsent'), isFalse);
+      expect(platform.loads.single.nonPersonalized, isFalse);
+      await playLoadedAd(tester);
+      expect(find.text(opened), findsOneWidget);
+      await app.stop();
+    });
+  });
 
   testWidgets('a consent form that cannot be answered stops before any attempt', (tester) async {
     app = AppHarness(tester);

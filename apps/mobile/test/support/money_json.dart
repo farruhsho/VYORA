@@ -18,6 +18,7 @@ JsonMap adAccessJson(
   int coins = 0,
   int used = 0,
   String? blockedBy,
+  bool consentRequired = false,
   DateTime? resetsAt,
 }) => {
   'episodeId': episodeId,
@@ -34,6 +35,7 @@ JsonMap adAccessJson(
         'duration': {'mode': 'PERIOD', 'hours': 72},
         'quota': quotaJson(used: used, resetsAt: resetsAt),
         'blockedBy': blockedBy,
+        'consentRequired': consentRequired,
         'retryAt': null,
       },
     ],

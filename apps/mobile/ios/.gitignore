@@ -32,3 +32,6 @@ Runner/GeneratedPluginRegistrant.*
 !default.mode2v3
 !default.pbxuser
 !default.perspectivev3
+
+# The AdMob app id of release builds (Flutter/Release.xcconfig).
+Flutter/AdMob.xcconfig

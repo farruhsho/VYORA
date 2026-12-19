@@ -16,7 +16,7 @@ JsonMap _coins({int price = 60}) => {
   'approximateMoney': {'amountMinor': 59, 'currency': 'EUR'},
 };
 
-JsonMap _ad({int used = 1, String? blockedBy, DateTime? retryAt}) => {
+JsonMap _ad({int used = 1, String? blockedBy, bool consentRequired = false, DateTime? retryAt}) => {
   'type': 'REWARDED_AD',
   'scope': 'EPISODE',
   'duration': {'mode': 'PERIOD', 'hours': 48},
@@ -28,6 +28,7 @@ JsonMap _ad({int used = 1, String? blockedBy, DateTime? retryAt}) => {
     'remainingThisWeek': null,
   },
   'blockedBy': blockedBy,
+  'consentRequired': consentRequired,
   'retryAt': retryAt == null ? null : encodeDateTime(retryAt),
 };
 
@@ -102,9 +103,16 @@ void main() {
     final ad = view({
       'status': 'LOCKED',
       'requiresAccount': false,
-      'offers': [_ad(blockedBy: 'CONSENT_REQUIRED')],
+      'offers': [_ad(consentRequired: true)],
     })!.ad!;
     expect((ad.blockedReason, ad.needsConsent), (null, true));
+    // An older server's way of saying it: no block, and no longer what decides the form.
+    final old = view({
+      'status': 'LOCKED',
+      'requiresAccount': false,
+      'offers': [_ad(blockedBy: 'CONSENT_REQUIRED')],
+    })!.ad!;
+    expect((old.blockedReason, old.needsConsent), (null, false));
     expect(
       view({
         'status': 'LOCKED',

@@ -41,6 +41,11 @@
                 <data android:scheme="https" android:host="${appLinkHost}"/>
             </intent-filter>
         </activity>
+        <!-- The AdMob app id. Debug and profile builds replace it with Google's sample id (src/debug, src/profile); a release
+             build takes ADMOB_APP_ID and, without one, leaves the ad SDK out of the start (app/build.gradle.kts). -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

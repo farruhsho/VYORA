@@ -166,16 +166,28 @@ final class AdUnlockController extends Notifier<AdUnlockState> {
       }
       final config = await api.wallet.getAdConfig();
       if (_isStale(run)) return;
-      // Consent comes first (BR-1404), also where the offer said so. Refusing personal ads only makes the request
-      // non-personalised.
-      final consent = await ads.consent();
+      // Whether the law asks for the consent form here is what the offer of the server says (BR-1404).
+      final consentRequired = _consentRequired(await ref.read(episodeAccessProvider(episodeId).future));
       if (_isStale(run)) return;
+      // Consent comes first. Refusing personal ads only makes the request non-personalised.
+      final consent = await ads.consent(consentRequired: consentRequired);
+      if (_isStale(run)) return;
+      // Only the answer of a form is sent, and the server records it as a consent; where no form applies, nothing is.
+      final adConsent = switch (consent) {
+        AdConsent.unavailable => null,
+        AdConsent.personalized => AdConsentAnswer.personalized,
+        AdConsent.nonPersonalized => AdConsentAnswer.nonPersonalized,
+        // Never said where a form is required; if it were, no consent is stored: non-personalised.
+        AdConsent.notNeeded => consentRequired ? AdConsentAnswer.nonPersonalized : null,
+      };
       if (consent == AdConsent.unavailable) return _end(AdUnlockProblem.consent);
       final key = _startKey ??= newUuid();
       final AdSessionCreated session;
       try {
         session = await api.wallet.createAdSession(
-          body: AdSessionRequestContentUnlock(episodeId: episodeId),
+          // The answer of the form just shown; the server records it and refuses a start without one where the law asks
+          // for a form (BR-1404).
+          body: AdSessionRequestContentUnlock(episodeId: episodeId, adConsent: adConsent),
           idempotencyKey: key,
         );
       } on ApiException catch (e) {
@@ -208,7 +220,7 @@ final class AdUnlockController extends Notifier<AdUnlockState> {
           adUnitId: unit,
           userId: session.ssv.userId,
           customData: session.ssv.customData,
-          nonPersonalized: config.nonPersonalizedOnly || consent == AdConsent.nonPersonalized,
+          nonPersonalized: config.nonPersonalizedOnly || adConsent == AdConsentAnswer.nonPersonalized,
         ),
         session.id,
         run,
@@ -225,6 +237,16 @@ final class AdUnlockController extends Notifier<AdUnlockState> {
       }
       await _end(AdUnlockProblem.adError);
     }
+  }
+
+  /// Whether the rewarded-ad offer of the server asks for the consent form first. An offer this app cannot read counts as
+  /// asking for it: a non-personalised ad, never a consent the person did not give.
+  static bool _consentRequired(AccessResult access) {
+    final offers = switch (access.decision) {
+      AccessDecisionLocked(:final offers) || AccessDecisionLockedPremium(:final offers) => offers,
+      _ => const <AccessOffer>[],
+    };
+    return offers.whereType<AccessOfferRewardedAd>().firstOrNull?.consentRequired ?? true;
   }
 
   /// "Cancel" while the ad loads: nothing is shown and nothing is counted.

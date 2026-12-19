@@ -40,6 +40,7 @@ PlayerItem feedPlayerItem(BuildContext context, FeedItem item) {
     likeCount: item.likeCount,
     isLiked: item.isLiked,
     isSaved: item.isFavorite,
+    freeEpisodeCount: item.freeEpisodeCount,
   );
 }
 
@@ -70,6 +71,8 @@ PlayerItem episodePlayerItem(
     imageAspect: aspectOf(picture),
     rating: ratingSign(series.rating),
     isAiGenerated: series.isAiGenerated,
+    likeCount: episode.likeCount,
+    isLiked: episode.isLiked,
     isSaved: isSaved,
   );
 }
