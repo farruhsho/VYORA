@@ -190,9 +190,17 @@ export const PremiumEntitlementSchema = z.object({
   /** Access only in ACTIVE and GRACE (BR-603). Cancelled = ACTIVE with `autoRenew` false. */
   state: EntitlementStateSchema,
   tier: PlanTierSchema,
+  /** The plan of this entitlement, to match it against /store/plans; null for promotions and gifts without a plan. */
+  planId: IdSchema.nullable(),
   planName: z.string().nullable(),
   /** Where it was bought; null for promotions and gifts from support. */
   store: BillingStoreSchema.nullable(),
+  /**
+   * The bank gateway of a web subscription: equals the `key` of a ProductPaymentOption, so the client preselects it when the
+   * viewer pays again in GRACE or ON_HOLD (another gateway cannot take over the subscription). Null for the stores, Stripe,
+   * promotions and gifts.
+   */
+  providerKey: z.string().max(48).nullable(),
   autoRenew: z.boolean(),
   isTrial: z.boolean(),
   startsAt: IsoDateTimeSchema,
@@ -262,7 +270,7 @@ export type PurchaseRefundResult = z.infer<typeof PurchaseRefundResultSchema>;
 // ---- web checkout ------------------------------------------------------------------------------
 
 const WEB_CHECKOUT_SHAPE = {
-  /** `key` of a payment option. Absent = the first one. */
+  /** `key` of a payment option. Absent = the gateway of the plan when paying it again in GRACE or ON_HOLD, otherwise the first one. */
   paymentOption: z.string().min(1).max(48).optional(),
   /** `version` of the ticked withdrawal text. Missing although needed: WITHDRAWAL_ACK_REQUIRED. */
   withdrawalTextVersion: z.string().min(1).max(16).optional(),

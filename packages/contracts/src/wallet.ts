@@ -407,8 +407,19 @@ export const AdEligibilityQuerySchema = z.discriminatedUnion('purpose', [
 ]);
 export type AdEligibilityQuery = z.infer<typeof AdEligibilityQuerySchema>;
 
+/**
+ * The answer of the ad network's consent form that the app showed just before (BR-1404). Required where the offer says
+ * `consentRequired`; NON_PERSONALIZED still allows a non-personalised ad.
+ */
+export const AdConsentAnswerSchema = z.enum(['PERSONALIZED', 'NON_PERSONALIZED']);
+export type AdConsentAnswer = z.infer<typeof AdConsentAnswerSchema>;
+
 export const AdSessionRequestSchema = z.discriminatedUnion('purpose', [
-  z.strictObject({ purpose: z.literal('COINS') }),
+  z.strictObject({
+    purpose: z.literal('COINS'),
+    /** See AdConsentAnswerSchema. */
+    adConsent: AdConsentAnswerSchema.optional(),
+  }),
   /**
    * The locked episode, or the episode of a film. The server decides how much the ad opens (the title's setting); a bundle
    * that contains the title is the only choice the client has.
@@ -417,6 +428,8 @@ export const AdSessionRequestSchema = z.discriminatedUnion('purpose', [
     purpose: z.literal('CONTENT_UNLOCK'),
     episodeId: IdSchema,
     bundleId: IdSchema.optional(),
+    /** See AdConsentAnswerSchema. */
+    adConsent: AdConsentAnswerSchema.optional(),
   }),
 ]);
 export type AdSessionRequest = z.infer<typeof AdSessionRequestSchema>;

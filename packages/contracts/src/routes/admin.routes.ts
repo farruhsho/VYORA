@@ -501,7 +501,7 @@ export const adminRoutes = defineRoutes('admin', {
     body: AdminUpdateSeriesRequestSchema,
     response: AdminSeriesDetailSchema,
     audited: true,
-    errors: ['INVALID_STATE'],
+    errors: ['INVALID_STATE', 'VERSION_CONFLICT'],
   },
   putSeriesTranslation: {
     method: 'PUT',
@@ -649,7 +649,7 @@ export const adminRoutes = defineRoutes('admin', {
     body: AdminUpdateEpisodeRequestSchema,
     response: AdminEpisodeDetailSchema,
     audited: true,
-    errors: ['SEQUENCE_LOCKED', 'UNIQUE_CONSTRAINT', 'INVALID_STATE'],
+    errors: ['SEQUENCE_LOCKED', 'UNIQUE_CONSTRAINT', 'INVALID_STATE', 'VERSION_CONFLICT'],
   },
   putEpisodeTranslation: {
     method: 'PUT',

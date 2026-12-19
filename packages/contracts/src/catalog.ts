@@ -266,6 +266,9 @@ export const EpisodeListItemSchema = EpisodeRefSchema.extend({
   publishedAt: IsoDateTimeSchema,
   access: EpisodeAccessStateSchema,
   progress: EpisodeProgressSchema.nullable(),
+  likeCount: z.int().min(0),
+  /** False for a guest. */
+  isLiked: z.boolean(),
 });
 export type EpisodeListItem = z.infer<typeof EpisodeListItemSchema>;
 
@@ -418,6 +421,8 @@ export const FeedItemSchema = z.object({
   isLiked: z.boolean(),
   isFavorite: z.boolean(),
   isFollowing: z.boolean(),
+  /** Episodes 1 to N of the series are free (BR-101..106): "Episodes 1-N are free" on a locked item. */
+  freeEpisodeCount: z.int().min(0),
 });
 export type FeedItem = z.infer<typeof FeedItemSchema>;
 

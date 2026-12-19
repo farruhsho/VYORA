@@ -63,7 +63,8 @@ export type AccessRewardQuota = z.infer<typeof AccessRewardQuotaSchema>;
  * LIMIT_DAILY           every unlock of today is used: disable the option until `quota.resetsAt`
  * LIMIT_WEEKLY, _TITLE  the optional limits per week and per title
  * ACCOUNT_NOT_ELIGIBLE  a rule of the owner, for example the age of the account or an unverified email
- * CONSENT_REQUIRED      show the consent dialog first (BR-1404)
+ * CONSENT_REQUIRED      not sent any more: the offer says `consentRequired` instead, so a real block is never hidden behind
+ *                       the consent (W2-6). Kept so that older clients still parse an answer
  * UNAVAILABLE           temporarily not possible. Fraud signals are never disclosed (BR-545)
  */
 export const AccessRewardBlockSchema = z.enum([
@@ -96,7 +97,13 @@ export const AccessOfferSchema = z.discriminatedUnion('type', [
     duration: AccessDurationSchema,
     /** Null for guests, who sign up first. */
     quota: AccessRewardQuotaSchema.nullable(),
+    /** A real block (limit, cooldown, running attempt, account rule). Null when the ad can start. */
     blockedBy: AccessRewardBlockSchema.nullable(),
+    /**
+     * True: show the consent form of the ad network before the ad (BR-1404) and send its answer as `adConsent` with the ad
+     * session. Independent of `blockedBy`.
+     */
+    consentRequired: z.boolean(),
     /** When a cooldown or a limit ends. */
     retryAt: IsoDateTimeSchema.nullable(),
   }),

@@ -136,6 +136,21 @@ describe('audit', () => {
       'audit.chain-broken',
       expect.objectContaining({ breaks: [{ seq: String(seq), problem: 'HASH_MISMATCH' }] }),
     );
+    // Through the AUDIT_CHAIN_CHECK port of AdminModule: the check is recorded for A31 and the owner is mailed (BR-858).
+    expect(
+      await app.prisma.auditLog.count({ where: { action: 'audit.chain.verify', entityType: 'audit_chain' } }),
+    ).toBeGreaterThan(0);
+    expect(
+      await app.prisma.emailOutbox.count({
+        where: {
+          userId: owner.user.id,
+          templateKey: 'owner.security-alert',
+          params: { path: ['kind'], equals: 'AUDIT_CHAIN_BROKEN' },
+        },
+      }),
+    ).toBe(1);
+    // The mail is sent by another test's queue run otherwise.
+    await app.prisma.$executeRaw`DELETE FROM pgboss.job WHERE name = 'mail.send'`;
     await change(action);
     expect((await app.get(AuditChainService).verify()).breaks).toEqual([]);
   });
@@ -242,6 +257,8 @@ describe('jobs and events', () => {
   });
 
   it('runs a job that starts later when its time has come', async () => {
+    // Mails queued by earlier tests (owner alerts of role changes, BR-858) are not part of this test.
+    await app.prisma.$executeRaw`DELETE FROM pgboss.job WHERE name = 'mail.send'`;
     const emailId = crypto.randomUUID();
     await app
       .get(JobsService)

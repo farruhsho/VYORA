@@ -36,10 +36,17 @@ test('a used-up limit keeps the ad offer visible, with the reason and the reset 
     duration: { mode: 'PERIOD', hours: 72 },
     quota,
     blockedBy: 'LIMIT_DAILY',
+    consentRequired: true,
     retryAt: quota.resetsAt,
   };
-  assert.equal(c.AccessOfferSchema.parse(offer).quota.remainingToday, 0);
+  // The consent is its own field, so the limit is not hidden behind it (W2-6).
+  const parsed = c.AccessOfferSchema.parse(offer);
+  assert.equal(parsed.quota.remainingToday, 0);
+  assert.equal(parsed.blockedBy, 'LIMIT_DAILY');
+  assert.equal(parsed.consentRequired, true);
   assert.ok(!c.AccessOfferSchema.safeParse({ ...offer, blockedBy: 'RISK_SCORE' }).success);
+  const { consentRequired: _omitted, ...withoutConsent } = offer;
+  assert.ok(!c.AccessOfferSchema.safeParse(withoutConsent).success);
 });
 
 test('the client can ask for an ad but has no route that unlocks or credits', () => {
@@ -56,6 +63,14 @@ test('the client can ask for an ad but has no route that unlocks or credits', ()
   // The scope, the limit and the duration are decided by the server.
   for (const field of ['scope', 'dailyLimit', 'durationHours'])
     assert.ok(!c.AdSessionRequestSchema.safeParse({ ...request, [field]: 1 }).success, field);
+});
+
+test('an ad session carries the answer of the consent form, never anything else', () => {
+  for (const request of [{ purpose: 'CONTENT_UNLOCK', episodeId: ID }, { purpose: 'COINS' }]) {
+    for (const adConsent of ['PERSONALIZED', 'NON_PERSONALIZED'])
+      assert.ok(c.AdSessionRequestSchema.safeParse({ ...request, adConsent }).success, adConsent);
+    assert.ok(!c.AdSessionRequestSchema.safeParse({ ...request, adConsent: 'YES' }).success);
+  }
 });
 
 test('reward policy: the duration fits its mode and the limit has bounds', () => {

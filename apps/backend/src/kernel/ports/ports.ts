@@ -72,6 +72,40 @@ export interface AnalyticsTrackerPort {
   ): Promise<void>;
 }
 
+/**
+ * Provided by AdminModule (AuditLogService): the nightly `audit.verify-chain` job checks the chain through it, so the check
+ * is recorded for A31 and a break alerts every owner (BR-857, BR-858). Without it the job only verifies and raises the
+ * metrics alarm.
+ */
+export const AUDIT_CHAIN_CHECK = Symbol('AUDIT_CHAIN_CHECK');
+export interface AuditChainCheckPort {
+  /** Runs one check and records it. Resolves to null when another check is running. */
+  check(): Promise<unknown>;
+}
+
+/** What happened, for the owners (BR-858). The same names as the mail templates of AdminModule's OwnerAlerts. */
+export type OwnerSecurityAlertKind =
+  | 'CREDENTIALS_SET'
+  | 'CREDENTIALS_REMOVED'
+  | 'SWITCH_ON'
+  | 'SWITCH_OFF'
+  | 'PROVIDER_CHANGED'
+  | 'ROLES_CHANGED'
+  | 'SECOND_FACTOR_RESET'
+  | 'AUDIT_CHAIN_BROKEN';
+
+/**
+ * Provided by AdminModule (OwnerAlerts): immediate alerts to every owner (BR-858) for modules below layer 9, which cannot
+ * import AdminModule: billing (provider and route changes), users (role changes), auth (second factor reset) and ads
+ * (network and placement switches). Call it inside the transaction of the change: it queues one mail per owner in the
+ * outbox, so a change that is rolled back sends nothing. Absent when AdminModule is not mounted: then no mail is queued.
+ */
+export const OWNER_ALERTS = Symbol('OWNER_ALERTS');
+export interface OwnerAlertsPort {
+  /** `subject`: names and keys only, never a value, a secret or a link. */
+  security(tx: Tx, kind: OwnerSecurityAlertKind, subject: string): Promise<void>;
+}
+
 @Injectable()
 export class PortsService {
   private readonly logger = new Logger(PortsService.name);

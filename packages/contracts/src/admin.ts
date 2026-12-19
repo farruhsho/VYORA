@@ -656,6 +656,8 @@ export const AdminSeriesDetailSchema = AdminSeriesListItemSchema.extend({
   publishedAt: IsoDateTimeSchema.nullable(),
   firstPublishedAt: IsoDateTimeSchema.nullable(),
   createdAt: IsoDateTimeSchema,
+  /** Raised by every save of the edit form (PATCH); translations, access, publication and licences leave it alone (K-011). The edit form sends it back as `expectedVersion`. */
+  version: z.int().min(0),
 });
 export type AdminSeriesDetail = z.infer<typeof AdminSeriesDetailSchema>;
 
@@ -693,6 +695,8 @@ export const AdminCreateSeriesRequestSchema = z.strictObject({
 export type AdminCreateSeriesRequest = z.infer<typeof AdminCreateSeriesRequestSchema>;
 
 export const AdminUpdateSeriesRequestSchema = z.strictObject({
+  /** `version` of the detail the form was loaded from. Another save in between gives VERSION_CONFLICT (K-011). */
+  expectedVersion: z.int().min(0),
   contentType: ContentTypeSchema.optional(),
   rating: ContentRatingSchema.optional(),
   isAiGenerated: z.boolean().optional(),
@@ -915,6 +919,8 @@ export const AdminEpisodeDetailSchema = AdminEpisodeListItemSchema.extend({
   unpublishedAt: IsoDateTimeSchema.nullable(),
   removedAt: IsoDateTimeSchema.nullable(),
   createdAt: IsoDateTimeSchema,
+  /** Raised by every save of the edit form (PATCH); translations, access, publication and licences leave it alone (K-011). The edit form sends it back as `expectedVersion`. */
+  version: z.int().min(0),
 });
 export type AdminEpisodeDetail = z.infer<typeof AdminEpisodeDetailSchema>;
 
@@ -935,6 +941,8 @@ export const AdminCreateEpisodeRequestSchema = z.strictObject({
 export type AdminCreateEpisodeRequest = z.infer<typeof AdminCreateEpisodeRequestSchema>;
 
 export const AdminUpdateEpisodeRequestSchema = z.strictObject({
+  /** `version` of the detail the form was loaded from. Another save in between gives VERSION_CONFLICT (K-011). */
+  expectedVersion: z.int().min(0),
   /** Numbers are fixed after publication (SEQUENCE_LOCKED, BR-100). */
   seasonNumber: SeasonNumberSchema.optional(),
   episodeNumber: EpisodeNumberSchema.optional(),

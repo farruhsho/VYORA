@@ -613,6 +613,10 @@ ALTER TABLE subscriptions ADD CONSTRAINT ck_subscriptions_gateway CHECK (
   AND (renewal_amount_minor IS NULL OR renewal_amount_minor > 0) AND (renewal_currency IS NULL OR app_is_currency(renewal_currency))
   AND (period_value_minor IS NULL OR (period_value_minor >= 0 AND renewal_currency IS NOT NULL))
   AND (next_plan_id IS NULL OR (next_plan_id <> plan_id AND auto_renew)));
+-- the credit of the last upgrade (BR-613): whole days and the time taken over from the older period, never negative
+ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS ck_subscriptions_upgrade_credit;
+ALTER TABLE subscriptions ADD CONSTRAINT ck_subscriptions_upgrade_credit CHECK (
+  upgrade_credit_days >= 0 AND upgrade_credit_taken_ms >= 0);
 
 -- 4.4 finance ---------------------------------------------------------------------
 ALTER TABLE finance_imports DROP CONSTRAINT IF EXISTS ck_finance_imports_values;
@@ -677,6 +681,9 @@ CREATE INDEX IF NOT EXISTS ix_rewarded_unlocks_live_p ON rewarded_unlocks (user_
 CREATE INDEX IF NOT EXISTS ix_rewarded_unlocks_expiry_p ON rewarded_unlocks (expires_at)
   WHERE status IN ('PENDING', 'AD_REQUESTED', 'AD_SHOWN', 'VERIFICATION_PENDING');                                                 -- expiry job
 CREATE INDEX IF NOT EXISTS ix_daily_reward_counters_full_p ON daily_reward_counters (reward_day) WHERE used >= daily_limit;        -- "reached the limit"
+-- the hourly rollup reads the unlocks of a time range (W1-X finding 8). unlocked_at is set by a later update, so the rows are
+-- not in its order on disk and a BRIN index would not fit; episode_unlocks and watch_history have BRIN indexes in schema.prisma
+CREATE INDEX IF NOT EXISTS ix_rewarded_unlocks_unlocked_at_p ON rewarded_unlocks (unlocked_at) WHERE unlocked_at IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_subscription_plans_free ON subscription_plans (plan_group) WHERE tier = 'FREE' AND is_active;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_integration_credentials_active ON integration_credentials (integration_key, name, is_test_mode)
