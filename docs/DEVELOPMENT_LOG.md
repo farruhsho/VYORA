@@ -54,3 +54,15 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **Not done:** VERSION_CONFLICT (K-011), handlers of `rights.expire`, `rights.warn` and `analytics.rollup` (K-010, S-7), `scripts/check-routes.mjs` (plan section 2), the contract fields of K-015, a walk of the Android app on a device.
 - **Files:** `apps/backend/**`, `apps/web/**`, `apps/mobile/**`, `apps/backend/prisma/migrations/0006_wave1_integration`, `docs/{TEST_RESULTS,PROGRESS,BLOCKERS,KNOWN_ISSUES,TASKS,DEVELOPMENT_LOG}.md`, `docs/progress/wave-1/`, `PROJECT_STATUS.md`, `NEXT_STEPS.md`.
 - **Tests:** see `docs/TEST_RESULTS.md`, 2026-12-18.
+
+## 2026-12-19/20: integration of wave 2 (integrator, second account)
+
+- **Start:** branch `wave2-integration` from the WIP commit `df26512` (worktree branch `claude/finish-work-other-account-28362c`). Not pushed, not merged.
+- **Environment repaired:** `node_modules` was stale (workspace links and 9 backend packages missing), so `npm ci`. `.dev/pg` was an old cluster with the role `vyora`; it was moved to `.dev/pg-vyora-role-2026-12-19` and the cluster with the role `app` from the old worktree took its place. `apps/backend/.env` now points at `app` (old file kept as `.dev/backend.env.vyora-role-2026-12-19.bak`).
+- **Baseline of the WIP:** typecheck clean, web 434/434, mobile 208/208, backend 821/850. All 29 failures came from the BR-540 rule `ads.no_device` (an app attempt without a device is refused) while the test sessions had no device.
+- **Workflow `dastovia-wave2-integration` (`wf_e145e189-248`):** a shared stage (migration `0007_wave2_integration`, contract, kernel ports `AUDIT_CHAIN_CHECK` and `OWNER_ALERTS`, Dart client), then five areas (backend money, backend admin and billing, backend catalog, web, Android), each built, reviewed adversarially and fixed. 16 agents.
+- **Change requests applied:** W2-1 (coinUnlocksOf), W2-2 (flagInTx, findActive, accountsOnDevice, offerGate, WalletStore.lock), W2-3 (upgrade credit columns, checkout texts), W2-4 CR1-CR6, CR8-CR10 (CR7 partly, K-020), W2-5 (audit chain port, owner alerts for ads, billing, MFA reset and role changes, staff namespaces, 44 px targets), W2-6 (adConsent, consentRequired, getAdConfig, google_mobile_ads with UMP and SSV). Wave 1 leftovers: K-011, K-015, S-7 saves, rollup indexes. `check-routes --wave 2` already ran in CI.
+- **Integrator fixes:** content importer sends `expectedVersion`; role changes alert the owners; kernel tests ignore owner mails of earlier tests; contract comments on `version` and `paymentOption`.
+- **Not done:** U-01 store SKUs (not scheduled), the real-API money walk and an emulator run with Google test ads (K-021), see KNOWN_ISSUES K-017 to K-024.
+- **Tests (2026-12-20):** typecheck and lint clean; backend 868/868 (70 suites); web vitest 453/453 in reruns (one timing failure under load, K-022); contracts 44/44; mobile analyze clean, flutter test 232/232, `tool/generate.mjs --check` current; `check-routes --self-test` and `--wave 2` ok; `db:check` and `db:verify` ok.
+

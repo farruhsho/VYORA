@@ -28,7 +28,7 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 - [x] Catalog: series, episodes, categories, languages, search (W1-2, W1-4)
 - [x] Media: upload, FFmpeg HLS packaging, storage adapter, signed playback tokens (W1-1; R2 and ClamAV not tested against the real services)
 - [x] Viewer: feed, player, series page, history/progress, favorites/likes (W1-3 to W1-5)
-- [~] Entitlement engine and episode unlocks: decision, free and locked episodes done (W1-3); unlocks by coins, ads and plans come with wave 2
+- [x] Entitlement engine and episode unlocks: decision, free and locked episodes (W1-3); unlocks by coins, rewarded ads and plans (wave 2, integrated 2026-12-20; real-API walk pending, K-021)
 - [ ] Wallet and immutable ledger, coin packs, daily bonus, tasks, rewarded-ad verification
 - [ ] Premium subscriptions and payment webhooks (Stripe / Google Play / Apple), refunds
 

@@ -1,9 +1,12 @@
 # DASTOVIA — Project status
 
-_Last updated: 2026-12-18 05:40 (integrator of wave 1)._
+_Last updated: 2026-12-20 (integrator of wave 2)._
 
 ## Current milestone
 
+**Wave 2, money (P2), is integrated on branch `wave2-integration` (not pushed yet).** Wallet, rewarded ads with the 15-a-day limit, billing and plans, owner control, web money screens and the Android ad flow work together; every suite is green (backend 868, web 453, mobile 232). What is left is the real-API money walk and the emulator run (K-021). Details: docs/DEVELOPMENT_LOG.md, 2026-12-19/20.
+
+Earlier: 
 **Wave 1, the viewer journey (P1), is integrated.** In real Chrome against the built API and a seeded database a stranger finds a photoreal demo title, watches it from the protected HLS stream, sees why a locked episode is locked, registers, keeps what he watched and continues on a second device. Short version: [docs/PROGRESS.md](docs/PROGRESS.md); every check: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md); screens: `docs/progress/wave-1/`. Next: the leftovers of the integrator, then wave 2 (money). The plan is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Done
@@ -18,18 +21,18 @@ _Last updated: 2026-12-18 05:40 (integrator of wave 1)._
 
 ## In flight
 
-- **Integrator leftovers of wave 1:** `scripts/check-routes.mjs` (plan section 2), `analytics.rollup` per title (S-7), handlers of `rights.expire` and `rights.warn`, VERSION_CONFLICT. Open defects: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) K-010 to K-016.
+- **Integrator leftovers of wave 1:** done 2026-12-20 (check-routes in CI, rollup with saves, rights handlers, VERSION_CONFLICT, K-015 fields). Open defects: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 - **Series «РАНГ: ПЕПЕЛ»: PAUSED by the founder on 2026-12-18 about 21:00** ("work on the platform, stop the video generation, don't spend tokens on it"). Do not start any shoot, dub, reference or benchmark job until he says so. State at the pause: episode 1 cut 2 (Russian, the one to show) in `e01/cuts/cut2.mp4` and `cut2_720p.mp4`, sent to the founder; English version `e01/final/rang-pepel_e01_en.mp4` (its lip sync was being redone when the run was stopped, work in `e01/work/dub/en`); Spanish only a draft; episodes 2 and 3 have pre-production audio only (scripts and shots ready, continuity fixed, nothing filmed). Run `wf_96a4983f-c51` was stopped; no GPU process is left; the GPU lock was renamed to `GPU_LOCK.stale-2026-12-18.txt`.
 - **Continuity of episodes 2 and 3** (D-034): applied and verified in commit `f072404` (Jorn's passport follows his picture, Gold rank insignia, four-leaf brooch, closed lips before lip sync, supporting cast with ages, qc.py for Jorn and Ida; e01 untouched; lab files keep `.bak-2026-12-18` copies). Follow-ups of the review done and verified: the insignia is on the left sleeve (garments follow the person's own side, as Mira's brooch), the e03 s12b brooch line, the Bible text, and a stricter check (a shot episode may keep an older passport only for Jorn and Ida).
 - **Brief 7 after the series:** the 40 character-reference jobs and benchmark arm A wait for the GPU. A free local text model (llama.cpp + Qwen3.5 9B or 4B GGUF) and the open-model arm B-local wait for disk space: C: has about 10 to 12 GB free while the shoot writes.
 
-- **Wave 2, money** plus **W1-X**: all seven packages are built and reviewed and saved as WIP commit `e9882fc`; W2-2 and W2-3 report done, the others wait for the integrator's change requests (contract, schema, Playwright config, the google_mobile_ads dependency). The integration was cut twice by the usage limit and was resumed on 2026-12-18 20:40 in the same run `wf_e859b13f-8e3` (the packages replay from cache). Disk: 2026-12-18 20:30 C: had 5.7 GB free; old temporary builds and test databases of finished steps and the npm and pip caches were removed, 21 GB free after.
+- **Wave 2, money** plus **W1-X**: integrated 2026-12-20 on branch `wave2-integration` (commits `dad9df4` to the docs commit). Waits for the founder's go to push and merge to `main`. Next: the real-API money walk and the Android emulator run with Google test ads (K-021).
 
 **If this account stops too:** relaunch the scripts from `.claude/workflows/` with the arguments kept in `.dev/resume/` and a resume note. Every agent first checks what already exists. What blocks work now: [docs/BLOCKERS.md](docs/BLOCKERS.md).
 
 ## Not started
 
-Waves 2 to 5: wallet, ads, payments, owner panel, finance, AI studio, marketing, release.
+Waves 3 to 5: finance reports, AI studio, marketing, release.
 
 ## Blockers and external dependencies
 
