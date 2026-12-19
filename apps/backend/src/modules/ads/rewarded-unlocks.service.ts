@@ -29,9 +29,11 @@ import { AccessService } from '../access/access.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { AccountsService } from '../auth/accounts.service';
 import type { AccountView } from '../auth/auth.types';
+import { DevicesService } from '../auth/devices.service';
 import { CatalogReadService } from '../catalog/catalog-read.service';
 import { RiskService } from '../security/risk.service';
 import type { RiskFlagInput, RiskScore } from '../security/security.types';
+import { ConsentsService } from '../users/consents.service';
 import { UsersService } from '../users/users.service';
 import type { ViewerContext } from '../users/users.types';
 import { WalletService } from '../wallet/wallet.service';
@@ -128,12 +130,6 @@ type DeviceStage = 'START' | 'COMPLETION';
  */
 @Injectable()
 export class RewardedUnlocksService {
-  /**
-   * Transactions of this class that hold the counter lock while they ask the resolver, with what its REWARDED_AD offer
-   * may say: the gate read before the lock, or null when only the decision counts (see `resolveLocked`).
-   */
-  private readonly underLock = new WeakMap<Tx, OfferGate | null>();
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
@@ -153,6 +149,8 @@ export class RewardedUnlocksService {
     private readonly countries: RewardCountries,
     private readonly wallet: WalletService,
     private readonly plans: AdFreePlans,
+    private readonly consents: ConsentsService,
+    private readonly devices: DevicesService,
   ) {}
 
   // ---- offer -----------------------------------------------------------------------------------
@@ -167,19 +165,14 @@ export class RewardedUnlocksService {
     if (await this.isDayWithoutAds(countryCode, at, tx)) return { isOpen: false, reason: 'DAY_WITHOUT_ADS' };
     const network = await this.providers.forUnlock(platform, { isTest, ...(tx ? { tx } : {}) });
     if ('reason' in network) return { isOpen: false, reason: network.reason };
-    const subject = { countryCode };
-    if (!(await this.settings.flag('ads', subject)) || !(await this.settings.flag('rewarded_unlocks', subject))) {
+    // With `tx` the switches are read through it, so a caller under a lock sees them as its transaction does.
+    const subject = { countryCode, platform };
+    const flag = (key: 'ads' | 'rewarded_unlocks') =>
+      tx ? this.settings.flagInTx(tx, key, subject) : this.settings.flag(key, subject);
+    if (!(await flag('ads')) || !(await flag('rewarded_unlocks'))) {
       return { isOpen: false, reason: 'EMERGENCY_STOP' };
     }
     return { isOpen: true, network, policy, isConsentRequired: isConsentRequired(countryCode) };
-  }
-
-  /**
-   * For `AdOffers`: the gate that a transaction of this class read before it took the counter lock, null when it needs no
-   * offer, undefined for any other transaction.
-   */
-  lockedGate(tx: Tx): OfferGate | null | undefined {
-    return this.underLock.get(tx);
   }
 
   /** BR-513, for every ad and whatever the rules of rewarded unlocks say: the local calendar day of the country counts. */
@@ -243,7 +236,9 @@ export class RewardedUnlocksService {
       }
       throw new AppError('AD_NOT_ELIGIBLE');
     }
-    if (gate.isConsentRequired) throw new AppError('AD_NOT_ELIGIBLE');
+    // Where a consent form applies the app shows it first and sends its answer (BR-1404). Without an answer no ad;
+    // NON_PERSONALIZED still gets one, served non-personalised by the app.
+    if (gate.isConsentRequired && cmd.adConsent === null) throw new AppError('AD_NOT_ELIGIBLE');
     if (await this.plans.refusesRewarded(user.userId, at)) throw new AppError('AD_NOT_ELIGIBLE');
     const risk = await this.risk.score({
       userId: user.userId,
@@ -364,6 +359,16 @@ export class RewardedUnlocksService {
         data: { status: 'AD_REQUESTED', adRequestedAt: now },
       });
       await this.adEvent(tx, session, 'AD_REQUESTED', 'SERVER', now);
+      // The answer of the form, kept as a choice of the person (NFR-PRIV-02). `ad_sessions` has no column for it; the
+      // newest PERSONALIZED_ADS record is what the next answers about personalised ads read. Only where the form applies:
+      // elsewhere the app shows none, and its PERSONALIZED only means that nothing was asked.
+      if (gate.isConsentRequired && cmd.adConsent !== null) {
+        await this.consents.append(
+          tx,
+          { userId: user.userId },
+          { source: 'CMP', consents: [{ purpose: 'PERSONALIZED_ADS', granted: cmd.adConsent === 'PERSONALIZED' }] },
+        );
+      }
       return { sessionId: session.id };
     }, LOCKED_TX);
 
@@ -916,14 +921,10 @@ export class RewardedUnlocksService {
   /**
    * The resolver under the counter lock. Its REWARDED_AD offer answers from `gate`, read before the lock, and reads
    * nothing itself: the caller checks the limits of the person, and a holder of the lock must not wait for the pool.
+   * Null: only the decision counts, no ad offer is made.
    */
-  private async resolveLocked(tx: Tx, viewer: ViewerContext, episodeId: string, gate: OfferGate | null) {
-    this.underLock.set(tx, gate);
-    try {
-      return await this.access.resolve(viewer, episodeId, { tx });
-    } finally {
-      this.underLock.delete(tx);
-    }
+  private resolveLocked(tx: Tx, viewer: ViewerContext, episodeId: string, gate: OfferGate | null) {
+    return this.access.resolve(viewer, episodeId, { tx, offerGate: gate });
   }
 
   /**
@@ -1013,14 +1014,12 @@ export class RewardedUnlocksService {
     return null;
   }
 
-  /** Accounts that used rewarded ads on the device in the last 30 days, this one included (a signal of BR-541). */
+  /**
+   * Accounts used on the device in the last 30 days, this one included, whether or not they watched ads (a signal of
+   * BR-541: more than 3 adds points to the risk).
+   */
   private async accountsOnDevice(userId: string, deviceId: string, at: Date): Promise<number> {
-    const others = await this.prisma.adSession.findMany({
-      where: { deviceId, createdAt: { gte: addMs(at, -EARNER_DAYS * DAY) }, userId: { not: userId } },
-      distinct: ['userId'],
-      select: { userId: true },
-    });
-    return others.length + 1;
+    return (await this.devices.accountsOnDevice(this.prisma, deviceId, addMs(at, -EARNER_DAYS * DAY), userId)) + 1;
   }
 
   /** Reward days in a row, ending yesterday, on which the whole limit was used (BR-541). */

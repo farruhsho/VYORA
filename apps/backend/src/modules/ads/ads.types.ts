@@ -1,5 +1,6 @@
 import type {
   AdNetwork,
+  AdSessionConsent,
   AdVerificationMethod,
   ClientPlatform,
   UnlockDurationMode,
@@ -18,6 +19,8 @@ export interface StartRewardedUnlock {
   deviceId: string | null;
   /** Of the request: it decides whether an offer exists here at all (BR-217). */
   countryCode: string | null;
+  /** The answer of the consent form of the network, shown just before (BR-1404); null when the app sent none. */
+  adConsent: AdSessionConsent | null;
   idempotency: IdempotencyContext;
 }
 

@@ -207,6 +207,28 @@ describe('settings', () => {
     expect(share).toBeGreaterThan(0.2);
     expect(share).toBeLessThan(0.4);
   });
+  it('reads a flag and its rules through the transaction of the caller, uncached', async () => {
+    const key = 'viewer_mfa';
+    const settings = app.get(SettingsService);
+    await app.prisma.featureFlag.update({ where: { key }, data: { enabled: true, rules: {} } });
+    await settings.forgetFlags();
+    expect(await settings.flag(key)).toBe(true);
+    await app.asSystem(() =>
+      app.prisma.inTransaction(async (tx) => {
+        await tx.featureFlag.update({
+          where: { key },
+          data: { rules: { countries: ['KG'], platforms: ['ANDROID'] } },
+        });
+        // What the transaction wrote, before the commit: the cache of 10 seconds still says yes for everybody.
+        expect(await settings.flagInTx(tx, key, { countryCode: 'KG', platform: 'ANDROID' })).toBe(true);
+        expect(await settings.flagInTx(tx, key, { countryCode: 'DE', platform: 'ANDROID' })).toBe(false);
+        expect(await settings.flagInTx(tx, key, { countryCode: 'KG', platform: 'IOS' })).toBe(false);
+        expect(await settings.flag(key)).toBe(true);
+      }),
+    );
+    await app.prisma.featureFlag.update({ where: { key }, data: { enabled: false, rules: {} } });
+    await settings.forgetFlags();
+  });
 });
 
 describe('jobs and events', () => {

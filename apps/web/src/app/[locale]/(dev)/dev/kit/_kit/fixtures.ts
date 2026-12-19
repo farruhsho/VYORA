@@ -87,6 +87,7 @@ const offers = (blocked: boolean): Locked['offers'] => [
       remainingThisWeek: null,
     },
     blockedBy: blocked ? 'LIMIT_DAILY' : null,
+    consentRequired: false,
     retryAt: null,
   },
   { type: 'PREMIUM', fromTier: 'STANDARD' },

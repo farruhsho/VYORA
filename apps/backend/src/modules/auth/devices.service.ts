@@ -55,6 +55,17 @@ export class DevicesService {
     return (await this.prisma.deviceAccountLink.count({ where: { deviceId, userId } })) > 0;
   }
 
+  /**
+   * Accounts used on the device since `since`: distinct links whose `last_seen_at` is not older (a signal of BR-541).
+   * `exceptUserId` leaves one account out, for a caller that counts it itself.
+   */
+  accountsOnDevice(db: Tx, deviceId: string, since: Date, exceptUserId?: string): Promise<number> {
+    // One link per device and account (a unique key), so the rows are the distinct accounts.
+    return db.deviceAccountLink.count({
+      where: { deviceId, lastSeenAt: { gte: since }, ...(exceptUserId ? { userId: { not: exceptUserId } } : {}) },
+    });
+  }
+
   async setRisk(tx: Tx, deviceId: string, score: number, rewardsBlockedUntil: Date | null): Promise<void> {
     await tx.device.update({ where: { id: deviceId }, data: { riskScore: score, rewardsBlockedUntil } });
   }

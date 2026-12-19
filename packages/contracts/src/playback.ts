@@ -63,7 +63,6 @@ export type AccessRewardQuota = z.infer<typeof AccessRewardQuotaSchema>;
  * LIMIT_DAILY           every unlock of today is used: disable the option until `quota.resetsAt`
  * LIMIT_WEEKLY, _TITLE  the optional limits per week and per title
  * ACCOUNT_NOT_ELIGIBLE  a rule of the owner, for example the age of the account or an unverified email
- * CONSENT_REQUIRED      show the consent dialog first (BR-1404)
  * UNAVAILABLE           temporarily not possible. Fraud signals are never disclosed (BR-545)
  */
 export const AccessRewardBlockSchema = z.enum([
@@ -72,7 +71,6 @@ export const AccessRewardBlockSchema = z.enum([
   'LIMIT_TITLE',
   'COOLDOWN',
   'ATTEMPT_IN_PROGRESS',
-  'CONSENT_REQUIRED',
   'ACCOUNT_NOT_ELIGIBLE',
   'UNAVAILABLE',
 ]);
@@ -96,7 +94,13 @@ export const AccessOfferSchema = z.discriminatedUnion('type', [
     duration: AccessDurationSchema,
     /** Null for guests, who sign up first. */
     quota: AccessRewardQuotaSchema.nullable(),
+    /** A real block only; a consent form to answer first is `consentRequired`, which blocks nothing. */
     blockedBy: AccessRewardBlockSchema.nullable(),
+    /**
+     * The consent form of the ad network comes first here (BR-1404). Not a block: the tap shows the form, and its answer
+     * goes with the ad session as `adConsent`.
+     */
+    consentRequired: z.boolean(),
     /** When a cooldown or a limit ends. */
     retryAt: IsoDateTimeSchema.nullable(),
   }),

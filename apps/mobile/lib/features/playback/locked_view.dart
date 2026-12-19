@@ -78,7 +78,8 @@ AppLockedView _withOffers(
             },
             isPermanent: ad.duration is AccessDurationPermanent,
             blockedReason: _blockedReason(ad, l10n, now ?? DateTime.now()),
-            needsConsent: ad.blockedBy == AccessRewardBlock.consentRequired,
+            // Not a block: the tap shows the consent form before the ad (BR-1404).
+            needsConsent: ad.consentRequired,
           ),
     hasPlans: offers.any((offer) => offer is AccessOfferPremium),
     isWalletFrozen: result.isWalletFrozen,
@@ -101,8 +102,6 @@ String? _blockedReason(AccessOfferRewardedAd ad, AppLocalizations l10n, DateTime
     AccessRewardBlock.limitWeekly || AccessRewardBlock.limitTitle => l10n.adBlockedLimit,
     AccessRewardBlock.cooldown when minutes != null && minutes > 0 => l10n.adBlockedMinutes(minutes),
     AccessRewardBlock.attemptInProgress => l10n.adBlockedRunning,
-    // Not a block: the tap shows the consent form before the ad (BR-1404).
-    AccessRewardBlock.consentRequired => null,
     _ => l10n.adBlockedNow,
   };
 }

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { TestApp, type SignedIn } from '../../../test/harness';
-import { DAY, HOUR } from '../../kernel/util/time';
+import { CryptoService } from '../../kernel/crypto/crypto.service';
+import { DAY, HOUR, addMs } from '../../kernel/util/time';
+import { DevicesService } from '../auth/devices.service';
 import { makeTitle } from '../access/titles.fixture-spec';
 import { AdsModule } from './ads.module';
 import { COUNTRY, enableAdmob, httpChannel, withTestKeys } from './ads.fixture-spec';
@@ -197,5 +199,32 @@ describe('the cap of a device when the proof arrives', () => {
     expect(await app.prisma.riskFlag.findMany({ where: { deviceId: attempt.deviceId! } })).toMatchObject([
       { kind: 'AD_FRAUD', signals: { rule: 'ads.device_daily_cap', stage: 'COMPLETION', credited: 4, inFlight: 0, cap: 4 } },
     ]);
+  });
+  it('counts every account used on the device in 30 days as a risk signal, not only those that watched ads (BR-541)', async () => {
+    const installId = randomUUID();
+    const [episode] = await lockedEpisodes(1);
+    const people: SignedIn[] = [];
+    for (let i = 0; i < 4; i++) people.push(await onDevice(installId));
+    const devices = app.get(DevicesService);
+    const device = await app.asSystem(() =>
+      devices.touch(app.get(CryptoService).sha256Hex(installId), { platform: 'ANDROID', appVersion: null }),
+    );
+    await app.asSystem(() =>
+      app.prisma.inTransaction(async (tx) => {
+        for (const person of people) await devices.link(tx, device.id, person.user.id);
+      }),
+    );
+    const since = addMs(app.clock.now(), -30 * DAY);
+    expect(await devices.accountsOnDevice(app.prisma, device.id, since)).toBe(4);
+    expect(await devices.accountsOnDevice(app.prisma, device.id, since, people[0]!.user.id)).toBe(3);
+
+    // None of the other three watched an ad; four accounts on the device still add their points, below the highest score.
+    const session = await httpChannel(app).start(people[3]!, episode!);
+    expect(await app.prisma.adSession.findUniqueOrThrow({ where: { id: session.id } })).toMatchObject({
+      deviceId: device.id,
+      riskScore: 30,
+    });
+    // A link last seen before `since` does not count.
+    expect(await devices.accountsOnDevice(app.prisma, device.id, addMs(app.clock.now(), 1))).toBe(0);
   });
 });

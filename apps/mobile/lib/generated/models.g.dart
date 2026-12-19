@@ -188,12 +188,13 @@ final class AccessOfferCoins extends AccessOffer {
 }
 
 final class AccessOfferRewardedAd extends AccessOffer {
-  const AccessOfferRewardedAd({required this.scope, required this.duration, this.quota, this.blockedBy, this.retryAt});
+  const AccessOfferRewardedAd({required this.scope, required this.duration, this.quota, this.blockedBy, required this.consentRequired, this.retryAt});
 
   final UnlockScope scope;
   final AccessDuration duration;
   final AccessRewardQuota? quota;
   final AccessRewardBlock? blockedBy;
+  final bool consentRequired;
   final DateTime? retryAt;
 
   factory AccessOfferRewardedAd.fromJson(JsonMap json) => AccessOfferRewardedAd(
@@ -201,6 +202,7 @@ final class AccessOfferRewardedAd extends AccessOffer {
     duration: readField(json, 'duration', AccessDuration.decode),
     quota: readField(json, 'quota', nullable(AccessRewardQuota.decode)),
     blockedBy: readField(json, 'blockedBy', nullable(AccessRewardBlock.decode)),
+    consentRequired: readField(json, 'consentRequired', asBool),
     retryAt: readField(json, 'retryAt', nullable(asDateTime)),
   );
 }
@@ -248,7 +250,6 @@ enum AccessRewardBlock implements WireEnum {
   limitTitle('LIMIT_TITLE'),
   cooldown('COOLDOWN'),
   attemptInProgress('ATTEMPT_IN_PROGRESS'),
-  consentRequired('CONSENT_REQUIRED'),
   accountNotEligible('ACCOUNT_NOT_ELIGIBLE'),
   unavailable('UNAVAILABLE'),
   unknown('');
@@ -336,7 +337,6 @@ enum AdConfigStatus implements WireEnum {
   active('ACTIVE'),
   off('OFF'),
   awaitingConfiguration('AWAITING_CONFIGURATION'),
-  consentRequired('CONSENT_REQUIRED'),
   unknown('');
 
   const AdConfigStatus(this.wire);
@@ -419,7 +419,6 @@ enum AdIneligibleReason implements WireEnum {
   limitTitle('LIMIT_TITLE'),
   cooldown('COOLDOWN'),
   attemptInProgress('ATTEMPT_IN_PROGRESS'),
-  consentRequired('CONSENT_REQUIRED'),
   accountNotEligible('ACCOUNT_NOT_ELIGIBLE'),
   unavailable('UNAVAILABLE'),
   unknown('');
@@ -502,6 +501,15 @@ final class AdSession {
   static AdSession decode(Object? value) => AdSession.fromJson(asMap(value));
 }
 
+enum AdSessionConsent implements WireEnum {
+  personalized('PERSONALIZED'),
+  nonPersonalized('NON_PERSONALIZED');
+
+  const AdSessionConsent(this.wire);
+  @override
+  final String wire;
+}
+
 final class AdSessionCreated {
   const AdSessionCreated({required this.id, required this.purpose, required this.status, required this.rewardCoins, this.unlock, required this.expiresAt, this.creditedAt, this.wallet, required this.placement, required this.ssv});
 
@@ -576,23 +584,28 @@ sealed class AdSessionRequest {
 }
 
 final class AdSessionRequestCoins extends AdSessionRequest {
-  const AdSessionRequestCoins();
+  const AdSessionRequestCoins({this.adConsent});
+
+  final AdSessionConsent? adConsent;
   @override
   JsonMap toJson() => {
     'purpose': 'COINS',
+    if (adConsent case final v?) 'adConsent': v.wire,
   };
 }
 
 final class AdSessionRequestContentUnlock extends AdSessionRequest {
-  const AdSessionRequestContentUnlock({required this.episodeId, this.bundleId});
+  const AdSessionRequestContentUnlock({required this.episodeId, this.bundleId, this.adConsent});
 
   final String episodeId;
   final String? bundleId;
+  final AdSessionConsent? adConsent;
   @override
   JsonMap toJson() => {
     'purpose': 'CONTENT_UNLOCK',
     'episodeId': episodeId,
     'bundleId': ?bundleId,
+    if (adConsent case final v?) 'adConsent': v.wire,
   };
 }
 
