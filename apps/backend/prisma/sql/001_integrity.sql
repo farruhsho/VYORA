@@ -1107,6 +1107,8 @@ ALTER TABLE localization_auto_publish_policies ADD CONSTRAINT ck_loc_auto_publis
 -- identity / RBAC
 CREATE UNIQUE INDEX IF NOT EXISTS ux_user_role_assignments_active ON user_role_assignments (user_id, role_id) WHERE revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS ix_sessions_active_p ON sessions (user_id, last_seen_at) WHERE revoked_at IS NULL;
+-- The hourly statistics read rewarded unlocks by the time they opened (S-7).
+CREATE INDEX IF NOT EXISTS ix_rewarded_unlocks_unlocked_at ON rewarded_unlocks (unlocked_at) WHERE unlocked_at IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tester_allowlist_active_user ON tester_allowlist (user_id) WHERE removed_at IS NULL AND user_id IS NOT NULL;
 
 -- catalog

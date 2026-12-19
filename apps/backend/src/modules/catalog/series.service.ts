@@ -26,7 +26,7 @@ import { isUniqueViolation } from '../../prisma/sqlstate';
 import { MediaAssetsService } from '../media/media-assets.service';
 import { AdminViews, SERIES_ROW } from './admin-views';
 import { lockSeries } from './catalog.locks';
-import { claimVersion, readVersion, withVersion, type EditRequest } from './edit-versions';
+import { claimVersion } from './edit-versions';
 import { CatalogService } from './catalog.service';
 import { ContentScope } from './content-scope';
 import { latinSlug, shortId, shortIdNumber } from './slugs';
@@ -162,8 +162,9 @@ export class SeriesService {
       publishedAt: isoOrNull(row.publishedAt),
       firstPublishedAt: isoOrNull(row.firstPublishedAt),
       createdAt: iso(row.createdAt),
+      version: row.version,
     };
-    return withVersion(detail, await readVersion(this.prisma, 'series', seriesId));
+    return detail;
   }
 
   async create(actor: UserActor, request: AdminCreateSeriesRequest): Promise<AdminSeriesDetail> {
@@ -232,7 +233,7 @@ export class SeriesService {
   async update(
     actor: UserActor,
     seriesId: string,
-    request: EditRequest<AdminUpdateSeriesRequest>,
+    request: AdminUpdateSeriesRequest,
   ): Promise<AdminSeriesDetail> {
     await this.prisma.inTransaction(async (tx) => {
       const before = await this.lockForEdit(tx, actor, seriesId);

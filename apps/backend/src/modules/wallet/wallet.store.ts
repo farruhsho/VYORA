@@ -40,6 +40,16 @@ export class WalletStore {
     return wallet!;
   }
 
+  /**
+   * The same row lock for another module's movement that must not cross a coin movement of this person, without
+   * creating a wallet: a person without one has no coins to move. True when the person has a wallet.
+   */
+  async lockIfExists(tx: Tx, userId: string): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM coin_wallets WHERE user_id = ${userId}::uuid FOR UPDATE`;
+    return rows.length > 0;
+  }
+
   /** Without a lock, and without creating it. */
   async find(db: Tx | PrismaClient, userId: string): Promise<WalletRow | null> {
     const [wallet] = await db.$queryRaw<WalletRow[]>`

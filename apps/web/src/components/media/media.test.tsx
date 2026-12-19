@@ -23,6 +23,7 @@ const ad = (overrides: Partial<Ad> = {}): Ad => ({
     remainingThisWeek: null,
   },
   blockedBy: null,
+  consentRequired: false,
   retryAt: null,
   ...overrides,
 });
@@ -148,7 +149,8 @@ describe('LockedEpisodeSheet', () => {
     expect(button).toHaveAccessibleDescription(text);
   });
   it('does not block the ad for a missing consent: the click asks for it', () => {
-    const calls = openSheet(locked([ad({ blockedBy: 'CONSENT_REQUIRED' })]));
+    const calls = openSheet(locked([ad({ consentRequired: true })]));
+    expect(screen.getByRole('button', { name: /one ad/ })).toBeEnabled();
     click(/one ad/);
     expect(calls.onWatchAd).toHaveBeenCalled();
   });

@@ -54,3 +54,37 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **Not done:** VERSION_CONFLICT (K-011), handlers of `rights.expire`, `rights.warn` and `analytics.rollup` (K-010, S-7), `scripts/check-routes.mjs` (plan section 2), the contract fields of K-015, a walk of the Android app on a device.
 - **Files:** `apps/backend/**`, `apps/web/**`, `apps/mobile/**`, `apps/backend/prisma/migrations/0006_wave1_integration`, `docs/{TEST_RESULTS,PROGRESS,BLOCKERS,KNOWN_ISSUES,TASKS,DEVELOPMENT_LOG}.md`, `docs/progress/wave-1/`, `PROJECT_STATUS.md`, `NEXT_STEPS.md`.
 - **Tests:** see `docs/TEST_RESULTS.md`, 2026-12-18.
+
+## 2026-12-19: integration of wave 2, first part (cloud session, branch `wave2-integration`)
+
+- **Start:** `main` at `aca685a`. The wave 2 packages are on GitHub (`e9882fc`); the integrator's uncommitted work on the founder's PC (21 files, saved there as a WIP commit) is not, so this branch starts without it.
+- **Found green before any change:** type-check, lint, `db:check`, the proof of 15 unlocks with 40 connections, `db:verify`, `check-routes --wave 2`, backend 844 tests, web 434, mobile 204. The W1-X leftovers (route check, `analytics.rollup`, `rights.expire`, `rights.warn`) were built and registered already (K-010 closed).
+- **K-015:** `likeCount`, `isLiked` in `EpisodeListItem`, `freeEpisodeCount` in `FeedItem`; the temporary `ahead-of-contract.ts` types are gone, its spec is `likes-and-free-counts.spec.ts` and checks the route answers. The web episode screen shows the heart with its state and count from the list. Arabic `errors.json` (draft). The web sends `X-Install-Id` since W1-X.
+- **K-011:** migration `0007_edit_versions` (`version` on `series` and `episodes`, default 0), `expectedVersion` in both update requests, `version` in both details, VERSION_CONFLICT on both routes. `edit-versions.ts` reads the real column.
+- **CI:** `scripts/check-routes.mjs --self-test` and `--wave 2` after `build:packages`.
+- **Environment finding (K-017):** on a Linux cluster initialised with the C locale `lower()` leaves Cyrillic upper case and Cyrillic search finds nothing; this run used a cluster initialised with `--locale-provider=builtin --locale=C.UTF-8`.
+- **Not done:** the walks in real Chrome against the real API (they need the demo catalogue made from the lab clips on the founder's PC), `flutter build apk`, iOS, the remaining change requests of the wave 2 packages (wallet lock for ads, `users` methods for reward countries, plan id of an entitlement), the walk of the Android app.
+- **Files:** `packages/contracts/src/{catalog,admin}.ts`, `routes/admin.routes.ts`, `apps/backend/prisma/{schema.prisma,migrations/0007_edit_versions}`, `apps/backend/src/modules/{catalog,discovery}/**`, `apps/web/src/features/watch/WatchScreen.tsx`, web fixtures and e2e stubs, `apps/web/src/i18n/messages/ar/{errors.json,index.ts}`, `apps/mobile/lib/generated/models.g.dart`, `apps/mobile/test/support/catalog_json.dart`, `.github/workflows/ci.yml`, docs.
+- **Tests:** `docs/TEST_RESULTS.md`, 2026-12-19.
+
+## 2026-12-19: integration of wave 2, second part (cloud session, branch `wave2-integration`)
+
+- **Merged** `wave2-wip-from-pc` (`df26512`, the integrator's unfinished work from the founder's PC: ad-free plans, risk decisions stored with their points, client-attested views in either order, licences, Android money screens). Conflicts: CI had the route check twice (one kept); `rewarded-unlocks.service.ts` keeps the wallet lock and `AdFreePlans`.
+- **Tests of the WIP finished:** its rule that an app attempt without a device is refused (BR-540) failed 29 ad tests, because the service channel of the specs sent no install id; the channel now sends the client's, as every app request does. Its rule that a proof for another person's session flags the owner of the session (only the owner's client knew the session id; the `user_id` beside it is client text; BR-546) replaced the old spec, which flagged the named account.
+- **Change requests of W2-2:** `WalletService.holdCoinMovements` (the wallet's row lock without creating a wallet) for the ad unlock; `AccountsService.rewardCountry`, `setRewardCountry`, `activeSince` for `RewardCountries`; `DevicesService.byId` for `RiskService`.
+- **Change request of W2-4:** `planId` in `PremiumEntitlement`; the web's `planOf` uses it.
+- **Files:** `apps/backend/src/modules/{ads,auth,wallet,security,billing/subscriptions}/**`, `packages/contracts/src/monetization.ts`, `apps/web/src/features/{premium,store}/**`, `apps/mobile/lib/generated/models.g.dart`, mobile tests, docs.
+- **Tests:** backend 69 suites, 852 tests (the last run had 5 failures in `risk.service.spec`, which stubbed the old read; fixed and rerun: security and auth 40 of 40), backend e2e 8, web 55 files 437 tests, contracts 40, mobile 208, lint and type-check of all workspaces, `check-routes --wave 2`.
+
+## 2026-12-19: integration of wave 2, third part, and the deployment (cloud session, branch `wave2-integration`)
+
+- **Reports of the packages** came from the PC (`wave2-assets/reports/`, branch `wave2-assets-from-pc`). Each change request was checked against the code; several were done already (access specs of W2-1, modules in AppModule, the Unlocked tab, the admin menu flags, the route check).
+- **Ads (W2-6, W2-2):** `adConsent` travels with the ad session; a consent region refuses only without an answer, which is kept as a PERSONALIZED_ADS consent record; the offer has `consentRequired` beside the real blocks; the ad config returns the placements there. `SettingsService.flagInTx`, `AccountsService.findActive({ tx })`, `DevicesService.accountsOnDevice`, the offer gate as an option of `access.resolve`.
+- **W2-1:** `UnlocksService.coinUnlocksOf` for the refund of a removed episode.
+- **W1-X:** migration `0008_statistics_indexes_and_saves` (saves per title and day, BRIN indexes on `episode_unlocks.created_at` and `watch_history.started_at`, a partial index on `rewarded_unlocks.unlocked_at`).
+- **Billing (W2-4):** a pass that does not renew is sold without renewal terms; settling a plan in GRACE or ON_HOLD pays its own provider, another one answers INVALID_STATE.
+- **Owners (W2-5):** kernel ports `OWNER_ALERTS` and `AUDIT_CHAIN_CHECK`; ad networks and placements, payment providers and routes, roles and the reset of a staff member's second factor mail every owner; the nightly chain check is recorded for A31.
+- **Web (W2-4, W2-3, W2-5):** money projects of the real Playwright config, the player after an unlock, `PAYMENT_ORIGINS` in `form-action`, plan checkout errors, staff namespaces, 44 px targets, Arabic access texts.
+- **Deployment:** Dockerfiles of the API and the web, `docker-compose.staging.yml` (PostgreSQL 17 with a UTF-8 locale, migrate step, API and workers, web, Caddy), `deploy/staging.env.example`, `npm run bootstrap-owner`, `docs/DEPLOYMENT.md`. The images were not built here (no Docker daemon).
+- **Not done:** W2-3.2, W2-5.3 (U-01), W2-6.6 (`google_mobile_ads`, waits for the founder), W1-X.9; the browser walks (no browser can be downloaded in the cloud container) and the Android emulator (no KVM).
+

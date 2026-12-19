@@ -109,6 +109,17 @@ export interface EffectivePlan {
 export type OfferOf<T extends AccessOffer['type']> = Extract<AccessOffer, { type: T }>;
 export type RewardedAdOffer = OfferOf<'REWARDED_AD'>;
 
+/** One call of an offer method. */
+export interface OfferOptions {
+  at: Date;
+  tx?: Tx;
+  /**
+   * What a caller that holds a lock already read for the REWARDED_AD method, passed on by `AccessService.resolve`
+   * unchanged and only to that method; access reads nothing in it. Undefined: the method reads for itself.
+   */
+  offerGate?: unknown;
+}
+
 /**
  * A way to open locked episodes, filled by the module that can really do it. The resolver asks only about episodes on
  * which the method is allowed, and lists nothing for a method without a policy: no module, no promise on the screen.
@@ -121,7 +132,7 @@ export interface OfferPolicy<T extends AccessOffer['type']> {
   offers(
     viewer: ViewerContext,
     episodes: readonly EpisodeAccessFacts[],
-    opts: { at: Date; tx?: Tx },
+    opts: OfferOptions,
   ): Promise<ReadonlyMap<string, OfferOf<T>>>;
 }
 

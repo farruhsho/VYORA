@@ -11,6 +11,7 @@ import { generateKeyPairSync, randomUUID, sign, type KeyObject } from 'node:cryp
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { SignedIn, TestApp, TestError } from '../../../test/harness';
 import type { UserActor } from '../../kernel/context/actor';
+import { CryptoService } from '../../kernel/crypto/crypto.service';
 import { actorOf } from '../access/titles.fixture-spec';
 import { AdProvidersService } from './ad-providers.service';
 import { AdmobKeys, type AdmobKey } from './admob';
@@ -137,6 +138,8 @@ export function serviceChannel(app: TestApp): Channel {
     app.as(actor(person), fn, {
       platform: person.client.platform,
       countryCode: person.client.countryCode ?? null,
+      // The install id that the client sends with every request, as the context middleware hashes it (BR-540).
+      installIdHash: app.get(CryptoService).sha256Hex(person.client.installId),
       idempotency: key ? { key, requestHash: key.replaceAll('-', '').repeat(2) } : null,
     });
   const start = (person: SignedIn, episodeId: string, key = randomUUID()) =>

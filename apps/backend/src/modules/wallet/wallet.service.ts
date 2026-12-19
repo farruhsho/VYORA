@@ -1,6 +1,6 @@
 import type { CoinOperationType, LedgerPage, LedgerQuery, Wallet } from '@platform/contracts';
 import { Injectable, Logger } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type CoinTransaction } from '@prisma/client';
 import { AppError, notFound } from '../../common/errors/app-error';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AuditService, type OverrideReason } from '../../kernel/audit/audit.service';
@@ -100,6 +100,15 @@ export class WalletService implements WalletStatePort {
 
   ledger(userId: string, query: LedgerQuery): Promise<LedgerPage> {
     return this.reads.ledger(userId, query);
+  }
+
+  /**
+   * Waits for and then holds the lock of this person's coin movements until the transaction ends, without creating a
+   * wallet. An ad unlock takes it after its own attempt, so a coin unlock of the same episode either finished before
+   * and is seen, or waits and then sees the ad unlock (BR-219).
+   */
+  async holdCoinMovements(tx: Tx, userId: string): Promise<void> {
+    await this.store.lockIfExists(tx, userId);
   }
 
   /** WALLET_STATE of `access`: what the locked sheet says about coins (BR-204). */
@@ -376,7 +385,11 @@ export class WalletService implements WalletStatePort {
     return { ...result, replayed: false };
   }
 
-  /** BR-359: executor of an approved LEDGER_REVERSAL. A compensating row into the same lot, never below zero. */
+  /**
+   * BR-359: executor of an approved LEDGER_REVERSAL. A compensating row into the same lot, never below zero. A row that
+   * a removal refund or a refund reversal gave back already is not given back twice, and a repayment that is undone
+   * leaves its debt owed again (BR-703).
+   */
   async reverseEntry(
     tx: Tx,
     { entryId, approvalId, reason, actor }: ReverseEntryCommand,
@@ -395,6 +408,8 @@ export class WalletService implements WalletStatePort {
       requestHash,
     );
     if (stored) return resultOf(stored);
+    if (await this.compensated(tx, entry))
+      throw new AppError('INVALID_STATE', { currentState: 'ALREADY_COMPENSATED' });
     const [lot] = await this.store.lotsById(tx, [entry.lotId]);
     const amount = -entry.amount;
     // BR-325: the coins of a deleted account were forfeited; none come back.
@@ -426,6 +441,14 @@ export class WalletService implements WalletStatePort {
       paymentId: entry.paymentId,
       episodeUnlockId: entry.episodeUnlockId,
     });
+    const debtCreated = entry.type === 'DEBT_REPAYMENT' ? amount : 0;
+    if (debtCreated > 0) {
+      booking.changeDebt(this.crypto.newId(), 'DEBT_CREATED', debtCreated, {
+        causeRef: `entry:${entryId}`,
+        idempotencyKey: `debt:${booking.operationId}`,
+        isTest: entry.isTest,
+      });
+    }
     const result = { operationId: booking.operationId, netAmount: amount, balanceAfter: booking.total };
     await booking.writeOperation(tx, {
       operationType: 'LEDGER_REVERSAL',
@@ -447,11 +470,12 @@ export class WalletService implements WalletStatePort {
       entityType: 'coin_transaction',
       entityId: entryId,
       before: { type: entry.type, amount: entry.amount, lotId: entry.lotId },
-      after: { operationId: booking.operationId, amount, lotId: target.id },
+      after: { operationId: booking.operationId, amount, lotId: target.id, debtCreated },
       reasonCode: reason.reasonCode,
       reasonText: reason.reasonText,
       approvalId,
     });
+    await this.announce(tx, entry.userId, booking.operationId, { credited: 0, debtChange: debtCreated });
     return { ...result, replayed: false };
   }
 
@@ -467,15 +491,20 @@ export class WalletService implements WalletStatePort {
   ): Promise<RemovalRefundPage> {
     const episode = await this.catalog.episodeFactsInTx(this.prisma, episodeId);
     if (episode?.status !== 'REMOVED') return { done: true, last: afterUnlockId, refunded: 0, failed: 0 };
-    const after = afterUnlockId === null ? Prisma.empty : Prisma.sql`AND u.id > ${afterUnlockId}::uuid`;
-    // `episode_unlocks` belongs to `access`, which has no list of unlocks yet (changeRequests of W2-1).
-    const unlocks = await this.prisma.$queryRaw<{ id: string; userId: string; operationId: string }[]>`
-      SELECT u.id, u.user_id AS "userId", u.operation_id AS "operationId" FROM episode_unlocks u
-       WHERE u.episode_id = ${episodeId}::uuid AND u.source = 'COINS' AND u.revoked_at IS NULL ${after}
-         AND NOT EXISTS (SELECT 1 FROM coin_operations o
-                          WHERE o.user_id = u.user_id AND o.operation_type = 'CONTENT_REMOVAL_REFUND'
-                            AND o.idempotency_key = 'removal:' || u.id::text)
-       ORDER BY u.id LIMIT ${limit}`;
+    const page = await this.unlocks.coinUnlocksOf(this.prisma, episodeId, afterUnlockId, limit);
+    // An unlock whose coins came back already has its refund operation under the key `removal:{unlockId}`.
+    const done = new Set(
+      (
+        await this.prisma.coinOperation.findMany({
+          where: {
+            operationType: 'CONTENT_REMOVAL_REFUND',
+            idempotencyKey: { in: page.map(({ id }) => `removal:${id}`) },
+          },
+          select: { idempotencyKey: true },
+        })
+      ).map(({ idempotencyKey }) => idempotencyKey),
+    );
+    const unlocks = page.filter(({ id }) => !done.has(`removal:${id}`));
     const shares = await this.ports.require<WatchedSharePort>(WATCHED_SHARE).maxShares(
       episodeId,
       unlocks.map(({ userId }) => userId),
@@ -495,7 +524,7 @@ export class WalletService implements WalletStatePort {
         this.metrics.alert('wallet.removal-refund-failed', { episodeId, unlockId: unlock.id });
       }
     }
-    return { done: unlocks.length < limit, last: unlocks.at(-1)?.id ?? afterUnlockId, refunded, failed };
+    return { done: page.length < limit, last: page.at(-1)?.id ?? afterUnlockId, refunded, failed };
   }
 
   /** BR-322, job `wallet.expire-lots`: one EXPIRY row per lot, key `expiry:{lotId}`. Frozen wallets wait for review. */
@@ -848,6 +877,29 @@ export class WalletService implements WalletStatePort {
       select: { id: true },
     });
     return lots.map(({ id }) => id);
+  }
+
+  /**
+   * Whether another operation gave this row back already. A removal refund returns every spend of its unlock that no
+   * correction returned, and a refund reversal every row of its clawback, each in full and once (BR-260, BR-712).
+   */
+  private async compensated(
+    tx: Tx,
+    entry: Pick<CoinTransaction, 'userId' | 'type' | 'operationId' | 'episodeUnlockId'>,
+  ): Promise<boolean> {
+    const by: Prisma.CoinOperationWhereInput | null =
+      entry.type === 'SPEND_UNLOCK' && entry.episodeUnlockId
+        ? {
+            operationType: 'CONTENT_REMOVAL_REFUND',
+            idempotencyKey: `removal:${entry.episodeUnlockId}`,
+          }
+        : entry.type === 'REFUND_CLAWBACK' || entry.type === 'CHARGEBACK_CLAWBACK'
+          ? {
+              operationType: 'REFUND_REVERSAL',
+              requestHash: contentHash({ clawbackOperationId: entry.operationId }),
+            }
+          : null;
+    return by !== null && (await tx.coinOperation.count({ where: { userId: entry.userId, ...by } })) > 0;
   }
 
   /** Ledger rows less what approved LEDGER_REVERSAL rows already gave back of them (BR-359); rows with nothing left go. */

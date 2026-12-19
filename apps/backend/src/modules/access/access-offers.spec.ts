@@ -56,6 +56,7 @@ class Offers implements OnModuleInit {
         duration: { mode: 'PERIOD', hours: 48 },
         quota: null,
         blockedBy: null,
+        consentRequired: false,
         retryAt: null,
       })),
     );

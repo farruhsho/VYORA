@@ -6,13 +6,14 @@ import { RiskService } from './risk.service';
 
 const clock = new FixedClock();
 
-/** The device of the request as `auth` stores it, and what is written for it. */
+/** The device of the attempt as `auth` stores it, and what is written for it. */
 function setup(over: { riskScore?: number; rewardsBlockedUntil?: Date | null } = {}) {
-  const stored = { id: 'device-1', riskScore: 0, rewardsBlockedUntil: null as Date | null, ageGateBlockedUntil: null, ...over };
+  const stored = { id: 'device-1', riskScore: 0, rewardsBlockedUntil: null as Date | null, ...over };
   const blocks: { deviceId: string; score: number; until: Date | null }[] = [];
   const flags: unknown[] = [];
   const devices = {
-    current: () => Promise.resolve({ ...stored }),
+    // Only by the id of the attempt: there is no read of the device of the request any more.
+    byId: (id: string) => Promise.resolve(id === stored.id ? { ...stored, ageGateBlockedUntil: null } : null),
     setRisk: (_tx: Tx, deviceId: string, score: number, until: Date | null) => {
       blocks.push({ deviceId, score, until });
       stored.riskScore = score;
@@ -26,7 +27,9 @@ function setup(over: { riskScore?: number; rewardsBlockedUntil?: Date | null } =
       create: ({ data }: { data: unknown }) => Promise.resolve(flags.push(data)),
     },
   } as unknown as Tx;
-  const prisma = { inTransaction: <T>(fn: (db: Tx) => Promise<T>) => fn(tx) } as unknown as PrismaService;
+  const prisma = {
+    inTransaction: <T>(fn: (db: Tx) => Promise<T>) => fn(tx),
+  } as unknown as PrismaService;
   return { risk: new RiskService(prisma, devices, clock), blocks, flags };
 }
 
@@ -39,32 +42,43 @@ const signal = (over: { capHitStreakDays?: number; accountsOnDevice?: number; is
 });
 
 describe('the reward risk of one attempt (BR-541)', () => {
-  it('adds the points of the signals', async () => {
+  it('adds the points of the signals and names each of them', async () => {
     const { risk } = setup();
-    expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: signal() })).toEqual({ score: 0, blocked: false });
+    expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: signal() })).toEqual({
+      score: 0,
+      blocked: false,
+      points: { deviceScore: 0, manyAccounts: 0, datacenterIp: 0, capStreak: 0 },
+    });
     expect(
       await risk.score({ userId: 'u', deviceId: 'device-1', signal: signal({ isDatacenterIp: true, capHitStreakDays: 7 }) }),
-    ).toEqual({ score: 30, blocked: false });
-    expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: signal({ accountsOnDevice: 3 }) })).toEqual({
+    ).toEqual({ score: 30, blocked: false, points: { deviceScore: 0, manyAccounts: 0, datacenterIp: 20, capStreak: 10 } });
+    expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: signal({ accountsOnDevice: 3 }) })).toMatchObject({
       score: 0,
       blocked: false,
     });
-    expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: signal({ accountsOnDevice: 4 }) })).toEqual({
+    expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: signal({ accountsOnDevice: 4 }) })).toMatchObject({
       score: 30,
       blocked: false,
+      points: { manyAccounts: 30 },
     });
   });
 
-  it('adds the points to the score that auth stored for the device of the request, and only for that device', async () => {
+  it('adds the points to the score that auth stored for the device of the attempt, and only for that device', async () => {
     // A rooted phone (60) whose person hit the daily cap 7 days in a row: 70, above the default highest score of 69.
     const { risk } = setup({ riskScore: 60 });
     expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: signal({ capHitStreakDays: 7 }) })).toEqual({
       score: 70,
       blocked: false,
+      points: { deviceScore: 60, manyAccounts: 0, datacenterIp: 0, capStreak: 10 },
     });
-    expect(await risk.score({ userId: 'u', deviceId: 'device-2', signal: signal({ capHitStreakDays: 7 }) })).toEqual({
+    expect(await risk.score({ userId: 'u', deviceId: 'device-2', signal: signal({ capHitStreakDays: 7 }) })).toMatchObject({
       score: 10,
       blocked: false,
+    });
+    expect(await risk.score({ userId: 'u', deviceId: null, signal: signal({ capHitStreakDays: 7 }) })).toMatchObject({
+      score: 10,
+      blocked: false,
+      points: { deviceScore: 0 },
     });
   });
 
@@ -78,7 +92,7 @@ describe('the reward risk of one attempt (BR-541)', () => {
     const { risk, blocks, flags } = setup({ riskScore: 50 });
     const now = clock.now();
     const many = signal({ accountsOnDevice: 4, isDatacenterIp: true });
-    expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: many })).toEqual({ score: 100, blocked: true });
+    expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: many })).toMatchObject({ score: 100, blocked: true });
     expect(blocks).toEqual([{ deviceId: 'device-1', score: 50, until: addMs(now, 30 * DAY) }]);
     expect(flags).toMatchObject([
       {
@@ -90,7 +104,7 @@ describe('the reward risk of one attempt (BR-541)', () => {
       },
     ]);
     // The next attempt finds the block and stores nothing again, also without the signals.
-    expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: signal() })).toEqual({ score: 50, blocked: true });
+    expect(await risk.score({ userId: 'u', deviceId: 'device-1', signal: signal() })).toMatchObject({ score: 50, blocked: true });
     expect(blocks).toHaveLength(1);
   });
 

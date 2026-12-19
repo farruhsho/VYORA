@@ -67,6 +67,7 @@ const feedItem = (number: number): FeedItem => ({
   isLiked: false,
   isFavorite: false,
   isFollowing: false,
+  freeEpisodeCount: SERIES.free,
 });
 
 /** The server of the test: `price` and `balance` may change between calls, as they would on a real one. */

@@ -41,6 +41,11 @@ export default defineConfig({
     { name: 'walk-phone', testMatch: 'journey.spec.ts', use: PHONE },
     { name: 'walk-desktop', testMatch: 'journey.spec.ts', use: DESKTOP },
     { name: 'account', testMatch: 'account.spec.ts', use: DESKTOP },
+    // Coins, packs and plans (W2-4). Besides the variables above: MONEY_DATABASE_URL (default ACCOUNT_DATABASE_URL; it
+    // must be the database of the API started below), MONEY_SERIES (default ACCOUNT_SERIES), MONEY_EPISODE (default 11),
+    // MONEY_BACKEND_DIST (default apps/backend/dist) and MONEY_SHOTS. See the top of e2e/monetization.spec.ts.
+    { name: 'money-phone', testMatch: 'monetization.spec.ts', use: PHONE },
+    { name: 'money-desktop', testMatch: 'monetization.spec.ts', use: DESKTOP },
   ],
   webServer: [
     {

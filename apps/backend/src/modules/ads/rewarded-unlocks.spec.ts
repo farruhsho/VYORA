@@ -708,11 +708,80 @@ describe('what the module refuses before an ad', () => {
     });
   });
 
-  it('refuses a person in a country that needs ad consent, which no consent platform gives yet', async () => {
-    const person = await app.make.signedIn({ countryCode: 'DE', platform: 'ANDROID', data: { isTestAccount: true } });
+  describe('where the consent form of the network applies (BR-1404)', () => {
+    const inGermany = () =>
+      app.make.signedIn({ countryCode: 'DE', platform: 'ANDROID', data: { isTestAccount: true } });
+    const startWith = (person: SignedIn, episodeId: string, adConsent?: 'PERSONALIZED' | 'NON_PERSONALIZED') =>
+      person.client.call(wallet.createAdSession, {
+        body: { purpose: 'CONTENT_UNLOCK', episodeId, ...(adConsent ? { adConsent } : {}) },
+      });
+    const adConsents = (person: SignedIn) =>
+      app.prisma.consentRecord.findMany({
+        where: { userId: person.user.id, purpose: 'PERSONALIZED_ADS' },
+        orderBy: { createdAt: 'asc' },
+        select: { granted: true, source: true, countryCode: true },
+      });
+
+    it('offers the ad after the form, and refuses a session that brings no answer', async () => {
+      const person = await inGermany();
+      const { episodes } = await title(1);
+      expect(adOffer(await accessOf(person, episodes[0]!.id))).toMatchObject({
+        blockedBy: null,
+        consentRequired: true,
+        quota: { remainingToday: 15 },
+      });
+      // The units come too: the app shows the form first.
+      expect(await person.client.call(wallet.getAdConfig)).toMatchObject({
+        status: 'ACTIVE',
+        placements: [expect.objectContaining({ key: 'episode_unlock' })],
+      });
+      expect(
+        await person.client.fail(wallet.createAdSession, {
+          body: { purpose: 'CONTENT_UNLOCK', episodeId: episodes[0]!.id },
+        }),
+      ).toMatchObject({ status: 403, code: 'AD_NOT_ELIGIBLE' });
+      expect(await app.prisma.adSession.count({ where: { userId: person.user.id } })).toBe(0);
+      expect(await adConsents(person)).toEqual([]);
+    });
+
+    it('serves a non-personalised ad to a person who refused personal ads, and keeps the answer', async () => {
+      const person = await inGermany();
+      const { episodes } = await title(1);
+      const session = await startWith(person, episodes[0]!.id, 'NON_PERSONALIZED');
+      expect(session).toMatchObject({ purpose: 'CONTENT_UNLOCK', unlock: { status: 'AD_REQUESTED' } });
+      expect(await adConsents(person)).toEqual([{ granted: false, source: 'CMP', countryCode: 'DE' }]);
+      expect(await person.client.call(wallet.getAdConfig)).toMatchObject({ nonPersonalizedOnly: true });
+    });
+
+    it('keeps a consent to personal ads as the newest choice of the person', async () => {
+      const person = await inGermany();
+      const { episodes } = await title(1);
+      await startWith(person, episodes[0]!.id, 'PERSONALIZED');
+      expect(await adConsents(person)).toEqual([{ granted: true, source: 'CMP', countryCode: 'DE' }]);
+    });
+
+    it('still names a real block beside the form', async () => {
+      const person = await inGermany();
+      const { episodes } = await title(1);
+      const session = await startWith(person, episodes[0]!.id, 'PERSONALIZED');
+      await person.client.call(wallet.reportAdSession, { params: { adSessionId: session.id }, body: { event: 'SHOWN' } });
+      expect(adOffer(await accessOf(person, episodes[0]!.id))).toMatchObject({
+        blockedBy: 'ATTEMPT_IN_PROGRESS',
+        consentRequired: true,
+      });
+    });
+  });
+
+  it('keeps no consent record where no form applies', async () => {
+    const person = await viewer(app);
     const { episodes } = await title(1);
-    expect(adOffer(await accessOf(person, episodes[0]!.id))).toMatchObject({ blockedBy: 'CONSENT_REQUIRED' });
-    expect((await httpChannel(app).refusal(person, episodes[0]!.id)).code).toBe('AD_NOT_ELIGIBLE');
+    expect(adOffer(await accessOf(person, episodes[0]!.id))).toMatchObject({ consentRequired: false });
+    const records = () => app.prisma.consentRecord.count({ where: { userId: person.user.id } });
+    const before = await records();
+    await person.client.call(wallet.createAdSession, {
+      body: { purpose: 'CONTENT_UNLOCK', episodeId: episodes[0]!.id, adConsent: 'PERSONALIZED' },
+    });
+    expect(await records()).toBe(before);
   });
 
   it('shows the session of a person only to that person', async () => {
@@ -733,24 +802,24 @@ describe('what the module refuses before an ad', () => {
     ).toBe('NOT_FOUND');
   });
 
-  it('rejects a proof for the session of another person and flags the account that sent it', async () => {
+  it('rejects a proof for the session of another person and flags the owner of the session', async () => {
     const person = await viewer(app);
-    const thief = await viewer(app);
+    const other = await viewer(app);
     const { episodes } = await title(1);
     const session = await httpChannel(app).start(person, episodes[0]!.id);
-    await httpChannel(app).prove(session, { userId: thief.user.id });
+    await httpChannel(app).prove(session, { userId: other.user.id });
     expect((await httpChannel(app).session(person, session.id)).unlock!.status).toBe('AD_REQUESTED');
-    // The owner of the session did nothing (BR-546).
-    expect(await app.prisma.riskFlag.findMany({ where: { userId: person.user.id } })).toEqual([]);
-    expect(await app.prisma.riskFlag.findMany({ where: { userId: thief.user.id } })).toMatchObject([
+    // Only the client of the owner received the session id; the user id beside it is free text of that client (BR-546).
+    expect(await app.prisma.riskFlag.findMany({ where: { userId: person.user.id } })).toMatchObject([
       {
         kind: 'AD_FRAUD',
         status: 'OPEN',
-        signals: { rule: 'ads.other_user', adSessionId: session.id, sessionUserId: person.user.id },
+        signals: { rule: 'ads.other_user', adSessionId: session.id, namedUserId: other.user.id },
       },
     ]);
+    expect(await app.prisma.riskFlag.findMany({ where: { userId: other.user.id } })).toEqual([]);
     expect(
-      (await app.securityEvents({ userId: thief.user.id, type: 'WEBHOOK_REJECTED' })).map(
+      (await app.securityEvents({ userId: person.user.id, type: 'WEBHOOK_REJECTED' })).map(
         ({ signals }) => (signals as { reason: string }).reason,
       ),
     ).toEqual(['OTHER_USER']);

@@ -32,6 +32,32 @@ export class UnlocksService {
     return { unlockId: id };
   }
 
+  /**
+   * Live coin unlocks of one episode in the order of their id, a page after `afterId`: the refund of a removed episode
+   * walks them (BR-260). Without a lock; the caller locks what it changes.
+   */
+  async coinUnlocksOf(
+    db: Tx,
+    episodeId: string,
+    afterId: string | null,
+    limit: number,
+  ): Promise<{ id: string; userId: string; operationId: string }[]> {
+    const rows = await db.episodeUnlock.findMany({
+      where: {
+        episodeId,
+        source: 'COINS',
+        revokedAt: null,
+        // A coin unlock always names the wallet operation that paid it (BR-250).
+        operationId: { not: null },
+        ...(afterId === null ? {} : { id: { gt: afterId } }),
+      },
+      select: { id: true, userId: true, operationId: true },
+      orderBy: { id: 'asc' },
+      take: limit,
+    });
+    return rows.map(({ id, userId, operationId }) => ({ id, userId, operationId: operationId! }));
+  }
+
   /** Final (BR-253). A second run of the same approval changes nothing. */
   async revoke(tx: Tx, unlockId: string, { approvalId, reason, caseRef }: UnlockRevocation): Promise<void> {
     const actor = this.context.user();

@@ -315,6 +315,7 @@ void main() {
       'source': 'SUBSCRIPTION',
       'state': state,
       'tier': 'STANDARD',
+      'planId': 'p-standard',
       'planName': 'Standard',
       'store': store,
       'autoRenew': true,

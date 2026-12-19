@@ -61,6 +61,32 @@ export interface UserDirectoryPort {
   refs(userIds: readonly string[]): Promise<Map<string, UserRef>>;
 }
 
+/** What an owner alert names (BR-858). */
+export type OwnerAlertKind =
+  | 'CREDENTIALS_SET'
+  | 'CREDENTIALS_REMOVED'
+  | 'SWITCH_ON'
+  | 'SWITCH_OFF'
+  | 'PROVIDER_CHANGED'
+  | 'ROLES_CHANGED'
+  | 'SECOND_FACTOR_RESET'
+  | 'AUDIT_CHAIN_BROKEN';
+
+/**
+ * Provided by `admin`. Immediate mails to every owner (BR-858), queued in the caller's transaction, so a change that is
+ * rolled back sends nothing. `subject` is a key or a name, never a value, a secret or a link.
+ */
+export const OWNER_ALERTS = Symbol('OWNER_ALERTS');
+export interface OwnerAlertsPort {
+  security(tx: Tx, kind: OwnerAlertKind, subject: string): Promise<void>;
+}
+
+/** Provided by `admin`. The nightly check of the audit chain records its result and alerts the owners (BR-857, BR-858). */
+export const AUDIT_CHAIN_CHECK = Symbol('AUDIT_CHAIN_CHECK');
+export interface AuditChainCheckPort {
+  check(): Promise<unknown>;
+}
+
 /** Provided by `analytics`. For modules of layer 1, which cannot import it. Everybody else injects AnalyticsService. */
 export const ANALYTICS_TRACKER = Symbol('ANALYTICS_TRACKER');
 export interface AnalyticsTrackerPort {

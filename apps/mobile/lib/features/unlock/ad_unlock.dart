@@ -175,7 +175,14 @@ final class AdUnlockController extends Notifier<AdUnlockState> {
       final AdSessionCreated session;
       try {
         session = await api.wallet.createAdSession(
-          body: AdSessionRequestContentUnlock(episodeId: episodeId),
+          // The answer of the form goes with the session: where a form applies, the server refuses an ad without it
+          // (BR-1404) and keeps it as the choice of the person.
+          body: AdSessionRequestContentUnlock(
+            episodeId: episodeId,
+            adConsent: consent == AdConsent.personalized
+                ? AdSessionConsent.personalized
+                : AdSessionConsent.nonPersonalized,
+          ),
           idempotencyKey: key,
         );
       } on ApiException catch (e) {

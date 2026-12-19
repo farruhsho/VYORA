@@ -36,10 +36,37 @@ test('a used-up limit keeps the ad offer visible, with the reason and the reset 
     duration: { mode: 'PERIOD', hours: 72 },
     quota,
     blockedBy: 'LIMIT_DAILY',
+    consentRequired: false,
     retryAt: quota.resetsAt,
   };
   assert.equal(c.AccessOfferSchema.parse(offer).quota.remainingToday, 0);
   assert.ok(!c.AccessOfferSchema.safeParse({ ...offer, blockedBy: 'RISK_SCORE' }).success);
+});
+
+test('a consent form to answer first is no block: it travels beside the real ones (BR-1404)', () => {
+  const offer = {
+    type: 'REWARDED_AD',
+    scope: 'EPISODE',
+    duration: { mode: 'PERIOD', hours: 72 },
+    quota,
+    blockedBy: 'LIMIT_DAILY',
+    consentRequired: true,
+    retryAt: quota.resetsAt,
+  };
+  assert.equal(c.AccessOfferSchema.parse(offer).blockedBy, 'LIMIT_DAILY');
+  assert.ok(!c.AccessOfferSchema.safeParse({ ...offer, blockedBy: 'CONSENT_REQUIRED' }).success);
+  const { consentRequired: _omitted, ...withoutConsent } = offer;
+  assert.ok(!c.AccessOfferSchema.safeParse(withoutConsent).success);
+});
+
+test('the answer of the consent form goes with the ad session', () => {
+  const request = { purpose: 'CONTENT_UNLOCK', episodeId: ID };
+  for (const adConsent of ['PERSONALIZED', 'NON_PERSONALIZED']) {
+    assert.ok(c.AdSessionRequestSchema.safeParse({ ...request, adConsent }).success, adConsent);
+    assert.ok(c.AdSessionRequestSchema.safeParse({ purpose: 'COINS', adConsent }).success, adConsent);
+  }
+  assert.ok(!c.AdSessionRequestSchema.safeParse({ ...request, adConsent: 'YES' }).success);
+  assert.ok(!c.AdConfigSchema.shape.status.safeParse('CONSENT_REQUIRED').success);
 });
 
 test('the client can ask for an ad but has no route that unlocks or credits', () => {

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JobHandler, type JobHandlerOf } from '../jobs/job-handler';
 import { MetricsService } from '../metrics/metrics.service';
+import { AUDIT_CHAIN_CHECK, PortsService, type AuditChainCheckPort } from '../ports/ports';
 
 export interface AuditChainReport {
   checked: number;
@@ -31,9 +32,16 @@ export class AuditChainHandler implements JobHandlerOf<'audit.verify-chain'> {
   constructor(
     private readonly chain: AuditChainService,
     private readonly metrics: MetricsService,
+    private readonly ports: PortsService,
   ) {}
 
   async handle(): Promise<void> {
+    // With `admin`, the check records its result for A31 and mails the owners on a break (BR-857, BR-858).
+    const recorded = this.ports.find<AuditChainCheckPort>(AUDIT_CHAIN_CHECK);
+    if (recorded) {
+      await recorded.check();
+      return;
+    }
     const { checked, breaks } = await this.chain.verify();
     if (breaks.length > 0) this.metrics.alert('audit.chain-broken', { checked, breaks: breaks.slice(0, 10) });
     else this.logger.log({ checked }, 'The audit chain is intact');

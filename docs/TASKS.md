@@ -19,9 +19,9 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 - [x] Backend foundation, wave 0 (config, Prisma, health, errors, settings, jobs, rate limits, audit, events, webhooks intake)
 - [x] Web foundation and viewer (W1-5), walked in real Chrome against the real API (2026-12-18)
 - [~] Mobile foundation and viewer (W1-6): analyze and 154 tests green; not walked on a device yet
-- [x] Migrations 0001 to 0006 and the reference-data seed
+- [x] Migrations 0001 to 0007 and the reference-data seed
 - [x] Integration of wave 1: modules registered, migration 0006, change requests, all checks green (`docs/TEST_RESULTS.md`)
-- [ ] Integrator leftovers of wave 1: `scripts/check-routes.mjs`, `analytics.rollup` per title (S-7), VERSION_CONFLICT (K-011)
+- [x] Integrator leftovers of wave 1: `scripts/check-routes.mjs` in CI, `analytics.rollup` per title (S-7), `rights.expire` and `rights.warn`, VERSION_CONFLICT (K-011), contract fields of K-015 (2026-12-19, branch `wave2-integration`, PR #1)
 
 ## M3: Core platform (P0)
 - [x] Auth: register/login/refresh/logout, email verification, password reset, guest sessions, guest merge, RBAC

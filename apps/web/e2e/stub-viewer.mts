@@ -329,6 +329,7 @@ on(catalog.getFeed, ({ query, caller }) => {
       isLiked: person.likes.has(episode.id),
       isFavorite: person.favorites.has(series.id),
       isFollowing: person.follows.has(series.id),
+      freeEpisodeCount: title.free,
     };
   });
   return {

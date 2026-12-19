@@ -130,6 +130,11 @@ void main() {
     expect(reports(), ['SHOWN', 'EARNED'], reason: 'reported in the order the SDK said them');
     final start = app.sent('POST /ads/rewarded/sessions').single;
     expect(start.body, contains('"episodeId":"f0"'));
+    expect(
+      (jsonDecode(start.body) as Map<String, Object?>)['adConsent'],
+      'PERSONALIZED',
+      reason: 'the answer of the consent form goes with the session (BR-1404)',
+    );
     expect(start.headers[ApiHeaders.idempotencyKey], isNotEmpty);
     final request = ads.requests.single;
     expect(
@@ -645,7 +650,7 @@ void main() {
     (tester) async {
       app = AppHarness(tester);
       serve();
-      app.answers['GET /episodes/f0/access'] = adAccessJson('f0', blockedBy: 'CONSENT_REQUIRED');
+      app.answers['GET /episodes/f0/access'] = adAccessJson('f0', consentRequired: true);
       ads.answer = AdConsent.nonPersonalized;
       int? startsBeforeConsent;
       ads.onConsent = () => startsBeforeConsent = app.sent('POST /ads/rewarded/sessions').length;
@@ -658,6 +663,8 @@ void main() {
       await app.settle();
       expect((ads.consentForms, startsBeforeConsent), (1, 0));
       expect(ads.requests.single.nonPersonalized, isTrue);
+      final start = app.sent('POST /ads/rewarded/sessions').single;
+      expect((jsonDecode(start.body) as Map<String, Object?>)['adConsent'], 'NON_PERSONALIZED');
       expect(find.text(opened), findsOneWidget);
       await app.stop();
     },

@@ -188,12 +188,13 @@ final class AccessOfferCoins extends AccessOffer {
 }
 
 final class AccessOfferRewardedAd extends AccessOffer {
-  const AccessOfferRewardedAd({required this.scope, required this.duration, this.quota, this.blockedBy, this.retryAt});
+  const AccessOfferRewardedAd({required this.scope, required this.duration, this.quota, this.blockedBy, required this.consentRequired, this.retryAt});
 
   final UnlockScope scope;
   final AccessDuration duration;
   final AccessRewardQuota? quota;
   final AccessRewardBlock? blockedBy;
+  final bool consentRequired;
   final DateTime? retryAt;
 
   factory AccessOfferRewardedAd.fromJson(JsonMap json) => AccessOfferRewardedAd(
@@ -201,6 +202,7 @@ final class AccessOfferRewardedAd extends AccessOffer {
     duration: readField(json, 'duration', AccessDuration.decode),
     quota: readField(json, 'quota', nullable(AccessRewardQuota.decode)),
     blockedBy: readField(json, 'blockedBy', nullable(AccessRewardBlock.decode)),
+    consentRequired: readField(json, 'consentRequired', asBool),
     retryAt: readField(json, 'retryAt', nullable(asDateTime)),
   );
 }
@@ -248,7 +250,6 @@ enum AccessRewardBlock implements WireEnum {
   limitTitle('LIMIT_TITLE'),
   cooldown('COOLDOWN'),
   attemptInProgress('ATTEMPT_IN_PROGRESS'),
-  consentRequired('CONSENT_REQUIRED'),
   accountNotEligible('ACCOUNT_NOT_ELIGIBLE'),
   unavailable('UNAVAILABLE'),
   unknown('');
@@ -336,7 +337,6 @@ enum AdConfigStatus implements WireEnum {
   active('ACTIVE'),
   off('OFF'),
   awaitingConfiguration('AWAITING_CONFIGURATION'),
-  consentRequired('CONSENT_REQUIRED'),
   unknown('');
 
   const AdConfigStatus(this.wire);
@@ -419,7 +419,6 @@ enum AdIneligibleReason implements WireEnum {
   limitTitle('LIMIT_TITLE'),
   cooldown('COOLDOWN'),
   attemptInProgress('ATTEMPT_IN_PROGRESS'),
-  consentRequired('CONSENT_REQUIRED'),
   accountNotEligible('ACCOUNT_NOT_ELIGIBLE'),
   unavailable('UNAVAILABLE'),
   unknown('');
@@ -502,6 +501,15 @@ final class AdSession {
   static AdSession decode(Object? value) => AdSession.fromJson(asMap(value));
 }
 
+enum AdSessionConsent implements WireEnum {
+  personalized('PERSONALIZED'),
+  nonPersonalized('NON_PERSONALIZED');
+
+  const AdSessionConsent(this.wire);
+  @override
+  final String wire;
+}
+
 final class AdSessionCreated {
   const AdSessionCreated({required this.id, required this.purpose, required this.status, required this.rewardCoins, this.unlock, required this.expiresAt, this.creditedAt, this.wallet, required this.placement, required this.ssv});
 
@@ -576,23 +584,28 @@ sealed class AdSessionRequest {
 }
 
 final class AdSessionRequestCoins extends AdSessionRequest {
-  const AdSessionRequestCoins();
+  const AdSessionRequestCoins({this.adConsent});
+
+  final AdSessionConsent? adConsent;
   @override
   JsonMap toJson() => {
     'purpose': 'COINS',
+    if (adConsent case final v?) 'adConsent': v.wire,
   };
 }
 
 final class AdSessionRequestContentUnlock extends AdSessionRequest {
-  const AdSessionRequestContentUnlock({required this.episodeId, this.bundleId});
+  const AdSessionRequestContentUnlock({required this.episodeId, this.bundleId, this.adConsent});
 
   final String episodeId;
   final String? bundleId;
+  final AdSessionConsent? adConsent;
   @override
   JsonMap toJson() => {
     'purpose': 'CONTENT_UNLOCK',
     'episodeId': episodeId,
     'bundleId': ?bundleId,
+    if (adConsent case final v?) 'adConsent': v.wire,
   };
 }
 
@@ -1708,7 +1721,7 @@ final class EpisodeList {
 }
 
 final class EpisodeListItem {
-  const EpisodeListItem({required this.id, required this.number, this.title, this.durationMs, this.thumbnail, required this.seasonNumber, required this.publishedAt, required this.access, this.progress});
+  const EpisodeListItem({required this.id, required this.number, this.title, this.durationMs, this.thumbnail, required this.seasonNumber, required this.publishedAt, required this.access, this.progress, required this.likeCount, required this.isLiked});
 
   final String id;
   final int number;
@@ -1719,6 +1732,8 @@ final class EpisodeListItem {
   final DateTime publishedAt;
   final EpisodeAccessState access;
   final EpisodeProgress? progress;
+  final int likeCount;
+  final bool isLiked;
 
   factory EpisodeListItem.fromJson(JsonMap json) => EpisodeListItem(
     id: readField(json, 'id', asString),
@@ -1730,6 +1745,8 @@ final class EpisodeListItem {
     publishedAt: readField(json, 'publishedAt', asDateTime),
     access: readField(json, 'access', EpisodeAccessState.decode),
     progress: readField(json, 'progress', nullable(EpisodeProgress.decode)),
+    likeCount: readField(json, 'likeCount', asInt),
+    isLiked: readField(json, 'isLiked', asBool),
   );
   static EpisodeListItem decode(Object? value) => EpisodeListItem.fromJson(asMap(value));
 }
@@ -1941,7 +1958,7 @@ final class FeedHiddenSeriesPageItemsItem {
 }
 
 final class FeedItem {
-  const FeedItem({required this.kind, required this.series, required this.episode, this.caption, required this.access, this.resumePositionMs, this.nextEpisodeNumber, required this.likeCount, required this.isLiked, required this.isFavorite, required this.isFollowing});
+  const FeedItem({required this.kind, required this.series, required this.episode, this.caption, required this.access, this.resumePositionMs, this.nextEpisodeNumber, required this.likeCount, required this.isLiked, required this.isFavorite, required this.isFollowing, required this.freeEpisodeCount});
 
   final FeedItemKind kind;
   final SeriesCard series;
@@ -1954,6 +1971,7 @@ final class FeedItem {
   final bool isLiked;
   final bool isFavorite;
   final bool isFollowing;
+  final int freeEpisodeCount;
 
   factory FeedItem.fromJson(JsonMap json) => FeedItem(
     kind: readField(json, 'kind', FeedItemKind.decode),
@@ -1967,6 +1985,7 @@ final class FeedItem {
     isLiked: readField(json, 'isLiked', asBool),
     isFavorite: readField(json, 'isFavorite', asBool),
     isFollowing: readField(json, 'isFollowing', asBool),
+    freeEpisodeCount: readField(json, 'freeEpisodeCount', asInt),
   );
   static FeedItem decode(Object? value) => FeedItem.fromJson(asMap(value));
 }
@@ -3294,12 +3313,13 @@ final class Preferences {
 }
 
 final class PremiumEntitlement {
-  const PremiumEntitlement({required this.id, required this.source, required this.state, required this.tier, this.planName, this.store, required this.autoRenew, required this.isTrial, required this.startsAt, required this.periodEnd, this.graceEndsAt, this.pausedUntil, this.accessUntil, this.subscriptionId, this.nextPlanName, this.manageUrl});
+  const PremiumEntitlement({required this.id, required this.source, required this.state, required this.tier, this.planId, this.planName, this.store, required this.autoRenew, required this.isTrial, required this.startsAt, required this.periodEnd, this.graceEndsAt, this.pausedUntil, this.accessUntil, this.subscriptionId, this.nextPlanName, this.manageUrl});
 
   final String id;
   final EntitlementSource source;
   final EntitlementState state;
   final PlanTier tier;
+  final String? planId;
   final String? planName;
   final BillingStore? store;
   final bool autoRenew;
@@ -3318,6 +3338,7 @@ final class PremiumEntitlement {
     source: readField(json, 'source', EntitlementSource.decode),
     state: readField(json, 'state', EntitlementState.decode),
     tier: readField(json, 'tier', PlanTier.decode),
+    planId: readField(json, 'planId', nullable(asString)),
     planName: readField(json, 'planName', nullable(asString)),
     store: readField(json, 'store', nullable(BillingStore.decode)),
     autoRenew: readField(json, 'autoRenew', asBool),

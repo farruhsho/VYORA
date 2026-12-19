@@ -25,7 +25,10 @@ import type { EpisodeView, SeriesView } from '../catalog/catalog.types';
 import { WalletStore } from './wallet.store';
 import { REWARDED_UNLOCK_LIST, type RewardedUnlockCover, type RewardedUnlockListPort } from './wallet.types';
 
-/** Tabs of the history (V12). Corrections of a purchase stand beside it, the refund of a removed episode beside the spend. */
+/**
+ * Tabs of the history (V12). Corrections of a purchase stand beside it, the refund of a removed episode beside the spend.
+ * A REVERSAL stands in the tab of the row it reverses.
+ */
 const TABS: Record<LedgerFilter, readonly CoinTxnType[]> = {
   PURCHASED: [
     'PURCHASE_CREDIT',
@@ -38,7 +41,15 @@ const TABS: Record<LedgerFilter, readonly CoinTxnType[]> = {
   SPENT: ['SPEND_UNLOCK', 'CONTENT_REMOVAL_REFUND'],
   EXPIRED: ['EXPIRY', 'FORFEIT'],
 };
-const ALL_TYPES: readonly CoinTxnType[] = [...Object.values(TABS).flat(), 'REVERSAL'];
+const ALL_TYPES: readonly CoinTxnType[] = Object.values(TABS).flat();
+/**
+ * Unlocked episodes that `CatalogReadService.episodesByIds` shows, so that counts and pages agree with the list (V19).
+ * Removed episodes stay unlocked, and a removal refund does not revoke the unlock (BR-260).
+ */
+const SHOWN_EPISODE = Prisma.sql`
+  JOIN episodes e ON e.id = u.episode_id AND e.status = 'PUBLISHED' AND e.deleted_at IS NULL
+                 AND e.sequence_index IS NOT NULL
+  JOIN series s ON s.id = e.series_id AND s.status = 'PUBLISHED' AND s.deleted_at IS NULL`;
 const EMPTY: Wallet = {
   status: 'ACTIVE',
   balance: 0,
@@ -144,7 +155,8 @@ export class WalletReads {
           FROM coin_transactions t
           JOIN coin_operations o ON o.id = t.operation_id
           JOIN coin_lots l ON l.id = t.lot_id
-         WHERE t.user_id = ${userId}::uuid AND t.type::text = ANY (${[...types]}::text[])
+          LEFT JOIN coin_transactions r ON r.id = t.reversed_entry_id
+         WHERE t.user_id = ${userId}::uuid AND coalesce(r.type, t.type)::text = ANY (${[...types]}::text[])
          GROUP BY t.operation_id, o.operation_type, t.type
         UNION ALL
         SELECT o.id, o.id, o.operation_type::text, x.type,
@@ -220,14 +232,15 @@ export class WalletReads {
       { seriesId: string; episodeCount: number; lastUnlockedAt: Date }[]
     >`
       SELECT * FROM (
-        SELECT series_id AS "seriesId", count(DISTINCT episode_id)::int AS "episodeCount", max(at) AS "lastUnlockedAt"
-          FROM (SELECT series_id, episode_id, created_at AS at FROM episode_unlocks
+        SELECT e.series_id AS "seriesId", count(DISTINCT u.episode_id)::int AS "episodeCount",
+               max(u.at) AS "lastUnlockedAt"
+          FROM (SELECT episode_id, created_at AS at FROM episode_unlocks
                  WHERE user_id = ${userId}::uuid AND revoked_at IS NULL
                 UNION ALL
-                SELECT * FROM unnest(${covers.map(({ seriesId }) => seriesId)}::uuid[],
-                                     ${covers.map(({ episodeId }) => episodeId)}::uuid[],
+                SELECT * FROM unnest(${covers.map(({ episodeId }) => episodeId)}::uuid[],
                                      ${covers.map(({ unlockedAt }) => iso(unlockedAt))}::timestamptz[])) AS u
-         GROUP BY series_id) AS s
+          ${SHOWN_EPISODE}
+         GROUP BY e.series_id) AS unlocked
       ${after}
       ORDER BY "lastUnlockedAt" DESC, "seriesId" DESC LIMIT ${limit + 1}`;
     const page = toPage(
@@ -262,8 +275,8 @@ export class WalletReads {
       : Prisma.empty;
     const rows = await this.prisma.$queryRaw<UnlockRow[]>`
       SELECT * FROM (
-        SELECT DISTINCT ON (episode_id) episode_id AS "episodeId", source, coins_spent AS "coinsSpent",
-               at AS "unlockedAt", until AS "accessUntil"
+        SELECT DISTINCT ON (u.episode_id) u.episode_id AS "episodeId", u.source, u.coins_spent AS "coinsSpent",
+               u.at AS "unlockedAt", u.until AS "accessUntil"
           FROM (SELECT episode_id, source::text AS source, coins_spent, created_at AS at, NULL::timestamptz AS until,
                        0 AS rank
                   FROM episode_unlocks
@@ -274,7 +287,8 @@ export class WalletReads {
                               ${covers.map(({ unlockedAt }) => iso(unlockedAt))}::timestamptz[],
                               ${covers.map(({ accessUntil }) => isoOrNull(accessUntil))}::timestamptz[]) AS c(episode_id, at, until)
                ) AS u
-         ORDER BY episode_id, rank, until DESC NULLS FIRST) AS e
+          ${SHOWN_EPISODE}
+         ORDER BY u.episode_id, u.rank, u.until DESC NULLS FIRST) AS unlocked
       ${after}
       ORDER BY "unlockedAt" DESC, "episodeId" DESC LIMIT ${limit + 1}`;
     const page = toPage(
@@ -315,14 +329,18 @@ export class WalletReads {
     );
   }
 
-  /** Change of the debt by operation and the visible row that carries it: repayments, new debt, cancelled debt. */
+  /**
+   * Change of the debt by operation and the visible row that carries it: repayments, new debt, cancelled debt, and the
+   * debt owed again after a repayment was reversed.
+   */
   private async debtChanges(operationIds: readonly string[]): Promise<Map<string, number>> {
     if (operationIds.length === 0) return new Map();
     const rows = await this.prisma.$queryRaw<{ operationId: string; type: CoinTxnType; change: number }[]>`
       SELECT d.operation_id AS "operationId",
-             CASE d.type WHEN 'DEBT_REPAID' THEN 'DEBT_REPAYMENT'
-                         WHEN 'DEBT_CANCELLED' THEN 'REFUND_REVERSAL_CREDIT'
-                         ELSE o.operation_type::text END AS type,
+             CASE WHEN d.type = 'DEBT_REPAID' THEN 'DEBT_REPAYMENT'
+                  WHEN d.type = 'DEBT_CANCELLED' THEN 'REFUND_REVERSAL_CREDIT'
+                  WHEN o.operation_type = 'LEDGER_REVERSAL' THEN 'REVERSAL'
+                  ELSE o.operation_type::text END AS type,
              sum(CASE d.type WHEN 'DEBT_CREATED' THEN d.amount ELSE -d.amount END)::int AS change
         FROM wallet_debt_ledger d JOIN coin_operations o ON o.id = d.operation_id
        WHERE d.operation_id = ANY (${[...operationIds]}::uuid[])

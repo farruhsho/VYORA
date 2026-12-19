@@ -3255,6 +3255,8 @@ model Series {
   favoriteCount            Int                 @default(0) @map("favorite_count")
   followCount              Int                 @default(0) @map("follow_count")
   createdAt                DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Optimistic lock of the edit form: every save raises it, a save from an older one is refused (VERSION_CONFLICT, K-011).
+  version                  Int                 @default(0)
   updatedAt                DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt                DateTime?           @map("deleted_at") @db.Timestamptz(3)
 
@@ -3435,6 +3437,8 @@ model Episode {
   posterAssetId        String?              @map("poster_asset_id") @db.Uuid
   likeCount            Int                  @default(0) @map("like_count")
   createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Optimistic lock of the edit form: every save raises it, a save from an older one is refused (VERSION_CONFLICT, K-011).
+  version              Int                  @default(0)
   updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt            DateTime?            @map("deleted_at") @db.Timestamptz(3)
 
@@ -3893,6 +3897,8 @@ model WatchHistory {
   @@index([guestSessionId, startedAt(sort: Desc)])
   @@index([episodeId, startedAt])
   @@index([seriesId, validViewAt])
+  /// The hourly statistics read sessions by time (S-7).
+  @@index([startedAt], type: Brin, map: "ix_watch_history_started_at")
   @@map("watch_history")
 }
 
@@ -4275,6 +4281,8 @@ model EpisodeUnlock {
   @@unique([userId, episodeId])
   @@index([episodeId])
   @@index([userId, seriesId])
+  /// The hourly statistics read unlocks by time (S-7).
+  @@index([createdAt], type: Brin, map: "ix_episode_unlocks_created_at")
   @@map("episode_unlocks")
 }
 
@@ -6486,6 +6494,8 @@ model SeriesStatsDaily {
   rewatchViewers         Int      @default(0) @map("rewatch_viewers")
   watchSeconds           BigInt   @default(0) @map("watch_seconds")
   unlocks                Int      @default(0)
+  /// Titles saved to My List that day by accounts that are not test accounts and by guests (plan section 2).
+  saves                  Int      @default(0)
   computedAt             DateTime @default(now()) @map("computed_at") @db.Timestamptz(3)
 
   series Series @relation("SeriesStatsDaily", fields: [seriesId], references: [id], onDelete: Cascade)

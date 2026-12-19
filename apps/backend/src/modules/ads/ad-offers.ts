@@ -7,16 +7,18 @@ import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AdOfferPolicy, type OfferPolicy, type RewardedAdOffer } from '../access/access.types';
 import type { EpisodeAccessFacts } from '../catalog/catalog.types';
 import type { ViewerContext } from '../users/users.types';
+import { AdFreePlans } from './ad-free-plans';
 import type { RewardPolicyView } from './ads.types';
 import { RewardCountries } from './reward-countries';
-import { RewardedUnlocksService, durationOf } from './rewarded-unlocks.service';
+import { RewardedUnlocksService, durationOf, type OfferGate } from './rewarded-unlocks.service';
 import { limitRefusal, quotaView } from './reward-quota';
 
 /**
  * The REWARDED_AD offer of the resolver (ARCHITECTURE 4.10). Missing in the answer: not offered here at all (rule off,
- * day without ads, no approved network, emergency stop, scope not allowed). `blockedBy`: offered, but not now.
- * With `tx` the reads of this module go through `tx`, so a caller that holds a lock does not wait for a second
- * connection; only the switches come from the 10-second cache of the kernel, which has no read in a transaction yet.
+ * day without ads, no approved network, emergency stop, scope not allowed, a plan without ads). `blockedBy`: offered,
+ * but not now; `consentRequired`: offered, after the consent form of the network (BR-1404), which blocks nothing. With
+ * `tx` the reads of this module, the switches included, go through `tx`, so a caller that holds a lock does not wait for
+ * a second connection.
  */
 @Injectable()
 export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
@@ -26,6 +28,7 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
     private readonly countries: RewardCountries,
     private readonly prisma: PrismaService,
     private readonly context: ContextService,
+    private readonly plans: AdFreePlans,
   ) {}
 
   onModuleInit(): void {
@@ -35,12 +38,12 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
   async offers(
     viewer: ViewerContext,
     episodes: readonly EpisodeAccessFacts[],
-    { at, tx }: { at: Date; tx?: Tx },
+    // `offerGate`: given by `RewardedUnlocksService` under its counter lock (the gate it read before the lock, null when
+    // only the decision counts); it then checks the person itself.
+    { at, tx, offerGate: locked }: { at: Date; tx?: Tx; offerGate?: OfferGate | null },
   ): Promise<ReadonlyMap<string, RewardedAdOffer>> {
     const platform = this.context.peek()?.platform;
     if (!platform || episodes.length === 0) return new Map();
-    // Under the counter lock of an attempt: the gate it read before the lock, and it checks the person itself.
-    const locked = tx ? this.unlocks.lockedGate(tx) : undefined;
     const gate =
       locked === undefined
         ? await this.unlocks.gate(platform, viewer.countryCode, { isTest: viewer.isTest, at, ...(tx ? { tx } : {}) })
@@ -50,7 +53,7 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
     if (offered.length === 0) return new Map();
     const { actor } = viewer;
     if (actor.kind !== 'user' || locked !== undefined) {
-      const offer = { quota: null, blockedBy: gate.isConsentRequired ? ('CONSENT_REQUIRED' as const) : null };
+      const offer = { quota: null, blockedBy: null, consentRequired: gate.isConsentRequired };
       return new Map(
         offered.map((facts) => [
           facts.episodeId,
@@ -59,6 +62,8 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
       );
     }
 
+    // BR-532: no rewarded prompt on a plan without ads, so the locked sheet, the eligibility and the start agree.
+    if (await this.plans.refusesRewarded(actor.userId, at, tx)) return new Map();
     const db = tx ?? this.prisma;
     const policy = await this.unlocks.limitsOf(db, actor.userId, platform, viewer.countryCode, at);
     const isAccountRefused = !policy.isEnabled || (await this.isAccountRefused(db, actor, policy, at));
@@ -84,13 +89,11 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
               (row.scope === 'SEASON' && row.seasonId === facts.seasonId) ||
               (row.scope === 'FILM' && row.seriesId === facts.seriesId)),
         );
-        const blockedBy: AccessRewardBlock | null = gate.isConsentRequired
-          ? 'CONSENT_REQUIRED'
-          : isAccountRefused
-            ? 'ACCOUNT_NOT_ELIGIBLE'
-            : isRunning
-              ? 'ATTEMPT_IN_PROGRESS'
-              : (limit?.block ?? null);
+        const blockedBy: AccessRewardBlock | null = isAccountRefused
+          ? 'ACCOUNT_NOT_ELIGIBLE'
+          : isRunning
+            ? 'ATTEMPT_IN_PROGRESS'
+            : (limit?.block ?? null);
         return [
           facts.episodeId,
           {
@@ -99,6 +102,7 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
             duration: durationOf(policy),
             quota,
             blockedBy,
+            consentRequired: gate.isConsentRequired,
             retryAt: blockedBy !== null && limit && blockedBy === limit.block ? isoOrNull(limit.retryAt) : null,
           },
         ];

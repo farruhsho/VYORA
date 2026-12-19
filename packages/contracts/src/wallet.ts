@@ -381,11 +381,12 @@ export const AdPlacementSchema = z.object({
 export type AdPlacement = z.infer<typeof AdPlacementSchema>;
 
 /**
- * What the client may show on this platform to this person. `placements` is empty for Premium (BR-532), without consent
- * where it is needed, and while no ad network is configured. Nothing is ever shown inside an episode (BR-530).
+ * What the client may show on this platform to this person. `placements` is empty for Premium (BR-532) and while no ad
+ * network is configured. Where a consent form applies the placements come too: the app shows the form of the network
+ * first and sends its answer with the ad session (`adConsent`). Nothing is ever shown inside an episode (BR-530).
  */
 export const AdConfigSchema = z.object({
-  status: z.enum(['ACTIVE', 'OFF', 'AWAITING_CONFIGURATION', 'CONSENT_REQUIRED']),
+  status: z.enum(['ACTIVE', 'OFF', 'AWAITING_CONFIGURATION']),
   /** Minors, and people who refused personalization (BR-533, BR-1404). */
   nonPersonalizedOnly: z.boolean(),
   placements: z.array(AdPlacementSchema),
@@ -407,8 +408,17 @@ export const AdEligibilityQuerySchema = z.discriminatedUnion('purpose', [
 ]);
 export type AdEligibilityQuery = z.infer<typeof AdEligibilityQuerySchema>;
 
+/**
+ * The answer of the consent form of the ad network that the app showed just before this request (BR-1404, NFR-PRIV-02).
+ * PERSONALIZED: consent given; NON_PERSONALIZED: personal ads refused, the ad is still served, non-personalised. Required
+ * where a consent form applies (`AccessOffer.consentRequired`): without it the server refuses the session there
+ * (AD_NOT_ELIGIBLE). Where it applies the server keeps the answer as a PERSONALIZED_ADS consent record.
+ */
+export const AdSessionConsentSchema = z.enum(['PERSONALIZED', 'NON_PERSONALIZED']);
+export type AdSessionConsent = z.infer<typeof AdSessionConsentSchema>;
+
 export const AdSessionRequestSchema = z.discriminatedUnion('purpose', [
-  z.strictObject({ purpose: z.literal('COINS') }),
+  z.strictObject({ purpose: z.literal('COINS'), adConsent: AdSessionConsentSchema.optional() }),
   /**
    * The locked episode, or the episode of a film. The server decides how much the ad opens (the title's setting); a bundle
    * that contains the title is the only choice the client has.
@@ -417,6 +427,7 @@ export const AdSessionRequestSchema = z.discriminatedUnion('purpose', [
     purpose: z.literal('CONTENT_UNLOCK'),
     episodeId: IdSchema,
     bundleId: IdSchema.optional(),
+    adConsent: AdSessionConsentSchema.optional(),
   }),
 ]);
 export type AdSessionRequest = z.infer<typeof AdSessionRequestSchema>;

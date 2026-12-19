@@ -31,6 +31,7 @@ import { ENTITLEMENTS_KEY, billingApi, useEntitlements, usePlans } from '@/featu
 import { StoreNotice } from '@/features/store/StoreNotice';
 import { useCheckout } from '@/features/store/useCheckout';
 import { useI18n } from '@/i18n/provider';
+import type { Translator } from '@/i18n/translator';
 import { track } from '@/lib/analytics/track';
 import { ApiError, describeError, isTransient } from '@/lib/api/errors';
 import { SESSION_KEY, useSession } from '@/lib/session/provider';
@@ -172,6 +173,7 @@ function Plans({
   const change = usePlanChange(live?.subscriptionId ?? null, list.renewalTerms?.version, checkout);
   const failure = checkout.error ?? change.error;
   const code = failure instanceof ApiError ? failure.code : undefined;
+  const failureText = failure ? purchaseErrorText(t, failure, failure === checkout.error) : null;
   useEffect(() => {
     if (!failure || !plan) return;
     track('purchase_failed', { planId: plan.id, code: code ?? 'UNKNOWN' });
@@ -346,7 +348,7 @@ function Plans({
                     {/* While the dialog of a change is open, its error is shown in it: the page is inert. */}
                     {failure && !change.quote && code !== 'LEGAL_ACCEPTANCE_REQUIRED' && (
                       <div id={errorId}>
-                        <Banner variant="danger" body={describeError(t, failure).message} />
+                        <Banner variant="danger" body={failureText} />
                       </div>
                     )}
                     <Button
@@ -397,7 +399,7 @@ function Plans({
             quote={change.quote}
             busy={change.busy || checkout.busy}
             requoted={change.requoted}
-            error={code === 'LEGAL_ACCEPTANCE_REQUIRED' ? null : failure}
+            error={code === 'LEGAL_ACCEPTANCE_REQUIRED' ? null : failureText}
             onClose={change.reset}
             onConfirm={change.confirm}
           />
@@ -457,6 +459,19 @@ function ResumeRenewal({ item }: { item: PremiumEntitlement }) {
 }
 
 const isConflict = (error: Error) => error instanceof ApiError && error.is('CONFLICT');
+
+/**
+ * The words for a failed purchase. Two refusals of the plan checkout mean something precise there: CONFLICT is an order
+ * for a plan that still waits at the bank (BR-611), PRODUCT_NOT_AVAILABLE a plan, price or way to pay that is switched
+ * off. The other answers, and those of the plan change, keep their usual words.
+ */
+function purchaseErrorText(t: Translator, error: Error, fromCheckout: boolean): string {
+  if (fromCheckout && error instanceof ApiError) {
+    if (error.is('CONFLICT')) return t('access.planCheckoutOpen');
+    if (error.is('PRODUCT_NOT_AVAILABLE')) return t('access.plansUnavailable');
+  }
+  return describeError(t, error).message;
+}
 
 /**
  * Moving from one web plan to another (BR-613): a quote first, then the checkout for a change that starts now, or
@@ -571,7 +586,8 @@ function PlanChangeDialog({
   quote: SubscriptionPlanChangePreview;
   busy: boolean;
   requoted: boolean;
-  error: Error | null;
+  /** Already in words: see `purchaseErrorText`. */
+  error: string | null;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -617,7 +633,7 @@ function PlanChangeDialog({
       {(error || requoted) && (
         <div className="grid gap-3">
           {requoted && !busy && !error && <Banner variant="info" body={t('access.quoteRenewed')} />}
-          {error && <Banner variant="danger" body={describeError(t, error).message} />}
+          {error && <Banner variant="danger" body={error} />}
         </div>
       )}
     </Dialog>

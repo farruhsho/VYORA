@@ -84,11 +84,12 @@ const daysOf = (plan: Pick<Plan, 'period' | 'periodDays'>): number =>
 const DAY_MS = 86_400_000;
 
 /**
- * The plan of an entitlement. The contract does not name its plan id yet (change request of W2-4), so tier and name
- * decide, and between plans with the same name the length of the period: an upgrade adds days to the first period and
- * never takes any (BR-613).
+ * The plan of an entitlement, by its id. An entitlement without a plan id (a promotion or a gift) is matched by tier
+ * and name, and between plans with the same name by the length of the period: an upgrade adds days to the first period
+ * and never takes any (BR-613).
  */
 export function planOf<P extends Plan>(item: PremiumEntitlement, plans: readonly P[]): P | undefined {
+  if (item.planId !== null) return plans.find((plan) => plan.id === item.planId);
   const named = plans.filter((plan) => plan.tier === item.tier && plan.name === item.planName);
   if (named.length < 2) return named[0];
   const days = Math.round((Date.parse(item.periodEnd) - Date.parse(item.startsAt)) / DAY_MS);

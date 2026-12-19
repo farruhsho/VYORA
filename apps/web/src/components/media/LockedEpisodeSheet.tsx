@@ -66,7 +66,7 @@ export interface LockedEpisodeSheetProps {
   onUnlockCoins?: (expectedPrice: number) => void;
   /** Coins that are missing. */
   onGetCoins?: (shortfall: number) => void;
-  /** Also called for CONSENT_REQUIRED: ask for the consent, then show the ad. */
+  /** Also called when the offer has `consentRequired`: show the consent form of the network, then the ad. */
   onWatchAd?: () => void;
   onGetPremium?: () => void;
   onSignUp?: () => void;
@@ -710,7 +710,7 @@ function adTerms(
   ];
 }
 
-/** Why no ad can be watched now. A missing consent does not block: the click asks for it. */
+/** Why no ad can be watched now. A consent form to answer (`consentRequired`) is no block: the click shows it. */
 function adBlockText(
   { blockedBy, quota, retryAt }: AdOffer,
   t: Translator,
@@ -718,7 +718,6 @@ function adBlockText(
 ): string | undefined {
   switch (blockedBy) {
     case null:
-    case 'CONSENT_REQUIRED':
       return undefined;
     case 'LIMIT_DAILY':
       return quota

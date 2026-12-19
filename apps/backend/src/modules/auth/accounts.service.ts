@@ -42,8 +42,9 @@ export class AccountsService {
     private readonly sessions: SessionsService,
   ) {}
 
-  async findActive(userId: string): Promise<AccountView | null> {
-    const user = await this.prisma.user.findFirst({ where: { id: userId, status: 'ACTIVE' } });
+  /** An ACTIVE account, with when it was made and its country. With `tx` read through the caller's transaction. */
+  async findActive(userId: string, opts: { tx?: Tx } = {}): Promise<AccountView | null> {
+    const user = await (opts.tx ?? this.prisma).user.findFirst({ where: { id: userId, status: 'ACTIVE' } });
     return user && toAccountView(user);
   }
 
@@ -162,6 +163,31 @@ export class AccountsService {
     >,
   ): Promise<void> {
     await tx.user.update({ where: { id: userId }, data });
+  }
+
+  /** The reward country of the account and when it last moved; the rules about moves are in `ads` (BR-217). */
+  async rewardCountry(db: Tx, userId: string): Promise<{ code: string | null; changedAt: Date | null }> {
+    const row = await db.user.findUnique({
+      where: { id: userId },
+      select: { rewardCountryCode: true, rewardCountryChangedAt: true },
+    });
+    return { code: row?.rewardCountryCode ?? null, changedAt: row?.rewardCountryChangedAt ?? null };
+  }
+
+  async setRewardCountry(tx: Tx, userId: string, code: string, at: Date): Promise<void> {
+    await tx.user.update({
+      where: { id: userId },
+      data: { rewardCountryCode: code, rewardCountryChangedAt: at },
+    });
+  }
+
+  /** When an active account was made, read on `db`. Null for an account in any other state or none. */
+  async activeSince(db: Tx, userId: string): Promise<Date | null> {
+    const row = await db.user.findFirst({
+      where: { id: userId, status: 'ACTIVE' },
+      select: { createdAt: true },
+    });
+    return row?.createdAt ?? null;
   }
 
   async lock(tx: Tx, userId: string): Promise<User> {

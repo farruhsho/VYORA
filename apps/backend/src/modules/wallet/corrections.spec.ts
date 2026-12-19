@@ -482,6 +482,89 @@ describe('corrections', () => {
     expect(
       await app.prisma.auditLog.count({ where: { action: 'wallet.entry.reverse', entityId: spend!.id } }),
     ).toBe(1);
+
+    // The correction stands in the tab of the row it reverses (V12).
+    const spent = await person.client.call(api.listLedger, { query: { type: 'SPENT' } });
+    expect(spent.items.map(({ type, amount }) => [type, amount])).toEqual([
+      ['REVERSAL', 40],
+      ['SPEND_UNLOCK', -40],
+    ]);
+    const purchased = await person.client.call(api.listLedger, { query: { type: 'PURCHASED' } });
+    expect(purchased.items.map(({ type }) => type)).toEqual(['PURCHASE_CREDIT']);
+    const all = await person.client.call(api.listLedger, { query: {} });
+    expect(all.items.map(({ type }) => type)).toEqual(['REVERSAL', 'SPEND_UNLOCK', 'PURCHASE_CREDIT']);
+  });
+
+  it('does not give back a spend that the removal refund gave back (BR-260, BR-359)', async () => {
+    const person = await app.make.signedIn();
+    await fund(app, person.user, { bucket: 'PURCHASED', amount: 100 });
+    const episode = await lockedAt(50);
+    await unlock(person.client, episode, 50);
+    await removeEpisode(episode);
+    expect(await walletOf(app, person.user)).toMatchObject({ purchasedBalance: 100 });
+    const [spend] = await spendsOf(person);
+
+    await expect(reverseRow(person, spend!.id)).rejects.toMatchObject({
+      code: 'INVALID_STATE',
+      details: { currentState: 'ALREADY_COMPENSATED' },
+    });
+
+    expect(await walletOf(app, person.user)).toMatchObject({ purchasedBalance: 100 });
+    expect(await removalRefunds(person.user.id)).toBe(1);
+    expect((await rowsOf(app, person.user)).some(({ type }) => type === 'REVERSAL')).toBe(false);
+    expect(await unexplainedWallets(app)).toEqual([]);
+  });
+
+  it('does not give back a clawback that the refund reversal gave back (BR-712, BR-359)', async () => {
+    const person = await spentMostOfP1();
+    const clawback = await (await refundFirstPurchase(person)).claw();
+    await inTx(app, (tx) =>
+      wallet().reverseClawback(tx, {
+        clawbackOperationId: clawback.operationId,
+        idempotencyKey: `clawback-reversal:${clawback.operationId}`,
+      }),
+    );
+    const restored = { purchasedBalance: 100, bonusBalance: 30, coinDebt: 0 };
+    expect(await walletOf(app, person.user)).toMatchObject(restored);
+    const clawed = (await rowsOf(app, person.user)).filter(({ type }) => type === 'REFUND_CLAWBACK');
+    expect(clawed).toHaveLength(2);
+
+    for (const { id } of clawed) {
+      await expect(reverseRow(person, id)).rejects.toMatchObject({
+        code: 'INVALID_STATE',
+        details: { currentState: 'ALREADY_COMPENSATED' },
+      });
+    }
+
+    expect(await walletOf(app, person.user)).toMatchObject(restored);
+    expect(await unexplainedWallets(app)).toEqual([]);
+  });
+
+  it('owes the debt again when a repayment is reversed (BR-703, BR-710)', async () => {
+    const person = await spentMostOfP1();
+    await (await refundFirstPurchase(person)).claw();
+    await fund(app, person.user, { bucket: 'BONUS', amount: 10 });
+    const repayment = (await rowsOf(app, person.user)).at(-1)!;
+    expect(repayment).toMatchObject({ type: 'DEBT_REPAYMENT', amount: -10 });
+    expect(await walletOf(app, person.user)).toMatchObject({ bonusBalance: 0, coinDebt: 410 });
+
+    const result = await reverseRow(person, repayment.id);
+
+    expect(result).toMatchObject({ netAmount: 10, balanceAfter: 10 });
+    expect(await walletOf(app, person.user)).toMatchObject({ bonusBalance: 10, coinDebt: 420 });
+    expect(await debtRows(person.user)).toContainEqual(
+      expect.objectContaining({
+        type: 'DEBT_CREATED',
+        amount: 10,
+        debtBefore: 410,
+        debtAfter: 420,
+        causeRef: `entry:${repayment.id}`,
+        operationId: result.operationId,
+      }),
+    );
+    const [entry] = (await person.client.call(api.listLedger, { query: { type: 'PURCHASED' } })).items;
+    expect(entry).toMatchObject({ type: 'REVERSAL', amount: 10, debtChange: 10 });
+    expect(await unexplainedWallets(app)).toEqual([]);
   });
 
   it('puts coins of an expired bonus lot back into a lot of their own (BR-322, BR-359)', async () => {
@@ -583,6 +666,43 @@ describe('corrections', () => {
       [third!.id, 'COINS', null],
       [fourth!.id, 'REWARDED_AD', iso(until)],
     ]);
+  });
+
+  it('counts and pages only the unlocked episodes that are still shown (V19, BR-260)', async () => {
+    const person = await app.make.signedIn();
+    await fund(app, person.user, { bucket: 'PURCHASED', amount: 100 });
+    const title = await makeTitle(app, { episodes: 4, series: { freeEpisodeCount: 2 } });
+    const other = await makeTitle(app, { episodes: 3, series: { freeEpisodeCount: 2 } });
+    const [, , third, fourth] = title.episodes;
+    await unlock(person.client, third!, 40);
+    await unlock(person.client, fourth!, 40);
+    const now = app.clock.now();
+    covers.set(person.user.id, [
+      {
+        episodeId: other.episodes[2]!.id,
+        seriesId: other.id,
+        unlockedAt: now,
+        accessUntil: addMs(now, 48 * HOUR),
+      },
+    ]);
+    // The removal refund gives the coins back and leaves the unlock in place.
+    await removeEpisode(third!);
+    await removeEpisode(other.episodes[2]!);
+    expect(await removalRefunds(person.user.id)).toBe(1);
+
+    const series = await person.client.call(api.listUnlockedSeries, { query: {} });
+    expect(series.items.map(({ series: { id }, episodeCount }) => [id, episodeCount])).toEqual([
+      [title.id, 1],
+    ]);
+    const page = await person.client.call(api.listUnlockedEpisodes, {
+      params: { seriesId: title.id },
+      query: { limit: 1 },
+    });
+    expect(page.items.map(({ episode }) => episode.id)).toEqual([fourth!.id]);
+    expect(page.nextCursor).toBeNull();
+    expect(
+      (await person.client.call(api.listUnlockedEpisodes, { params: { seriesId: other.id } })).items,
+    ).toEqual([]);
   });
 
   it('finds nothing to freeze while every wallet adds up', async () => {

@@ -266,6 +266,9 @@ export const EpisodeListItemSchema = EpisodeRefSchema.extend({
   publishedAt: IsoDateTimeSchema,
   access: EpisodeAccessStateSchema,
   progress: EpisodeProgressSchema.nullable(),
+  /** The heart of the episode screen with its state from the first paint (K-015). */
+  likeCount: z.int().min(0),
+  isLiked: z.boolean(),
 });
 export type EpisodeListItem = z.infer<typeof EpisodeListItemSchema>;
 
@@ -418,6 +421,8 @@ export const FeedItemSchema = z.object({
   isLiked: z.boolean(),
   isFavorite: z.boolean(),
   isFollowing: z.boolean(),
+  /** Free episodes of the title now, so a locked item can say "Episodes 1-N are free" (BR-101..106, K-015). */
+  freeEpisodeCount: z.int().min(0),
 });
 export type FeedItem = z.infer<typeof FeedItemSchema>;
 

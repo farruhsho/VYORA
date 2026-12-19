@@ -136,6 +136,13 @@ describe('audit', () => {
       'audit.chain-broken',
       expect.objectContaining({ breaks: [{ seq: String(seq), problem: 'HASH_MISMATCH' }] }),
     );
+    // With `admin` in the app, the nightly check is recorded for A31 and the owners are mailed (BR-857, BR-858).
+    const recorded = await app.prisma.auditLog.findFirst({
+      where: { action: 'audit.chain.verify' },
+      orderBy: { seq: 'desc' },
+    });
+    expect(recorded?.after).toMatchObject({ state: 'BROKEN', brokenAtSeq: Number(seq) });
+    await app.jobs.drain(['mail.send']);
     await change(action);
     expect((await app.get(AuditChainService).verify()).breaks).toEqual([]);
   });
@@ -206,6 +213,28 @@ describe('settings', () => {
     const share = first.filter(Boolean).length / people.length;
     expect(share).toBeGreaterThan(0.2);
     expect(share).toBeLessThan(0.4);
+  });
+  it('reads a flag and its rules through the transaction of the caller, uncached', async () => {
+    const key = 'viewer_mfa';
+    const settings = app.get(SettingsService);
+    await app.prisma.featureFlag.update({ where: { key }, data: { enabled: true, rules: {} } });
+    await settings.forgetFlags();
+    expect(await settings.flag(key)).toBe(true);
+    await app.asSystem(() =>
+      app.prisma.inTransaction(async (tx) => {
+        await tx.featureFlag.update({
+          where: { key },
+          data: { rules: { countries: ['KG'], platforms: ['ANDROID'] } },
+        });
+        // What the transaction wrote, before the commit: the cache of 10 seconds still says yes for everybody.
+        expect(await settings.flagInTx(tx, key, { countryCode: 'KG', platform: 'ANDROID' })).toBe(true);
+        expect(await settings.flagInTx(tx, key, { countryCode: 'DE', platform: 'ANDROID' })).toBe(false);
+        expect(await settings.flagInTx(tx, key, { countryCode: 'KG', platform: 'IOS' })).toBe(false);
+        expect(await settings.flag(key)).toBe(true);
+      }),
+    );
+    await app.prisma.featureFlag.update({ where: { key }, data: { enabled: false, rules: {} } });
+    await settings.forgetFlags();
   });
 });
 

@@ -190,6 +190,8 @@ export const PremiumEntitlementSchema = z.object({
   /** Access only in ACTIVE and GRACE (BR-603). Cancelled = ACTIVE with `autoRenew` false. */
   state: EntitlementStateSchema,
   tier: PlanTierSchema,
+  /** The plan of `plans.list` it gives; null for a promotion or gift without a plan. */
+  planId: IdSchema.nullable(),
   planName: z.string().nullable(),
   /** Where it was bought; null for promotions and gifts from support. */
   store: BillingStoreSchema.nullable(),

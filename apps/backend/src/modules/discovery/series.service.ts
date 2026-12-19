@@ -1,4 +1,5 @@
 import type {
+  EpisodeList,
   EpisodeListQuery,
   EpisodePage,
   SeriesDetails,
@@ -15,7 +16,6 @@ import { CatalogReadService } from '../catalog/catalog-read.service';
 import type { EpisodeView, SeriesView } from '../catalog/catalog.types';
 import { EngagementService } from '../engagement/engagement.service';
 import { UsersService } from '../users/users.service';
-import type { EpisodeListAhead } from './ahead-of-contract';
 import { matchesLanguages, unavailableBecause } from './audience';
 import { Cards, episodeRef, trailer } from './cards.service';
 import { CatalogIndex } from './catalog-index.service';
@@ -101,7 +101,7 @@ export class SeriesService {
     };
   }
 
-  async episodes(seriesId: string, query: EpisodeListQuery): Promise<EpisodeListAhead> {
+  async episodes(seriesId: string, query: EpisodeListQuery): Promise<EpisodeList> {
     const viewer = await this.viewers.current(query.locale);
     const view = await this.requireAvailable(seriesId, viewer);
     const all = await this.index.episodes(seriesId, viewer.locale);

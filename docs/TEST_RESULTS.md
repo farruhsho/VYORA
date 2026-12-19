@@ -2,6 +2,43 @@
 
 Newest run first. Every line was run and its result read; nothing is copied from a package report.
 
+## 2026-12-19, integration of wave 2, second part (after merging the PC's WIP)
+
+Same machine and database as the first part.
+
+| Command | Result |
+|---|---|
+| `npm run lint --workspaces`, `npm run typecheck --workspaces` | exit 0 |
+| `node scripts/check-routes.mjs --wave 2` | ok |
+| contracts `npm test` | 40 passed |
+| backend `jest --maxWorkers=2` | 69 suites, 852 tests: 847 passed, 5 failed in `risk.service.spec` (its stub had no `DevicesService.byId`); after the fix `jest src/modules/security src/modules/auth` 40 of 40 |
+| backend `npm run test:e2e` | 8 passed |
+| web `vitest run` | 55 files, 437 tests passed |
+| mobile `dart format`, `flutter analyze`, `flutter test --concurrency=2` | unchanged, no issues, 208 passed |
+
+## 2026-12-19, integration of wave 2, first part (cloud session, branch `wave2-integration`)
+
+Machine: Linux cloud container, 4 cores, 15 GB. Node 22.24, PostgreSQL 17 from `embedded-postgres` on port 54329 in a cluster initialised with `--locale-provider=builtin --locale=C.UTF-8` (with the C locale Cyrillic search fails, K-017), FFmpeg of the system, Flutter 3.38.7. Environment of the CI job (`NODE_ENV=test` and its secrets).
+
+| Command | Result |
+|---|---|
+| `npm ci`, `npm run build:packages`, `prisma generate` | exit 0 (213 enums up to date) |
+| `npm run db:check -- --keep --db app_proof_test` | exit 0: 221 tables, 152 triggers, 231 checks, 751 indexes |
+| `node apps/backend/prisma/sql/reward-limit.proof.mjs --db app_proof_test` | exit 0 |
+| `prisma migrate deploy` (0001 to 0007), `npm run db:verify`, `npm run jobs:ensure` | exit 0; 152 triggers, 62 functions, 213 enums compared; 56 queues |
+| `node scripts/check-routes.mjs --self-test` and `--wave 2` | passed; 866 routes, 242 bound, 132 called by clients |
+| `npm run lint --workspaces` and `npm run typecheck --workspaces` | exit 0 |
+| contracts `npm test` | 40 passed |
+| backend `jest --maxWorkers=2` | 69 suites, 845 tests passed |
+| backend `npm run test:e2e` (built API) | 8 passed |
+| web `vitest run` | 54 files, 434 tests passed |
+| web `next build` | exit 0 |
+| mobile `node tool/generate.mjs --check`, `dart format`, `flutter analyze` | current, unchanged, no issues |
+| mobile `flutter test --concurrency=2` | 204 passed |
+| GitHub CI of PR #1 | Mobile (Android) and iOS green; see the PR for the Node job |
+
+Not run here: the walks in real Chrome against the real API (`playwright.real.config.ts`: journey, account, monetization), because the demo catalogue needs the lab clips on the founder's PC; `flutter build apk` (CI builds it).
+
 ## 2026-12-18, integration of wave 1 (integrator)
 
 Machine: Windows 11, 16 GB shared with a GPU job and other sessions. Every heavy command ran through `node scripts/heavy.mjs`. PostgreSQL 17 of `scripts/dev-db.mjs` on port 54381 (my own cluster, because 54329 is held by another session, K-011).

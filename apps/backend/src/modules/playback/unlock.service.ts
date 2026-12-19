@@ -1,4 +1,4 @@
-import type { ProgressBatchResult, UnlockRequest, UnlockResult } from '@platform/contracts';
+import { routes, type ProgressBatchResult, type UnlockRequest, type UnlockResult } from '@platform/contracts';
 import { Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../../common/errors/app-error';
 import type { UserActor } from '../../kernel/context/actor';
@@ -31,7 +31,9 @@ export class UnlockService {
 
   /**
    * The debit commits first. The grant comes afterwards and outside of it, so a refusal such as STREAM_LIMIT answers
-   * `playback: null` and never takes the unlock back (ARCHITECTURE 9.2).
+   * `playback: null` and never takes the unlock back (ARCHITECTURE 9.2). The key guards the coin facts only: the
+   * network mode shapes the grant, which every repeat gets fresh, so a retry after the network changed is the same
+   * unlock (BR-354).
    */
   async unlock(
     actor: UserActor,
@@ -39,13 +41,17 @@ export class UnlockService {
     { expectedPrice, networkMode }: UnlockRequest,
   ): Promise<UnlockResult> {
     const { countryCode } = this.context.get();
+    const { key } = this.context.idempotency();
     const coins = await this.wallet.unlockEpisode({
       user: actor,
       episodeId,
       expectedPrice,
       mode: 'MANUAL',
       countryCode,
-      idempotency: this.context.idempotency(),
+      idempotency: {
+        key,
+        requestHash: contentHash({ route: routes.wallet.unlockEpisode.id, episodeId, expectedPrice }),
+      },
     });
     const viewer = await this.users.viewerContext(actor, countryCode);
     const playback = await this.playback.grant(viewer, episodeId, { networkMode }).catch((error: unknown) => {

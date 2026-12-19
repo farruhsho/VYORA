@@ -26,7 +26,7 @@ export interface SelectProps {
   disabled?: boolean;
   /** Name for screen readers when there is no FormField around it. */
   ariaLabel?: string;
-  /** 36 high, for filters of staff tables. */
+  /** 44 high, the smallest target (QUALITY_BAR 2), with smaller text: for filters of staff tables. */
   dense?: boolean;
   testId?: string;
 }
@@ -157,7 +157,7 @@ export function Select({
       <div
         className={clsx(
           fieldFrame(field.invalid, disabled),
-          dense ? 'min-h-9' : 'min-h-(--vy-input-height)',
+          dense ? 'min-h-11' : 'min-h-(--vy-input-height)',
           !disabled && 'cursor-pointer',
         )}
         onClick={() => {

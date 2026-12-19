@@ -71,16 +71,15 @@ class WalletScreen extends ConsumerWidget {
                     wallet == null ? const SizedBox.shrink() : _Balance(wallet: wallet),
               ),
             const SizedBox(height: AppSpacing.s8),
-            Row(
+            // With large text "See all" goes below the heading instead of pushing it off the screen.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.s2,
               children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.walletRecent,
-                      style: context.text.titleMd.copyWith(color: t.textPrimary),
-                    ),
-                  ),
+                Semantics(
+                  header: true,
+                  child: Text(l10n.walletRecent, style: context.text.titleMd.copyWith(color: t.textPrimary)),
                 ),
                 if (recent.value?.items.isNotEmpty ?? false)
                   AppButton(

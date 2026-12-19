@@ -83,6 +83,12 @@ describe('Select', () => {
   const keys = (element: HTMLElement, ...names: string[]) =>
     names.forEach((key) => fireEvent.keyDown(element, { key }));
 
+  it('stays a target of 44 when dense', () => {
+    renderApp(<Select options={OPTIONS} value="" onChange={() => {}} ariaLabel="Genre" dense />);
+    const frame = screen.getByRole('combobox', { name: 'Genre' }).parentElement!;
+    expect(frame).toHaveClass('min-h-11');
+    expect(frame).not.toHaveClass('min-h-9');
+  });
   it('works by keyboard alone and skips disabled options', () => {
     const onChange = vi.fn();
     renderApp(<Example onChange={onChange} />);
@@ -205,6 +211,20 @@ describe('DataTable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalled();
   });
+  // jsdom has no layout: the classes are the sizes. 44 px is the smallest target (QUALITY_BAR 2).
+  it('gives the open and the sort buttons a target of 44 that keeps the height of the row', () => {
+    const view = renderApp(
+      <DataTable {...props} rows={ROWS} onRowOpen={() => {}} sort="name" onSortChange={() => {}} />,
+    );
+    const open = screen.getByRole('button', { name: 'Open Ash' });
+    expect(open).toHaveClass('min-h-11', 'w-full', '-my-1');
+    expect(open.closest('th')).toHaveClass('h-13', 'py-2');
+    expect(screen.getByRole('button', { name: 'Name' })).toHaveClass('min-h-11');
+    view.rerender(<DataTable {...props} rows={ROWS} onRowOpen={() => {}} density="compact" />);
+    const compact = screen.getByRole('button', { name: 'Open Ash' });
+    expect(compact).toHaveClass('min-h-11', '-my-2');
+    expect(compact.closest('th')).toHaveClass('h-9', 'py-1');
+  });
 });
 
 describe('fields', () => {
@@ -290,6 +310,12 @@ describe('SearchBar', () => {
     expect(input).toHaveFocus();
     act(() => vi.advanceTimersByTime(1000));
     expect(onChange).toHaveBeenCalledTimes(3);
+  });
+  it('is a target of 44 also as the filter of a table', () => {
+    const view = renderApp(<SearchBar value="" onChange={() => {}} placeholder="Search" variant="filter" />);
+    expect(screen.getByRole('search')).toHaveClass('h-11');
+    view.rerender(<SearchBar value="" onChange={() => {}} placeholder="Search" />);
+    expect(screen.getByRole('search')).toHaveClass('h-12');
   });
   it('takes over a new value of its owner, but not its own older one', () => {
     vi.useFakeTimers();
