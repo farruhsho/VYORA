@@ -16,6 +16,12 @@ beforeAll(async () => {
 });
 afterAll(() => uploads.app.close());
 
+/** The version an edit form would have read (K-011). */
+const seriesVersion = async (id: string) =>
+  (await uploads.app.prisma.series.findUniqueOrThrow({ where: { id }, select: { version: true } })).version;
+const episodeVersion = async (id: string) =>
+  (await uploads.app.prisma.episode.findUniqueOrThrow({ where: { id }, select: { version: true } })).version;
+
 const gatesOf = async (episodeId: string) =>
   Object.fromEntries((await uploads.review(episodeId)).gates.map(({ gate, state }) => [gate, state]));
 
@@ -161,7 +167,7 @@ describe('the decision of the reviewer', () => {
     const series = await uploads.series();
     await owner.client.call(admin.updateSeries, {
       params: { seriesId: series.id },
-      body: { ownerUserId: owner.user.id },
+      body: { ownerUserId: owner.user.id, expectedVersion: await seriesVersion(series.id) },
     });
     const episodeId = await uploads.ownEpisodeOf(owner, series.id);
     const review = await uploads.review(episodeId, owner);
@@ -297,7 +303,7 @@ describe('scheduled episodes', () => {
     await uploads.schedule(episodeId, at());
     await creator.client.call(admin.updateEpisode, {
       params: { episodeId },
-      body: { ratingOverride: 'ALL' },
+      body: { ratingOverride: 'ALL', expectedVersion: await episodeVersion(episodeId) },
     });
     expect(await uploads.approvals(episodeId)).toEqual(['G5_AUTOMATED_QC', 'G6_RIGHTS']);
     await uploads.wait(2 * HOUR);
@@ -398,7 +404,11 @@ describe('scheduled episodes', () => {
     await uploads.schedule(episodeId, at());
     await creator.client.call(admin.updateSeries, {
       params: { seriesId: series.id },
-      body: { aiDisclosure: null, countryRatings: [{ countryCode: 'KG', rating: 'ALL' }] },
+      body: {
+        aiDisclosure: null,
+        countryRatings: [{ countryCode: 'KG', rating: 'ALL' }],
+        expectedVersion: await seriesVersion(series.id),
+      },
     });
     expect(await uploads.approvals(episodeId)).toEqual(['G5_AUTOMATED_QC', 'G6_RIGHTS']);
     const review = await uploads.review(episodeId);
@@ -436,7 +446,7 @@ describe('a published episode', () => {
 
     const changed = await creator.client.call(admin.updateEpisode, {
       params: { episodeId },
-      body: { ratingOverride: 'ALL' },
+      body: { ratingOverride: 'ALL', expectedVersion: await episodeVersion(episodeId) },
     });
     expect(changed).toMatchObject({ status: 'UNPUBLISHED', ratingOverride: 'ALL' });
     const facts = (await app.get(CatalogService).episodeFacts([episodeId])).get(episodeId);
@@ -457,7 +467,7 @@ describe('a published episode', () => {
     const own = await uploads.episode({ seriesId: series.id, episodeNumber: 2 });
     await creator.client.call(admin.updateEpisode, {
       params: { episodeId: own },
-      body: { ratingOverride: 'AGE_18' },
+      body: { ratingOverride: 'AGE_18', expectedVersion: await episodeVersion(own) },
     });
     await uploads.settle();
     await creator.client.call(admin.submitEpisode, { params: { episodeId: own } });
@@ -466,7 +476,7 @@ describe('a published episode', () => {
 
     await creator.client.call(admin.updateSeries, {
       params: { seriesId: series.id },
-      body: { rating: 'ALL' },
+      body: { rating: 'ALL', expectedVersion: await seriesVersion(series.id) },
     });
     expect(await uploads.row(inherits)).toMatchObject({ status: 'UNPUBLISHED' });
     expect(await uploads.approvals(inherits)).toEqual(['G5_AUTOMATED_QC', 'G6_RIGHTS']);
@@ -489,7 +499,11 @@ describe('a published episode', () => {
 
     const changed = await creator.client.call(admin.updateEpisode, {
       params: { episodeId },
-      body: { ratingOverride: 'AGE_16', geo: { mode: 'ALLOW_LIST', countryCodes: ['KG'] } },
+      body: {
+        ratingOverride: 'AGE_16',
+        geo: { mode: 'ALLOW_LIST', countryCodes: ['KG'] },
+        expectedVersion: await episodeVersion(episodeId),
+      },
     });
     expect(changed).toMatchObject({ status: 'PUBLISHED', ratingOverride: 'AGE_16' });
     expect(await uploads.approvals(episodeId)).toEqual(['G5_AUTOMATED_QC', 'G6_RIGHTS']);
@@ -533,7 +547,10 @@ describe('the rights checklist', () => {
     expect(refused.details).toEqual([expect.objectContaining({ path: 'items.territories' })]);
     await client.call(admin.updateEpisode, {
       params,
-      body: { geo: { mode: 'ALLOW_LIST', countryCodes: ['KG'] } },
+      body: {
+        geo: { mode: 'ALLOW_LIST', countryCodes: ['KG'] },
+        expectedVersion: await episodeVersion(params.episodeId),
+      },
     });
     const sent = await client.call(studio.submitRightsChecklist, { params });
     expect(sent).toMatchObject({
@@ -851,13 +868,16 @@ describe('permissions', () => {
     });
     const params = { seriesId: series.id };
     expect(
-      await member.client.call(admin.updateSeries, { params, body: { completion: 'COMPLETED' } }),
+      await member.client.call(admin.updateSeries, {
+        params,
+        body: { completion: 'COMPLETED', expectedVersion: await seriesVersion(series.id) },
+      }),
     ).toMatchObject({
       completion: 'COMPLETED',
     });
     const taken = await member.client.fail(admin.updateSeries, {
       params,
-      body: { ownerUserId: member.user.id },
+      body: { ownerUserId: member.user.id, expectedVersion: await seriesVersion(series.id) },
     });
     expect(taken).toMatchObject({ status: 403, code: 'FORBIDDEN' });
     expect(await app.prisma.series.findUniqueOrThrow({ where: { id: series.id } })).toMatchObject({
@@ -874,7 +894,10 @@ describe('permissions', () => {
     });
     const params = { seriesId };
     expect(
-      await other.client.fail(admin.updateSeries, { params, body: { posterAssetId: foreign } }),
+      await other.client.fail(admin.updateSeries, {
+        params,
+        body: { posterAssetId: foreign, expectedVersion: await seriesVersion(seriesId) },
+      }),
     ).toMatchObject({
       status: 404,
     });
@@ -890,11 +913,14 @@ describe('permissions', () => {
       }),
     ).toMatchObject({ status: 404 });
     // Staff may choose any file. The owner of the title keeps it when he saves the title again.
-    await manager.client.call(admin.updateSeries, { params, body: { posterAssetId: foreign } });
+    await manager.client.call(admin.updateSeries, {
+      params,
+      body: { posterAssetId: foreign, expectedVersion: await seriesVersion(seriesId) },
+    });
     expect(
       await other.client.call(admin.updateSeries, {
         params,
-        body: { posterAssetId: foreign, rating: 'AGE_16' },
+        body: { posterAssetId: foreign, rating: 'AGE_16', expectedVersion: await seriesVersion(seriesId) },
       }),
     ).toMatchObject({ rating: 'AGE_16' });
   });

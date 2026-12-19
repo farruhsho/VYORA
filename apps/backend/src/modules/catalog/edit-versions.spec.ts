@@ -1,7 +1,6 @@
 import { routes } from '@platform/contracts';
 import { TestApp, type SignedIn } from '../../../test/harness';
 import { ContextService } from '../../kernel/context/request-context';
-import { readVersion } from './edit-versions';
 import { EpisodesService } from './episodes.service';
 import { SeriesService } from './series.service';
 
@@ -42,64 +41,83 @@ const both = <T>(save: (by: SignedIn) => Promise<T>) =>
 const actor = () => app.get(ContextService).user();
 
 describe('two editors of one series or episode (VERSION_CONFLICT, K-011)', () => {
-  it('overwrite each other while the version column of K-011 does not exist', async () => {
+  it('see the version in the details and in the database', async () => {
     const { seriesId, episodeId } = await draft();
-    const saved = await Promise.all([
-      manager.client.call(admin.updateSeries, { params: { seriesId }, body: { rating: 'AGE_16' } }),
-      other.client.call(admin.updateSeries, { params: { seriesId }, body: { rating: 'AGE_18' } }),
-      manager.client.call(admin.updateEpisode, { params: { episodeId }, body: { creditsStartMs: null } }),
-    ]);
-    expect(saved).toHaveLength(3);
-    await expect(app.prisma.inTransaction((tx) => readVersion(tx, 'series', seriesId))).resolves.toBeNull();
-    const detail = await app.asPerson(manager, () => app.get(SeriesService).get(actor(), seriesId));
-    expect(detail).not.toHaveProperty('version');
+    const series = await manager.client.call(admin.getSeries, { params: { seriesId } });
+    const episode = await manager.client.call(admin.getEpisode, { params: { episodeId } });
+    expect([series.version, episode.version]).toEqual([0, 0]);
   });
 
-  describe('with the column', () => {
-    beforeAll(async () => {
-      // The migration of the change request K-011.
-      await app.prisma
-        .$executeRaw`ALTER TABLE series ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 0`;
-      await app.prisma
-        .$executeRaw`ALTER TABLE episodes ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 0`;
+  it('refuse a PATCH without the version the form read', async () => {
+    const { seriesId, episodeId } = await draft();
+    const series = await manager.client.send(admin.updateSeries, {
+      params: { seriesId },
+      body: { rating: 'AGE_16' } as never,
     });
+    const episode = await manager.client.send(admin.updateEpisode, {
+      params: { episodeId },
+      body: { creditsStartMs: null } as never,
+    });
+    expect([series.status, episode.status]).toEqual([422, 422]);
+    const row = await app.prisma.series.findUniqueOrThrow({ where: { id: seriesId } });
+    expect(row).toMatchObject({ rating: 'AGE_13', version: 0 });
+  });
 
-    it('refuse the second of two series editors who started from the same version', async () => {
-      const { seriesId } = await draft();
-      const series = app.get(SeriesService);
-      const results = await both((by) =>
-        series.update(actor(), seriesId, {
-          rating: by === manager ? 'AGE_16' : 'AGE_18',
-          expectedVersion: 0,
-        }),
-      );
-      const refused = results.filter((result) => result.status === 'rejected');
-      expect(refused).toHaveLength(1);
-      expect((refused[0] as PromiseRejectedResult).reason).toMatchObject({
-        code: 'VERSION_CONFLICT',
-        details: { currentVersion: 1 },
+  it('answer one of two parallel PATCH requests of a series with 200 and the other with 409', async () => {
+    const { seriesId } = await draft();
+    const save = (by: SignedIn, rating: 'AGE_16' | 'AGE_18') =>
+      by.client.send(admin.updateSeries, { params: { seriesId }, body: { rating, expectedVersion: 0 } });
+    const answers = await Promise.all([save(manager, 'AGE_16'), save(other, 'AGE_18')]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const won = answers.find(({ status }) => status === 200)!;
+    const lost = answers.find(({ status }) => status === 409)!;
+    const saved = admin.updateSeries.response.parse(won.body);
+    expect(saved.version).toBe(1);
+    expect(lost.body).toMatchObject({ error: { code: 'VERSION_CONFLICT', details: { currentVersion: 1 } } });
+    const row = await app.prisma.series.findUniqueOrThrow({ where: { id: seriesId } });
+    expect(row).toMatchObject({ rating: saved.rating, version: 1 });
+
+    // Who reloads the form saves on top of it.
+    const next = await other.client.call(admin.updateSeries, {
+      params: { seriesId },
+      body: { rating: 'AGE_18', expectedVersion: 1 },
+    });
+    expect(next).toMatchObject({ rating: 'AGE_18', version: 2 });
+  });
+
+  it('answer one of two parallel PATCH requests of an episode with 200 and the other with 409', async () => {
+    const { episodeId } = await draft();
+    const save = (by: SignedIn, ratingOverride: 'AGE_16' | 'AGE_18') =>
+      by.client.send(admin.updateEpisode, {
+        params: { episodeId },
+        body: { ratingOverride, expectedVersion: 0 },
       });
-      const saved = results.find((result) => result.status === 'fulfilled')!.value;
-      expect(saved).toMatchObject({ version: 1 });
-      const { rating } = await app.prisma.series.findUniqueOrThrow({ where: { id: seriesId } });
-      expect(rating).toBe(saved.rating);
-
-      // Who reloads the form saves on top of it.
-      const next = await app.asPerson(other, () =>
-        series.update(actor(), seriesId, { rating: 'AGE_18', expectedVersion: 1 }),
-      );
-      expect(next).toMatchObject({ rating: 'AGE_18', version: 2 });
+    const answers = await Promise.all([save(manager, 'AGE_16'), save(other, 'AGE_18')]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const won = admin.updateEpisode.response.parse(answers.find(({ status }) => status === 200)!.body);
+    expect(won).toMatchObject({ version: 1 });
+    expect(answers.find(({ status }) => status === 409)!.body).toMatchObject({
+      error: { code: 'VERSION_CONFLICT', details: { currentVersion: 1 } },
     });
+    const row = await app.prisma.episode.findUniqueOrThrow({ where: { id: episodeId } });
+    expect(row).toMatchObject({ ratingOverride: won.ratingOverride, version: 1 });
+  });
 
-    it('refuse the second of two episode editors who started from the same version', async () => {
-      const { episodeId } = await draft();
-      const episodes = app.get(EpisodesService);
-      const results = await both((by) =>
-        episodes.update(actor(), episodeId, {
-          ratingOverride: by === manager ? 'AGE_16' : 'AGE_18',
-          expectedVersion: 0,
-        }),
-      );
+  it('refuse the second of two editors in the services as well', async () => {
+    const { seriesId, episodeId } = await draft();
+    const series = await both((by) =>
+      app.get(SeriesService).update(actor(), seriesId, {
+        rating: by === manager ? 'AGE_16' : 'AGE_18',
+        expectedVersion: 0,
+      }),
+    );
+    const episodes = await both((by) =>
+      app.get(EpisodesService).update(actor(), episodeId, {
+        ratingOverride: by === manager ? 'AGE_16' : 'AGE_18',
+        expectedVersion: 0,
+      }),
+    );
+    for (const results of [series, episodes]) {
       expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
       expect(
         (results.find(({ status }) => status === 'rejected') as PromiseRejectedResult).reason,
@@ -107,21 +125,33 @@ describe('two editors of one series or episode (VERSION_CONFLICT, K-011)', () =>
         code: 'VERSION_CONFLICT',
         details: { currentVersion: 1 },
       });
-    });
+    }
+  });
 
-    it('raise the version once for each of two parallel PATCH requests', async () => {
-      const { seriesId, episodeId } = await draft();
-      const series = (by: SignedIn, rating: 'AGE_16' | 'AGE_18') =>
-        by.client.call(admin.updateSeries, { params: { seriesId }, body: { rating } });
-      const episode = (by: SignedIn, creditsStartMs: number | null) =>
-        by.client.call(admin.updateEpisode, { params: { episodeId }, body: { creditsStartMs } });
-      await Promise.all([series(manager, 'AGE_16'), series(other, 'AGE_18')]);
-      await Promise.all([episode(manager, null), episode(other, null)]);
-      const versions = await app.prisma.inTransaction(async (tx) => [
-        await readVersion(tx, 'series', seriesId),
-        await readVersion(tx, 'episodes', episodeId),
-      ]);
-      expect(versions).toEqual([2, 2]);
+  it('raise the version only by a save of the form, not by a translation next to it', async () => {
+    const { seriesId, episodeId } = await draft();
+    // The form is open with version 0; its owner saves a translation on the same screen first.
+    await manager.client.call(admin.putSeriesTranslation, {
+      params: { seriesId, languageCode: 'en-US' },
+      body: { title: 'Quiet harbour', synopsis: null, tagline: null, reviewState: 'APPROVED' },
     });
+    await manager.client.call(admin.putEpisodeTranslation, {
+      params: { episodeId, languageCode: 'en-US' },
+      body: { title: 'Part 1', synopsis: null, reviewState: 'APPROVED' },
+    });
+    const series = await manager.client.call(admin.getSeries, { params: { seriesId } });
+    const episode = await manager.client.call(admin.getEpisode, { params: { episodeId } });
+    expect([series.version, episode.version]).toEqual([0, 0]);
+    const saved = await manager.client.call(admin.updateSeries, {
+      params: { seriesId },
+      body: { rating: 'AGE_16', expectedVersion: 0 },
+    });
+    expect(saved).toMatchObject({ rating: 'AGE_16', version: 1 });
+    // A second form still holding version 0 learns about the first save.
+    const stale = await other.client.fail(admin.updateSeries, {
+      params: { seriesId },
+      body: { rating: 'ALL', expectedVersion: 0 },
+    });
+    expect(stale).toMatchObject({ status: 409, code: 'VERSION_CONFLICT', details: { currentVersion: 1 } });
   });
 });

@@ -379,6 +379,38 @@ describe('statistics per title and episode (analytics.rollup, S-7)', () => {
     expect(await seriesRow(series.id, shiftDay(today(), -1))).toBeNull();
   });
 
+  it('count the titles saved to "My list" per day, without test accounts and saves taken back', async () => {
+    const series = await title(1);
+    const [ann, bob, carl, tester] = await Promise.all([
+      app.make.user(),
+      app.make.user(),
+      app.make.user(),
+      app.make.user({ data: { isTestAccount: true } }),
+    ]);
+    const visitor = await guest();
+    const save = (owner: Owner, agoMs = 0) =>
+      app.prisma.favorite.create({
+        data: { ...owner, seriesId: series.id, createdAt: addMs(app.clock.now(), -agoMs) },
+      });
+    await save({ userId: ann.id });
+    await save(visitor);
+    await save({ userId: tester.id });
+    await save({ userId: bob.id }, DAY);
+    const taken = await save({ userId: carl.id });
+
+    await rollup();
+    // A day with saves and nothing watched still has its row.
+    expect(await seriesRow(series.id)).toMatchObject({ starts: 0, unlocks: 0, saves: 3 });
+    expect(await seriesRow(series.id, shiftDay(today(), -1))).toMatchObject({ saves: 1 });
+
+    // Carl takes the title off his list again.
+    await app.prisma.favorite.delete({ where: { id: taken.id } });
+    await rollup();
+    expect(await seriesRow(series.id)).toMatchObject({ saves: 2 });
+    const week = await app.get(AnalyticsService).seriesStats([series.id], 7);
+    expect(week.get(series.id)).toMatchObject({ saves: 3 });
+  });
+
   it('write the same rows on every run and remove what nothing produces any more', async () => {
     const series = await title(1);
     const viewer = await app.make.user();
@@ -474,6 +506,7 @@ describe('statistics per title and episode (analytics.rollup, S-7)', () => {
         rewatchViewers: 1,
         watchSeconds: 100n,
         unlocks: ago,
+        saves: 2,
         computedAt: addMs(app.clock.now(), -ago * HOUR),
       })),
     });
@@ -489,6 +522,7 @@ describe('statistics per title and episode (analytics.rollup, S-7)', () => {
       rewatchViewers: 3,
       watchSeconds: 300,
       unlocks: 7,
+      saves: 6,
       computedAt: app.clock.now(),
     });
     const before = await analytics.seriesStats([series.id], 7, { endingDaysAgo: 1 });

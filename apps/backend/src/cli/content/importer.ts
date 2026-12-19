@@ -200,7 +200,9 @@ export class ContentImporter {
       ...(title.cover ? {} : { coverAssetId: await this.upload(folder, manifest, series.cover) }),
     };
     if (Object.keys(pictures).length > 0) {
-      await this.desk.do(admin.updateSeries, pictures, (actor, body) => this.titles.update(actor, id, body));
+      await this.desk.do(admin.updateSeries, { ...pictures, expectedVersion: title.version }, (actor, body) =>
+        this.titles.update(actor, id, body),
+      );
       this.changed('Poster and cover');
     }
     return title;

@@ -48,6 +48,11 @@ const episodeBody = (seriesId: string, episodeNumber: number, seasonNumber = 1) 
 });
 const newEpisode = (by: SignedIn, seriesId: string, episodeNumber: number, seasonNumber = 1) =>
   by.client.call(admin.createEpisode, { body: episodeBody(seriesId, episodeNumber, seasonNumber) });
+/** The version an edit form would have read (K-011). */
+const seriesVersion = async (id: string) =>
+  (await app.prisma.series.findUniqueOrThrow({ where: { id }, select: { version: true } })).version;
+const episodeVersion = async (id: string) =>
+  (await app.prisma.episode.findUniqueOrThrow({ where: { id }, select: { version: true } })).version;
 
 describe('series', () => {
   it('are created with texts and genres, and every change is in the audit log', async () => {
@@ -77,7 +82,12 @@ describe('series', () => {
     const countryRatings = [{ countryCode: 'KG', rating: 'AGE_16' as const }];
     const changed = await manager.client.call(admin.updateSeries, {
       params,
-      body: { rating: 'AGE_18', genreIds: genreIds.slice(0, 1), countryRatings },
+      body: {
+        rating: 'AGE_18',
+        genreIds: genreIds.slice(0, 1),
+        countryRatings,
+        expectedVersion: series.version,
+      },
     });
     expect(changed).toMatchObject({ rating: 'AGE_18', countryRatings });
     const english = await manager.client.call(admin.putSeriesTranslation, {
@@ -121,7 +131,7 @@ describe('series', () => {
     for (const body of [{ accessTier: 'PREMIUM_ONLY' }, { freeEpisodeCount: 0 }, { coinPriceDefault: 1 }]) {
       const error = await manager.client.fail(admin.updateSeries, {
         params: { seriesId: series.id },
-        body: body as never,
+        body: { ...body, expectedVersion: 0 } as never,
       });
       expect(error).toMatchObject({ status: 400, code: 'UNKNOWN_FIELD' });
     }
@@ -133,7 +143,7 @@ describe('series', () => {
     ]) {
       const error = await manager.client.fail(admin.updateEpisode, {
         params: { episodeId: episode.id },
-        body: body as never,
+        body: { ...body, expectedVersion: 0 } as never,
       });
       expect(error).toMatchObject({ status: 400, code: 'UNKNOWN_FIELD' });
     }
@@ -275,8 +285,11 @@ describe('films', () => {
 
   it('can become a series before the first release, and back while there is one episode', async () => {
     const { id: seriesId } = await newSeries(manager, { contentType: 'FILM' });
-    const change = (contentType: 'SERIES' | 'FILM') =>
-      manager.client.send(admin.updateSeries, { params: { seriesId }, body: { contentType } });
+    const change = async (contentType: 'SERIES' | 'FILM') =>
+      manager.client.send(admin.updateSeries, {
+        params: { seriesId },
+        body: { contentType, expectedVersion: await seriesVersion(seriesId) },
+      });
     const access = async () => (await manager.client.call(admin.getSeries, { params: { seriesId } })).access;
     expect((await change('SERIES')).status).toBe(200);
     expect(await access()).toMatchObject({ freeEpisodeCount: 1, freeEpisodeCountAuto: true });
@@ -310,7 +323,7 @@ describe('episodes', () => {
     expect(again).toMatchObject({ status: 409, code: 'UNIQUE_CONSTRAINT' });
     await manager.client.call(admin.updateEpisode, {
       params: { episodeId: a.id },
-      body: { seasonNumber: 2, episodeNumber: 2 },
+      body: { seasonNumber: 2, episodeNumber: 2, expectedVersion: a.version },
     });
     expect(await order()).toEqual([b.id, c.id, a.id]);
     await manager.client.call(admin.deleteEpisode, { params: { episodeId: b.id } });
@@ -323,7 +336,7 @@ describe('episodes', () => {
     const { episodeIds } = await publishTitle(app, { titles: [['ru', 'Пять минут']] });
     const error = await manager.client.fail(admin.updateEpisode, {
       params: { episodeId: episodeIds[0]! },
-      body: { episodeNumber: 9 },
+      body: { episodeNumber: 9, expectedVersion: await episodeVersion(episodeIds[0]!) },
     });
     expect(error).toMatchObject({ status: 409, code: 'SEQUENCE_LOCKED' });
   });
@@ -390,7 +403,7 @@ describe('creators', () => {
     const { client } = creator;
     const answers = [
       await client.fail(admin.getSeries, series),
-      await client.fail(admin.updateSeries, { ...series, body: { rating: 'ALL' } }),
+      await client.fail(admin.updateSeries, { ...series, body: { rating: 'ALL', expectedVersion: 0 } }),
       await client.fail(admin.putSeriesTranslation, {
         params: { ...series.params, languageCode: 'ru' },
         body: { ...text, tagline: '' },
@@ -398,7 +411,10 @@ describe('creators', () => {
       await client.fail(admin.deleteSeries, series),
       await client.fail(admin.createEpisode, { body: episodeBody(foreign.id, 5) }),
       await client.fail(admin.getEpisode, episode),
-      await client.fail(admin.updateEpisode, { ...episode, body: { ratingOverride: 'ALL' } }),
+      await client.fail(admin.updateEpisode, {
+        ...episode,
+        body: { ratingOverride: 'ALL', expectedVersion: 0 },
+      }),
       await client.fail(admin.putEpisodeTranslation, {
         params: { episodeId, languageCode: 'ru' },
         body: text,
@@ -415,7 +431,7 @@ describe('creators', () => {
     // Nobody gives a title away, or makes one for somebody else.
     const given = await client.fail(admin.updateSeries, {
       params: { seriesId: own.id },
-      body: { ownerUserId: manager.user.id },
+      body: { ownerUserId: manager.user.id, expectedVersion: own.version },
     });
     expect(given).toMatchObject({ status: 403 });
   });

@@ -21,6 +21,8 @@ export interface SeriesStats {
   rewatchViewers: number;
   watchSeconds: number;
   unlocks: number;
+  /** Titles added to "My list" on these days and still there (favourites of test accounts left out). */
+  saves: number;
   /** The newest row among the summed ones. */
   computedAt: Date;
 }
@@ -42,6 +44,7 @@ interface SumRow {
   rewatch_viewers: number;
   watch_seconds: number;
   unlocks: number;
+  saves: number;
   computed_at: Date;
 }
 
@@ -104,6 +107,7 @@ export class SeriesStatsStore {
              sum(rewatch_viewers)::int AS rewatch_viewers,
              sum(watch_seconds)::float8 AS watch_seconds,
              sum(unlocks)::int AS unlocks,
+             sum(saves)::int AS saves,
              max(computed_at) AS computed_at
         FROM series_stats_daily
        WHERE series_id = ANY(${[...seriesIds]}::uuid[])
@@ -121,6 +125,7 @@ export class SeriesStatsStore {
           rewatchViewers: row.rewatch_viewers,
           watchSeconds: row.watch_seconds,
           unlocks: row.unlocks,
+          saves: row.saves,
           computedAt: row.computed_at,
         },
       ]),
@@ -191,28 +196,43 @@ export class SeriesStatsStore {
           JOIN episodes e ON e.id = u.episode_id
          GROUP BY e.series_id, u.day
       ),
+      -- "My list" (favourites) added that day. Removing a favourite deletes its row, so a day counts the saves that
+      -- are still there when it is computed again.
+      saved AS (
+        SELECT f.series_id, (f.created_at AT TIME ZONE ${zone})::date AS day, count(*)::int AS saves
+          FROM favorites f
+          LEFT JOIN users u ON u.id = f.user_id
+          CROSS JOIN bounds b
+         WHERE f.created_at >= b.starts_at AND f.created_at < b.ends_at
+           AND u.is_test_account IS NOT TRUE
+         GROUP BY f.series_id, day
+      ),
       fresh AS (
-        SELECT coalesce(w.series_id, n.series_id) AS series_id, coalesce(w.day, n.day) AS day,
+        SELECT coalesce(w.series_id, n.series_id, v.series_id) AS series_id,
+               coalesce(w.day, n.day, v.day) AS day,
                coalesce(w.starts, 0) AS starts, coalesce(w.completes, 0) AS completes,
                coalesce(w.first_starts, 0) AS first_starts, coalesce(w.first_completes, 0) AS first_completes,
                coalesce(w.viewers, 0) AS viewers, coalesce(w.rewatchers, 0) AS rewatchers,
-               coalesce(w.watch_seconds, 0) AS watch_seconds, coalesce(n.unlocks, 0) AS unlocks
+               coalesce(w.watch_seconds, 0) AS watch_seconds, coalesce(n.unlocks, 0) AS unlocks,
+               coalesce(v.saves, 0) AS saves
           FROM watched w
           FULL JOIN unlocked n ON n.series_id = w.series_id AND n.day = w.day
+          FULL JOIN saved v ON v.series_id = coalesce(w.series_id, n.series_id) AND v.day = coalesce(w.day, n.day)
       ),
       written AS (
         INSERT INTO series_stats_daily AS t (id, series_id, date, starts, completes, first_episodes_starts,
                                              first_episodes_completes, distinct_viewers, rewatch_viewers,
-                                             watch_seconds, unlocks, computed_at)
+                                             watch_seconds, unlocks, saves, computed_at)
         SELECT gen_random_uuid(), series_id, day, starts, completes, first_starts, first_completes, viewers,
-               rewatchers, watch_seconds, unlocks, ${now}
+               rewatchers, watch_seconds, unlocks, saves, ${now}
           FROM fresh
         ON CONFLICT (series_id, date) DO UPDATE SET
           starts = excluded.starts, completes = excluded.completes,
           first_episodes_starts = excluded.first_episodes_starts,
           first_episodes_completes = excluded.first_episodes_completes,
           distinct_viewers = excluded.distinct_viewers, rewatch_viewers = excluded.rewatch_viewers,
-          watch_seconds = excluded.watch_seconds, unlocks = excluded.unlocks, computed_at = excluded.computed_at
+          watch_seconds = excluded.watch_seconds, unlocks = excluded.unlocks, saves = excluded.saves,
+          computed_at = excluded.computed_at
         RETURNING t.series_id, t.date
       ),
       removed AS (
