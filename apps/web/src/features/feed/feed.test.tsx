@@ -18,6 +18,7 @@ const item = (title: (typeof TITLES)[number], number: number): FeedItem => ({
   isLiked: false,
   isFavorite: false,
   isFollowing: false,
+  freeEpisodeCount: title.free,
 });
 const page = (items: FeedItem[]): Response =>
   json({

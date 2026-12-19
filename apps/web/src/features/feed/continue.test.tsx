@@ -37,6 +37,7 @@ const item = (number: number, change: Partial<FeedItem> = {}): FeedItem => ({
   isLiked: false,
   isFavorite: false,
   isFollowing: false,
+  freeEpisodeCount: SERIES.free,
   ...change,
 });
 const page = (items: FeedItem[]) =>

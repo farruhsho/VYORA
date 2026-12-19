@@ -83,6 +83,8 @@ JsonMap episodeListJson({String seriesId = 's1', int count = 3, int? lockedFrom}
         'publishedAt': _at(const Duration(days: -10)),
         'access': accessJson(open: lockedFrom == null || number < lockedFrom, price: 60),
         'progress': null,
+        'likeCount': 0,
+        'isLiked': false,
       },
   ],
   'nextCursor': null,
@@ -125,6 +127,7 @@ JsonMap feedItemJson(int index, {bool locked = false}) => {
   'isLiked': false,
   'isFavorite': false,
   'isFollowing': false,
+  'freeEpisodeCount': locked ? 0 : 1,
 };
 
 JsonMap feedPageJson(List<JsonMap> items, {String? nextCursor}) => {

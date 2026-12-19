@@ -272,6 +272,8 @@ export const listItem = (
     positionMs === undefined
       ? null
       : { positionMs, durationMs: DURATION_MS, completed: positionMs >= DURATION_MS - 1500 },
+  likeCount: 0,
+  isLiked: false,
 });
 
 export const episodePage = (title: Title, number: number, locale?: string): EpisodePage => {

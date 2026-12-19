@@ -66,6 +66,8 @@ export function episodes(text: KitText, count = 64): EpisodeListItem[] {
         number <= 4
           ? { positionMs: number === 4 ? 41_000 : 88_000, durationMs: 97_000, completed: number < 4 }
           : null,
+      likeCount: 1200 - number * 11,
+      isLiked: number === 2,
     };
   });
 }

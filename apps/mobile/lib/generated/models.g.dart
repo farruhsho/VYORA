@@ -1708,7 +1708,7 @@ final class EpisodeList {
 }
 
 final class EpisodeListItem {
-  const EpisodeListItem({required this.id, required this.number, this.title, this.durationMs, this.thumbnail, required this.seasonNumber, required this.publishedAt, required this.access, this.progress});
+  const EpisodeListItem({required this.id, required this.number, this.title, this.durationMs, this.thumbnail, required this.seasonNumber, required this.publishedAt, required this.access, this.progress, required this.likeCount, required this.isLiked});
 
   final String id;
   final int number;
@@ -1719,6 +1719,8 @@ final class EpisodeListItem {
   final DateTime publishedAt;
   final EpisodeAccessState access;
   final EpisodeProgress? progress;
+  final int likeCount;
+  final bool isLiked;
 
   factory EpisodeListItem.fromJson(JsonMap json) => EpisodeListItem(
     id: readField(json, 'id', asString),
@@ -1730,6 +1732,8 @@ final class EpisodeListItem {
     publishedAt: readField(json, 'publishedAt', asDateTime),
     access: readField(json, 'access', EpisodeAccessState.decode),
     progress: readField(json, 'progress', nullable(EpisodeProgress.decode)),
+    likeCount: readField(json, 'likeCount', asInt),
+    isLiked: readField(json, 'isLiked', asBool),
   );
   static EpisodeListItem decode(Object? value) => EpisodeListItem.fromJson(asMap(value));
 }
@@ -1941,7 +1945,7 @@ final class FeedHiddenSeriesPageItemsItem {
 }
 
 final class FeedItem {
-  const FeedItem({required this.kind, required this.series, required this.episode, this.caption, required this.access, this.resumePositionMs, this.nextEpisodeNumber, required this.likeCount, required this.isLiked, required this.isFavorite, required this.isFollowing});
+  const FeedItem({required this.kind, required this.series, required this.episode, this.caption, required this.access, this.resumePositionMs, this.nextEpisodeNumber, required this.likeCount, required this.isLiked, required this.isFavorite, required this.isFollowing, required this.freeEpisodeCount});
 
   final FeedItemKind kind;
   final SeriesCard series;
@@ -1954,6 +1958,7 @@ final class FeedItem {
   final bool isLiked;
   final bool isFavorite;
   final bool isFollowing;
+  final int freeEpisodeCount;
 
   factory FeedItem.fromJson(JsonMap json) => FeedItem(
     kind: readField(json, 'kind', FeedItemKind.decode),
@@ -1967,6 +1972,7 @@ final class FeedItem {
     isLiked: readField(json, 'isLiked', asBool),
     isFavorite: readField(json, 'isFavorite', asBool),
     isFollowing: readField(json, 'isFollowing', asBool),
+    freeEpisodeCount: readField(json, 'freeEpisodeCount', asInt),
   );
   static FeedItem decode(Object? value) => FeedItem.fromJson(asMap(value));
 }
