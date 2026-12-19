@@ -6,8 +6,8 @@ _Last updated: 2026-12-19 (wave 2 integration, cloud session)._
 
 1. ~~Free the dev database port~~: done 2026-12-18 05:20, PostgreSQL runs on 54329 again.
 2. **Finish the integration of wave 2** (branch `wave2-integration`, draft PR #1; the wave 1 leftovers are done there):
-   - Push the integrator's WIP commit from the PC (21 files, worktree `finish-work-other-account-...`) to its own branch and merge it with `wave2-integration`; both touch the same integration.
-   - Apply the remaining change requests of the packages: a wallet lock for the ad unlock (W2-2, `rewarded-unlocks.service.ts` `lockWallet`), `users` methods for the reward country (W2-2, `reward-countries.ts`), the plan id of a premium entitlement in the contract (W2-4, `apps/web/src/features/premium/plans.ts`).
+   - Done 2026-12-19: the PC's WIP (`wave2-wip-from-pc`, `df26512`) is merged; the change requests of W2-2 (wallet lock, reward country and device reads through `auth`) and W2-4 (plan id of an entitlement) are applied.
+   - Look for other change requests that the package reports named (the reports stay in the cache of run `wf_e859b13f-8e3` on the PC) and apply what is still missing.
    - Walk wave 2 in real Chrome (`apps/web/e2e/monetization.spec.ts`, projects `money-phone` and `money-desktop` of `playwright.real.config.ts`) on the demo catalogue; screens in `docs/progress/wave-2/`.
    - Then merge PR #1 into `main`.
 3. **Walk the Android app** on an emulator against the same API and demo catalogue (W1-6), with screenshots in `docs/progress/wave-1/`.

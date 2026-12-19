@@ -2,6 +2,20 @@
 
 Newest run first. Every line was run and its result read; nothing is copied from a package report.
 
+## 2026-12-19, integration of wave 2, second part (after merging the PC's WIP)
+
+Same machine and database as the first part.
+
+| Command | Result |
+|---|---|
+| `npm run lint --workspaces`, `npm run typecheck --workspaces` | exit 0 |
+| `node scripts/check-routes.mjs --wave 2` | ok |
+| contracts `npm test` | 40 passed |
+| backend `jest --maxWorkers=2` | 69 suites, 852 tests: 847 passed, 5 failed in `risk.service.spec` (its stub had no `DevicesService.byId`); after the fix `jest src/modules/security src/modules/auth` 40 of 40 |
+| backend `npm run test:e2e` | 8 passed |
+| web `vitest run` | 55 files, 437 tests passed |
+| mobile `dart format`, `flutter analyze`, `flutter test --concurrency=2` | unchanged, no issues, 208 passed |
+
 ## 2026-12-19, integration of wave 2, first part (cloud session, branch `wave2-integration`)
 
 Machine: Linux cloud container, 4 cores, 15 GB. Node 22.24, PostgreSQL 17 from `embedded-postgres` on port 54329 in a cluster initialised with `--locale-provider=builtin --locale=C.UTF-8` (with the C locale Cyrillic search fails, K-017), FFmpeg of the system, Flutter 3.38.7. Environment of the CI job (`NODE_ENV=test` and its secrets).

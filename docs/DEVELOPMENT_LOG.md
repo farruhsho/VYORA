@@ -67,3 +67,12 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **Files:** `packages/contracts/src/{catalog,admin}.ts`, `routes/admin.routes.ts`, `apps/backend/prisma/{schema.prisma,migrations/0007_edit_versions}`, `apps/backend/src/modules/{catalog,discovery}/**`, `apps/web/src/features/watch/WatchScreen.tsx`, web fixtures and e2e stubs, `apps/web/src/i18n/messages/ar/{errors.json,index.ts}`, `apps/mobile/lib/generated/models.g.dart`, `apps/mobile/test/support/catalog_json.dart`, `.github/workflows/ci.yml`, docs.
 - **Tests:** `docs/TEST_RESULTS.md`, 2026-12-19.
 
+## 2026-12-19: integration of wave 2, second part (cloud session, branch `wave2-integration`)
+
+- **Merged** `wave2-wip-from-pc` (`df26512`, the integrator's unfinished work from the founder's PC: ad-free plans, risk decisions stored with their points, client-attested views in either order, licences, Android money screens). Conflicts: CI had the route check twice (one kept); `rewarded-unlocks.service.ts` keeps the wallet lock and `AdFreePlans`.
+- **Tests of the WIP finished:** its rule that an app attempt without a device is refused (BR-540) failed 29 ad tests, because the service channel of the specs sent no install id; the channel now sends the client's, as every app request does. Its rule that a proof for another person's session flags the owner of the session (only the owner's client knew the session id; the `user_id` beside it is client text; BR-546) replaced the old spec, which flagged the named account.
+- **Change requests of W2-2:** `WalletService.holdCoinMovements` (the wallet's row lock without creating a wallet) for the ad unlock; `AccountsService.rewardCountry`, `setRewardCountry`, `activeSince` for `RewardCountries`; `DevicesService.byId` for `RiskService`.
+- **Change request of W2-4:** `planId` in `PremiumEntitlement`; the web's `planOf` uses it.
+- **Files:** `apps/backend/src/modules/{ads,auth,wallet,security,billing/subscriptions}/**`, `packages/contracts/src/monetization.ts`, `apps/web/src/features/{premium,store}/**`, `apps/mobile/lib/generated/models.g.dart`, mobile tests, docs.
+- **Tests:** backend 69 suites, 852 tests (the last run had 5 failures in `risk.service.spec`, which stubbed the old read; fixed and rerun: security and auth 40 of 40), backend e2e 8, web 55 files 437 tests, contracts 40, mobile 208, lint and type-check of all workspaces, `check-routes --wave 2`.
+
