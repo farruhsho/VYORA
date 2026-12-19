@@ -5,16 +5,13 @@ import { CLIENT_NAMESPACES } from '@/i18n/server';
 import { staffLocale } from '@/i18n/staff-locale';
 
 /**
- * Messages of the owner's screens. Their changes ask for a fresh confirmation (G-REAUTH), whose dialog speaks with the
- * `account` namespace that the staff layout does not send yet.
+ * Messages of the owner's screens. The staff layout now sends the `account` namespace (the fresh confirmation, G-REAUTH)
+ * and `economy` itself; this wrapper stays so that a page of these screens keeps its messages wherever it is mounted.
  */
 export async function OwnerText({ children }: { children: ReactNode }) {
   const locale = await staffLocale();
   return (
-    <I18nProvider
-      locale={locale}
-      messages={resolveMessages(locale.code, [...CLIENT_NAMESPACES.staff, 'account'])}
-    >
+    <I18nProvider locale={locale} messages={resolveMessages(locale.code, CLIENT_NAMESPACES.staff)}>
       {children}
     </I18nProvider>
   );

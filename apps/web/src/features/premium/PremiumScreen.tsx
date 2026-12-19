@@ -31,6 +31,7 @@ import { ENTITLEMENTS_KEY, billingApi, useEntitlements, usePlans } from '@/featu
 import { StoreNotice } from '@/features/store/StoreNotice';
 import { useCheckout } from '@/features/store/useCheckout';
 import { useI18n } from '@/i18n/provider';
+import type { Translator } from '@/i18n/translator';
 import { track } from '@/lib/analytics/track';
 import { ApiError, describeError, isTransient } from '@/lib/api/errors';
 import { SESSION_KEY, useSession } from '@/lib/session/provider';
@@ -40,6 +41,7 @@ import {
   isLiveGatewayPlan,
   isWebPlan,
   optionsFor,
+  payAgainOption,
   planOf,
   priceText,
   renewalText,
@@ -153,7 +155,13 @@ function Plans({
   const hinted = items.find((plan) => plan.id === planHint || plan.period.toLowerCase() === planHint);
   const [chosen, setChosen] = useState<string | null>(null);
   const plan = items.find((item) => item.id === chosen) ?? hinted ?? livePlan ?? items[0];
-  const options = plan ? optionsFor(list, plan) : [];
+  const failedRenewal = live?.state === 'GRACE' || live?.state === 'ON_HOLD';
+  const settling = failedRenewal && plan !== undefined && plan.id === livePlan?.id;
+  const offered = plan ? optionsFor(list, plan) : [];
+  // Paying a failed renewal again goes through the provider the subscription runs on alone: the server refuses any
+  // other one (CONFLICT), so no other one is offered (W2-4 CR9).
+  const settleWith = settling ? payAgainOption(live, offered) : undefined;
+  const options = settling ? (settleWith ? [settleWith] : []) : offered;
   const [optionKey, setOptionKey] = useState<string | null>(null);
   const option = options.find((item) => item.key === optionKey) ?? options[0];
   const [agreed, setAgreed] = useState(false);
@@ -189,9 +197,13 @@ function Plans({
     checkout.reset();
     change.reset();
   };
-  const failedRenewal = live?.state === 'GRACE' || live?.state === 'ON_HOLD';
   const payAgain =
-    failedRenewal && livePlan && canPay && !guest && !minor && optionsFor(list, livePlan).length > 0
+    failedRenewal &&
+    livePlan &&
+    canPay &&
+    !guest &&
+    !minor &&
+    payAgainOption(live, optionsFor(list, livePlan))
       ? () => {
           flushSync(() => choose(livePlan.id));
           payButton.current?.focus();
@@ -313,6 +325,9 @@ function Plans({
               <div className="grid gap-4">
                 {step === 'wait' ? (
                   <Banner variant="info" body={waiting} />
+                ) : step === 'payAgain' && !option ? (
+                  // The provider the plan runs on is not offered now, and no other one can settle it.
+                  <Banner variant="info" body={t('access.payAgainUnavailable')} />
                 ) : paying && !option ? (
                   // No way to pay here can charge again each period: a button would only be refused.
                   <Banner variant="info" body={t('access.noRenewingPayment')} />
@@ -346,7 +361,10 @@ function Plans({
                     {/* While the dialog of a change is open, its error is shown in it: the page is inert. */}
                     {failure && !change.quote && code !== 'LEGAL_ACCEPTANCE_REQUIRED' && (
                       <div id={errorId}>
-                        <Banner variant="danger" body={describeError(t, failure).message} />
+                        <Banner
+                          variant="danger"
+                          body={checkoutError(t, failure, failure === checkout.error ? step : null)}
+                        />
                       </div>
                     )}
                     <Button
@@ -405,6 +423,22 @@ function Plans({
       </div>
     </>
   );
+}
+
+/**
+ * The refusal of a plan's checkout in words (W2-3). PRODUCT_NOT_AVAILABLE means that plans cannot be bought now (for
+ * example the gateway runs in test mode). CONFLICT has several causes on the server (SubscriptionsService.checkout): an
+ * open payment page, a stale plan-change quote, a renewing store plan, or another provider for a failed renewal. Only a
+ * plain purchase, and paying a failed renewal again (which offers nothing but the plan's own provider), leave the open
+ * page as the cause; a change of plan keeps the general text.
+ */
+function checkoutError(t: Translator, error: Error, step: Step | null): string {
+  if (step !== null && error instanceof ApiError) {
+    if (error.code === 'CONFLICT' && (step === 'buy' || step === 'payAgain'))
+      return t('access.planCheckoutOpen');
+    if (error.code === 'PRODUCT_NOT_AVAILABLE') return t('access.plansNotBuyable');
+  }
+  return describeError(t, error).message;
 }
 
 /** The plan page with this plan chosen: where a sign-up for it comes back to. */

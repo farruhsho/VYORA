@@ -263,11 +263,15 @@ export const listItem = (
   number: number,
   locale: string | undefined,
   positionMs: number | undefined,
+  isLiked = false,
 ): EpisodeListItem => ({
   ...ref(title, number, locale),
   seasonNumber: 1,
   publishedAt: ago(60 * 24 * 12 - number),
   access: accessState(title, number),
+  // The same count as the episode page; the person's own like is part of it.
+  likeCount: 420 + (isLiked ? 1 : 0),
+  isLiked,
   progress:
     positionMs === undefined
       ? null

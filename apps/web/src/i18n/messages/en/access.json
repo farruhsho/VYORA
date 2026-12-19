@@ -302,5 +302,8 @@
   "cancelledToast": "Renewal cancelled. Your plan stays active until {date}.",
   "cancelledNowToast": "Renewal cancelled. The plan has ended.",
   "resumedToast": "Renewal is on again. Next payment on {date}.",
-  "manageIn": "Manage in {store}"
+  "manageIn": "Manage in {store}",
+  "planCheckoutOpen": "A payment page for a plan is already open: finish it or wait until it expires.",
+  "plansNotBuyable": "Plans cannot be bought right now.",
+  "payAgainUnavailable": "The way to pay this plan runs on is not offered here right now, so it cannot be paid again on the web. Try again later or cancel it."
 }

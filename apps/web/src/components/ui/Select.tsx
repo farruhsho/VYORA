@@ -157,7 +157,8 @@ export function Select({
       <div
         className={clsx(
           fieldFrame(field.invalid, disabled),
-          dense ? 'min-h-9' : 'min-h-(--vy-input-height)',
+          // Dense is smaller text, not a smaller target: 44 px (QUALITY_BAR 2).
+          dense ? 'min-h-11' : 'min-h-(--vy-input-height)',
           !disabled && 'cursor-pointer',
         )}
         onClick={() => {

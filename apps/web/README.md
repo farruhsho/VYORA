@@ -13,12 +13,13 @@ npm run kit:media    # once: pictures and HLS episodes for the component kit
 
 Copy `.env.example` to `.env.local` when a default does not fit.
 
-| Variable           | Read                  | Meaning                                                                              |
-| ------------------ | --------------------- | ------------------------------------------------------------------------------------ |
-| `API_INTERNAL_URL` | at run time           | The API as this server reaches it. The browser never sees it.                        |
-| `PUBLIC_WEB_URL`   | at run time           | Public origin for canonical addresses, hreflang and the sitemap                      |
-| `MEDIA_ORIGINS`    | at build and run time | Hosts of posters and video. Anything else is blocked by the Content-Security-Policy. |
-| `APP_ENV_LABEL`    | at run time           | `PRODUCTION`, `STAGING` or `DEV`. Search engines are let in only for `PRODUCTION`.   |
+| Variable               | Read                  | Meaning                                                                                                                                                                                                                                            |
+| ---------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `API_INTERNAL_URL`     | at run time           | The API as this server reaches it. The browser never sees it.                                                                                                                                                                                      |
+| `PUBLIC_WEB_URL`       | at run time           | Public origin for canonical addresses, hreflang and the sitemap                                                                                                                                                                                    |
+| `MEDIA_ORIGINS`        | at build and run time | Hosts of posters and video. Anything else is blocked by the Content-Security-Policy.                                                                                                                                                               |
+| `APP_ENV_LABEL`        | at run time           | `PRODUCTION`, `STAGING` or `DEV`. Search engines are let in only for `PRODUCTION`.                                                                                                                                                                 |
+| `PAYMENT_PAGE_ORIGINS` | at build and run time | Exact origins of payment pages that receive a posted order form (`form-action`), such as `https://pay.bank.example`. No wildcard; a bad value stops the build and the start. Freedom Pay needs none: it sends the person on with a plain redirect. |
 
 `next build` needs network access once, because `next/font` downloads the fonts and then serves them from our origin.
 

@@ -14,8 +14,9 @@ export interface EconomyText {
 const OWN: Readonly<Record<string, Partial<Record<EconomyKey, string>>>> = { ru };
 
 /**
- * Text of the owner's money and platform screens (A18-A21, A31, A32). The staff layout does not send the `economy`
- * namespace yet, so these screens bring it themselves; once it is registered there, `t('economy.…')` replaces this.
+ * Text of the owner's money and platform screens (A18-A21, A31, A32), typed by the keys of `economy.json`. The
+ * `economy` namespace is registered and sent by the staff layout; this helper also serves server pages and tests that
+ * need the text without a provider.
  */
 export function economyText(locale: string): EconomyText {
   const own = OWN[locale] ?? {};

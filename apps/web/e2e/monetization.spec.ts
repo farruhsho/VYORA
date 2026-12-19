@@ -368,8 +368,10 @@ test('without a payment provider the plans show their prices and offer no way to
   await expect(page.getByText('No payment to check')).toBeVisible();
 });
 
-// Fails now and then while the viewer cache of the API keeps a test account for an ordinary one (open issue of W2-4,
-// for the owners of users and playback): the mark has to empty that cache. Turn this into `test` once it does.
+// Fails now and then while the viewer cache of the API keeps a test account for an ordinary one (open issue of W2-4).
+// AccountsService.markAsTest now empties that cache after its commit, but only in its own process: this file marks the
+// account with SQL from outside the API, so the API's memory cache still answers for up to 30 s. Turn this into `test`
+// once the mark goes through the API (POST /admin/users/:userId/mark-test, not bound yet) or the cache is shared.
 test.fixme('an account marked as a test account after its first page unlocks and plays at once', async ({
   page,
 }) => {

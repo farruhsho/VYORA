@@ -77,21 +77,17 @@ const LIVE: readonly PremiumEntitlement['state'][] = ['PENDING', 'ACTIVE', 'GRAC
 export const isLiveGatewayPlan = (item: PremiumEntitlement): boolean =>
   item.store === 'GATEWAY' && item.subscriptionId !== null && LIVE.includes(item.state);
 
-/** Days of one period, as the server counts them: a month is 30 days. */
-const PERIOD_DAYS: Partial<Record<Plan['period'], number>> = { WEEKLY: 7, MONTHLY: 30, ANNUAL: 365 };
-const daysOf = (plan: Pick<Plan, 'period' | 'periodDays'>): number =>
-  plan.periodDays ?? PERIOD_DAYS[plan.period] ?? 0;
-const DAY_MS = 86_400_000;
+/** The plan of an entitlement: the server names it (`planId`), so nothing is guessed from its name or period. */
+export const planOf = <P extends Plan>(item: PremiumEntitlement, plans: readonly P[]): P | undefined =>
+  item.planId === null ? undefined : plans.find((plan) => plan.id === item.planId);
 
 /**
- * The plan of an entitlement. The contract does not name its plan id yet (change request of W2-4), so tier and name
- * decide, and between plans with the same name the length of the period: an upgrade adds days to the first period and
- * never takes any (BR-613).
+ * The way to pay that a failed renewal is paid again with: the one the subscription already runs on (`providerKey`),
+ * because the server refuses any other provider for it (CONFLICT, W2-4 CR9). Undefined when that provider is not
+ * offered here now: then the renewal cannot be paid again on the web, and no other option is put in its place.
  */
-export function planOf<P extends Plan>(item: PremiumEntitlement, plans: readonly P[]): P | undefined {
-  const named = plans.filter((plan) => plan.tier === item.tier && plan.name === item.planName);
-  if (named.length < 2) return named[0];
-  const days = Math.round((Date.parse(item.periodEnd) - Date.parse(item.startsAt)) / DAY_MS);
-  const fitting = named.filter((plan) => daysOf(plan) <= days);
-  return fitting.sort((a, b) => daysOf(b) - daysOf(a))[0] ?? named[0];
-}
+export const payAgainOption = <O extends { key: string }>(
+  item: Pick<PremiumEntitlement, 'providerKey'> | undefined,
+  options: readonly O[],
+): O | undefined =>
+  item?.providerKey ? options.find((option) => option.key === item.providerKey) : undefined;

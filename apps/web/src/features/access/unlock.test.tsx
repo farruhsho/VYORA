@@ -1,4 +1,11 @@
-import type { AccessResult, FeedItem, FeedPage, UnlockResult, Wallet } from '@platform/contracts';
+import type {
+  AccessResult,
+  FeedItem,
+  FeedPage,
+  PlaybackGrant,
+  UnlockResult,
+  Wallet,
+} from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -65,6 +72,7 @@ const feedItem = (number: number): FeedItem => ({
   nextEpisodeNumber: number + 1,
   likeCount: 0,
   isLiked: false,
+  freeEpisodeCount: SERIES.free,
   isFavorite: false,
   isFollowing: false,
 });
@@ -231,6 +239,163 @@ describe('unlocking an episode with coins', () => {
     expect(router.push).toHaveBeenCalledWith(`/en/wallet/coins?shortfall=20&return=${back}`);
     expect(unlocks(calls)).toEqual([]);
   });
+
+  it('drops the refusal of the token once the unlock opened the episode, and plays (CR5)', async () => {
+    // The list still says the episode can be watched (an older answer), so the stage asks for a token first and is
+    // refused; only then does it ask why, and the sheet sells the episode.
+    const state = { price: 60, balance: 100, open: false };
+    const grant: PlaybackGrant = {
+      playbackSessionId: id(950),
+      episodeId: EPISODE,
+      seriesId: id(100),
+      accessSource: 'COIN_UNLOCK',
+      manifestUrl: 'https://media.test/m.m3u8',
+      token: 't-1',
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      maxHeight: 720,
+      qualities: [],
+      audioTracks: [],
+      subtitleTracks: [],
+      selectedAudioTrackId: null,
+      selectedSubtitleTrackId: null,
+      missingAudioLanguage: null,
+      startPositionMs: 0,
+      durationMs: 90_000,
+      creditsStartMs: null,
+      poster: null,
+      thumbnailsUrl: null,
+    };
+    const calls = server(
+      state,
+      () => {
+        state.open = true;
+        state.balance = 40;
+        return json(unlocked('UNLOCKED', 60, 40));
+      },
+      ({ route }) => {
+        if (route.includes('/playback-token')) {
+          return state.open ? json(grant) : apiError('ENTITLEMENT_REQUIRED', 403);
+        }
+        if (state.open && route.includes(`/episodes/${EPISODE}/access`)) {
+          return json({
+            ...access(60, 40),
+            decision: { status: 'ALLOW', source: 'COIN_UNLOCK', until: null },
+          } satisfies AccessResult);
+        }
+        if (route.includes('/episodes?') || route.endsWith('/episodes')) {
+          return json({
+            items: Array.from({ length: 12 }, (_, n) => {
+              const item = listItem(SERIES, n + 1, 'en-US', undefined);
+              return n === 10 ? { ...item, access: { ...item.access, canWatch: true } } : item;
+            }),
+            nextCursor: null,
+            totalCount: 12,
+            freeEpisodeCount: 10,
+          });
+        }
+        return undefined;
+      },
+    );
+    window.history.replaceState(null, '', `/en/series/${SERIES.slug}/ep/11`);
+    renderAs(
+      person(),
+      <UnlockProvider>
+        <WatchScreen page={{ ...episodePage(SERIES, 11, 'en-US'), isFree: true }} />
+      </UnlockProvider>,
+    );
+    const button = await slide().findByTestId('app-unlock-coins');
+    expect(tokens(calls).length).toBeGreaterThan(0);
+    fireEvent.click(button);
+    await waitFor(() => expect(slide().queryByTestId('app-locked-sheet')).toBeNull());
+    // The stage asks for the token again by itself and shows no refusal of the old one.
+    await waitFor(() => expect(tokens(calls).length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(slide().queryByText('This episode is locked.')).toBeNull());
+    // The grant reached the player: jsdom cannot play HLS, so the player itself says so.
+    expect(slide().getByText(/can't play our video format/)).toBeVisible();
+    expect(unlocks(calls)).toHaveLength(1);
+  });
+
+  it(
+    'shows the lock again when a later grant is refused after the unlock (CR5)',
+    { timeout: 20_000 },
+    async () => {
+      // The refusal is cleared once the grant came: a refusal of the renewal of that grant is a new one, so the stage
+      // asks why again and shows the lock, instead of keeping the ALLOW of the unlock and a player without a grant.
+      const state = { price: 60, balance: 100, open: false };
+      const grant: PlaybackGrant = {
+        playbackSessionId: id(951),
+        episodeId: EPISODE,
+        seriesId: id(100),
+        accessSource: 'COIN_UNLOCK',
+        manifestUrl: 'https://media.test/m.m3u8',
+        token: 't-1',
+        // Renewed after the shortest wait of usePlayback (5 seconds).
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        maxHeight: 720,
+        qualities: [],
+        audioTracks: [],
+        subtitleTracks: [],
+        selectedAudioTrackId: null,
+        selectedSubtitleTrackId: null,
+        missingAudioLanguage: null,
+        startPositionMs: 0,
+        durationMs: 90_000,
+        creditsStartMs: null,
+        poster: null,
+        thumbnailsUrl: null,
+      };
+      const calls = server(
+        state,
+        () => {
+          state.open = true;
+          state.balance = 40;
+          return json(unlocked('UNLOCKED', 60, 40));
+        },
+        ({ route }) => {
+          if (route.includes('/playback-token')) {
+            return state.open ? json(grant) : apiError('ENTITLEMENT_REQUIRED', 403);
+          }
+          if (state.open && route.includes(`/episodes/${EPISODE}/access`)) {
+            return json({
+              ...access(60, 40),
+              decision: { status: 'ALLOW', source: 'COIN_UNLOCK', until: null },
+            } satisfies AccessResult);
+          }
+          if (route.includes('/episodes?') || route.endsWith('/episodes')) {
+            return json({
+              items: Array.from({ length: 12 }, (_, n) => {
+                const item = listItem(SERIES, n + 1, 'en-US', undefined);
+                return n === 10 ? { ...item, access: { ...item.access, canWatch: true } } : item;
+              }),
+              nextCursor: null,
+              totalCount: 12,
+              freeEpisodeCount: 10,
+            });
+          }
+          return undefined;
+        },
+      );
+      window.history.replaceState(null, '', `/en/series/${SERIES.slug}/ep/11`);
+      renderAs(
+        person(),
+        <UnlockProvider>
+          <WatchScreen page={{ ...episodePage(SERIES, 11, 'en-US'), isFree: true }} />
+        </UnlockProvider>,
+      );
+      fireEvent.click(await slide().findByTestId('app-unlock-coins'));
+      await waitFor(() => expect(slide().getByText(/can't play our video format/)).toBeVisible());
+      expect(slide().queryByTestId('app-locked-sheet')).toBeNull();
+      const granted = tokens(calls).length;
+
+      // The unlock ends on the server (a refund, an expiry): the renewal of the grant is refused.
+      state.open = false;
+      await waitFor(() => expect(tokens(calls).length).toBeGreaterThan(granted), { timeout: 8000 });
+      const sheet = await slide().findByTestId('app-locked-sheet', {}, { timeout: 5000 });
+      expect(sheet).toBeVisible();
+      expect(sheet).toHaveTextContent('Episode 11 is locked');
+      expect(sheet).toHaveTextContent('Price: 60 coins.');
+    },
+  );
 
   it('keeps the order of the feed and plays the episode that was unlocked there', async () => {
     const state = { price: 60, balance: 100 };

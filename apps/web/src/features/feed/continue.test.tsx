@@ -35,6 +35,7 @@ const item = (number: number, change: Partial<FeedItem> = {}): FeedItem => ({
   nextEpisodeNumber: number + 1,
   likeCount: 3,
   isLiked: false,
+  freeEpisodeCount: SERIES.free,
   isFavorite: false,
   isFollowing: false,
   ...change,
@@ -48,7 +49,8 @@ const page = (items: FeedItem[]) =>
     weightsVersion: 1,
     isPersonalized: true,
   } satisfies FeedPage);
-const active = () => screen.getAllByTestId('app-player').find((player) => player.dataset.active !== undefined)!;
+const active = () =>
+  screen.getAllByTestId('app-player').find((player) => player.dataset.active !== undefined)!;
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/en/feed');
@@ -58,7 +60,9 @@ beforeEach(() => {
 describe('FeedScreen', () => {
   it('starts with the episode the person left, says where, and opens it at that second', async () => {
     stubApi(({ route }) =>
-      route.includes('/feed') ? page([item(5, { kind: 'CONTINUE', resumePositionMs: 42_000 }), item(1)]) : undefined,
+      route.includes('/feed')
+        ? page([item(5, { kind: 'CONTINUE', resumePositionMs: 42_000 }), item(1)])
+        : undefined,
     );
     renderAs(person(), <FeedScreen />);
     const link = await screen.findByTestId('app-feed-continue');

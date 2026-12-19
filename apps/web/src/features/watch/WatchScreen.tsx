@@ -124,8 +124,17 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
 
   // ---- what a person does with the series ----
   const ids = { seriesId: series.id, episodeId: current.id };
-  // No list says whether this person liked an episode: the heart likes, and the answer shows the state.
-  const like = useLike(ids);
+  // The list says whether this person liked the episode and how many did (K-015). Until it is here the heart is an
+  // action, and the answer of the server shows the state.
+  const listed = list.data?.items.find((item) => item.id === current.id);
+  const toggle = useLike(ids, listed?.isLiked);
+  const like = {
+    ...toggle,
+    // The count of the list includes the person's own like as it was then.
+    count: listed
+      ? Math.max(0, listed.likeCount + (toggle.on ? 1 : 0) - (listed.isLiked ? 1 : 0))
+      : undefined,
+  };
   const favorite = useFavorite(series.id, state.data?.isFavorite);
   const shareIt = () =>
     void share({

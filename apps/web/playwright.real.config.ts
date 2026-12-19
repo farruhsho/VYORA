@@ -41,6 +41,9 @@ export default defineConfig({
     { name: 'walk-phone', testMatch: 'journey.spec.ts', use: PHONE },
     { name: 'walk-desktop', testMatch: 'journey.spec.ts', use: DESKTOP },
     { name: 'account', testMatch: 'account.spec.ts', use: DESKTOP },
+    // Coins, unlocks and plans (W2-4): the stub API of playwright.config.ts serves no money routes.
+    { name: 'money-phone', testMatch: 'monetization.spec.ts', use: PHONE },
+    { name: 'money-desktop', testMatch: 'monetization.spec.ts', use: DESKTOP },
   ],
   webServer: [
     {

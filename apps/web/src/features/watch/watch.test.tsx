@@ -97,4 +97,52 @@ describe('WatchScreen', () => {
     expect(likes).toHaveLength(1);
     expect(likes[0]).toMatch(new RegExp(`^PUT .*/episodes/${episodeId(SERIES, 1)}/like$`));
   });
+
+  describe('like state and count from the list of episodes (K-015)', () => {
+    function likes(isLiked: boolean): Call[] {
+      return stubApi(({ route }) => {
+        if (route.includes('/like')) {
+          // The answer of a toggle: the server's own state after it.
+          const on = route.startsWith('PUT');
+          return json({ isLiked: on, likeCount: on ? 421 : 420 });
+        }
+        if (route.includes('/episodes?') || route.endsWith('/episodes')) {
+          return json({
+            items: Array.from({ length: 12 }, (_, n) => listItem(SERIES, n + 1, 'en-US', undefined, isLiked)),
+            nextCursor: null,
+            totalCount: 12,
+            freeEpisodeCount: 10,
+          });
+        }
+        return apiError('NOT_FOUND', 404);
+      });
+    }
+
+    it('starts on with the listed count and counts the person out after an unlike', async () => {
+      const calls = likes(true);
+      open(1);
+      // The rail is drawn again once the list is in: look the button up each time.
+      const like = () => screen.getAllByTestId('app-like')[0]!;
+      await waitFor(() => expect(like()).toHaveAttribute('aria-pressed', 'true'));
+      expect(like()).toHaveAccessibleName('Like, 421 likes');
+      fireEvent.click(like());
+      await waitFor(() => expect(like()).toHaveAttribute('aria-pressed', 'false'));
+      expect(like()).toHaveAccessibleName('Like, 420 likes');
+      expect(
+        calls.filter(({ route }) => route.includes('/like')).map(({ route }) => route.split(' ')[0]),
+      ).toEqual(['DELETE']);
+    });
+
+    it('starts off with the listed count and counts the person in after a like', async () => {
+      likes(false);
+      open(1);
+      // The rail is drawn again once the list is in: look the button up each time.
+      const like = () => screen.getAllByTestId('app-like')[0]!;
+      await waitFor(() => expect(like()).toHaveAttribute('aria-pressed', 'false'));
+      expect(like()).toHaveAccessibleName('Like, 420 likes');
+      fireEvent.click(like());
+      await waitFor(() => expect(like()).toHaveAttribute('aria-pressed', 'true'));
+      expect(like()).toHaveAccessibleName('Like, 421 likes');
+    });
+  });
 });

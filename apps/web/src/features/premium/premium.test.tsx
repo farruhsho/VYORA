@@ -195,6 +195,81 @@ describe('PremiumScreen', () => {
     expect(previews(calls)).toEqual([]);
   });
 
+  it('pays a failed renewal again with the provider the subscription runs on (providerKey)', async () => {
+    const other = option({ key: 'other-bank', name: 'Other bank' });
+    const calls = server(planList({ paymentOptions: [other, option()] }), () =>
+      overview([entitlement({ state: 'ON_HOLD', accessUntil: null, providerKey: 'freedom' })]),
+    );
+    renderAs(person(), <PremiumScreen />);
+    const button = await screen.findByTestId('app-subscribe');
+    expect(button).toHaveTextContent('Pay again, KGS 199.00 / month');
+    fireEvent.click(button);
+    await waitFor(() => expect(goToBank).toHaveBeenCalledTimes(1));
+    expect(posts(calls, '/subscriptions/web/checkout')[0]!.body).toMatchObject({
+      planId: PLANS[0]!.id,
+      paymentOption: 'freedom',
+    });
+  });
+
+  it('offers no other provider for paying a failed renewal again, and names an open page as the refusal', async () => {
+    const other = option({ key: 'other-bank', name: 'Other bank' });
+    server(
+      planList({ paymentOptions: [other, option()] }),
+      () => overview([entitlement({ state: 'ON_HOLD', accessUntil: null, providerKey: 'freedom' })]),
+      ({ route }) => (route.includes('/subscriptions/web/checkout') ? apiError('CONFLICT', 409) : undefined),
+    );
+    renderAs(person(), <PremiumScreen />);
+    const button = await screen.findByTestId('app-subscribe');
+    // Only the provider the plan runs on can settle it: the other one is not a choice (the server answers CONFLICT).
+    expect(screen.queryByRole('radio', { name: /Other bank/ })).toBeNull();
+    expect(screen.queryByText(/Other bank/)).toBeNull();
+    expect(screen.getByText('Payment by Freedom Pay')).toBeVisible();
+    fireEvent.click(button);
+    expect(
+      await screen.findByText(
+        'A payment page for a plan is already open: finish it or wait until it expires.',
+      ),
+    ).toBeVisible();
+  });
+
+  it('says a failed renewal cannot be paid again here when its provider is not offered', async () => {
+    const other = option({ key: 'other-bank', name: 'Other bank' });
+    const calls = server(planList({ paymentOptions: [other] }), () =>
+      overview([entitlement({ state: 'ON_HOLD', accessUntil: null, providerKey: 'freedom' })]),
+    );
+    renderAs(person(), <PremiumScreen />);
+    expect(
+      await screen.findByText(/is not offered here right now, so it cannot be paid again/),
+    ).toBeVisible();
+    expect(screen.queryByTestId('app-subscribe')).toBeNull();
+    expect(screen.queryByTestId('app-pay-again')).toBeNull();
+    expect(posts(calls, '/subscriptions/web/checkout')).toEqual([]);
+  });
+
+  it('finds the plan of an entitlement by its id, not by its name', async () => {
+    // Two plans with the same name: the server names the second one as the person's plan.
+    const twins = [PLANS[0]!, { ...PLANS[1]!, name: PLANS[0]!.name }];
+    server(planList({ items: twins }), () => overview([entitlement({ planId: twins[1]!.id })]));
+    renderAs(person(), <PremiumScreen />);
+    await waitFor(() => expect(screen.getByTestId('app-subscribe')).toHaveTextContent('Your plan'));
+    const cards = screen.getAllByTestId('app-plan');
+    expect(cards[1]).toHaveTextContent('Your plan');
+    expect(cards[0]).not.toHaveTextContent('Your plan');
+  });
+
+  it.each([
+    ['CONFLICT', 409, 'A payment page for a plan is already open: finish it or wait until it expires.'],
+    ['PRODUCT_NOT_AVAILABLE', 409, 'Plans cannot be bought right now.'],
+  ] as const)('says what a refused checkout (%s) means for a plan', async (code, status, text) => {
+    server(planList(), undefined, ({ route }) =>
+      route.includes('/subscriptions/web/checkout') ? apiError(code, status) : undefined,
+    );
+    renderAs(person(), <PremiumScreen />);
+    fireEvent.click(await screen.findByTestId('app-subscribe'));
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(goToBank).not.toHaveBeenCalled();
+  });
+
   it('says how to get a plan on hold back and lets it be cancelled', async () => {
     server(planList(), () => overview([entitlement({ state: 'ON_HOLD', accessUntil: null })]));
     renderAs(person(), <PremiumScreen />);

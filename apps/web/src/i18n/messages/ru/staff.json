@@ -57,5 +57,6 @@
   "gateM1_BRAND_KIT": "Бренд-кит",
   "gateM2_BRAND_ASSET": "Бренд-материал",
   "gateM3_CAMPAIGN": "Кампания",
-  "gateM4_POST": "Пост"
+  "gateM4_POST": "Пост",
+  "loadTheirVersion": "Загрузить их версию"
 }

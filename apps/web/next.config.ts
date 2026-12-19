@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 import { staticSecurityHeaders } from './src/lib/security/headers';
-import { mediaOrigins } from './src/lib/security/origins';
+import { mediaOrigins, paymentPageOrigins } from './src/lib/security/origins';
 
 /**
  * Cache Components stay off on purpose. They serve a prerendered shell, and the scripts of a prerendered shell cannot
@@ -13,6 +13,8 @@ export default function config(phase: string): NextConfig {
   /** `npm run build:kit`: the kit with production scripts and the production CSP, for the browser tests only. */
   const isKitBuild = process.env.APP_KIT_BUILD === '1';
   const origins = mediaOrigins();
+  // Read again by the proxy on every request; checked here so that a bad value stops the build and the start.
+  paymentPageOrigins();
 
   return {
     // Files named `*.dev.tsx` / `*.dev.ts` are routes only here. `next build` does not see them.

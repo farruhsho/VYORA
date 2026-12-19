@@ -29,5 +29,6 @@ export function getI18n(locale: Locale): I18n {
 /** Namespaces sent to the browser, per shell. Add one here when a client component of that shell uses it. */
 export const CLIENT_NAMESPACES = {
   viewer: ['common', 'errors', 'nav', 'access', 'player', 'viewer', 'auth', 'account'],
-  staff: ['common', 'errors', 'nav', 'staff', 'player', 'access', 'auth'],
+  // `account` speaks in the fresh-confirmation dialog of the owner's screens (G-REAUTH); `economy` is their text.
+  staff: ['common', 'errors', 'nav', 'staff', 'player', 'access', 'auth', 'account', 'economy'],
 } as const satisfies Record<string, readonly Namespace[]>;

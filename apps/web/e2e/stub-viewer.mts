@@ -255,11 +255,12 @@ on(catalog.listRelatedSeries, ({ params, query }) => {
 });
 on(catalog.listEpisodes, ({ params, query, caller }) => {
   const title = byId(params.seriesId);
-  const { watched } = personOf(caller);
+  const { watched, likes } = personOf(caller);
   return {
-    items: Array.from({ length: title.episodes }, (_, index) =>
-      listItem(title, index + 1, query.locale, watched.get(episodeId(title, index + 1))),
-    ),
+    items: Array.from({ length: title.episodes }, (_, index) => {
+      const id = episodeId(title, index + 1);
+      return listItem(title, index + 1, query.locale, watched.get(id), likes.has(id));
+    }),
     nextCursor: null,
     totalCount: title.episodes,
     freeEpisodeCount: title.free,
@@ -327,6 +328,7 @@ on(catalog.getFeed, ({ query, caller }) => {
       nextEpisodeNumber: number < title.episodes ? number + 1 : null,
       likeCount: 420 + n,
       isLiked: person.likes.has(episode.id),
+      freeEpisodeCount: title.free,
       isFavorite: person.favorites.has(series.id),
       isFollowing: person.follows.has(series.id),
     };

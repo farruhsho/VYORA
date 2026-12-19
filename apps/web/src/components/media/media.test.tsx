@@ -23,6 +23,7 @@ const ad = (overrides: Partial<Ad> = {}): Ad => ({
     remainingThisWeek: null,
   },
   blockedBy: null,
+  consentRequired: false,
   retryAt: null,
   ...overrides,
 });
@@ -147,7 +148,18 @@ describe('LockedEpisodeSheet', () => {
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(text);
   });
-  it('does not block the ad for a missing consent: the click asks for it', () => {
+  it('does not block the ad for a missing consent: the click asks for it (consentRequired)', () => {
+    const calls = openSheet(locked([ad({ consentRequired: true })]));
+    expect(screen.getByRole('button', { name: /one ad/ })).toBeEnabled();
+    click(/one ad/);
+    expect(calls.onWatchAd).toHaveBeenCalledWith({ consentRequired: true });
+  });
+  it('says no consent is needed where the offer does not ask for one', () => {
+    const calls = openSheet(locked([ad()]));
+    click(/one ad/);
+    expect(calls.onWatchAd).toHaveBeenCalledWith({ consentRequired: false });
+  });
+  it('still reads an older answer that put CONSENT_REQUIRED in blockedBy as no block', () => {
     const calls = openSheet(locked([ad({ blockedBy: 'CONSENT_REQUIRED' })]));
     click(/one ad/);
     expect(calls.onWatchAd).toHaveBeenCalled();

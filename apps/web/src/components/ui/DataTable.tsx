@@ -173,7 +173,7 @@ export function DataTable<Row>({
                       <button
                         type="button"
                         className={clsx(
-                          'inline-flex min-h-9 items-center gap-1 rounded-control px-3 outline-offset-[-2px]! hover:text-fg',
+                          'inline-flex min-h-11 items-center gap-1 rounded-control px-3 outline-offset-[-2px]! hover:text-fg',
                           direction && 'text-fg',
                         )}
                         onClick={() =>
@@ -237,7 +237,8 @@ export function DataTable<Row>({
                         {index === 0 && onRowOpen ? (
                           <button
                             type="button"
-                            className="min-h-6 rounded-badge text-start underline-offset-4 hover:underline"
+                            // 44 px tall, as every target (QUALITY_BAR 2); a compact row grows to fit it.
+                            className="inline-flex min-h-11 items-center rounded-badge text-start underline-offset-4 hover:underline"
                             aria-label={t('common.openDetails', { name: rowLabel(row) })}
                             onClick={() => onRowOpen(row)}
                           >

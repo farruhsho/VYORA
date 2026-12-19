@@ -59,7 +59,8 @@ export function SearchBar({
       role="search"
       className={clsx(
         'flex w-full items-center gap-2 rounded-full border border-line bg-surface-2 ps-4 pe-1 focus-within:outline-2 focus-within:outline-focus',
-        variant === 'page' ? 'h-12' : 'h-9',
+        // The filter of a list is a target too: 44 px (QUALITY_BAR 2).
+        variant === 'page' ? 'h-12' : 'h-11',
       )}
       onSubmit={(event) => {
         event.preventDefault();

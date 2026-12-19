@@ -62,6 +62,8 @@ export function episodes(text: KitText, count = 64): EpisodeListItem[] {
         opensAt: label === 'EARLY' ? '2026-12-24T09:00:00.000Z' : null,
         until: null,
       },
+      likeCount: 1200 - number * 7,
+      isLiked: number === 2,
       progress:
         number <= 4
           ? { positionMs: number === 4 ? 41_000 : 88_000, durationMs: 97_000, completed: number < 4 }
@@ -85,6 +87,7 @@ const offers = (blocked: boolean): Locked['offers'] => [
       remainingThisWeek: null,
     },
     blockedBy: blocked ? 'LIMIT_DAILY' : null,
+    consentRequired: false,
     retryAt: null,
   },
   { type: 'PREMIUM', fromTier: 'STANDARD' },

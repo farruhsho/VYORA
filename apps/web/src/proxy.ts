@@ -10,7 +10,7 @@ import {
 } from '@/i18n/locales';
 import { isAccountPath, isStaffPath } from '@/config/areas';
 import { contentSecurityPolicy, createNonce } from '@/lib/security/csp';
-import { mediaOrigins } from '@/lib/security/origins';
+import { mediaOrigins, paymentPageOrigins } from '@/lib/security/origins';
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -52,6 +52,7 @@ export function proxy(request: NextRequest): NextResponse {
     nonce,
     isDev,
     mediaOrigins: mediaOrigins(),
+    paymentPageOrigins: paymentPageOrigins(),
     isHttps: (request.headers.get('x-forwarded-proto') ?? request.nextUrl.protocol).startsWith('https'),
   });
   const headers = new Headers(request.headers);

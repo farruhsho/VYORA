@@ -131,6 +131,8 @@ export function EpisodeStage({
     retriedFor.current = access.dataUpdatedAt;
     retryGrant();
   }, [stale, retryGrant, access.dataUpdatedAt]);
+  // The grant came after the unlock: the refusal is over, and a later refusal is a new one (CR5 of W2-4).
+  if (refused && decision === 'ALLOW' && grant && code === undefined) setRefused(false);
 
   const [open, setOpen] = useState(true);
   const locked = decision !== 'ALLOW' && (refused || episode.canWatch === false || decision !== undefined);

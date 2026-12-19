@@ -16,6 +16,7 @@ const item = (title: (typeof TITLES)[number], number: number): FeedItem => ({
   nextEpisodeNumber: number + 1,
   likeCount: 3,
   isLiked: false,
+  freeEpisodeCount: title.free,
   isFavorite: false,
   isFollowing: false,
 });
@@ -75,5 +76,25 @@ describe('FeedScreen', () => {
     renderAs(person(), <FeedScreen />);
     expect(await screen.findByTestId('app-locked-sheet')).toBeVisible();
     expect(calls.filter(({ route }) => route.includes('/playback-token'))).toEqual([]);
+  });
+
+  it('says which episodes are free on a closed item, from the feed item itself (K-015)', async () => {
+    stubApi(({ route }) => {
+      if (route.includes('/feed')) return page([{ ...item(TITLES[0]!, 11), freeEpisodeCount: 7 }]);
+      if (route.includes('/access')) {
+        return json({
+          episodeId: id(1),
+          seriesId: id(100),
+          number: 11,
+          decision: { status: 'LOCKED', requiresAccount: false, offers: [] },
+          spendableCoins: null,
+          isWalletFrozen: false,
+        });
+      }
+      return undefined;
+    });
+    renderAs(person(), <FeedScreen />);
+    const sheet = await screen.findByTestId('app-locked-sheet');
+    await waitFor(() => expect(sheet).toHaveTextContent('Episodes 1–7: free to watch.'));
   });
 });

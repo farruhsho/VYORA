@@ -66,8 +66,11 @@ export interface LockedEpisodeSheetProps {
   onUnlockCoins?: (expectedPrice: number) => void;
   /** Coins that are missing. */
   onGetCoins?: (shortfall: number) => void;
-  /** Also called for CONSENT_REQUIRED: ask for the consent, then show the ad. */
-  onWatchAd?: () => void;
+  /**
+   * Starts the ad. `consentRequired` comes from the offer (W2-6): when true, the handler first shows the network's
+   * consent form and sends its answer as `adConsent` with the ad session; a missing consent is never a block.
+   */
+  onWatchAd?: (ad: { consentRequired: boolean }) => void;
   onGetPremium?: () => void;
   onSignUp?: () => void;
   onSignIn?: () => void;
@@ -523,7 +526,7 @@ function Offers({
         icon: TvMinimalPlay,
         label: t('access.watchAd'),
         notes: blocked ? [blocked] : adTerms(adOffer, t, format),
-        onClick: onWatchAd,
+        onClick: () => onWatchAd({ consentRequired: adOffer.consentRequired }),
         disabled: blocked !== undefined,
       });
     }
@@ -710,7 +713,10 @@ function adTerms(
   ];
 }
 
-/** Why no ad can be watched now. A missing consent does not block: the click asks for it. */
+/**
+ * Why no ad can be watched now. A missing consent is not a block: the offer says so in `consentRequired` and the click
+ * asks for it. CONSENT_REQUIRED is no longer sent in `blockedBy`; an older answer that has it is read the same way.
+ */
 function adBlockText(
   { blockedBy, quota, retryAt }: AdOffer,
   t: Translator,

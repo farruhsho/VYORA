@@ -57,5 +57,6 @@
   "gateM1_BRAND_KIT": "Brand kit",
   "gateM2_BRAND_ASSET": "Brand asset",
   "gateM3_CAMPAIGN": "Campaign",
-  "gateM4_POST": "Post"
+  "gateM4_POST": "Post",
+  "loadTheirVersion": "Load their version"
 }
