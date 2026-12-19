@@ -102,6 +102,15 @@ export class WalletService implements WalletStatePort {
     return this.reads.ledger(userId, query);
   }
 
+  /**
+   * Waits for and then holds the lock of this person's coin movements until the transaction ends, without creating a
+   * wallet. An ad unlock takes it after its own attempt, so a coin unlock of the same episode either finished before
+   * and is seen, or waits and then sees the ad unlock (BR-219).
+   */
+  async holdCoinMovements(tx: Tx, userId: string): Promise<void> {
+    await this.store.lockIfExists(tx, userId);
+  }
+
   /** WALLET_STATE of `access`: what the locked sheet says about coins (BR-204). */
   async stateOf(userId: string): Promise<{ spendable: number; isFrozen: boolean }> {
     const wallet = await this.balance(userId);

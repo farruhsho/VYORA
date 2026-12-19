@@ -102,4 +102,14 @@ describe('a rewarded unlock and a coin unlock of the same episode at the same mo
     expect(answer.body).toMatchObject({ status: 'ALREADY_ENTITLED', debited: 0 });
     expect(await walletOf(app, person.user)).toMatchObject({ purchasedBalance: PRICE });
   });
+
+  it('opens with an ad for a person without a wallet and creates none', async () => {
+    const person = await viewer(app);
+    const [episode] = await lockedEpisodes(1);
+    const ads = serviceChannel(app);
+    const session = await ads.start(person, episode!.id);
+    await ads.prove(session);
+    expect(await costOf(person, episode!)).toEqual({ coins: 0, slots: 1 });
+    expect(await app.prisma.coinWallet.count({ where: { userId: person.user.id } })).toBe(0);
+  });
 });

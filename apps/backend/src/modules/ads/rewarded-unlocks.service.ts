@@ -34,6 +34,7 @@ import { RiskService } from '../security/risk.service';
 import type { RiskFlagInput } from '../security/security.types';
 import { UsersService } from '../users/users.service';
 import type { ViewerContext } from '../users/users.types';
+import { WalletService } from '../wallet/wallet.service';
 import { AdProvidersService } from './ad-providers.service';
 import { isDayWithoutAds } from './days-without-ads';
 import type {
@@ -145,6 +146,7 @@ export class RewardedUnlocksService {
     private readonly policies: RewardPoliciesService,
     private readonly providers: AdProvidersService,
     private readonly countries: RewardCountries,
+    private readonly wallet: WalletService,
   ) {}
 
   // ---- offer -----------------------------------------------------------------------------------
@@ -888,10 +890,10 @@ export class RewardedUnlocksService {
 
   /**
    * After the attempt: a coin unlock of the same episode waits here and then finds this unlock, or this one finds it
-   * (BR-219). Through `wallet` once it offers a lock (change request of W2-2); a person without a wallet has no coins.
+   * (BR-219). The lock belongs to `wallet`; a person without a wallet has no coins.
    */
-  private async lockWallet(tx: Tx, userId: string): Promise<void> {
-    await tx.$queryRaw`SELECT 1 FROM coin_wallets WHERE user_id = ${userId}::uuid FOR UPDATE`;
+  private lockWallet(tx: Tx, userId: string): Promise<void> {
+    return this.wallet.holdCoinMovements(tx, userId);
   }
 
   private async lockAttempt(tx: Tx, adSessionId: string): Promise<Attempt> {

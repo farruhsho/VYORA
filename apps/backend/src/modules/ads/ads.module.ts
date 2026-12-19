@@ -6,6 +6,7 @@ import { AuthModule } from '../auth/auth.module';
 import { CatalogModule } from '../catalog/catalog.module';
 import { SecurityModule } from '../security/security.module';
 import { UsersModule } from '../users/users.module';
+import { WalletModule } from '../wallet/wallet.module';
 import { REWARDED_UNLOCK_LIST } from '../wallet/wallet.types';
 import { WebhooksModule } from '../webhooks/webhooks.module';
 import { AdOffers } from './ad-offers';
@@ -34,6 +35,7 @@ import { RewardedUnlocksService } from './rewarded-unlocks.service';
     CatalogModule,
     SecurityModule,
     UsersModule,
+    WalletModule,
     WebhooksModule,
   ],
   controllers: [AdsController, AdsAdminController],
