@@ -29,11 +29,14 @@ import { AccessService } from '../access/access.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { AccountsService } from '../auth/accounts.service';
 import type { AccountView } from '../auth/auth.types';
+import { DevicesService } from '../auth/devices.service';
 import { CatalogReadService } from '../catalog/catalog-read.service';
 import { RiskService } from '../security/risk.service';
 import type { RiskFlagInput, RiskScore } from '../security/security.types';
+import { ConsentsService } from '../users/consents.service';
 import { UsersService } from '../users/users.service';
 import type { ViewerContext } from '../users/users.types';
+import { WalletStore } from '../wallet/wallet.store';
 import { AdFreePlans } from './ad-free-plans';
 import { AdProvidersService } from './ad-providers.service';
 import { isDayWithoutAds } from './days-without-ads';
@@ -127,12 +130,6 @@ type DeviceStage = 'START' | 'COMPLETION';
  */
 @Injectable()
 export class RewardedUnlocksService {
-  /**
-   * Transactions of this class that hold the counter lock while they ask the resolver, with what its REWARDED_AD offer
-   * may say: the gate read before the lock, or null when only the decision counts (see `resolveLocked`).
-   */
-  private readonly underLock = new WeakMap<Tx, OfferGate | null>();
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
@@ -151,6 +148,9 @@ export class RewardedUnlocksService {
     private readonly providers: AdProvidersService,
     private readonly countries: RewardCountries,
     private readonly plans: AdFreePlans,
+    private readonly devices: DevicesService,
+    private readonly consents: ConsentsService,
+    private readonly wallets: WalletStore,
   ) {}
 
   // ---- offer -----------------------------------------------------------------------------------
@@ -165,19 +165,14 @@ export class RewardedUnlocksService {
     if (await this.isDayWithoutAds(countryCode, at, tx)) return { isOpen: false, reason: 'DAY_WITHOUT_ADS' };
     const network = await this.providers.forUnlock(platform, { isTest, ...(tx ? { tx } : {}) });
     if ('reason' in network) return { isOpen: false, reason: network.reason };
-    const subject = { countryCode };
-    if (!(await this.settings.flag('ads', subject)) || !(await this.settings.flag('rewarded_unlocks', subject))) {
+    // The emergency switches: through `tx` when there is one, so a holder of a lock sees the switch of this moment.
+    const subject = { countryCode, platform };
+    const flag = (key: 'ads' | 'rewarded_unlocks') =>
+      tx ? this.settings.flagInTx(tx, key, subject) : this.settings.flag(key, subject);
+    if (!(await flag('ads')) || !(await flag('rewarded_unlocks'))) {
       return { isOpen: false, reason: 'EMERGENCY_STOP' };
     }
     return { isOpen: true, network, policy, isConsentRequired: isConsentRequired(countryCode) };
-  }
-
-  /**
-   * For `AdOffers`: the gate that a transaction of this class read before it took the counter lock, null when it needs no
-   * offer, undefined for any other transaction.
-   */
-  lockedGate(tx: Tx): OfferGate | null | undefined {
-    return this.underLock.get(tx);
   }
 
   /** BR-513, for every ad and whatever the rules of rewarded unlocks say: the local calendar day of the country counts. */
@@ -220,7 +215,8 @@ export class RewardedUnlocksService {
     at: Date,
   ): 'EMAIL_NOT_VERIFIED' | 'ACCOUNT_TOO_NEW' | null {
     if (policy.requireVerifiedEmail && !account.emailVerified) return 'EMAIL_NOT_VERIFIED';
-    if (at.getTime() - account.createdAt.getTime() < policy.minAccountAgeHours * HOUR) return 'ACCOUNT_TOO_NEW';
+    if (at.getTime() - account.createdAt.getTime() < policy.minAccountAgeHours * HOUR)
+      return 'ACCOUNT_TOO_NEW';
     return null;
   }
 
@@ -234,14 +230,8 @@ export class RewardedUnlocksService {
     if (!account) throw new AppError('REWARDS_UNAVAILABLE');
     const at = this.clock.now();
     const isTestAccount = account.isTestAccount;
-    const gate = await this.gate(cmd.platform, cmd.countryCode, { isTest: isTestAccount, at });
-    if (!gate.isOpen) {
-      if (gate.reason === 'AWAITING_CONFIGURATION') {
-        throw new AppError('INTEGRATION_AWAITING_CONFIGURATION', { integration: 'ads' });
-      }
-      throw new AppError('AD_NOT_ELIGIBLE');
-    }
-    if (gate.isConsentRequired) throw new AppError('AD_NOT_ELIGIBLE');
+    // Read before the lock to refuse early; read again under it, where it decides.
+    openGate(await this.gate(cmd.platform, cmd.countryCode, { isTest: isTestAccount, at }), cmd);
     if (await this.plans.refusesRewarded(user.userId, at)) throw new AppError('AD_NOT_ELIGIBLE');
     const risk = await this.risk.score({
       userId: user.userId,
@@ -249,7 +239,8 @@ export class RewardedUnlocksService {
       signal: {
         action: 'REWARDED_UNLOCK',
         capHitStreakDays: await this.capStreak(user.userId, at),
-        accountsOnDevice: cmd.deviceId === null ? 1 : await this.accountsOnDevice(user.userId, cmd.deviceId, at),
+        accountsOnDevice:
+          cmd.deviceId === null ? 1 : await this.accountsOnDevice(user.userId, cmd.deviceId, at),
         isDatacenterIp: null,
       },
     });
@@ -267,6 +258,11 @@ export class RewardedUnlocksService {
       const again = await this.replayOf(tx, user.userId, cmd);
       if (again) return { sessionId: again };
       const now = this.clock.now();
+      // The switches, the network and the rules as they are under the lock, read through `tx` only.
+      const gate = openGate(
+        await this.gate(cmd.platform, cmd.countryCode, { isTest: isTestAccount, at: now, tx }),
+        cmd,
+      );
       const { decision, facts } = await this.resolveLocked(tx, viewer, cmd.episodeId, gate);
       if (decision.status === 'ALLOW') throw new AppError('ALREADY_ENTITLED', { until: decision.until });
       if (decision.status === 'DENY') throw this.access.toError(decision);
@@ -284,6 +280,19 @@ export class RewardedUnlocksService {
       const refusal = this.accountRefusal(account, policy, now);
       if (refusal === 'EMAIL_NOT_VERIFIED') throw new AppError('EMAIL_NOT_VERIFIED');
       if (refusal) throw new AppError('AD_NOT_ELIGIBLE');
+      // The answer of the consent form that the app showed before this ad (BR-1404, NFR-PRIV-02). It is kept before the
+      // risk, limit and device refusals below, which commit: the person answered the form whatever happens next.
+      // NON_PERSONALIZED still allows the ad.
+      if (cmd.adConsent) {
+        await this.consents.append(
+          tx,
+          { userId: user.userId },
+          {
+            source: 'CMP',
+            consents: [{ purpose: 'PERSONALIZED_ADS', granted: cmd.adConsent === 'PERSONALIZED' }],
+          },
+        );
+      }
       const riskFlag = this.riskRefusal(user.userId, cmd, risk, policy);
       if (riskFlag) await this.risk.raise(tx, riskFlag);
       if (riskFlag || risk.blocked) return { refused: true };
@@ -301,6 +310,7 @@ export class RewardedUnlocksService {
         await this.risk.raise(tx, device);
         return { refused: true };
       }
+
 
       // The attempt that only started is replaced. A proof of its ad signed in time still completes it (BR-507, BR-217).
       await tx.rewardedUnlock.updateMany({
@@ -391,7 +401,12 @@ export class RewardedUnlocksService {
       ...(cmd.deviceId === null ? {} : { deviceId: cmd.deviceId }),
       kind: 'AD_FRAUD',
       score: risk.score,
-      signals: { rule: 'risk.max_score', score: risk.score, maxRiskScore: policy.maxRiskScore, ...risk.points },
+      signals: {
+        rule: 'risk.max_score',
+        score: risk.score,
+        maxRiskScore: policy.maxRiskScore,
+        ...risk.points,
+      },
     };
   }
 
@@ -404,7 +419,11 @@ export class RewardedUnlocksService {
       where: { userId_idempotencyKey: { userId, idempotencyKey: cmd.idempotency.key } },
     });
     if (!row) return null;
-    if (row.requestedEpisodeId !== cmd.episodeId || row.bundleId !== cmd.bundleId || row.adSessionId === null) {
+    if (
+      row.requestedEpisodeId !== cmd.episodeId ||
+      row.bundleId !== cmd.bundleId ||
+      row.adSessionId === null
+    ) {
       throw new AppError('IDEMPOTENCY_CONFLICT');
     }
     return row.adSessionId;
@@ -490,7 +509,13 @@ export class RewardedUnlocksService {
           where: { id: row.id },
           data: { status: 'FAILED', failureCode: FAILURES[event.event] },
         });
-        await this.adEvent(tx, session, event.event === 'NO_FILL' ? 'AD_FAILED' : 'AD_DISMISSED', 'CLIENT', now);
+        await this.adEvent(
+          tx,
+          session,
+          event.event === 'NO_FILL' ? 'AD_FAILED' : 'AD_DISMISSED',
+          'CLIENT',
+          now,
+        );
         return;
       }
       if (row.status === 'PENDING') throw new AppError('INVALID_STATE', { currentState: row.status });
@@ -527,7 +552,10 @@ export class RewardedUnlocksService {
       data: { status: 'VERIFIED', verificationState: 'CLIENT_ATTESTED', verifiedAt: now },
     });
     await tx.adSession.update({ where: { id: session.id }, data: { verificationState: 'CLIENT_ATTESTED' } });
-    const attested = { row: verified, session: { ...session, verificationState: 'CLIENT_ATTESTED' as const } };
+    const attested = {
+      row: verified,
+      session: { ...session, verificationState: 'CLIENT_ATTESTED' as const },
+    };
     await this.finish(tx, attested, viewer, now);
   }
 
@@ -549,10 +577,12 @@ export class RewardedUnlocksService {
 
   /** After the signature check, outside the request: by the callback handler. Safe to repeat and to run in parallel. */
   async complete(proof: VerifiedAdEvent): Promise<{ outcome: CompleteOutcome }> {
-    const known = !UUID.test(proof.adSessionId) ? null : await this.prisma.adSession.findUnique({
-      where: { id: proof.adSessionId },
-      select: { userId: true, countryCode: true },
-    });
+    const known = !UUID.test(proof.adSessionId)
+      ? null
+      : await this.prisma.adSession.findUnique({
+          where: { id: proof.adSessionId },
+          select: { userId: true, countryCode: true },
+        });
     if (!known) {
       this.reject(null, proof, 'UNKNOWN_SESSION');
       return { outcome: 'REJECTED' };
@@ -565,7 +595,8 @@ export class RewardedUnlocksService {
       const now = this.clock.now();
       const { row, session } = attempt;
       if (session.providerTransactionId !== null) {
-        if (session.providerTransactionId === proof.providerEventId) return { outcome: 'ALREADY_DONE' as const };
+        if (session.providerTransactionId === proof.providerEventId)
+          return { outcome: 'ALREADY_DONE' as const };
         await this.rejectInTx(tx, attempt, proof, 'SECOND_PROOF');
         return { outcome: 'REJECTED' as const };
       }
@@ -622,7 +653,8 @@ export class RewardedUnlocksService {
     if (session.network !== proof.network) return 'OTHER_NETWORK';
     if (session.adUnitId !== proof.adUnit) return 'OTHER_AD_UNIT';
     if (proof.isTest && !row.isTest) return 'TEST_PROOF';
-    if (proof.occurredAt.getTime() < session.createdAt.getTime() - CLOCK_SKEW_MS) return 'SIGNED_BEFORE_SESSION';
+    if (proof.occurredAt.getTime() < session.createdAt.getTime() - CLOCK_SKEW_MS)
+      return 'SIGNED_BEFORE_SESSION';
     return null;
   }
 
@@ -659,12 +691,24 @@ export class RewardedUnlocksService {
       where: { id: session.id },
       data: { status: 'CREDITED', creditedAt: now },
     });
-    await this.adEvent(tx, session, 'REWARD_CREDITED', row.verificationState === 'VERIFIED' ? 'SSV' : 'CLIENT', now);
+    await this.adEvent(
+      tx,
+      session,
+      'REWARD_CREDITED',
+      row.verificationState === 'VERIFIED' ? 'SSV' : 'CLIENT',
+      now,
+    );
     const subject = { userId: row.userId, isTest: row.isTest };
     await this.analytics.track(
       tx,
       'reward_credited',
-      { adSessionId: session.id, adUnit: session.adUnitId, provider: session.network, purpose: 'CONTENT_UNLOCK', coins: 0 },
+      {
+        adSessionId: session.id,
+        adUnit: session.adUnitId,
+        provider: session.network,
+        purpose: 'CONTENT_UNLOCK',
+        coins: 0,
+      },
       subject,
     );
     if (row.requestedEpisodeId) {
@@ -697,7 +741,11 @@ export class RewardedUnlocksService {
    * True: the person can already watch, so the ad uses no slot (BR-219). False: the content is no longer available to
    * the person. Null: go on. Under the locks, so a coin unlock of the same episode is either seen here or sees this one.
    */
-  private async isEntitled(tx: Tx, row: RewardedUnlock, viewer: ViewerContext | null): Promise<boolean | null> {
+  private async isEntitled(
+    tx: Tx,
+    row: RewardedUnlock,
+    viewer: ViewerContext | null,
+  ): Promise<boolean | null> {
     if (!viewer || !row.requestedEpisodeId) return false;
     try {
       const { decision } = await this.resolveLocked(tx, viewer, row.requestedEpisodeId, null);
@@ -738,12 +786,21 @@ export class RewardedUnlocksService {
     failureCode: RewardFailureCode = REFUSED[outcome] ?? 'PROVIDER_INVALIDATED',
   ) {
     await tx.rewardedUnlock.update({ where: { id: row.id }, data: { status: 'REJECTED', failureCode } });
-    await tx.adSession.update({ where: { id: session.id }, data: { status: 'REJECTED', rejectReason: failureCode } });
+    await tx.adSession.update({
+      where: { id: session.id },
+      data: { status: 'REJECTED', rejectReason: failureCode },
+    });
     await this.adEvent(tx, session, 'REWARD_REJECTED', 'SERVER', now);
     await this.analytics.track(
       tx,
       'reward_rejected',
-      { adSessionId: session.id, adUnit: session.adUnitId, provider: session.network, purpose: 'CONTENT_UNLOCK', code: failureCode },
+      {
+        adSessionId: session.id,
+        adUnit: session.adUnitId,
+        provider: session.network,
+        purpose: 'CONTENT_UNLOCK',
+        code: failureCode,
+      },
       { userId: row.userId, isTest: row.isTest },
     );
     return outcome;
@@ -759,7 +816,10 @@ export class RewardedUnlocksService {
       });
     }
     if (session.status === 'OPEN' || session.status === 'EXPIRED') {
-      await tx.adSession.update({ where: { id: session.id }, data: { status: 'REJECTED', rejectReason: 'LATE_CALLBACK' } });
+      await tx.adSession.update({
+        where: { id: session.id },
+        data: { status: 'REJECTED', rejectReason: 'LATE_CALLBACK' },
+      });
     }
     await this.adEvent(tx, session, 'REWARD_REJECTED', 'SSV', now);
     await this.securityEvents.recordInTx(tx, this.rejection(session.userId, proof, 'LATE_CALLBACK'));
@@ -770,7 +830,12 @@ export class RewardedUnlocksService {
    * second proof flag the owner: only the client of the owner received the session id that the proof carries as
    * `custom_data`, while the `user_id` beside it is free text of that client (BR-546).
    */
-  private async rejectInTx(tx: Tx, { session }: Attempt, proof: VerifiedAdEvent, reason: string): Promise<void> {
+  private async rejectInTx(
+    tx: Tx,
+    { session }: Attempt,
+    proof: VerifiedAdEvent,
+    reason: string,
+  ): Promise<void> {
     await this.securityEvents.recordInTx(tx, this.rejection(session.userId, proof, reason));
     if (!FLAGGED_PROOFS.includes(reason)) return;
     await this.risk.raise(tx, {
@@ -882,7 +947,13 @@ export class RewardedUnlocksService {
     const context = this.context.peek();
     const platform = context?.platform ?? row.platform;
     const at = this.clock.now();
-    const policy = await this.limitsOf(this.prisma, row.userId, platform, context?.countryCode ?? row.countryCode, at);
+    const policy = await this.limitsOf(
+      this.prisma,
+      row.userId,
+      platform,
+      context?.countryCode ?? row.countryCode,
+      at,
+    );
     const quota = quotaView(await this.quotaRow(this.prisma, row.userId, at, []), policy);
     return {
       id: row.id,
@@ -915,21 +986,16 @@ export class RewardedUnlocksService {
    * The resolver under the counter lock. Its REWARDED_AD offer answers from `gate`, read before the lock, and reads
    * nothing itself: the caller checks the limits of the person, and a holder of the lock must not wait for the pool.
    */
-  private async resolveLocked(tx: Tx, viewer: ViewerContext, episodeId: string, gate: OfferGate | null) {
-    this.underLock.set(tx, gate);
-    try {
-      return await this.access.resolve(viewer, episodeId, { tx });
-    } finally {
-      this.underLock.delete(tx);
-    }
+  private resolveLocked(tx: Tx, viewer: ViewerContext, episodeId: string, gate: OfferGate | null) {
+    return this.access.resolve(viewer, episodeId, { tx, offerGate: gate });
   }
 
   /**
    * After the attempt: a coin unlock of the same episode waits here and then finds this unlock, or this one finds it
-   * (BR-219). Through `wallet` once it offers a lock (change request of W2-2); a person without a wallet has no coins.
+   * (BR-219). The lock of `wallet`, which every coin movement of the person takes.
    */
   private async lockWallet(tx: Tx, userId: string): Promise<void> {
-    await tx.$queryRaw`SELECT 1 FROM coin_wallets WHERE user_id = ${userId}::uuid FOR UPDATE`;
+    await this.wallets.lock(tx, userId);
   }
 
   private async lockAttempt(tx: Tx, adSessionId: string): Promise<Attempt> {
@@ -942,7 +1008,11 @@ export class RewardedUnlocksService {
   }
 
   /** A rule of rewarded ads: the row of the country in `ad_policy_rules`, else its default row, else the setting. */
-  private async adRule(tx: Tx, ruleType: keyof typeof RULE_DEFAULTS, countryCode: string | null): Promise<number> {
+  private async adRule(
+    tx: Tx,
+    ruleType: keyof typeof RULE_DEFAULTS,
+    countryCode: string | null,
+  ): Promise<number> {
     const rules = await tx.adPolicyRule.findMany({
       where: {
         format: 'REWARDED',
@@ -950,7 +1020,9 @@ export class RewardedUnlocksService {
         countryCode: { in: countryCode ? [countryCode, ANY_COUNTRY] : [ANY_COUNTRY] },
       },
     });
-    const rule = rules.find((item) => item.countryCode === countryCode) ?? rules.find((item) => item.countryCode === ANY_COUNTRY);
+    const rule =
+      rules.find((item) => item.countryCode === countryCode) ??
+      rules.find((item) => item.countryCode === ANY_COUNTRY);
     return rule?.value ?? (settingSpec(RULE_DEFAULTS[ruleType]).default as number);
   }
 
@@ -977,29 +1049,48 @@ export class RewardedUnlocksService {
       _max: { dailyLimit: true },
     });
     const cap = Math.max(await this.adRule(tx, 'DEVICE_DAILY', countryCode), 2 * (highest.dailyLimit ?? 0));
-    const credited = await tx.adSession.count({ where: { deviceId, status: 'CREDITED', creditedAt: { gte: day!.start } } });
+    const credited = await tx.adSession.count({
+      where: { deviceId, status: 'CREDITED', creditedAt: { gte: day!.start } },
+    });
     const inFlight =
       stage === 'START'
         ? await tx.rewardedUnlock.count({
             where: {
               deviceId,
               expiresAt: { gt: at },
-              OR: [{ status: { in: [...IN_FLIGHT] } }, { status: { in: [...STARTING] }, userId: { not: userId } }],
+              OR: [
+                { status: { in: [...IN_FLIGHT] } },
+                { status: { in: [...STARTING] }, userId: { not: userId } },
+              ],
             },
           })
         : 0;
     if (credited + inFlight >= cap) {
-      return { deviceId, kind: 'AD_FRAUD', signals: { rule: 'ads.device_daily_cap', stage, credited, inFlight, cap } };
+      return {
+        deviceId,
+        kind: 'AD_FRAUD',
+        signals: { rule: 'ads.device_daily_cap', stage, credited, inFlight, cap },
+      };
     }
     const earned = await tx.adSession.findMany({
-      where: { deviceId, status: 'CREDITED', creditedAt: { gte: addMs(at, -EARNER_DAYS * DAY) }, userId: { not: userId } },
+      where: {
+        deviceId,
+        status: 'CREDITED',
+        creditedAt: { gte: addMs(at, -EARNER_DAYS * DAY) },
+        userId: { not: userId },
+      },
       distinct: ['userId'],
       select: { userId: true },
     });
     const earning =
       stage === 'START'
         ? await tx.rewardedUnlock.findMany({
-            where: { deviceId, status: { in: [...STARTING, ...IN_FLIGHT] }, expiresAt: { gt: at }, userId: { not: userId } },
+            where: {
+              deviceId,
+              status: { in: [...STARTING, ...IN_FLIGHT] },
+              expiresAt: { gt: at },
+              userId: { not: userId },
+            },
             distinct: ['userId'],
             select: { userId: true },
           })
@@ -1011,14 +1102,12 @@ export class RewardedUnlocksService {
     return null;
   }
 
-  /** Accounts that used rewarded ads on the device in the last 30 days, this one included (a signal of BR-541). */
+  /**
+   * Accounts used on the device in the last 30 days, this one included (a signal of BR-541): those signed in there, by
+   * the links of `auth`, not only those that watched rewarded ads.
+   */
   private async accountsOnDevice(userId: string, deviceId: string, at: Date): Promise<number> {
-    const others = await this.prisma.adSession.findMany({
-      where: { deviceId, createdAt: { gte: addMs(at, -EARNER_DAYS * DAY) }, userId: { not: userId } },
-      distinct: ['userId'],
-      select: { userId: true },
-    });
-    return others.length + 1;
+    return this.devices.accountsOnDevice(this.prisma, deviceId, addMs(at, -EARNER_DAYS * DAY), userId);
   }
 
   /** Reward days in a row, ending yesterday, on which the whole limit was used (BR-541). */
@@ -1043,7 +1132,15 @@ export class RewardedUnlocksService {
   private async adEvent(
     tx: Tx,
     session: AdSessionRow,
-    eventType: 'AD_REQUESTED' | 'AD_IMPRESSION' | 'AD_FAILED' | 'AD_DISMISSED' | 'REWARD_CLIENT_REPORTED' | 'REWARD_VERIFIED' | 'REWARD_CREDITED' | 'REWARD_REJECTED',
+    eventType:
+      | 'AD_REQUESTED'
+      | 'AD_IMPRESSION'
+      | 'AD_FAILED'
+      | 'AD_DISMISSED'
+      | 'REWARD_CLIENT_REPORTED'
+      | 'REWARD_VERIFIED'
+      | 'REWARD_CREDITED'
+      | 'REWARD_REJECTED',
     source: 'CLIENT' | 'SERVER' | 'SSV',
     at: Date,
   ): Promise<void> {
@@ -1067,6 +1164,21 @@ export class RewardedUnlocksService {
       },
     });
   }
+}
+
+/**
+ * The open gate of an attempt, or the refusal before any ad (BR-217, BR-513, BR-520). Where the network needs a consent
+ * form (BR-1404), the app shows it first and sends its answer: only an attempt without an answer is refused.
+ */
+function openGate(gate: OfferGate, cmd: StartRewardedUnlock): Extract<OfferGate, { isOpen: true }> {
+  if (!gate.isOpen) {
+    if (gate.reason === 'AWAITING_CONFIGURATION') {
+      throw new AppError('INTEGRATION_AWAITING_CONFIGURATION', { integration: 'ads' });
+    }
+    throw new AppError('AD_NOT_ELIGIBLE');
+  }
+  if (gate.isConsentRequired && !cmd.adConsent) throw new AppError('AD_NOT_ELIGIBLE');
+  return gate;
 }
 
 /** The columns that name what one ad opens; the database checks the combination (ck_rewarded_unlocks_target). */

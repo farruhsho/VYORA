@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { notFound } from '../../common/errors/app-error';
-import type { Tx } from '../../prisma/prisma.service';
+import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AuditService } from '../../kernel/audit/audit.service';
 import { Clock } from '../../kernel/clock/clock';
 import { ContextService } from '../../kernel/context/request-context';
@@ -12,6 +12,7 @@ import type { NewUnlock, UnlockRevocation } from './access.types';
 @Injectable()
 export class UnlocksService {
   constructor(
+    private readonly prisma: PrismaService,
     private readonly context: ContextService,
     private readonly clock: Clock,
     private readonly crypto: CryptoService,
@@ -30,6 +31,30 @@ export class UnlocksService {
     const { userId, episodeId, source } = unlock;
     await this.outbox.publish(tx, 'episode.unlocked', { userId, episodeId, source, scope: 'EPISODE' });
     return { unlockId: id };
+  }
+
+  /**
+   * Coin unlocks of one episode that still hold (not revoked), in the order of their ids, from after `afterId`: the pages
+   * of the removal refund of `wallet` (BR-260). `operationId` is the coin operation that paid for the unlock.
+   */
+  async coinUnlocksOf(
+    episodeId: string,
+    afterId: string | null,
+    limit: number,
+  ): Promise<{ id: string; userId: string; operationId: string }[]> {
+    const rows = await this.prisma.episodeUnlock.findMany({
+      where: {
+        episodeId,
+        source: 'COINS',
+        revokedAt: null,
+        operationId: { not: null },
+        ...(afterId === null ? {} : { id: { gt: afterId } }),
+      },
+      orderBy: { id: 'asc' },
+      take: limit,
+      select: { id: true, userId: true, operationId: true },
+    });
+    return rows.map(({ id, userId, operationId }) => ({ id, userId, operationId: operationId! }));
   }
 
   /** Final (BR-253). A second run of the same approval changes nothing. */

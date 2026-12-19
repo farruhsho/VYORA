@@ -4,6 +4,7 @@ import { AppConfig } from '../../config/app-config.service';
 import { AuditService } from '../../kernel/audit/audit.service';
 import { Clock } from '../../kernel/clock/clock';
 import { ContextService } from '../../kernel/context/request-context';
+import { PortsService } from '../../kernel/ports/ports';
 import { DAY, MINUTE, addMs } from '../../kernel/util/time';
 import { actorOf, makeTitle, type TestTitle } from '../access/titles.fixture-spec';
 import { AdProvidersService } from './ad-providers.service';
@@ -70,7 +71,9 @@ describe('a network without credentials', () => {
   it('waits for configuration, offers nothing and refuses callbacks', async () => {
     const person = await viewer(app);
     const { episodes } = await title(1);
-    const { decision } = await person.client.call(playback.getEpisodeAccess, { params: { episodeId: episodes[0]!.id } });
+    const { decision } = await person.client.call(playback.getEpisodeAccess, {
+      params: { episodeId: episodes[0]!.id },
+    });
     expect('offers' in decision && decision.offers.some((offer) => offer.type === 'REWARDED_AD')).toBe(false);
     expect(await httpChannel(app).refusal(person, episodes[0]!.id)).toMatchObject({
       status: 503,
@@ -82,10 +85,16 @@ describe('a network without credentials', () => {
     });
     for (const network of ['admob', 'gam-web', 'applixir'] as const) {
       const refused = await app.client().fail(webhooks.receiveAdVerification, { params: { network } });
-      expect([network, refused.status, refused.code]).toEqual([network, 503, 'INTEGRATION_AWAITING_CONFIGURATION']);
+      expect([network, refused.status, refused.code]).toEqual([
+        network,
+        503,
+        'INTEGRATION_AWAITING_CONFIGURATION',
+      ]);
     }
     const config = await (await freshOwner()).client.call(admin.getAdConfig);
-    expect(config.providers.find(({ network, platform }) => network === 'ADMOB' && platform === 'ANDROID')).toMatchObject({
+    expect(
+      config.providers.find(({ network, platform }) => network === 'ADMOB' && platform === 'ANDROID'),
+    ).toMatchObject({
       status: 'AWAITING_CONFIGURATION',
       proofLevel: 'SERVER_VERIFIED',
     });
@@ -112,9 +121,15 @@ describe('a network without credentials', () => {
         note: 'Rewarded ads that open an episode are allowed by the AdMob policy',
       },
     });
-    expect(live).toMatchObject({ status: 'ACTIVE', contentUnlockApproved: true, clientAttestedAllowed: false });
+    expect(live).toMatchObject({
+      status: 'ACTIVE',
+      contentUnlockApproved: true,
+      clientAttestedAllowed: false,
+    });
     expect(live.policyCheckedAt).not.toBeNull();
-    const [audit] = await app.prisma.auditLog.findMany({ where: { action: 'ads.provider.update', entityId: android.id } });
+    const [audit] = await app.prisma.auditLog.findMany({
+      where: { action: 'ads.provider.update', entityId: android.id },
+    });
     expect(audit).toMatchObject({
       before: { status: 'AWAITING_CONFIGURATION', contentUnlockApproved: false },
       after: { status: 'ACTIVE', contentUnlockApproved: true },
@@ -151,6 +166,7 @@ describe('production', () => {
       app.get(ContextService),
       production,
       app.get(Clock),
+      app.get(PortsService),
     );
     const sample = {
       key: 'sample',
@@ -169,7 +185,9 @@ describe('production', () => {
     await expect(
       app.asPerson(owner, () => placements.createPlacement({ ...sample, isTestUnit: false })),
     ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', details: [{ path: 'body.adUnitId' }] });
-    const unit = await app.prisma.adPlacement.findFirstOrThrow({ where: { platform: 'ANDROID', network: 'ADMOB' } });
+    const unit = await app.prisma.adPlacement.findFirstOrThrow({
+      where: { platform: 'ANDROID', network: 'ADMOB' },
+    });
     await expect(
       app.asPerson(owner, () => placements.updatePlacement(unit.id, { isTestUnit: false })),
     ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', details: [{ path: 'body.adUnitId' }] });
@@ -215,9 +233,18 @@ describe('the rules of rewarded unlocks', () => {
     app.clock.advance(6 * MINUTE);
     expect((await owner.client.fail(admin.setRewardPolicy, { body: rule() })).code).toBe('REAUTH_REQUIRED');
     const { client } = await freshOwner();
-    const first = await client.call(admin.setRewardPolicy, { body: rule({ countryCode: 'UZ', dailyLimit: 20 }) });
-    const second = await client.call(admin.setRewardPolicy, { body: rule({ countryCode: 'UZ', dailyLimit: 18 }) });
-    expect(second).toMatchObject({ countryCode: 'UZ', dailyLimit: 18, retiredAt: null, createdBy: { id: owner.user.id } });
+    const first = await client.call(admin.setRewardPolicy, {
+      body: rule({ countryCode: 'UZ', dailyLimit: 20 }),
+    });
+    const second = await client.call(admin.setRewardPolicy, {
+      body: rule({ countryCode: 'UZ', dailyLimit: 18 }),
+    });
+    expect(second).toMatchObject({
+      countryCode: 'UZ',
+      dailyLimit: 18,
+      retiredAt: null,
+      createdBy: { id: owner.user.id },
+    });
     const audits = await app.prisma.auditLog.findMany({
       where: { action: 'ads.reward_policy.publish', entityId: second.id },
     });
@@ -243,22 +270,31 @@ describe('the rules of rewarded unlocks', () => {
       ).code,
     ).toBe('INVALID_STATE');
     const { items } = await client.call(admin.listRewardPolicies, { query: { includeRetired: true } });
-    expect(items.filter(({ countryCode }) => countryCode === 'UZ').map(({ dailyLimit }) => dailyLimit).sort()).toEqual([
-      18, 20,
-    ]);
+    expect(
+      items
+        .filter(({ countryCode }) => countryCode === 'UZ')
+        .map(({ dailyLimit }) => dailyLimit)
+        .sort(),
+    ).toEqual([18, 20]);
   });
 });
 
 describe('views without a proof, allowed by the owner (TV-64)', () => {
   it('open one episode, use a slot, stay CLIENT_ATTESTED, and stop when switched off', async () => {
-    const browser = await app.make.signedIn({ countryCode: COUNTRY, platform: 'WEB', data: { isTestAccount: true } });
+    const browser = await app.make.signedIn({
+      countryCode: COUNTRY,
+      platform: 'WEB',
+      data: { isTestAccount: true },
+    });
     const { episodes } = await title(3);
     const start = (episodeId: string) =>
       browser.client.send(wallet.createAdSession, { body: { purpose: 'CONTENT_UNLOCK', episodeId } });
     const report = (adSessionId: string, event: 'SHOWN' | 'EARNED') =>
       browser.client.call(wallet.reportAdSession, { params: { adSessionId }, body: { event } });
     const { client } = await freshOwner();
-    const yandex = (await client.call(admin.getAdConfig)).providers.find(({ network }) => network === 'YANDEX_WEB')!;
+    const yandex = (await client.call(admin.getAdConfig)).providers.find(
+      ({ network }) => network === 'YANDEX_WEB',
+    )!;
     const allow = (allowed: boolean) =>
       client.call(admin.updateAdProvider, {
         params: { adProviderId: yandex.id },
@@ -271,7 +307,11 @@ describe('views without a proof, allowed by the owner (TV-64)', () => {
       });
     // Yandex shows ads, but without the owner's acceptance the report of the browser opens nothing: no offer at all.
     await allow(false);
-    expect(await browser.client.fail(wallet.createAdSession, { body: { purpose: 'CONTENT_UNLOCK', episodeId: episodes[0]!.id } })).toMatchObject({
+    expect(
+      await browser.client.fail(wallet.createAdSession, {
+        body: { purpose: 'CONTENT_UNLOCK', episodeId: episodes[0]!.id },
+      }),
+    ).toMatchObject({
       status: 403,
       code: 'AD_NOT_ELIGIBLE',
     });
@@ -302,9 +342,16 @@ describe('views without a proof, allowed by the owner (TV-64)', () => {
       quota: { usedToday: 1 },
     });
     expect(await unlocksOf(app, browser.user)).toMatchObject([
-      { status: 'UNLOCKED', verificationState: 'CLIENT_ATTESTED', network: 'YANDEX_WEB', providerEventId: null },
+      {
+        status: 'UNLOCKED',
+        verificationState: 'CLIENT_ATTESTED',
+        network: 'YANDEX_WEB',
+        providerEventId: null,
+      },
     ]);
-    const list = await (await app.make.staff('finance')).client.call(finance.listRewardedUnlocks, {
+    const list = await (
+      await app.make.staff('finance')
+    ).client.call(finance.listRewardedUnlocks, {
       query: { userId: browser.user.id, includeTest: true },
     });
     expect(list.items.map(({ verificationState }) => verificationState)).toEqual(['CLIENT_ATTESTED']);
@@ -351,19 +398,31 @@ describe('finance', () => {
       (await analyst.client.call(finance.listRewardedUnlocks, { query: { userId: person.user.id } })).items,
     ).toEqual([]);
 
-    const body = { reasonCode: 'FRAUD' as const, reasonText: 'Views from an emulator farm', caseRef: 'SEC-1' };
+    const body = {
+      reasonCode: 'FRAUD' as const,
+      reasonText: 'Views from an emulator farm',
+      caseRef: 'SEC-1',
+    };
     const params = { rewardedUnlockId: unlocked!.id };
     // Four eyes: the request of finance waits for a second person.
-    expect((await analyst.client.call(finance.reverseRewardedUnlock, { params, body })).status).toBe('UNLOCKED');
+    expect((await analyst.client.call(finance.reverseRewardedUnlock, { params, body })).status).toBe(
+      'UNLOCKED',
+    );
     const reversed = await (await freshOwner()).client.call(finance.reverseRewardedUnlock, { params, body });
     expect(reversed).toMatchObject({ status: 'REVERSED', reverseReason: 'FRAUD' });
     expect(
-      await app.prisma.auditLog.findFirst({ where: { action: 'ads.rewarded_unlock.reverse', entityId: unlocked!.id } }),
+      await app.prisma.auditLog.findFirst({
+        where: { action: 'ads.rewarded_unlock.reverse', entityId: unlocked!.id },
+      }),
     ).toMatchObject({ flagged: true, before: { status: 'UNLOCKED' }, after: { status: 'REVERSED' } });
-    const { decision } = await person.client.call(playback.getEpisodeAccess, { params: { episodeId: episodes[0]!.id } });
+    const { decision } = await person.client.call(playback.getEpisodeAccess, {
+      params: { episodeId: episodes[0]!.id },
+    });
     expect(decision.status).toBe('LOCKED');
     expect(await counterOf(app, person.user)).toMatchObject([{ used: 1 }]);
-    expect((await owner.client.fail(finance.reverseRewardedUnlock, { params, body })).code).toBe('INVALID_STATE');
+    expect((await owner.client.fail(finance.reverseRewardedUnlock, { params, body })).code).toBe(
+      'INVALID_STATE',
+    );
   });
 });
 
@@ -377,17 +436,89 @@ describe('the jobs and the personal data', () => {
     expect((await app.jobs.drain(['webhooks.process'])).failed).toEqual([]);
     expect((await app.jobs.runCron('ads.counter-check')).failed).toEqual([]);
     expect(
-      await app.prisma.$queryRaw<unknown[]>`SELECT * FROM app_reward_counter_breaks(${addMs(app.clock.now(), -2 * DAY)}::date)`,
+      await app.prisma.$queryRaw<
+        unknown[]
+      >`SELECT * FROM app_reward_counter_breaks(${addMs(app.clock.now(), -2 * DAY)}::date)`,
     ).toEqual([]);
 
     const data = app.get(AdsData);
     const files = [];
     for await (const file of data.export(person.user.id)) files.push(file);
     expect(files.map(({ path }) => path)).toEqual(['ads/rewarded-unlocks.json']);
-    expect(JSON.parse(String(files[0]!.content))).toMatchObject([{ status: 'UNLOCKED', episodeId: episodes[0]!.id }]);
+    expect(JSON.parse(String(files[0]!.content))).toMatchObject([
+      { status: 'UNLOCKED', episodeId: episodes[0]!.id },
+    ]);
     await app.asSystem(() => app.prisma.inTransaction((tx) => data.erase(tx, person.user.id)));
     expect(await app.prisma.adSession.findMany({ where: { userId: person.user.id } })).toMatchObject([
       { deviceId: null, countryCode: null, status: 'CREDITED' },
     ]);
+  });
+});
+
+describe('owner alerts (BR-858)', () => {
+  it('mails every owner once when a network or an ad unit is switched, and nothing for other edits', async () => {
+    await app.make.staff('owner');
+    await enableAdmob(app, 'IOS');
+    const owners = (
+      await app.prisma.userRoleAssignment.findMany({
+        where: { revokedAt: null, role: { key: 'owner' } },
+        distinct: ['userId'],
+        select: { userId: true },
+      })
+    ).map(({ userId }) => userId);
+    expect(owners.length).toBeGreaterThanOrEqual(2);
+    const alerts = async () =>
+      (
+        await app.prisma.emailOutbox.findMany({
+          where: { templateKey: 'owner.security-alert' },
+          orderBy: { id: 'asc' },
+        })
+      )
+        .map(({ userId, params }) => ({ userId, ...(params as { kind: string; subject: string }) }))
+        .filter(({ subject }) => subject === 'episode_unlock' || subject === 'ADMOB:IOS');
+    const each = (kind: string, subject: string) =>
+      [...owners].sort().map((userId) => ({ userId, kind, subject }));
+    const sentSince = async (count: number) =>
+      (await alerts())
+        .slice(count)
+        .sort((a, b) => String(a.userId).localeCompare(String(b.userId)))
+        .map(({ userId, kind, subject }) => ({ userId, kind, subject }));
+
+    const { client } = await freshOwner();
+    const config = await client.call(admin.getAdConfig);
+    const provider = config.providers.find(
+      ({ network, platform }) => network === 'ADMOB' && platform === 'IOS',
+    )!;
+    const placement = config.placements.find(
+      ({ platform, key }) => platform === 'IOS' && key === 'episode_unlock',
+    )!;
+    const before = (await alerts()).length;
+
+    await client.call(admin.updateAdPlacement, {
+      params: { placementId: placement.id },
+      body: { enabled: false },
+    });
+    expect(await sentSince(before)).toEqual(each('SWITCH_OFF', 'episode_unlock'));
+    await client.call(admin.updateAdPlacement, {
+      params: { placementId: placement.id },
+      body: { enabled: true },
+    });
+    expect(await sentSince(before + owners.length)).toEqual(each('SWITCH_ON', 'episode_unlock'));
+    // Neither switches anything: no mail.
+    await client.call(admin.updateAdPlacement, {
+      params: { placementId: placement.id },
+      body: { enabled: true },
+    });
+    await client.call(admin.updateAdProvider, {
+      params: { adProviderId: provider.id },
+      body: { priority: 7 },
+    });
+    expect(await alerts()).toHaveLength(before + 2 * owners.length);
+
+    await client.call(admin.updateAdProvider, {
+      params: { adProviderId: provider.id },
+      body: { status: 'DISABLED', note: 'Paused for a check of the account' },
+    });
+    expect(await sentSince(before + 2 * owners.length)).toEqual(each('PROVIDER_CHANGED', 'ADMOB:IOS'));
   });
 });

@@ -42,8 +42,9 @@ export class AccountsService {
     private readonly sessions: SessionsService,
   ) {}
 
-  async findActive(userId: string): Promise<AccountView | null> {
-    const user = await this.prisma.user.findFirst({ where: { id: userId, status: 'ACTIVE' } });
+  /** An ACTIVE account, with its creation time and country. With `tx` read through the caller's transaction. */
+  async findActive(userId: string, { tx }: { tx?: Tx } = {}): Promise<AccountView | null> {
+    const user = await (tx ?? this.prisma).user.findFirst({ where: { id: userId, status: 'ACTIVE' } });
     return user && toAccountView(user);
   }
 

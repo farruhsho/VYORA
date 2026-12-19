@@ -15,6 +15,7 @@ import { AppConfig } from '../../config/app-config.service';
 import { AuditService } from '../../kernel/audit/audit.service';
 import { Clock } from '../../kernel/clock/clock';
 import { ContextService } from '../../kernel/context/request-context';
+import { OWNER_ALERTS, PortsService, type OwnerAlertsPort } from '../../kernel/ports/ports';
 import { iso, isoOrNull } from '../../kernel/util/time';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AdProvidersService } from './ad-providers.service';
@@ -35,13 +36,16 @@ export class AdsAdminService {
     private readonly context: ContextService,
     private readonly env: AppConfig,
     private readonly clock: Clock,
+    private readonly ports: PortsService,
   ) {}
 
   async config(): Promise<AdminAdConfig> {
     const [providers, placements, rules] = await Promise.all([
       this.prisma.adProvider.findMany({ orderBy: [{ platform: 'asc' }, { priority: 'asc' }] }),
       this.prisma.adPlacement.findMany({ orderBy: [{ platform: 'asc' }, { key: 'asc' }] }),
-      this.prisma.adPolicyRule.findMany({ orderBy: [{ format: 'asc' }, { countryCode: 'asc' }, { ruleType: 'asc' }] }),
+      this.prisma.adPolicyRule.findMany({
+        orderBy: [{ format: 'asc' }, { countryCode: 'asc' }, { ruleType: 'asc' }],
+      }),
     ]);
     return {
       providers: providers.map(providerView),
@@ -67,7 +71,9 @@ export class AdsAdminService {
       // One switch stops views without a proof (BR-521): such a network then loses its approval for unlocks as well,
       // which the database asks for, unless the same request approves it again, which is refused below.
       const isWithdrawn =
-        change.clientAttestedAllowed === false && before.clientAttestedAllowed && before.verificationMethod === 'NONE';
+        change.clientAttestedAllowed === false &&
+        before.clientAttestedAllowed &&
+        before.verificationMethod === 'NONE';
       const contentUnlockApproved = change.contentUnlockApproved ?? (isWithdrawn ? false : undefined);
       const next = {
         ...before,
@@ -75,21 +81,31 @@ export class AdsAdminService {
         contentUnlockApproved: contentUnlockApproved ?? before.contentUnlockApproved,
         config: change.config ?? (before.config as Prisma.JsonObject),
       };
-      if (change.clientAttestedAllowed !== undefined && change.clientAttestedAllowed !== before.clientAttestedAllowed) {
+      if (
+        change.clientAttestedAllowed !== undefined &&
+        change.clientAttestedAllowed !== before.clientAttestedAllowed
+      ) {
         if (!(actor.isStaffSession && actor.roles.includes(OWNER))) {
           throw new AppError('FORBIDDEN', { permission: 'owner' });
         }
-        if (before.verificationMethod !== 'NONE') throw new AppError('INVALID_STATE', { currentState: 'SERVER_VERIFIED' });
+        if (before.verificationMethod !== 'NONE')
+          throw new AppError('INVALID_STATE', { currentState: 'SERVER_VERIFIED' });
       }
       if ((next.status === 'ACTIVE' || next.status === 'SANDBOX') && !this.providers.isConfigured(next)) {
-        throw new AppError('INTEGRATION_AWAITING_CONFIGURATION', { integration: before.network.toLowerCase() });
+        throw new AppError('INTEGRATION_AWAITING_CONFIGURATION', {
+          integration: before.network.toLowerCase(),
+        });
       }
       if (next.status === 'SANDBOX' && this.env.isProduction) {
         throw new AppError('INVALID_STATE', { currentState: before.status });
       }
       if (next.contentUnlockApproved && !next.policySourceUrl) {
         throw new AppError('VALIDATION_FAILED', [
-          { path: 'body.policySourceUrl', code: 'custom', message: 'Approval needs the page of the network policy' },
+          {
+            path: 'body.policySourceUrl',
+            code: 'custom',
+            message: 'Approval needs the page of the network policy',
+          },
         ]);
       }
       if (next.contentUnlockApproved && next.verificationMethod === 'NONE' && !next.clientAttestedAllowed) {
@@ -97,11 +113,20 @@ export class AdsAdminService {
       }
       const isApproving = contentUnlockApproved === true && !before.contentUnlockApproved;
       const attestation =
-        change.clientAttestedAllowed === undefined || change.clientAttestedAllowed === before.clientAttestedAllowed
+        change.clientAttestedAllowed === undefined ||
+        change.clientAttestedAllowed === before.clientAttestedAllowed
           ? {}
           : change.clientAttestedAllowed
-            ? { clientAttestedAllowed: true, clientAttestedAllowedAt: now, clientAttestedAllowedById: actor.userId }
-            : { clientAttestedAllowed: false, clientAttestedAllowedAt: null, clientAttestedAllowedById: null };
+            ? {
+                clientAttestedAllowed: true,
+                clientAttestedAllowedAt: now,
+                clientAttestedAllowedById: actor.userId,
+              }
+            : {
+                clientAttestedAllowed: false,
+                clientAttestedAllowedAt: null,
+                clientAttestedAllowedById: null,
+              };
       const after = await tx.adProvider.update({
         where: { id: providerId },
         data: {
@@ -124,6 +149,10 @@ export class AdsAdminService {
         after: providerAudit(after),
         ...(note ? { reasonText: note } : {}),
       });
+      // BR-858: whether a network serves, and whether views without a proof count, matter to every owner at once.
+      if (after.status !== before.status || after.clientAttestedAllowed !== before.clientAttestedAllowed) {
+        await this.alertOwners(tx, 'PROVIDER_CHANGED', `${after.network}:${after.platform}`);
+      }
       this.prisma.afterCommit(tx, () => this.providers.refresh());
       return after;
     });
@@ -145,7 +174,10 @@ export class AdsAdminService {
     return placementView(created);
   }
 
-  async updatePlacement(placementId: string, request: AdminUpdateAdPlacementRequest): Promise<AdminAdPlacement> {
+  async updatePlacement(
+    placementId: string,
+    request: AdminUpdateAdPlacementRequest,
+  ): Promise<AdminAdPlacement> {
     const { note, ...change } = request;
     const updated = await this.prisma.inTransaction(async (tx) => {
       const [locked] = await tx.$queryRaw<{ id: string }[]>`
@@ -164,6 +196,9 @@ export class AdsAdminService {
         after: placementAudit(after),
         ...(note ? { reasonText: note } : {}),
       });
+      if (after.enabled !== before.enabled) {
+        await this.alertOwners(tx, after.enabled ? 'SWITCH_ON' : 'SWITCH_OFF', after.key);
+      }
       return after;
     });
     return placementView(updated);
@@ -173,7 +208,11 @@ export class AdsAdminService {
     const actor = this.context.user();
     await this.prisma.inTransaction(async (tx) => {
       for (const rule of request.set) {
-        const key = { format: rule.format, countryCode: rule.countryCode ?? ANY_COUNTRY, ruleType: rule.ruleType };
+        const key = {
+          format: rule.format,
+          countryCode: rule.countryCode ?? ANY_COUNTRY,
+          ruleType: rule.ruleType,
+        };
         const before = await tx.adPolicyRule.findUnique({ where: { format_countryCode_ruleType: key } });
         const after = await tx.adPolicyRule.upsert({
           where: { format_countryCode_ruleType: key },
@@ -208,7 +247,11 @@ export class AdsAdminService {
   }
 
   /** Production never serves a unit marked as a test, nor one of Google's samples, whatever its mark says. */
-  private refuseTestUnit({ adUnitId, isTestUnit, enabled }: Pick<AdPlacement, 'adUnitId' | 'isTestUnit' | 'enabled'>): void {
+  private refuseTestUnit({
+    adUnitId,
+    isTestUnit,
+    enabled,
+  }: Pick<AdPlacement, 'adUnitId' | 'isTestUnit' | 'enabled'>): void {
     if (!this.env.isProduction || !enabled) return;
     if (isTestUnit) {
       throw new AppError('VALIDATION_FAILED', [
@@ -222,12 +265,26 @@ export class AdsAdminService {
     }
   }
 
+  /**
+   * One mail to every owner, queued in the transaction of the change, so a change that is rolled back sends nothing
+   * (BR-858). Without AdminModule there is no one to send it, and nothing is queued.
+   */
+  private async alertOwners(
+    tx: Tx,
+    kind: 'PROVIDER_CHANGED' | 'SWITCH_ON' | 'SWITCH_OFF',
+    subject: string,
+  ): Promise<void> {
+    await this.ports.find<OwnerAlertsPort>(OWNER_ALERTS)?.security(tx, kind, subject);
+  }
+
   private async requireConfigured(tx: Tx, placement: AdPlacement): Promise<void> {
     const provider = await tx.adProvider.findUnique({
       where: { platform_network: { platform: placement.platform, network: placement.network } },
     });
     if (!provider || !this.providers.isConfigured(provider)) {
-      throw new AppError('INTEGRATION_AWAITING_CONFIGURATION', { integration: placement.network.toLowerCase() });
+      throw new AppError('INTEGRATION_AWAITING_CONFIGURATION', {
+        integration: placement.network.toLowerCase(),
+      });
     }
   }
 }

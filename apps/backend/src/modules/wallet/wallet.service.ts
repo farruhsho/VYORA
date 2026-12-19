@@ -482,15 +482,26 @@ export class WalletService implements WalletStatePort {
   ): Promise<RemovalRefundPage> {
     const episode = await this.catalog.episodeFactsInTx(this.prisma, episodeId);
     if (episode?.status !== 'REMOVED') return { done: true, last: afterUnlockId, refunded: 0, failed: 0 };
-    const after = afterUnlockId === null ? Prisma.empty : Prisma.sql`AND u.id > ${afterUnlockId}::uuid`;
-    // `episode_unlocks` belongs to `access`, which has no list of unlocks yet (changeRequests of W2-1).
-    const unlocks = await this.prisma.$queryRaw<{ id: string; userId: string; operationId: string }[]>`
-      SELECT u.id, u.user_id AS "userId", u.operation_id AS "operationId" FROM episode_unlocks u
-       WHERE u.episode_id = ${episodeId}::uuid AND u.source = 'COINS' AND u.revoked_at IS NULL ${after}
-         AND NOT EXISTS (SELECT 1 FROM coin_operations o
-                          WHERE o.user_id = u.user_id AND o.operation_type = 'CONTENT_REMOVAL_REFUND'
-                            AND o.idempotency_key = 'removal:' || u.id::text)
-       ORDER BY u.id LIMIT ${limit}`;
+    const page = await this.unlocks.coinUnlocksOf(episodeId, afterUnlockId, limit);
+    // A refunded unlock is not looked at again: its refund is an operation of this module under a known key.
+    const refundedKeys = new Set(
+      page.length === 0
+        ? []
+        : (
+            await this.prisma.coinOperation.findMany({
+              // One condition per person, so each one uses the unique key (user, type, key).
+              where: {
+                OR: page.map(({ id, userId }) => ({
+                  userId,
+                  operationType: 'CONTENT_REMOVAL_REFUND' as const,
+                  idempotencyKey: `removal:${id}`,
+                })),
+              },
+              select: { idempotencyKey: true },
+            })
+          ).map(({ idempotencyKey }) => idempotencyKey),
+    );
+    const unlocks = page.filter(({ id }) => !refundedKeys.has(`removal:${id}`));
     const shares = await this.ports.require<WatchedSharePort>(WATCHED_SHARE).maxShares(
       episodeId,
       unlocks.map(({ userId }) => userId),
@@ -510,7 +521,7 @@ export class WalletService implements WalletStatePort {
         this.metrics.alert('wallet.removal-refund-failed', { episodeId, unlockId: unlock.id });
       }
     }
-    return { done: unlocks.length < limit, last: unlocks.at(-1)?.id ?? afterUnlockId, refunded, failed };
+    return { done: page.length < limit, last: page.at(-1)?.id ?? afterUnlockId, refunded, failed };
   }
 
   /** BR-322, job `wallet.expire-lots`: one EXPIRY row per lot, key `expiry:{lotId}`. Frozen wallets wait for review. */

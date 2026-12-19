@@ -4,9 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { TestApp, type SignedIn } from '../../../test/harness';
 import { SettingsService } from '../../kernel/settings/settings.service';
 import { DAY, HOUR, MINUTE, SECOND, addMs, dateInZone, iso } from '../../kernel/util/time';
-import { makeTitle, type TestTitle } from '../access/titles.fixture-spec';
+import { actorOf, makeTitle, type TestTitle } from '../access/titles.fixture-spec';
+import { DevicesService } from '../auth/devices.service';
 import { AdmobVerifier } from './admob';
 import { AdsModule } from './ads.module';
+import { AdsService } from './ads.service';
 import {
   COUNTRY,
   atOnce,
@@ -27,7 +29,7 @@ import type { NewRewardPolicy } from './ads.types';
 import { RewardPoliciesService } from './reward-policies.service';
 import { RewardedUnlocksService } from './rewarded-unlocks.service';
 
-const { playback, wallet, auth } = routes;
+const { playback, wallet, auth, users } = routes;
 
 let app: TestApp;
 
@@ -48,8 +50,7 @@ const accessOf = async (person: SignedIn, episodeId: string): Promise<AccessDeci
 const adOffer = (decision: AccessDecision) =>
   'offers' in decision
     ? (decision.offers.find((offer) => offer.type === 'REWARDED_AD') as
-        | Extract<AccessOffer, { type: 'REWARDED_AD' }>
-        | undefined)
+        Extract<AccessOffer, { type: 'REWARDED_AD' }> | undefined)
     : undefined;
 
 /** Start, show and prove one ad; the answer of the session afterwards. */
@@ -74,9 +75,10 @@ const processAtOnce = async (workers = 6) => {
 const setZone = (zone: string | null) =>
   app.asSystem(() =>
     app.prisma.inTransaction((tx) =>
-      app
-        .get(SettingsService)
-        .set(tx, 'rewards.unlock.reset_time_zone', zone, { reasonCode: 'TEST', reasonText: 'Reward days of a test' }),
+      app.get(SettingsService).set(tx, 'rewards.unlock.reset_time_zone', zone, {
+        reasonCode: 'TEST',
+        reasonText: 'Reward days of a test',
+      }),
     ),
   );
 
@@ -154,15 +156,28 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     expect((await accessOf(person, episodes[1]!.id)).status).toBe('LOCKED');
     expect(await counterOf(app, person.user)).toMatchObject([{ used: 1, dailyLimit: 15 }]);
     const events = await app.prisma.analyticsEvent.findMany({
-      where: { userId: person.user.id, eventName: { in: ['reward_verified', 'reward_credited', 'episode_unlocked'] } },
+      where: {
+        userId: person.user.id,
+        eventName: { in: ['reward_verified', 'reward_credited', 'episode_unlocked'] },
+      },
       orderBy: { eventName: 'asc' },
     });
     expect(events.map(({ eventName, properties }) => [eventName, properties])).toEqual([
       [
         'episode_unlocked',
-        { seriesId, episodeId: episode.id, source: 'REWARDED_AD', scope: 'EPISODE', coinsSpent: 0, auto: false },
+        {
+          seriesId,
+          episodeId: episode.id,
+          source: 'REWARDED_AD',
+          scope: 'EPISODE',
+          coinsSpent: 0,
+          auto: false,
+        },
       ],
-      ['reward_credited', expect.objectContaining({ adSessionId: done.id, purpose: 'CONTENT_UNLOCK', coins: 0 })],
+      [
+        'reward_credited',
+        expect.objectContaining({ adSessionId: done.id, purpose: 'CONTENT_UNLOCK', coins: 0 }),
+      ],
       ['reward_verified', expect.objectContaining({ adSessionId: done.id, provider: 'ADMOB' })],
     ]);
   });
@@ -170,10 +185,16 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
   it('[B6-02] gives the fifteenth unlock and leaves none for the day (TV-36)', async () => {
     const person = await viewer(app);
     const { episodes } = await title(15);
-    const done = await unlockAll(channel(), person, episodes.map(({ id }) => id));
+    const done = await unlockAll(
+      channel(),
+      person,
+      episodes.map(({ id }) => id),
+    );
     expect(done.map(({ unlock: u }) => u?.status)).toEqual(Array(15).fill('UNLOCKED'));
     expect(done[14]!.unlock!.quota).toMatchObject({ usedToday: 15, remainingToday: 0 });
-    const last = (await unlocksOf(app, person.user)).find((row) => row.requestedEpisodeId === episodes[14]!.id);
+    const last = (await unlocksOf(app, person.user)).find(
+      (row) => row.requestedEpisodeId === episodes[14]!.id,
+    );
     expect(last).toMatchObject({ counterBefore: 14, counterAfter: 15, status: 'UNLOCKED' });
     expect(await counterOf(app, person.user)).toMatchObject([{ used: 15 }]);
   });
@@ -181,7 +202,11 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
   it('[B6-03] refuses the sixteenth at the start, and a proof that still arrives opens nothing (TV-36)', async () => {
     const person = await viewer(app);
     const { episodes } = await title(17);
-    await unlockAll(channel(), person, episodes.slice(0, 14).map(({ id }) => id));
+    await unlockAll(
+      channel(),
+      person,
+      episodes.slice(0, 14).map(({ id }) => id),
+    );
     // Two ads started at 14: the second replaces the first, whose proof may still arrive (BR-507).
     const first = await channel().start(person, episodes[14]!.id);
     const second = await channel().start(person, episodes[15]!.id);
@@ -201,13 +226,19 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     });
     expect((await accessOf(person, episodes[14]!.id)).status).toBe('LOCKED');
     expect(await counterOf(app, person.user)).toMatchObject([{ used: 15 }]);
-    expect(await app.prisma.rewardedUnlock.count({ where: { userId: person.user.id, status: 'UNLOCKED' } })).toBe(15);
+    expect(
+      await app.prisma.rewardedUnlock.count({ where: { userId: person.user.id, status: 'UNLOCKED' } }),
+    ).toBe(15);
   });
 
   it('[B6-04] starts a new day at the reset with 15 again', async () => {
     const person = await viewer(app);
     const { episodes } = await title(16);
-    await unlockAll(channel(), person, episodes.slice(0, 15).map(({ id }) => id));
+    await unlockAll(
+      channel(),
+      person,
+      episodes.slice(0, 15).map(({ id }) => id),
+    );
     const refused = await channel().refusal(person, episodes[15]!.id);
     const resetsAt = new Date((refused.details as { resetsAt: string }).resetsAt);
 
@@ -229,7 +260,11 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
       app.clock.set(new Date(boundary - 6 * HOUR));
       const person = await viewer(app);
       const { episodes } = await title(16);
-      await unlockAll(channel(), person, episodes.slice(0, 15).map(({ id }) => id));
+      await unlockAll(
+        channel(),
+        person,
+        episodes.slice(0, 15).map(({ id }) => id),
+      );
 
       app.clock.set(new Date(boundary - SECOND));
       const evening = await signInAgain(person);
@@ -258,7 +293,9 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
       expect(answers.map(({ status }) => status)).toEqual(Array(40).fill(200));
       await atOnce(person.user.id, 40, () => processAtOnce(40));
     } else {
-      await atOnce(person.user.id, 40, () => Promise.all(sessions.map((session) => channel().prove(session))));
+      await atOnce(person.user.id, 40, () =>
+        Promise.all(sessions.map((session) => channel().prove(session))),
+      );
     }
 
     const rows = await unlocksOf(app, person.user);
@@ -267,9 +304,9 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     expect(unlocked.map(({ counterAfter }) => counterAfter).sort((a, b) => a! - b!)).toEqual(
       Array.from({ length: 15 }, (_, index) => index + 1),
     );
-    expect(rows.filter(({ status, failureCode }) => status === 'REJECTED' && failureCode === 'LIMIT_REACHED')).toHaveLength(
-      25,
-    );
+    expect(
+      rows.filter(({ status, failureCode }) => status === 'REJECTED' && failureCode === 'LIMIT_REACHED'),
+    ).toHaveLength(25);
     expect(await counterOf(app, person.user)).toMatchObject([{ used: 15 }]);
   });
 
@@ -300,7 +337,9 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
       };
       const outcomes = await atOnce(person.user.id, 40, () =>
         Promise.all(
-          Array.from({ length: 40 }, () => app.asSystem(() => app.get(RewardedUnlocksService).complete(proof))),
+          Array.from({ length: 40 }, () =>
+            app.asSystem(() => app.get(RewardedUnlocksService).complete(proof)),
+          ),
         ),
       );
       expect(outcomes.filter(({ outcome }) => outcome === 'UNLOCKED')).toHaveLength(1);
@@ -338,7 +377,9 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     const episodeId = episodes[0]!.id;
     const session = await channel().start(person, episodeId);
     await channel().report(person, session.id, 'SHOWN');
-    expect((await channel().report(person, session.id, 'EARNED')).unlock!.status).toBe('VERIFICATION_PENDING');
+    expect((await channel().report(person, session.id, 'EARNED')).unlock!.status).toBe(
+      'VERIFICATION_PENDING',
+    );
     expect((await accessOf(person, episodeId)).status).toBe('LOCKED');
     expect(adOffer(await accessOf(person, episodeId))).toMatchObject({ blockedBy: 'ATTEMPT_IN_PROGRESS' });
 
@@ -359,8 +400,16 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     const { episodes } = await title(16);
     const tablet = await app.make.signIn(phone.user, { countryCode: COUNTRY, platform: 'ANDROID' });
     const iphone = await app.make.signIn(phone.user, { countryCode: COUNTRY, platform: 'IOS' });
-    await unlockAll(channel(), phone, episodes.slice(0, 8).map(({ id }) => id));
-    await unlockAll(channel(), tablet, episodes.slice(8, 15).map(({ id }) => id));
+    await unlockAll(
+      channel(),
+      phone,
+      episodes.slice(0, 8).map(({ id }) => id),
+    );
+    await unlockAll(
+      channel(),
+      tablet,
+      episodes.slice(8, 15).map(({ id }) => id),
+    );
     for (const device of [phone, tablet, iphone]) {
       expect(await channel().refusal(device, episodes[15]!.id)).toMatchObject({
         status: 429,
@@ -377,7 +426,11 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
   it('[B6-12] keeps the count after a logout and a new login', async () => {
     const person = await viewer(app);
     const { episodes } = await title(16);
-    await unlockAll(channel(), person, episodes.slice(0, 15).map(({ id }) => id));
+    await unlockAll(
+      channel(),
+      person,
+      episodes.slice(0, 15).map(({ id }) => id),
+    );
     await person.client.call(auth.logout);
     const again = await app.make.signIn(person.user, { countryCode: COUNTRY, platform: 'ANDROID' });
     expect((await channel().refusal(again, episodes[15]!.id)).code).toBe('REWARD_LIMIT_REACHED');
@@ -431,8 +484,14 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     const { id, episodes } = await title(1, { contentType: 'FILM', adUnlockScope: 'FILM' });
     const now = app.clock.now();
     const done = await unlock(channel(), person, episodes[0]!.id);
-    expect(done.unlock).toMatchObject({ status: 'UNLOCKED', scope: 'FILM', accessUntil: iso(addMs(now, 72 * HOUR)) });
-    expect(await unlocksOf(app, person.user)).toMatchObject([{ scope: 'FILM', seriesId: id, episodeId: null }]);
+    expect(done.unlock).toMatchObject({
+      status: 'UNLOCKED',
+      scope: 'FILM',
+      accessUntil: iso(addMs(now, 72 * HOUR)),
+    });
+    expect(await unlocksOf(app, person.user)).toMatchObject([
+      { scope: 'FILM', seriesId: id, episodeId: null },
+    ]);
     expect(await accessOf(person, episodes[0]!.id)).toMatchObject({ status: 'ALLOW', source: 'AD_UNLOCK' });
     expect(await counterOf(app, person.user)).toMatchObject([{ used: 1 }]);
   });
@@ -440,7 +499,11 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
   it('shares the 15 with coin ads: 10 unlocks and 5 coin slots refuse the next (TV-46)', async () => {
     const person = await viewer(app);
     const { episodes } = await title(11);
-    await unlockAll(channel(), person, episodes.slice(0, 10).map(({ id }) => id));
+    await unlockAll(
+      channel(),
+      person,
+      episodes.slice(0, 10).map(({ id }) => id),
+    );
     // Coin ads are off in this release; their slots are taken the way the rewards module will take them.
     for (let slot = 0; slot < 5; slot++) {
       await app.prisma.$transaction(
@@ -508,9 +571,9 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
       Promise.all([1, 2].map(() => channel().start(person, episodes[1]!.id, retried))),
     );
     expect(two.id).toBe(one.id);
-    expect(await app.prisma.rewardedUnlock.count({ where: { userId: person.user.id, idempotencyKey: retried } })).toBe(
-      1,
-    );
+    expect(
+      await app.prisma.rewardedUnlock.count({ where: { userId: person.user.id, idempotencyKey: retried } }),
+    ).toBe(1);
     expect(first).toMatchObject({
       purpose: 'CONTENT_UNLOCK',
       status: 'OPEN',
@@ -528,7 +591,9 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     const rejected = (await app.securityEvents({ type: 'WEBHOOK_REJECTED' })).filter(
       ({ signals }) => (signals as { providerEventId?: string }).providerEventId === callback.transactionId,
     );
-    expect(rejected.map(({ signals }) => (signals as { reason: string }).reason)).toEqual(['UNKNOWN_SESSION']);
+    expect(rejected.map(({ signals }) => (signals as { reason: string }).reason)).toEqual([
+      'UNKNOWN_SESSION',
+    ]);
     if (name === 'http') {
       expect(
         await app.prisma.webhookEventState.findFirst({
@@ -549,9 +614,17 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     app.clock.set(new Date(evening));
     const person = await viewer(app);
     const { episodes } = await title(16);
-    await unlockAll(channel(), person, episodes.slice(0, 15).map(({ id }) => id));
+    await unlockAll(
+      channel(),
+      person,
+      episodes.slice(0, 15).map(({ id }) => id),
+    );
     const elsewhere = await app.make.signIn(person.user, { countryCode: COUNTRY, platform: 'IOS' });
-    const refused = { status: 429, code: 'REWARD_LIMIT_REACHED', details: { used: 15, resetsAt: iso(windowEnd) } };
+    const refused = {
+      status: 429,
+      code: 'REWARD_LIMIT_REACHED',
+      details: { used: 15, resetsAt: iso(windowEnd) },
+    };
     try {
       await setZone('Asia/Bishkek');
       expect(await channel().refusal(elsewhere, episodes[15]!.id)).toMatchObject(refused);
@@ -571,7 +644,11 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     await publish({ countryCode: 'KZ', dailyLimit: 25 });
     const person = await viewer(app);
     const { episodes } = await title(32);
-    await unlockAll(channel(), person, episodes.slice(0, 15).map(({ id }) => id));
+    await unlockAll(
+      channel(),
+      person,
+      episodes.slice(0, 15).map(({ id }) => id),
+    );
     const travelling = await app.make.signIn(person.user, { countryCode: 'KZ', platform: 'ANDROID' });
     expect(await channel().refusal(travelling, episodes[15]!.id)).toMatchObject({
       status: 429,
@@ -585,7 +662,11 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     expect((await channel().start(early, episodes[15]!.id)).unlock!.quota.dailyLimit).toBe(15);
     app.clock.advance(SECOND);
     const home = await signInAgain(person);
-    await unlockAll(channel(), home, episodes.slice(16, 31).map(({ id }) => id));
+    await unlockAll(
+      channel(),
+      home,
+      episodes.slice(16, 31).map(({ id }) => id),
+    );
     // Now the request from Kazakhstan moves the country, and the 15 of the day stay counted.
     const moved = await app.make.signIn(person.user, { countryCode: 'KZ', platform: 'ANDROID' });
     const done = await unlock(channel(), moved, episodes[31]!.id);
@@ -602,12 +683,24 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     let monday = Math.floor(app.clock.now().getTime() / DAY) * DAY + 10 * HOUR;
     while (new Date(monday).getUTCDay() !== 1 || monday < app.clock.now().getTime()) monday += DAY;
     app.clock.set(new Date(monday));
-    const phone = await app.make.signedIn({ countryCode: 'UZ', platform: 'ANDROID', data: { isTestAccount: true } });
+    const phone = await app.make.signedIn({
+      countryCode: 'UZ',
+      platform: 'ANDROID',
+      data: { isTestAccount: true },
+    });
     const { episodes } = await title(21);
-    await unlockAll(channel(), phone, episodes.slice(0, 15).map(({ id }) => id));
+    await unlockAll(
+      channel(),
+      phone,
+      episodes.slice(0, 15).map(({ id }) => id),
+    );
     app.clock.set(new Date(monday + DAY));
     const tuesday = await app.make.signIn(phone.user, { countryCode: 'UZ', platform: 'ANDROID' });
-    await unlockAll(channel(), tuesday, episodes.slice(15, 19).map(({ id }) => id));
+    await unlockAll(
+      channel(),
+      tuesday,
+      episodes.slice(15, 19).map(({ id }) => id),
+    );
     const iphone = await app.make.signIn(phone.user, { countryCode: 'UZ', platform: 'IOS' });
     const sessions = await Promise.all([
       channel().start(tuesday, episodes[19]!.id),
@@ -625,7 +718,11 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
 
   it('counts a shown ad against the limit of its title, so nobody watches one for nothing (BR-217)', async () => {
     await publish({ countryCode: 'TJ', dailyLimit: 15, titleDailyLimit: 1 });
-    const person = await app.make.signedIn({ countryCode: 'TJ', platform: 'ANDROID', data: { isTestAccount: true } });
+    const person = await app.make.signedIn({
+      countryCode: 'TJ',
+      platform: 'ANDROID',
+      data: { isTestAccount: true },
+    });
     const series = await title(2);
     const other = await title(1);
     const first = await channel().start(person, series.episodes[0]!.id);
@@ -636,7 +733,9 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
       details: { period: 'TITLE', limit: 1, used },
     });
     expect(await channel().refusal(person, series.episodes[1]!.id)).toMatchObject(limited(0));
-    expect(adOffer(await accessOf(person, series.episodes[1]!.id))).toMatchObject({ blockedBy: 'LIMIT_TITLE' });
+    expect(adOffer(await accessOf(person, series.episodes[1]!.id))).toMatchObject({
+      blockedBy: 'LIMIT_TITLE',
+    });
     // Another title is not concerned.
     expect(adOffer(await accessOf(person, other.episodes[0]!.id))).toMatchObject({ blockedBy: null });
 
@@ -657,15 +756,23 @@ describe('[B6-08] a callback with a wrong signature', () => {
     const before = (await app.securityEvents({ type: 'WEBHOOK_REJECTED' })).length;
 
     const { status, body } = await deliver(app, signedQuery(callbackOf(app, session), forgery));
-    expect([status, (body as { error: { code: string } }).error.code]).toEqual([400, 'WEBHOOK_SIGNATURE_INVALID']);
+    expect([status, (body as { error: { code: string } }).error.code]).toEqual([
+      400,
+      'WEBHOOK_SIGNATURE_INVALID',
+    ]);
     expect(await app.prisma.webhookEvent.count({ where: { source: 'ADMOB_SSV' } })).toBe(stored);
     expect((await app.securityEvents({ type: 'WEBHOOK_REJECTED' })).length).toBe(before + 1);
     expect((await httpChannel(app).session(person, session.id)).unlock!.status).toBe('AD_REQUESTED');
   });
 
   it.each(forgeries)('is refused by the verifier of the service: %s', async (forgery) => {
-    const query = signedQuery({ customData: randomUUID(), userId: randomUUID(), timestamp: app.clock.now() }, forgery);
-    await expect(app.get(AdmobVerifier).verify(query)).rejects.toMatchObject({ code: 'WEBHOOK_SIGNATURE_INVALID' });
+    const query = signedQuery(
+      { customData: randomUUID(), userId: randomUUID(), timestamp: app.clock.now() },
+      forgery,
+    );
+    await expect(app.get(AdmobVerifier).verify(query)).rejects.toMatchObject({
+      code: 'WEBHOOK_SIGNATURE_INVALID',
+    });
   });
 
   it('accepts the genuine one, which proves the key and the message are the real format', async () => {
@@ -690,7 +797,10 @@ describe.each([['service'], ['http']] as const)('the web, through the %s', (name
       isEligible: false,
       reason: 'NOT_OFFERED',
     });
-    expect(await channel.refusal(browser, episodes[0]!.id)).toMatchObject({ status: 403, code: 'AD_NOT_ELIGIBLE' });
+    expect(await channel.refusal(browser, episodes[0]!.id)).toMatchObject({
+      status: 403,
+      code: 'AD_NOT_ELIGIBLE',
+    });
   });
 });
 
@@ -708,11 +818,134 @@ describe('what the module refuses before an ad', () => {
     });
   });
 
-  it('refuses a person in a country that needs ad consent, which no consent platform gives yet', async () => {
-    const person = await app.make.signedIn({ countryCode: 'DE', platform: 'ANDROID', data: { isTestAccount: true } });
-    const { episodes } = await title(1);
-    expect(adOffer(await accessOf(person, episodes[0]!.id))).toMatchObject({ blockedBy: 'CONSENT_REQUIRED' });
+  it('asks for the consent form where the network needs one, and starts with either answer (BR-1404, W2-6)', async () => {
+    const person = await app.make.signedIn({
+      countryCode: 'DE',
+      platform: 'ANDROID',
+      data: { isTestAccount: true },
+    });
+    const { episodes } = await title(3);
+    // The consent is a step before the ad, not a block: the real blocks stay visible beside it.
+    expect(adOffer(await accessOf(person, episodes[0]!.id))).toMatchObject({
+      blockedBy: null,
+      consentRequired: true,
+    });
+    expect(await person.client.call(wallet.getAdConfig)).toMatchObject({
+      status: 'ACTIVE',
+      nonPersonalizedOnly: true,
+      placements: [{ key: 'episode_unlock', format: 'REWARDED', network: 'ADMOB' }],
+    });
+    // Eligibility answers "may start": the consent is not a block there either. The client learns about the form from
+    // the offer's `consentRequired` (AdEligibility has no such field yet).
+    expect(await httpChannel(app).eligibility(person, episodes[0]!.id)).toMatchObject({
+      isEligible: true,
+      reason: null,
+    });
+    // Without the answer of the form the attempt is refused before any ad.
     expect((await httpChannel(app).refusal(person, episodes[0]!.id)).code).toBe('AD_NOT_ELIGIBLE');
+    expect(await unlocksOf(app, person.user)).toEqual([]);
+
+    const start = (episodeId: string, adConsent: 'PERSONALIZED' | 'NON_PERSONALIZED') =>
+      person.client.call(wallet.createAdSession, {
+        body: { purpose: 'CONTENT_UNLOCK', episodeId, adConsent },
+      });
+    // NON_PERSONALIZED still starts the attempt and the answer is kept (NFR-PRIV-02). Which ad the network serves is the
+    // app's request to the network; the server does not check it.
+    const first = await start(episodes[0]!.id, 'NON_PERSONALIZED');
+    expect(first.unlock).toMatchObject({ status: 'AD_REQUESTED', episodeId: episodes[0]!.id });
+    const consents = () =>
+      app.prisma.consentRecord.findMany({
+        where: { userId: person.user.id, purpose: 'PERSONALIZED_ADS' },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+    expect(await consents()).toMatchObject([
+      { granted: false, source: 'CMP', countryCode: 'DE', platform: 'ANDROID' },
+    ]);
+    expect((await person.client.call(users.getConsents)).personalizedAds).toBe('NO_CONSENT');
+
+    await start(episodes[1]!.id, 'PERSONALIZED');
+    expect((await consents()).map(({ granted }) => granted)).toEqual([false, true]);
+    expect((await person.client.call(users.getConsents)).personalizedAds).toBe('ALLOWED');
+  });
+
+  it('keeps the answer of the consent form also when a limit refuses the attempt (NFR-PRIV-02)', async () => {
+    await publish({ countryCode: 'DE', platform: 'IOS', dailyLimit: 1 });
+    const person = await app.make.signedIn({ countryCode: 'DE', platform: 'IOS', data: { isTestAccount: true } });
+    const { episodes } = await title(2);
+    const start = (episodeId: string, adConsent: 'PERSONALIZED' | 'NON_PERSONALIZED') =>
+      person.client.call(wallet.createAdSession, { body: { purpose: 'CONTENT_UNLOCK', episodeId, adConsent } });
+    const session = await start(episodes[0]!.id, 'PERSONALIZED');
+    await httpChannel(app).report(person, session.id, 'SHOWN');
+    await httpChannel(app).prove(session);
+    expect((await httpChannel(app).session(person, session.id)).unlock).toMatchObject({ status: 'UNLOCKED' });
+
+    expect(
+      await person.client.fail(wallet.createAdSession, {
+        body: { purpose: 'CONTENT_UNLOCK', episodeId: episodes[1]!.id, adConsent: 'NON_PERSONALIZED' },
+      }),
+    ).toMatchObject({ status: 429, code: 'REWARD_LIMIT_REACHED' });
+    const answers = await app.prisma.consentRecord.findMany({
+      where: { userId: person.user.id, purpose: 'PERSONALIZED_ADS' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    expect(answers.map(({ granted }) => granted)).toEqual([true, false]);
+  });
+
+  it('offers no consent step where none is needed', async () => {
+    const person = await viewer(app);
+    const { episodes } = await title(1);
+    expect(adOffer(await accessOf(person, episodes[0]!.id))).toMatchObject({
+      blockedBy: null,
+      consentRequired: false,
+    });
+  });
+
+  it('refuses an app attempt without its device and flags it (BR-540)', async () => {
+    const person = await viewer(app);
+    const { episodes } = await title(1);
+    // A changed client: the apps always send their install id, so their sessions are bound to a device.
+    const actor = actorOf(person.user, { sessionId: person.sessionId, deviceId: null });
+    const refusal = await app
+      .as(
+        actor,
+        () =>
+          app.get(AdsService).createSession(actor, { purpose: 'CONTENT_UNLOCK', episodeId: episodes[0]!.id }),
+        {
+          platform: 'ANDROID',
+          countryCode: COUNTRY,
+          idempotency: { key: randomUUID(), requestHash: 'a'.repeat(64) },
+        },
+      )
+      .catch((error: unknown) => error);
+    expect(refusal).toMatchObject({ code: 'REWARDS_UNAVAILABLE' });
+    expect(await unlocksOf(app, person.user)).toEqual([]);
+    expect(await app.prisma.riskFlag.findMany({ where: { userId: person.user.id } })).toMatchObject([
+      {
+        kind: 'AD_FRAUD',
+        status: 'OPEN',
+        deviceId: null,
+        signals: { rule: 'ads.no_device', platform: 'ANDROID' },
+      },
+    ]);
+  });
+
+  it('counts the account of the attempt among the accounts on its device, also when its link is old (BR-541)', async () => {
+    const person = await viewer(app);
+    const { episodes } = await title(1);
+    // A long-lived session does not refresh the link: this one was last seen 40 days ago, out of the 30-day window.
+    await app.prisma.deviceAccountLink.updateMany({
+      where: { deviceId: person.deviceId!, userId: person.user.id },
+      data: { lastSeenAt: addMs(app.clock.now(), -40 * DAY) },
+    });
+    for (let i = 0; i < 3; i++) {
+      const other = await app.make.user();
+      await app.asSystem(() =>
+        app.prisma.inTransaction((tx) => app.get(DevicesService).link(tx, person.deviceId!, other.id)),
+      );
+    }
+    const session = await serviceChannel(app).start(person, episodes[0]!.id);
+    // Four accounts, more than three: the points of BR-541 (+30) are in the score of the attempt.
+    expect(await app.prisma.adSession.findUnique({ where: { id: session.id } })).toMatchObject({ riskScore: 30 });
   });
 
   it('shows the session of a person only to that person', async () => {
@@ -720,9 +953,9 @@ describe('what the module refuses before an ad', () => {
     const other = await viewer(app);
     const { episodes } = await title(1);
     const session = await httpChannel(app).start(person, episodes[0]!.id);
-    expect(
-      (await other.client.fail(wallet.getAdSession, { params: { adSessionId: session.id } })).code,
-    ).toBe('NOT_FOUND');
+    expect((await other.client.fail(wallet.getAdSession, { params: { adSessionId: session.id } })).code).toBe(
+      'NOT_FOUND',
+    );
     expect(
       (
         await other.client.fail(wallet.reportAdSession, {
@@ -733,24 +966,25 @@ describe('what the module refuses before an ad', () => {
     ).toBe('NOT_FOUND');
   });
 
-  it('rejects a proof for the session of another person and flags the account that sent it', async () => {
+  it('rejects a proof that names another person, and flags the owner of the session, whose client sent it', async () => {
     const person = await viewer(app);
-    const thief = await viewer(app);
+    const named = await viewer(app);
     const { episodes } = await title(1);
     const session = await httpChannel(app).start(person, episodes[0]!.id);
-    await httpChannel(app).prove(session, { userId: thief.user.id });
+    await httpChannel(app).prove(session, { userId: named.user.id });
     expect((await httpChannel(app).session(person, session.id)).unlock!.status).toBe('AD_REQUESTED');
-    // The owner of the session did nothing (BR-546).
-    expect(await app.prisma.riskFlag.findMany({ where: { userId: person.user.id } })).toEqual([]);
-    expect(await app.prisma.riskFlag.findMany({ where: { userId: thief.user.id } })).toMatchObject([
+    // Only the client of the owner received the session id that the proof carries; the user id beside it is free text of
+    // that client, so the person it names did nothing (BR-546).
+    expect(await app.prisma.riskFlag.findMany({ where: { userId: named.user.id } })).toEqual([]);
+    expect(await app.prisma.riskFlag.findMany({ where: { userId: person.user.id } })).toMatchObject([
       {
         kind: 'AD_FRAUD',
         status: 'OPEN',
-        signals: { rule: 'ads.other_user', adSessionId: session.id, sessionUserId: person.user.id },
+        signals: { rule: 'ads.other_user', adSessionId: session.id, namedUserId: named.user.id },
       },
     ]);
     expect(
-      (await app.securityEvents({ userId: thief.user.id, type: 'WEBHOOK_REJECTED' })).map(
+      (await app.securityEvents({ userId: person.user.id, type: 'WEBHOOK_REJECTED' })).map(
         ({ signals }) => (signals as { reason: string }).reason,
       ),
     ).toEqual(['OTHER_USER']);
@@ -772,7 +1006,11 @@ describe('a day without ads (BR-513, B-16)', () => {
   const off = { status: 'OFF', placements: [], interstitial: null };
 
   it('shows no ad of any kind, also where the rule of rewarded unlocks is off', async () => {
-    const person = await app.make.signedIn({ countryCode: 'AZ', platform: 'ANDROID', data: { isTestAccount: true } });
+    const person = await app.make.signedIn({
+      countryCode: 'AZ',
+      platform: 'ANDROID',
+      data: { isTestAccount: true },
+    });
     const { episodes } = await title(1);
     // The rule off hides the offer of rewarded unlocks, not the ad units of the app.
     await publish({ countryCode: 'AZ', platform: 'ANDROID', dailyLimit: 15, isEnabled: false });
@@ -803,7 +1041,10 @@ describe('a day without ads (BR-513, B-16)', () => {
     try {
       expect(await person.client.call(wallet.getAdConfig)).toMatchObject(off);
       expect(adOffer(await accessOf(person, episodes[0]!.id))).toBeUndefined();
-      expect(await httpChannel(app).refusal(person, episodes[0]!.id)).toMatchObject({ status: 403, code: 'AD_NOT_ELIGIBLE' });
+      expect(await httpChannel(app).refusal(person, episodes[0]!.id)).toMatchObject({
+        status: 403,
+        code: 'AD_NOT_ELIGIBLE',
+      });
       // 18:00 UTC: the day has ended in Bishkek, while the reset zone is still on that date.
       app.clock.set(new Date(evening + DAY - HOUR));
       expect(dateInZone(app.clock.now(), 'UTC')).toBe(tomorrow);

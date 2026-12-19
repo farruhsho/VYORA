@@ -121,8 +121,33 @@ export interface OfferPolicy<T extends AccessOffer['type']> {
   offers(
     viewer: ViewerContext,
     episodes: readonly EpisodeAccessFacts[],
-    opts: { at: Date; tx?: Tx },
+    opts: OfferOptions,
   ): Promise<ReadonlyMap<string, OfferOf<T>>>;
+}
+
+/**
+ * What the module of a method hands to its own policy through the resolver. Access only passes it on to the REWARDED_AD
+ * policy, so it stays opaque here: `ads` reads its gate before it takes the counter lock of a person, and under the lock
+ * its policy must answer from that gate without reading anything itself (W2-2).
+ *   undefined  the policy reads what it needs (every other caller)
+ *   null       only the decision counts: the policy offers nothing
+ */
+export type OfferGateHint = object | null;
+
+export interface OfferOptions {
+  at: Date;
+  /** The reads of the policy go through `tx`, so a caller that holds a lock does not wait for a second connection. */
+  tx?: Tx;
+  /** Only for the REWARDED_AD policy; see OfferGateHint. */
+  offerGate?: OfferGateHint;
+}
+
+/** Options of `AccessService.resolve`. */
+export interface ResolveOptions {
+  /** Nothing comes from a cache, and every read goes through `tx`. */
+  tx?: Tx;
+  /** Handed to the REWARDED_AD policy only; see OfferGateHint. */
+  offerGate?: OfferGateHint;
 }
 
 /** Registered by `ads` as `ads` (ARCHITECTURE 4.10). `blockedBy`: offered, but the limit of the person is used up. */

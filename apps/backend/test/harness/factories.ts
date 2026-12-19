@@ -7,8 +7,10 @@ import {
   REGISTRATION_POLICY,
   type RegistrationPolicyPort,
 } from '../../src/modules/auth/auth.types';
+import { DevicesService } from '../../src/modules/auth/devices.service';
 import { RolesService } from '../../src/modules/auth/roles.service';
 import { SessionsService } from '../../src/modules/auth/sessions.service';
+import { CryptoService } from '../../src/kernel/crypto/crypto.service';
 import { contentHash } from '../../src/kernel/util/canonical-json';
 import { HOUR, addMs } from '../../src/kernel/util/time';
 import type { Tx } from '../../src/prisma/prisma.service';
@@ -27,7 +29,15 @@ export interface SignedIn {
   user: User;
   client: TestClient;
   sessionId: string;
+  /**
+   * The registered device of an app client (ANDROID, IOS), made from its install id like the sign-in of the apps does,
+   * and linked to the account. Null for WEB, whose browsers send no install id.
+   */
+  deviceId: string | null;
 }
+
+/** Clients that always send their install id (BR-540): their sessions are bound to a device. */
+const APP_PLATFORMS: readonly string[] = ['ANDROID', 'IOS'];
 
 /** Accounts as the registration leaves them, without the cost of hashing a password. */
 export class Factories {
@@ -45,13 +55,24 @@ export class Factories {
   async signIn(user: User, options: ClientOptions = {}, mfaVerified = false): Promise<SignedIn> {
     const client = this.app.client(options);
     const sessionId = randomUUID();
+    const deviceId = APP_PLATFORMS.includes(client.platform) ? await this.device(client) : null;
     const tokens = await this.app.asSystem(() =>
-      this.app.prisma.inTransaction((tx) =>
-        this.app.get(SessionsService).open(tx, { sessionId, userId: user.id, deviceId: null, mfaVerified }),
-      ),
+      this.app.prisma.inTransaction(async (tx) => {
+        if (deviceId !== null) await this.app.get(DevicesService).link(tx, deviceId, user.id);
+        return this.app.get(SessionsService).open(tx, { sessionId, userId: user.id, deviceId, mfaVerified });
+      }),
     );
     client.bearer = tokens.accessToken;
-    return { user, client, sessionId };
+    return { user, client, sessionId, deviceId };
+  }
+
+  /** The device row of the install id that the client sends, as the API registers it from the request. */
+  private async device(client: TestClient): Promise<string> {
+    const installIdHash = this.app.get(CryptoService).sha256Hex(client.installId);
+    const { id } = await this.app.asSystem(() =>
+      this.app.get(DevicesService).touch(installIdHash, { platform: client.platform, appVersion: null }),
+    );
+    return id;
   }
 
   /** A member of staff with a verified second factor. */

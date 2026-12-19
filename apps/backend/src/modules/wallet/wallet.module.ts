@@ -36,6 +36,7 @@ import { WalletStore } from './wallet.store';
     WalletStore,
     { provide: WALLET_STATE, useExisting: WalletService },
   ],
-  exports: [WalletService],
+  // WalletStore: its `lock` is the row lock of every coin movement of a person, which a rewarded unlock also takes (BR-219).
+  exports: [WalletService, WalletStore],
 })
 export class WalletModule {}

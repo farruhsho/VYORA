@@ -66,7 +66,8 @@ export function signedQuery(callback: Callback, forgery?: Forgery): string {
   const key: KeyObject = forgery === 'WRONG_KEY' ? strangerKey.privateKey : ownKey.privateKey;
   const signature = sign('sha256', Buffer.from(message), { key, dsaEncoding: 'der' }).toString('base64url');
   if (forgery === 'NO_SIGNATURE') return `${message}&key_id=${TEST_KEY_ID}`;
-  const sent = forgery === 'CHANGED_PARAMETER' ? message.replace('reward_amount=1', 'reward_amount=9') : message;
+  const sent =
+    forgery === 'CHANGED_PARAMETER' ? message.replace('reward_amount=1', 'reward_amount=9') : message;
   return `${sent}&signature=${signature}&key_id=${TEST_KEY_ID}`;
 }
 
@@ -84,7 +85,12 @@ export async function enableAdmob(app: TestApp, platform: 'ANDROID' | 'IOS' = 'A
     },
   });
   await app.prisma.adPlacement.upsert({
-    where: { network_adUnitId: { network: 'ADMOB', adUnitId: platform === 'ANDROID' ? TEST_UNIT : `${TEST_UNIT}-ios` } },
+    where: {
+      network_adUnitId: {
+        network: 'ADMOB',
+        adUnitId: platform === 'ANDROID' ? TEST_UNIT : `${TEST_UNIT}-ios`,
+      },
+    },
     create: {
       key: 'episode_unlock',
       format: 'REWARDED',
@@ -132,7 +138,9 @@ const STATUS: Record<string, number> = {
 };
 
 export function serviceChannel(app: TestApp): Channel {
-  const actor = (person: SignedIn): UserActor => actorOf(person.user, { sessionId: person.sessionId });
+  // The session of an app is bound to its registered device, as the actor of a request is (BR-540).
+  const actor = (person: SignedIn): UserActor =>
+    actorOf(person.user, { sessionId: person.sessionId, deviceId: person.deviceId });
   const asPerson = <T>(person: SignedIn, fn: () => Promise<T>, key: string | null = null) =>
     app.as(actor(person), fn, {
       platform: person.client.platform,
@@ -195,7 +203,10 @@ export function httpChannel(app: TestApp): Channel {
     report: (person, adSessionId, event) =>
       person.client.call(wallet.reportAdSession, { params: { adSessionId }, body: { event } }),
     async prove(session, over = {}) {
-      const { status, body: answer } = await deliver(app, signedQuery({ ...callbackOf(app, session), ...over }));
+      const { status, body: answer } = await deliver(
+        app,
+        signedQuery({ ...callbackOf(app, session), ...over }),
+      );
       if (status !== 200) throw new Error(`The callback answered ${status}: ${JSON.stringify(answer)}`);
       await app.jobs.drain(['webhooks.process']);
     },
@@ -280,7 +291,8 @@ async function whileHeld<T>(
     running.catch(() => undefined);
     const deadline = Date.now() + 60_000;
     for (let waiters = 0; waiters < count; waiters = await waiting(watcher)) {
-      if (Date.now() > deadline) throw new Error(`Only ${waiters} of ${count} transactions waited at the same moment`);
+      if (Date.now() > deadline)
+        throw new Error(`Only ${waiters} of ${count} transactions waited at the same moment`);
       await sleep(25);
     }
     release();

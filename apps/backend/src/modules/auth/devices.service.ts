@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { PrismaClient } from '@prisma/client';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { Clock } from '../../kernel/clock/clock';
 import { ContextService } from '../../kernel/context/request-context';
@@ -48,6 +49,32 @@ export class DevicesService {
 
   async isLinked(deviceId: string, userId: string): Promise<boolean> {
     return (await this.prisma.deviceAccountLink.count({ where: { deviceId, userId } })) > 0;
+  }
+
+  /** The stored risk of a device by its id, for a decision about the device an attempt is bound to (BR-541). */
+  async byId(deviceId: string, db: Tx | PrismaClient = this.prisma): Promise<DeviceView | null> {
+    return db.device.findUnique({ where: { id: deviceId }, select: VIEW });
+  }
+
+  /**
+   * Distinct accounts used on the device since `since`, by their links (a signal of BR-541). `including` is the account
+   * making the attempt: it is on the device now, so it counts once whether its link was refreshed in the window or not (a
+   * long-lived session does not refresh `lastSeenAt`).
+   */
+  async accountsOnDevice(
+    db: Tx | PrismaClient,
+    deviceId: string,
+    since: Date,
+    including: string | null = null,
+  ): Promise<number> {
+    const rows = await db.deviceAccountLink.findMany({
+      where: { deviceId, lastSeenAt: { gte: since } },
+      distinct: ['userId'],
+      select: { userId: true },
+    });
+    const users = new Set(rows.map((row) => row.userId));
+    if (including !== null) users.add(including);
+    return users.size;
   }
 
   async setRisk(tx: Tx, deviceId: string, score: number, rewardsBlockedUntil: Date | null): Promise<void> {

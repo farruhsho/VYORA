@@ -9,7 +9,13 @@ import { Clock } from '../../kernel/clock/clock';
 import type { UserActor } from '../../kernel/context/actor';
 import { CryptoService } from '../../kernel/crypto/crypto.service';
 import { MailService } from '../../kernel/mail/mail.service';
-import { ANALYTICS_TRACKER, PortsService, type AnalyticsTrackerPort } from '../../kernel/ports/ports';
+import {
+  ANALYTICS_TRACKER,
+  OWNER_ALERTS,
+  PortsService,
+  type AnalyticsTrackerPort,
+  type OwnerAlertsPort,
+} from '../../kernel/ports/ports';
 import { SecurityEventsService } from '../../kernel/security-events/security-events.service';
 import { SettingsService } from '../../kernel/settings/settings.service';
 import { LoginThrottleService } from './login-throttle.service';
@@ -104,12 +110,14 @@ export class MfaService {
   /**
    * For a staff member who lost the phone and the recovery codes. Two steps stay on: the returned code is the only
    * recovery code. An owner hands it over in person, so somebody who controls the mailbox and sets a new password still
-   * cannot sign in. After the sign-in the person sets up a new authenticator. The caller ends the sessions.
+   * cannot sign in. After the sign-in the person sets up a new authenticator. The caller ends the sessions. Every owner
+   * is told at once, in the same transaction (BR-858); without AdminModule nothing is queued.
    */
   async resetForStaff(tx: Tx, userId: string): Promise<string> {
     await this.reset(tx, userId);
     await tx.user.update({ where: { id: userId }, data: { mfaEnabled: true } });
     const [code] = await this.createCodes(tx, userId, 1);
+    await this.ports.find<OwnerAlertsPort>(OWNER_ALERTS)?.security(tx, 'SECOND_FACTOR_RESET', userId);
     return code!;
   }
 

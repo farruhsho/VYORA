@@ -20,8 +20,10 @@ import {
   CoinOfferPolicy,
   PlanOfferPolicy,
   WALLET_STATE,
+  type OfferGateHint,
   type OfferPolicy,
   type QualityHeight,
+  type ResolveOptions,
   type ResolvedAccess,
   type WalletStatePort,
 } from './access.types';
@@ -54,8 +56,15 @@ export class AccessService {
     private readonly ports: PortsService,
   ) {}
 
-  /** NOT_FOUND when the episode was never public. With `tx` nothing comes from a cache. */
-  async resolve(viewer: ViewerContext, episodeId: string, { tx }: { tx?: Tx } = {}): Promise<ResolvedAccess> {
+  /**
+   * NOT_FOUND when the episode was never public. With `tx` nothing comes from a cache. `offerGate` goes to the REWARDED_AD
+   * policy only (see OfferGateHint).
+   */
+  async resolve(
+    viewer: ViewerContext,
+    episodeId: string,
+    { tx, offerGate }: ResolveOptions = {},
+  ): Promise<ResolvedAccess> {
     const facts = tx
       ? await this.catalog.episodeFactsInTx(tx, episodeId)
       : (await this.catalog.episodeFacts([episodeId])).get(episodeId);
@@ -70,7 +79,7 @@ export class AccessService {
       : verdict.status === 'ALLOW'
         ? await this.grants.planHeight(viewer, at, tx)
         : null;
-    const [decision] = await this.withOffers(viewer, [{ facts, verdict }], at, tx);
+    const [decision] = await this.withOffers(viewer, [{ facts, verdict }], at, tx, offerGate);
     const free = await this.entitlements.freePlan(tx);
     return {
       decision: decision!,
@@ -144,6 +153,7 @@ export class AccessService {
     items: readonly { facts: EpisodeAccessFacts; verdict: Verdict }[],
     at: Date,
     tx?: Tx,
+    offerGate?: OfferGateHint,
   ): Promise<AccessDecision[]> {
     const policies: Record<AccessOffer['type'], AnyPolicy[]> = {
       COINS: this.coins.values(),
@@ -158,7 +168,11 @@ export class AccessService {
       const answer = await policy.offers(
         viewer,
         asked.map(({ facts }) => facts),
-        { at, ...(tx ? { tx } : {}) },
+        {
+          at,
+          ...(tx ? { tx } : {}),
+          ...(type === 'REWARDED_AD' && offerGate !== undefined ? { offerGate } : {}),
+        },
       );
       for (const { facts } of asked) {
         const offer = answer.get(facts.episodeId);

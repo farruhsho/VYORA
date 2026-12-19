@@ -483,6 +483,87 @@ describe('reset of the second factor of a staff member', () => {
     expect(recoveryCodes.length).toBeGreaterThan(1);
     expect((await phone.fail(auth.enrollTotp)).code).toBe('MFA_ALREADY_ENABLED');
   });
+
+  it('tells every owner at once, in the transaction of the reset (BR-858)', async () => {
+    const owner = await app.make.staff('owner');
+    const staff = await app.make.user();
+    await app.asSystem(() =>
+      app.prisma.inTransaction((tx) => app.get(RolesService).assign(tx, staff.id, 'finance')),
+    );
+    const owners = await app.prisma.userRoleAssignment.findMany({
+      where: { revokedAt: null, role: { key: 'owner' } },
+      distinct: ['userId'],
+      select: { userId: true },
+    });
+    const alerts = () =>
+      app.prisma.emailOutbox.findMany({
+        where: { templateKey: 'owner.security-alert', params: { path: ['subject'], equals: staff.id } },
+      });
+
+    // A reset that is rolled back sends nothing.
+    await expect(
+      app.asSystem(() =>
+        app.prisma.inTransaction(async (tx) => {
+          await app.get(MfaService).resetForStaff(tx, staff.id);
+          throw new Error('The reset fails after the alert');
+        }),
+      ),
+    ).rejects.toThrow('The reset fails after the alert');
+    expect(await alerts()).toEqual([]);
+
+    await app.asSystem(() =>
+      app.prisma.inTransaction((tx) => app.get(MfaService).resetForStaff(tx, staff.id)),
+    );
+    const sent = await alerts();
+    expect(sent.map(({ userId }) => userId).sort()).toEqual(owners.map(({ userId }) => userId).sort());
+    expect(sent.map(({ userId }) => userId)).toContain(owner.user.id);
+    expect(sent.every(({ params }) => (params as { kind: string }).kind === 'SECOND_FACTOR_RESET')).toBe(
+      true,
+    );
+  });
+});
+
+describe('role changes', () => {
+  it('tell every owner once per change, in the transaction of the change (BR-858)', async () => {
+    await app.make.staff('owner');
+    const staff = await app.make.user();
+    const owners = (
+      await app.prisma.userRoleAssignment.findMany({
+        where: { revokedAt: null, role: { key: 'owner' } },
+        distinct: ['userId'],
+        select: { userId: true },
+      })
+    )
+      .map(({ userId }) => userId)
+      .sort();
+    const subject = `finance:${staff.id}`;
+    const alerts = async () =>
+      (
+        await app.prisma.emailOutbox.findMany({
+          where: { templateKey: 'owner.security-alert', params: { path: ['subject'], equals: subject } },
+        })
+      ).map(({ userId, params }) => ({ userId, kind: (params as { kind: string }).kind }));
+    const roles = app.get(RolesService);
+
+    // A change that is rolled back sends nothing.
+    await expect(
+      app.asSystem(() =>
+        app.prisma.inTransaction(async (tx) => {
+          await roles.assign(tx, staff.id, 'finance');
+          throw new Error('The change fails after the alert');
+        }),
+      ),
+    ).rejects.toThrow('The change fails after the alert');
+    expect(await alerts()).toEqual([]);
+
+    await app.asSystem(() => app.prisma.inTransaction((tx) => roles.assign(tx, staff.id, 'finance')));
+    const assigned = await alerts();
+    expect(assigned.map(({ userId }) => userId).sort()).toEqual(owners);
+    expect(assigned.every(({ kind }) => kind === 'ROLES_CHANGED')).toBe(true);
+
+    await app.asSystem(() => app.prisma.inTransaction((tx) => roles.revoke(tx, staff.id, 'finance')));
+    expect((await alerts()).length).toBe(2 * owners.length);
+  });
 });
 
 describe('guests', () => {

@@ -12,7 +12,6 @@ import { Clock } from '../../kernel/clock/clock';
 import type { Actor, UserActor } from '../../kernel/context/actor';
 import { ContextService } from '../../kernel/context/request-context';
 import { SettingsService } from '../../kernel/settings/settings.service';
-import { isConsentRequired } from '../../kernel/util/regions';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AccessService } from '../access/access.service';
 import { DevicesService } from '../auth/devices.service';
@@ -38,8 +37,8 @@ export class AdsService {
   ) {}
 
   /**
-   * Ad units for this person and platform (BR-530..535). Empty for an ad-free plan, without consent where it is needed,
-   * on a day without ads and while no network is configured. Interstitials are not built: `interstitial` stays null.
+   * Ad units for this person and platform (BR-530..535). Empty for an ad-free plan, on a day without ads and while no
+   * network is configured. Where consent is needed, the app asks for it before it requests an ad. Interstitials are not built: `interstitial` stays null.
    */
   async config(actor: Actor): Promise<AdConfig> {
     const { platform, countryCode } = this.context.get();
@@ -59,7 +58,8 @@ export class AdsService {
     if (await this.unlocks.isDayWithoutAds(countryCode, this.clock.now())) return off('OFF');
     const providers = await this.prisma.adProvider.findMany({ where: { platform, status: 'ACTIVE' } });
     if (providers.length === 0) return off('AWAITING_CONFIGURATION');
-    if (isConsentRequired(countryCode)) return off('CONSENT_REQUIRED');
+    // Where a consent form is needed (BR-1404) the placements are still listed: the app shows the form of the network
+    // first and sends its answer with the ad session; until it is given, `nonPersonalizedOnly` holds.
     const placements = await this.prisma.adPlacement.findMany({
       where: {
         platform,
@@ -84,7 +84,12 @@ export class AdsService {
     };
   }
 
-  /** May this person start a rewarded ad now, and if not why (BR-216, BR-217). Coin ads are switched off (BR-517). */
+  /**
+   * May this person start a rewarded ad now, and if not why (BR-216, BR-217). Coin ads are switched off (BR-517).
+   * The consent form of the network (BR-1404) is a step before the ad, not a block: where it is needed the answer is
+   * still eligible, and the client reads `consentRequired` of the REWARDED_AD offer (and `nonPersonalizedOnly` of the ad
+   * config) to show the form and send its answer as `adConsent`. AdEligibility has no field for it yet (contracts).
+   */
   async eligibility(user: UserActor, query: AdEligibilityQuery): Promise<AdEligibility> {
     const at = this.clock.now();
     const quota = await this.unlocks.quota(user.userId, at);
@@ -119,6 +124,7 @@ export class AdsService {
       platform,
       deviceId,
       countryCode,
+      adConsent: request.adConsent ?? null,
       idempotency,
     });
   }

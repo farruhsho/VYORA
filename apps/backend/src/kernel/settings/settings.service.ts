@@ -27,6 +27,8 @@ const TIME_ZONES: ReadonlySet<SettingKey> = new Set(['platform.time_zone', 'rewa
 export interface FlagSubject {
   userId?: string;
   countryCode?: string | null;
+  /** The platform of the subject; without it the platform of the request. */
+  platform?: string | null;
 }
 
 interface FlagRules {
@@ -123,6 +125,15 @@ export class SettingsService {
     return row.flag ? this.matches(row.flag, subject) : FEATURE_FLAGS[key].enabled;
   }
 
+  /**
+   * Uncached and read through `tx`: for a decision under a lock, which must neither wait for a second connection of the
+   * pool nor answer from a switch that the owner changed seconds ago.
+   */
+  async flagInTx(tx: Tx, key: FeatureFlagKey, subject: FlagSubject = {}): Promise<boolean> {
+    const flag = await tx.featureFlag.findUnique({ where: { key } });
+    return flag ? this.matches(flag, subject) : FEATURE_FLAGS[key].enabled;
+  }
+
   async requireFlag(key: FeatureFlagKey, subject?: FlagSubject): Promise<void> {
     if (!(await this.flag(key, subject))) throw new AppError('FEATURE_DISABLED', { feature: key });
   }
@@ -136,7 +147,8 @@ export class SettingsService {
     if (!flag.enabled) return false;
     const rules = (flag.rules ?? {}) as FlagRules;
     const context = this.context.peek();
-    if (rules.platforms && !(context && rules.platforms.includes(context.platform))) return false;
+    const platform = subject.platform === undefined ? context?.platform : subject.platform;
+    if (rules.platforms && !(platform && rules.platforms.includes(platform))) return false;
     if (rules.countries) {
       const country = subject.countryCode === undefined ? context?.countryCode : subject.countryCode;
       if (!country || !rules.countries.includes(country)) return false;

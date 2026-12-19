@@ -4,30 +4,36 @@ import type { UserActor } from '../../kernel/context/actor';
 import { ContextService } from '../../kernel/context/request-context';
 import { isoOrNull } from '../../kernel/util/time';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
-import { AdOfferPolicy, type OfferPolicy, type RewardedAdOffer } from '../access/access.types';
+import {
+  AdOfferPolicy,
+  type OfferOptions,
+  type OfferPolicy,
+  type RewardedAdOffer,
+} from '../access/access.types';
+import { AccountsService } from '../auth/accounts.service';
 import type { EpisodeAccessFacts } from '../catalog/catalog.types';
 import type { ViewerContext } from '../users/users.types';
 import { AdFreePlans } from './ad-free-plans';
 import type { RewardPolicyView } from './ads.types';
-import { RewardCountries } from './reward-countries';
-import { RewardedUnlocksService, durationOf } from './rewarded-unlocks.service';
+import { RewardedUnlocksService, durationOf, type OfferGate } from './rewarded-unlocks.service';
 import { limitRefusal, quotaView } from './reward-quota';
 
 /**
  * The REWARDED_AD offer of the resolver (ARCHITECTURE 4.10). Missing in the answer: not offered here at all (rule off,
  * day without ads, no approved network, emergency stop, scope not allowed, a plan without ads). `blockedBy`: offered,
- * but not now. With `tx` the reads of this module go through `tx`, so a caller that holds a lock does not wait for a second
- * connection; only the switches come from the 10-second cache of the kernel, which has no read in a transaction yet.
+ * but not now, for a real block only; `consentRequired`: the app shows the consent form of the network first (BR-1404).
+ * With `tx` every read of this module goes through `tx`, the switches included, so a caller that holds a lock does not
+ * wait for a second connection.
  */
 @Injectable()
 export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
   constructor(
     private readonly registry: AdOfferPolicy,
     private readonly unlocks: RewardedUnlocksService,
-    private readonly countries: RewardCountries,
     private readonly prisma: PrismaService,
     private readonly context: ContextService,
     private readonly plans: AdFreePlans,
+    private readonly accounts: AccountsService,
   ) {}
 
   onModuleInit(): void {
@@ -37,26 +43,39 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
   async offers(
     viewer: ViewerContext,
     episodes: readonly EpisodeAccessFacts[],
-    { at, tx }: { at: Date; tx?: Tx },
+    { at, tx, offerGate }: OfferOptions,
   ): Promise<ReadonlyMap<string, RewardedAdOffer>> {
     const platform = this.context.peek()?.platform;
     if (!platform || episodes.length === 0) return new Map();
-    // Under the counter lock of an attempt: the gate it read before the lock, and it checks the person itself.
-    const locked = tx ? this.unlocks.lockedGate(tx) : undefined;
+    // Under the counter lock of an attempt: the gate it read under that lock, and it checks the person itself. Only
+    // RewardedUnlocksService hands one over, always an OfferGate of its own or null.
+    const locked = offerGate as OfferGate | null | undefined;
     const gate =
       locked === undefined
-        ? await this.unlocks.gate(platform, viewer.countryCode, { isTest: viewer.isTest, at, ...(tx ? { tx } : {}) })
+        ? await this.unlocks.gate(platform, viewer.countryCode, {
+            isTest: viewer.isTest,
+            at,
+            ...(tx ? { tx } : {}),
+          })
         : locked;
     if (gate === null || !gate.isOpen) return new Map();
     const offered = episodes.filter((facts) => gate.policy.allowedScopes.includes(facts.adUnlockScope));
     if (offered.length === 0) return new Map();
+    const consentRequired = gate.isConsentRequired;
     const { actor } = viewer;
     if (actor.kind !== 'user' || locked !== undefined) {
-      const offer = { quota: null, blockedBy: gate.isConsentRequired ? ('CONSENT_REQUIRED' as const) : null };
       return new Map(
         offered.map((facts) => [
           facts.episodeId,
-          { type: 'REWARDED_AD', scope: facts.adUnlockScope, duration: durationOf(gate.policy), ...offer, retryAt: null },
+          {
+            type: 'REWARDED_AD',
+            scope: facts.adUnlockScope,
+            duration: durationOf(gate.policy),
+            quota: null,
+            blockedBy: null,
+            consentRequired,
+            retryAt: null,
+          },
         ]),
       );
     }
@@ -67,7 +86,11 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
     const policy = await this.unlocks.limitsOf(db, actor.userId, platform, viewer.countryCode, at);
     const isAccountRefused = !policy.isEnabled || (await this.isAccountRefused(db, actor, policy, at));
     const running = await db.rewardedUnlock.findMany({
-      where: { userId: actor.userId, status: { in: ['AD_SHOWN', 'VERIFICATION_PENDING'] }, expiresAt: { gt: at } },
+      where: {
+        userId: actor.userId,
+        status: { in: ['AD_SHOWN', 'VERIFICATION_PENDING'] },
+        expiresAt: { gt: at },
+      },
       select: { scope: true, episodeId: true, seasonId: true, seriesId: true },
     });
     const day = await this.unlocks.quotaRow(db, actor.userId, at, []);
@@ -88,13 +111,12 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
               (row.scope === 'SEASON' && row.seasonId === facts.seasonId) ||
               (row.scope === 'FILM' && row.seriesId === facts.seriesId)),
         );
-        const blockedBy: AccessRewardBlock | null = gate.isConsentRequired
-          ? 'CONSENT_REQUIRED'
-          : isAccountRefused
-            ? 'ACCOUNT_NOT_ELIGIBLE'
-            : isRunning
-              ? 'ATTEMPT_IN_PROGRESS'
-              : (limit?.block ?? null);
+        // Real blocks only: the consent form is a step before the ad, not a block (W2-6).
+        const blockedBy: AccessRewardBlock | null = isAccountRefused
+          ? 'ACCOUNT_NOT_ELIGIBLE'
+          : isRunning
+            ? 'ATTEMPT_IN_PROGRESS'
+            : (limit?.block ?? null);
         return [
           facts.episodeId,
           {
@@ -103,7 +125,9 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
             duration: durationOf(policy),
             quota,
             blockedBy,
-            retryAt: blockedBy !== null && limit && blockedBy === limit.block ? isoOrNull(limit.retryAt) : null,
+            consentRequired,
+            retryAt:
+              blockedBy !== null && limit && blockedBy === limit.block ? isoOrNull(limit.retryAt) : null,
           },
         ];
       }),
@@ -111,10 +135,18 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
   }
 
   /** The age of the account is read only when the rules ask for one. */
-  private async isAccountRefused(db: Tx, actor: UserActor, policy: RewardPolicyView, at: Date): Promise<boolean> {
+  private async isAccountRefused(
+    db: Tx,
+    actor: UserActor,
+    policy: RewardPolicyView,
+    at: Date,
+  ): Promise<boolean> {
     if (policy.requireVerifiedEmail && !actor.emailVerified) return true;
     if (policy.minAccountAgeHours === 0) return false;
-    const createdAt = await this.countries.createdAt(db, actor.userId);
-    return createdAt === null || this.unlocks.accountRefusal({ createdAt, emailVerified: actor.emailVerified }, policy, at) !== null;
+    const createdAt = (await this.accounts.findActive(actor.userId, { tx: db }))?.createdAt ?? null;
+    return (
+      createdAt === null ||
+      this.unlocks.accountRefusal({ createdAt, emailVerified: actor.emailVerified }, policy, at) !== null
+    );
   }
 }
