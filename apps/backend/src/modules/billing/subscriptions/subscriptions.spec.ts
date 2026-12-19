@@ -136,7 +136,12 @@ describe('buying a web plan (BR-611, BR-626)', () => {
     expect(Buffer.from(method.tokenCiphertext).toString('utf8')).not.toContain('tok_');
     const overview = await person.client.call(shop.getEntitlements);
     expect(overview).toMatchObject({ isActive: true, tier: 'PREMIUM' });
-    expect(overview.items[0]).toMatchObject({ subscriptionId: subscription.id, store: 'GATEWAY', autoRenew: true });
+    expect(overview.items[0]).toMatchObject({
+      subscriptionId: subscription.id,
+      planId: premium.id,
+      store: 'GATEWAY',
+      autoRenew: true,
+    });
   });
 
   it('[B6-22] refuses a second renewing web plan without a fresh quote', async () => {

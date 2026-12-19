@@ -3300,12 +3300,13 @@ final class Preferences {
 }
 
 final class PremiumEntitlement {
-  const PremiumEntitlement({required this.id, required this.source, required this.state, required this.tier, this.planName, this.store, required this.autoRenew, required this.isTrial, required this.startsAt, required this.periodEnd, this.graceEndsAt, this.pausedUntil, this.accessUntil, this.subscriptionId, this.nextPlanName, this.manageUrl});
+  const PremiumEntitlement({required this.id, required this.source, required this.state, required this.tier, this.planId, this.planName, this.store, required this.autoRenew, required this.isTrial, required this.startsAt, required this.periodEnd, this.graceEndsAt, this.pausedUntil, this.accessUntil, this.subscriptionId, this.nextPlanName, this.manageUrl});
 
   final String id;
   final EntitlementSource source;
   final EntitlementState state;
   final PlanTier tier;
+  final String? planId;
   final String? planName;
   final BillingStore? store;
   final bool autoRenew;
@@ -3324,6 +3325,7 @@ final class PremiumEntitlement {
     source: readField(json, 'source', EntitlementSource.decode),
     state: readField(json, 'state', EntitlementState.decode),
     tier: readField(json, 'tier', PlanTier.decode),
+    planId: readField(json, 'planId', nullable(asString)),
     planName: readField(json, 'planName', nullable(asString)),
     store: readField(json, 'store', nullable(BillingStore.decode)),
     autoRenew: readField(json, 'autoRenew', asBool),

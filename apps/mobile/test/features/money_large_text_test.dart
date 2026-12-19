@@ -104,6 +104,7 @@ void main() {
               'source': 'SUBSCRIPTION',
               'state': 'GRACE',
               'tier': 'PREMIUM',
+              'planId': 'p-premium',
               'planName': 'Premium with a rather long name for a plan',
               'store': 'GOOGLE',
               'autoRenew': true,
