@@ -1,0 +1,242 @@
+# DASTOVIA staging: PostgreSQL 17, the API with its workers, the web app and Caddy (HTTPS) on one domain.
+# Guide: docs/DEPLOYMENT.md. Every value comes from deploy/.env.staging, which is never committed (.gitignore: .env.*):
+#
+#   cp deploy/staging.env.example deploy/.env.staging     # then fill it in
+#   docker compose --env-file deploy/.env.staging -f docker-compose.staging.yml up -d --build
+#
+# `${VAR:?}` stops compose with an error when a required value is missing. `${VAR:-}` is optional: the API treats an
+# empty value as "not set", and the integration reports "awaiting configuration".
+
+name: dastovia-staging
+
+x-backend-env: &backend-env
+  # staging: not development, but the production-only refusals of src/config/env.ts (local storage, dev mailbox,
+  # PROCESS_ROLE=all) do not apply. Payments and ads stay in sandbox mode outside NODE_ENV=production.
+  NODE_ENV: staging
+  APP_ENV_LABEL: STAGING
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  PORT: '4000'
+  DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}?schema=public
+  CACHE_DRIVER: memory
+  # One domain: Caddy sends /api and /media to the API and everything else to the web app.
+  PUBLIC_API_URL: https://${STAGING_DOMAIN:?set STAGING_DOMAIN}
+  PUBLIC_WEB_URL: https://${STAGING_DOMAIN:?set STAGING_DOMAIN}
+  PUBLIC_MEDIA_URL: https://${STAGING_DOMAIN:?set STAGING_DOMAIN}/media
+  CORS_ORIGINS: https://${STAGING_DOMAIN:?set STAGING_DOMAIN}
+  COOKIE_SECURE: 'true'
+  COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+  # Keys: four different random values and one 32-byte base64 key.
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET}
+  PLAYBACK_TOKEN_SECRET: ${PLAYBACK_TOKEN_SECRET:?set PLAYBACK_TOKEN_SECRET}
+  IP_HASH_SECRET: ${IP_HASH_SECRET:?set IP_HASH_SECRET}
+  WEB_SERVER_TOKEN: ${WEB_SERVER_TOKEN:?set WEB_SERVER_TOKEN}
+  CREDENTIALS_MASTER_KEY: ${CREDENTIALS_MASTER_KEY:?set CREDENTIALS_MASTER_KEY}
+  CREDENTIALS_MASTER_KEY_VERSION: ${CREDENTIALS_MASTER_KEY_VERSION:-1}
+  CREDENTIALS_MASTER_KEY_PREVIOUS: ${CREDENTIALS_MASTER_KEY_PREVIOUS:-}
+  PLAYBACK_TOKEN_SECRET_PREVIOUS: ${PLAYBACK_TOKEN_SECRET_PREVIOUS:-}
+  # Edge
+  TRUSTED_COUNTRY_HEADER: ${TRUSTED_COUNTRY_HEADER:-}
+  DEV_COUNTRY_CODE: ${DEV_COUNTRY_CODE:-}
+  THROTTLE_TTL_MS: ${THROTTLE_TTL_MS:-60000}
+  THROTTLE_LIMIT: ${THROTTLE_LIMIT:-600}
+  # Files and video
+  STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+  STORAGE_LOCAL_DIR: /data/storage
+  STREAM_DRIVER: ${STREAM_DRIVER:-local-hls}
+  MALWARE_SCANNER: ${MALWARE_SCANNER:-none}
+  CLAMD_HOST: ${CLAMD_HOST:-127.0.0.1}
+  CLAMD_PORT: ${CLAMD_PORT:-3310}
+  R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+  R2_BUCKET_MASTERS: ${R2_BUCKET_MASTERS:-}
+  R2_BUCKET_MEDIA: ${R2_BUCKET_MEDIA:-}
+  R2_BUCKET_PUBLIC: ${R2_BUCKET_PUBLIC:-}
+  R2_BUCKET_PRIVATE: ${R2_BUCKET_PRIVATE:-}
+  R2_BUCKET_QUARANTINE: ${R2_BUCKET_QUARANTINE:-}
+  CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+  CLOUDFLARE_STREAM_API_TOKEN: ${CLOUDFLARE_STREAM_API_TOKEN:-}
+  CLOUDFLARE_STREAM_SIGNING_KEY_ID: ${CLOUDFLARE_STREAM_SIGNING_KEY_ID:-}
+  CLOUDFLARE_STREAM_SIGNING_KEY_PEM: ${CLOUDFLARE_STREAM_SIGNING_KEY_PEM:-}
+  CLOUDFLARE_STREAM_WEBHOOK_SECRET: ${CLOUDFLARE_STREAM_WEBHOOK_SECRET:-}
+  # Mail: dev-outbox keeps mails in the database table dev_mailbox, nothing is sent.
+  EMAIL_DRIVER: ${EMAIL_DRIVER:-dev-outbox}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  SMTP_URL: ${SMTP_URL:-}
+  # Sign-in with Google and Apple
+  GOOGLE_OAUTH_CLIENT_IDS: ${GOOGLE_OAUTH_CLIENT_IDS:-}
+  APPLE_SIGN_IN_CLIENT_IDS: ${APPLE_SIGN_IN_CLIENT_IDS:-}
+  # Payments (fallback for a first start; the admin panel stores them sealed)
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+  GOOGLE_PLAY_PACKAGE_NAME: ${GOOGLE_PLAY_PACKAGE_NAME:-}
+  GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
+  GOOGLE_PLAY_RTDN_AUDIENCE: ${GOOGLE_PLAY_RTDN_AUDIENCE:-}
+  GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT: ${GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT:-}
+  APPLE_BUNDLE_ID: ${APPLE_BUNDLE_ID:-}
+  APPLE_APP_APPLE_ID: ${APPLE_APP_APPLE_ID:-}
+  APPLE_ISSUER_ID: ${APPLE_ISSUER_ID:-}
+  APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+  APPLE_PRIVATE_KEY_PEM: ${APPLE_PRIVATE_KEY_PEM:-}
+  APPLE_ENVIRONMENT: ${APPLE_ENVIRONMENT:-Sandbox}
+  # Ads and AI
+  ADS_SSV_ENABLED: ${ADS_SSV_ENABLED:-true}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  COMFYUI_URL: ${COMFYUI_URL:-}
+  CHARACTER_ENGINE_URL: ${CHARACTER_ENGINE_URL:-}
+  # Development mocks of AI, payment and ad providers (flagged is_test). Off on staging unless the founder asks.
+  ENABLE_DEV_MOCK_PROVIDERS: ${ENABLE_DEV_MOCK_PROVIDERS:-false}
+  # Telemetry
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
+x-backend: &backend
+  image: dastovia/backend:staging
+  build:
+    context: .
+    dockerfile: apps/backend/Dockerfile
+  volumes:
+    - storage:/data/storage
+  restart: unless-stopped
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      # UTF-8 with a Unicode-aware locale, or lower() and search do not work on Cyrillic (docs/KNOWN_ISSUES.md K-017).
+      # Only read when the data volume is empty.
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --locale=C.UTF-8
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    # Not published: only the containers of this project reach the database.
+
+  # One-shot deploy step: migrations (with prisma/sql), pg-boss queues, reference data. Safe to repeat on every deploy.
+  migrate:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      PROCESS_ROLE: api
+      # true: publishes placeholder terms and privacy texts, so that registration (and bootstrap-owner) can open.
+      SEED_PLACEHOLDER_LEGAL_TEXTS: ${SEED_PLACEHOLDER_LEGAL_TEXTS:-false}
+    command:
+      - sh
+      - -c
+      - >-
+        npx prisma migrate deploy &&
+        npm run jobs:ensure &&
+        if [ "$${SEED_PLACEHOLDER_LEGAL_TEXTS}" = "true" ]; then NODE_ENV=development npm run db:seed; else npm run db:seed; fi
+    restart: 'no'
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      PROCESS_ROLE: api
+    ports:
+      # Only for a proxy on this host; Caddy below reaches it inside the network.
+      - '127.0.0.1:4000:4000'
+
+  # Cron, outbox, mail and pg-boss maintenance.
+  scheduler:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      PROCESS_ROLE: scheduler
+
+  # FFmpeg: HLS packaging, pictures, subtitles, media QC. Shares the storage volume with the API.
+  worker-media:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      PROCESS_ROLE: worker-media
+
+  # AI jobs. Without provider keys they end as "awaiting configuration"; nothing is generated or paid.
+  worker-ai:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      PROCESS_ROLE: worker-ai
+
+  web:
+    image: dastovia/web:staging
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        MEDIA_ORIGINS: https://${STAGING_DOMAIN:?set STAGING_DOMAIN}
+    environment:
+      PORT: '3000'
+      APP_ENV_LABEL: STAGING
+      PUBLIC_WEB_URL: https://${STAGING_DOMAIN:?set STAGING_DOMAIN}
+      MEDIA_ORIGINS: https://${STAGING_DOMAIN:?set STAGING_DOMAIN}
+      API_INTERNAL_URL: http://api:4000
+      WEB_SERVER_TOKEN: ${WEB_SERVER_TOKEN:?set WEB_SERVER_TOKEN}
+    ports:
+      - '127.0.0.1:3000:3000'
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # HTTPS with an automatic Let's Encrypt certificate. Needs a DNS A/AAAA record of STAGING_DOMAIN to this host and
+  # ports 80 and 443 open. Remove this service if the host already has a reverse proxy, and route as the Caddyfile does.
+  caddy:
+    image: caddy:2
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+
+configs:
+  caddyfile:
+    content: |
+      {
+        email ${ACME_EMAIL:?set ACME_EMAIL}
+      }
+
+      ${STAGING_DOMAIN:?set STAGING_DOMAIN} {
+        # Straight to the API: uploads and server-sent events stream through, the API limits every route itself.
+        handle /api/* {
+          reverse_proxy api:4000
+        }
+        handle /media/* {
+          reverse_proxy api:4000
+        }
+        handle {
+          encode zstd gzip
+          reverse_proxy web:3000
+        }
+      }
+
+volumes:
+  pgdata:
+  storage:
+  caddy_data:
+  caddy_config:

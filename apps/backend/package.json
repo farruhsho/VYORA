@@ -22,7 +22,8 @@
     "db:verify": "node scripts/verify-migrations.mjs",
     "jobs:ensure": "ts-node --transpile-only src/cli/jobs-ensure.ts",
     "db:setup": "npm run db:create && npm run prisma:deploy && npm run jobs:ensure && npm run db:seed",
-    "grant-owner": "ts-node --transpile-only src/cli/grant-owner.ts"
+    "grant-owner": "ts-node --transpile-only src/cli/grant-owner.ts",
+    "bootstrap-owner": "ts-node --transpile-only src/cli/bootstrap-owner.ts"
   },
   "prisma": {
     "schema": "prisma/schema.prisma",

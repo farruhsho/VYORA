@@ -1,0 +1,48 @@
+# Build context of apps/backend/Dockerfile and apps/web/Dockerfile (both use the repository root).
+# Keep it small and never send secrets, local databases or other people's work into an image.
+
+# Version control and editors
+.git
+.github
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+
+# Secrets: env files are passed at run time, never built in
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+deploy/
+*.pem
+*.key
+
+# Dependencies and build output: the images install and build their own
+**/node_modules
+**/dist
+**/.next
+**/.next-*
+**/out
+**/coverage
+**/*.tsbuildinfo
+**/.turbo
+
+# Local data (embedded Postgres, media storage) and logs
+.dev
+storage
+**/*.log
+
+# Tests and their reports
+**/playwright-report
+**/test-results
+
+# Not part of the server images
+apps/mobile
+brand
+production
+tools
+docs
+**/__pycache__
+**/*.pyc
