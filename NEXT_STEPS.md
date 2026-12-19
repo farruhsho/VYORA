@@ -1,20 +1,19 @@
 # DASTOVIA — Next steps (exact, in order)
 
-_Last updated: 2026-12-18 (integrator of wave 1)._
+_Last updated: 2026-12-19 (wave 2 integration, cloud session)._
 
 **Video generation is paused by the founder (2026-12-18 about 21:00): platform work only.** No shoot, dub, reference or benchmark job until he says so (PROJECT_STATUS, In flight).
 
 1. ~~Free the dev database port~~: done 2026-12-18 05:20, PostgreSQL runs on 54329 again.
-2. **Finish the integration of wave 1** (plan section 2):
-   - `scripts/check-routes.mjs` and its CI step (the four rules of plan section 2), and bind or exempt `admin.listAuditLogs` and `studio.listProjects`, which wave-0 staff pages call.
-   - `analytics.rollup` for `series_stats_daily` and `episode_stats_daily` in `modules/analytics/series-stats.*` (S-7); discovery reads it.
-   - Handlers of `rights.expire` and `rights.warn` (K-010).
-   - VERSION_CONFLICT (K-011): the exact schema and contract change is in the W1-2 report; then `SeriesService.update` and `EpisodesService.update` compare and raise the version under their row lock, with a test of two parallel PATCH requests.
-   - Contract fields of K-015 (`isLiked`, `likeCount`, `freeEpisodeCount`), Arabic `errors.json`, `X-Install-Id` from the web.
+2. **Finish the integration of wave 2** (branch `wave2-integration`, draft PR #1; the wave 1 leftovers are done there):
+   - Push the integrator's WIP commit from the PC (21 files, worktree `finish-work-other-account-...`) to its own branch and merge it with `wave2-integration`; both touch the same integration.
+   - Apply the remaining change requests of the packages: a wallet lock for the ad unlock (W2-2, `rewarded-unlocks.service.ts` `lockWallet`), `users` methods for the reward country (W2-2, `reward-countries.ts`), the plan id of a premium entitlement in the contract (W2-4, `apps/web/src/features/premium/plans.ts`).
+   - Walk wave 2 in real Chrome (`apps/web/e2e/monetization.spec.ts`, projects `money-phone` and `money-desktop` of `playwright.real.config.ts`) on the demo catalogue; screens in `docs/progress/wave-2/`.
+   - Then merge PR #1 into `main`.
 3. **Walk the Android app** on an emulator against the same API and demo catalogue (W1-6), with screenshots in `docs/progress/wave-1/`.
-4. **Wave 2, money** (W2-1 to W2-6). Read BR-521, BR-627, BR-727, BR-728 and D-022 to D-029 first. Split the packages of S-9 before it starts.
+4. **Wave 3** in the order of the plan, once wave 2 is merged (the wave 2 packages W2-1 to W2-6 and W1-X are built, `e9882fc`).
 5. **Brief 7, after the series and only when the founder lifts the pause** (D-031 to D-034; status per item in `production/STATUS.md`): character references, the free benchmark arms A and B-local once the GPU and the disk allow, the comparison report.
-6. Waves 3, 4 and 5 in the order of the plan. The founder's list of things only he can do is section 10 of the plan.
+6. Waves 4 and 5 in the order of the plan. The founder's list of things only he can do is section 10 of the plan.
 
 ## Walk of a wave (real Chrome, real API)
 

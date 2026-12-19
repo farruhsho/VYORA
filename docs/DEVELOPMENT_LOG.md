@@ -54,3 +54,16 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **Not done:** VERSION_CONFLICT (K-011), handlers of `rights.expire`, `rights.warn` and `analytics.rollup` (K-010, S-7), `scripts/check-routes.mjs` (plan section 2), the contract fields of K-015, a walk of the Android app on a device.
 - **Files:** `apps/backend/**`, `apps/web/**`, `apps/mobile/**`, `apps/backend/prisma/migrations/0006_wave1_integration`, `docs/{TEST_RESULTS,PROGRESS,BLOCKERS,KNOWN_ISSUES,TASKS,DEVELOPMENT_LOG}.md`, `docs/progress/wave-1/`, `PROJECT_STATUS.md`, `NEXT_STEPS.md`.
 - **Tests:** see `docs/TEST_RESULTS.md`, 2026-12-18.
+
+## 2026-12-19: integration of wave 2, first part (cloud session, branch `wave2-integration`)
+
+- **Start:** `main` at `aca685a`. The wave 2 packages are on GitHub (`e9882fc`); the integrator's uncommitted work on the founder's PC (21 files, saved there as a WIP commit) is not, so this branch starts without it.
+- **Found green before any change:** type-check, lint, `db:check`, the proof of 15 unlocks with 40 connections, `db:verify`, `check-routes --wave 2`, backend 844 tests, web 434, mobile 204. The W1-X leftovers (route check, `analytics.rollup`, `rights.expire`, `rights.warn`) were built and registered already (K-010 closed).
+- **K-015:** `likeCount`, `isLiked` in `EpisodeListItem`, `freeEpisodeCount` in `FeedItem`; the temporary `ahead-of-contract.ts` types are gone, its spec is `likes-and-free-counts.spec.ts` and checks the route answers. The web episode screen shows the heart with its state and count from the list. Arabic `errors.json` (draft). The web sends `X-Install-Id` since W1-X.
+- **K-011:** migration `0007_edit_versions` (`version` on `series` and `episodes`, default 0), `expectedVersion` in both update requests, `version` in both details, VERSION_CONFLICT on both routes. `edit-versions.ts` reads the real column.
+- **CI:** `scripts/check-routes.mjs --self-test` and `--wave 2` after `build:packages`.
+- **Environment finding (K-017):** on a Linux cluster initialised with the C locale `lower()` leaves Cyrillic upper case and Cyrillic search finds nothing; this run used a cluster initialised with `--locale-provider=builtin --locale=C.UTF-8`.
+- **Not done:** the walks in real Chrome against the real API (they need the demo catalogue made from the lab clips on the founder's PC), `flutter build apk`, iOS, the remaining change requests of the wave 2 packages (wallet lock for ads, `users` methods for reward countries, plan id of an entitlement), the walk of the Android app.
+- **Files:** `packages/contracts/src/{catalog,admin}.ts`, `routes/admin.routes.ts`, `apps/backend/prisma/{schema.prisma,migrations/0007_edit_versions}`, `apps/backend/src/modules/{catalog,discovery}/**`, `apps/web/src/features/watch/WatchScreen.tsx`, web fixtures and e2e stubs, `apps/web/src/i18n/messages/ar/{errors.json,index.ts}`, `apps/mobile/lib/generated/models.g.dart`, `apps/mobile/test/support/catalog_json.dart`, `.github/workflows/ci.yml`, docs.
+- **Tests:** `docs/TEST_RESULTS.md`, 2026-12-19.
+

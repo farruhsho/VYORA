@@ -1,6 +1,6 @@
 # DASTOVIA — Project status
 
-_Last updated: 2026-12-18 05:40 (integrator of wave 1)._
+_Last updated: 2026-12-19 (wave 2 integration, cloud session)._
 
 ## Current milestone
 
@@ -18,7 +18,7 @@ _Last updated: 2026-12-18 05:40 (integrator of wave 1)._
 
 ## In flight
 
-- **Integrator leftovers of wave 1:** `scripts/check-routes.mjs` (plan section 2), `analytics.rollup` per title (S-7), handlers of `rights.expire` and `rights.warn`, VERSION_CONFLICT. Open defects: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) K-010 to K-016.
+- **Integration of wave 2, first part (2026-12-19, cloud session, branch `wave2-integration`, draft PR #1):** the integrator leftovers of wave 1 are done (route check in CI, `analytics.rollup`, `rights.expire` and `rights.warn`, VERSION_CONFLICT with migration 0007, the contract fields of K-015, Arabic error texts). Backend 844, web 434, mobile 204 tests and every check of CI pass on Linux. Not merged into `main`. Open: the walks in real Chrome, the remaining change requests of the wave 2 packages, and the integrator's work on the founder's PC (21 files) that is not on GitHub. Open defects: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 - **Series «РАНГ: ПЕПЕЛ»: PAUSED by the founder on 2026-12-18 about 21:00** ("work on the platform, stop the video generation, don't spend tokens on it"). Do not start any shoot, dub, reference or benchmark job until he says so. State at the pause: episode 1 cut 2 (Russian, the one to show) in `e01/cuts/cut2.mp4` and `cut2_720p.mp4`, sent to the founder; English version `e01/final/rang-pepel_e01_en.mp4` (its lip sync was being redone when the run was stopped, work in `e01/work/dub/en`); Spanish only a draft; episodes 2 and 3 have pre-production audio only (scripts and shots ready, continuity fixed, nothing filmed). Run `wf_96a4983f-c51` was stopped; no GPU process is left; the GPU lock was renamed to `GPU_LOCK.stale-2026-12-18.txt`.
 - **Continuity of episodes 2 and 3** (D-034): applied and verified in commit `f072404` (Jorn's passport follows his picture, Gold rank insignia, four-leaf brooch, closed lips before lip sync, supporting cast with ages, qc.py for Jorn and Ida; e01 untouched; lab files keep `.bak-2026-12-18` copies). Follow-ups of the review done and verified: the insignia is on the left sleeve (garments follow the person's own side, as Mira's brooch), the e03 s12b brooch line, the Bible text, and a stricter check (a shot episode may keep an older passport only for Jorn and Ida).
 - **Brief 7 after the series:** the 40 character-reference jobs and benchmark arm A wait for the GPU. A free local text model (llama.cpp + Qwen3.5 9B or 4B GGUF) and the open-model arm B-local wait for disk space: C: has about 10 to 12 GB free while the shoot writes.
