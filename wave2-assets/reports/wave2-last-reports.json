@@ -1,0 +1,631 @@
+{
+ "W2-1": {
+  "stage": "fix",
+  "id": "W2-1",
+  "done": false,
+  "files": [
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/playback/unlock.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/playback/progress.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/wallet/wallet.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/wallet/wallet.jobs.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/wallet/wallet.types.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/wallet/unlock.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/wallet/corrections.spec.ts"
+  ],
+  "summary": "W2-1 is not done: the whole backend suite is still red in two access test files I may not edit (finding 4). I checked all 9 findings. 8 were real defects in my paths, and I fixed them, each with a test except the extra closed-wallet refusal in reverseEntry. A change request for the two access files is below, and I proved it on temporary copies, deleted since.\n\nFixes:\n1. Auto-unlock and the legal gate (BR-1411): UnlockService.afterCompletion now stops, silently, when the person still has to accept a major terms version. It asks the same LEGAL_STATE port the route guard uses. Test: such a person gets LEGAL_ACCEPTANCE_REQUIRED on the manual route, no auto-unlock happens and no coins move. After accepting, the next completion opens the next episode again.\n2. Refund share (BR-260): ProgressService.maxShares now uses only maxPositionMs / durationMs and ignores `completed`. Test: credits start at 85 %, the viewer stops at 88 %, and all 50 coins come back.\n3. Double refund after a correction: a removal refund now subtracts REVERSAL rows that point at the spent rows. A fully reversed unlock gets nothing. The refund reversal (reverseClawback) leaves out reversed clawback rows the same way. Test: U had the bonus part reversed and gets only the 20 purchased coins back; V had everything reversed and gets nothing.\n4. reverseClawback twice: after the wallet lock it now looks for an earlier REFUND_REVERSAL of the same clawback (same request hash) and returns its stored answer, whatever key the caller sends. Test: inside the TV-17 test, a second call under `clawback-reversal:{refundId}` is replayed and writes no rows.\n5. Closed wallet: reverseClawback on a CLOSED wallet only cancels the debt and creates no lots. reverseEntry refuses a positive reversal on a CLOSED wallet with INVALID_STATE {currentState:'CLOSED'}. Test: TV-15 state, then the account is erased, then the refund is reversed: debt goes to 0 and no coins appear. A correction of the old spend is refused.\n6. Expired bonus lot: a positive reversal into an expired lot now goes into a new lot (originLotId set, expiry max(original, now + 7 d)), as the removal refund does. Test: the lot expires, the spend is reversed, the 40 coins can be spent and a later expiry run leaves them alone.\n7. Removal-refund job: each unlock is caught on its own (log plus alert `wallet.removal-refund-failed`) and the others go on. The page reports `failed`, and the job throws only at its end, so pg-boss retries pick up what is still owed and the last retry dead-letters. Test: the first unlock in id order cannot be written, the second person is refunded anyway, the alert fires, and a later run refunds the first.\n8. Reconciler alert (BR-358): every broken wallet raises `metrics.alert('wallet.reconcile-mismatch', {walletId})` before the freeze, so the alert fires even when the freeze itself fails. Test: one coin moved by hand between two PURCHASED lots; the run returns that user, the alert fires and the wallet is FROZEN (the coin is moved back afterwards).\n\nPartly rejected: finding 5's second suggestion, to compute `paid` from the DEBT_REPAID entries since the clawback. Reasons are under open issues.\n\nPlan acceptance criteria 1-6 (tests 16, 17 and 18, the TV rows, PRICE_CHANGED, the auto-unlock daily maximum, the refusal of balances changed by hand in SQL) were already met and still pass.",
+  "checks": [
+   {
+    "command": "node scripts/heavy.mjs npx tsc -p apps/backend/tsconfig.json --noEmit",
+    "result": "passed, no errors"
+   },
+   {
+    "command": "npx eslint src/modules/wallet src/modules/playback (apps/backend)",
+    "result": "passed, no findings"
+   },
+   {
+    "command": "npx prettier --check src/modules/wallet src/modules/playback",
+    "result": "passed; all files use Prettier style (wallet.service.ts and corrections.spec.ts were reformatted, only my new lines changed)"
+   },
+   {
+    "command": "node ../../scripts/heavy.mjs npx jest --maxWorkers=2 src/modules/wallet src/modules/playback",
+    "result": "7 suites, 100 tests, all passed (includes the new tests)"
+   },
+   {
+    "command": "node ../../scripts/heavy.mjs npx jest --maxWorkers=2 src/modules/admin src/modules/ads src/modules/approvals src/modules/billing src/modules/users test/money-guards.spec.ts src/modules/discovery",
+    "result": "22 suites, 272 tests, all passed (the other users of the wallet, including billing's reverseClawback)"
+   },
+   {
+    "command": "node ../../scripts/heavy.mjs npx jest --maxWorkers=2 (whole backend)",
+    "result": "61 of 66 suites passed; 789 of 813 tests passed. Failures: access-offers and access-decision (16 tests, finding 4, needs the change request); engagement, analytics and ads-routes, which ran 53-135 s under machine load"
+   },
+   {
+    "command": "node ../../scripts/heavy.mjs npx jest --maxWorkers=2 src/modules/engagement/engagement.spec.ts src/modules/analytics/analytics.spec.ts src/modules/ads/ads-routes.spec.ts",
+    "result": "3 suites, 15 tests, all passed when run on their own: the full-run failures came from load, not from this package"
+   },
+   {
+    "command": "copies of access-decision.spec.ts and access-offers.spec.ts with the proposed change, run under src/modules/wallet, then deleted",
+    "result": "2 suites, 35 tests, all passed (19 that passed before plus the 16 that failed)"
+   },
+   {
+    "command": "SELECT datname FROM pg_database WHERE datname LIKE 'app_s_%' (port 54329)",
+    "result": "[]: no test databases left; temporary copies and scratch files deleted"
+   }
+  ],
+  "exportsForOthers": [
+   "WalletService.refundRemovedEpisode now returns RemovalRefundPage { done, last, refunded, failed }; the wallet.removal-refund handler throws at the end of a job when failed > 0, so pg-boss retries pick up what is still owed.",
+   "WalletService.reverseClawback(tx, { clawbackOperationId, idempotencyKey }) is idempotent per clawback: a second call under another key (for example REFUND_REVERSAL and then DISPUTE_WON of the same refund) gets the first stored answer, replayed: true. On a CLOSED wallet it only cancels the debt.",
+   "WalletService.reverseEntry: a positive reversal into an expired BONUS lot goes into a new lot (originLotId = the original lot, expiry max(original, now + 7 d)). A positive reversal on a CLOSED wallet throws AppError INVALID_STATE {currentState:'CLOSED'}. The audit 'after' now names the lotId.",
+   "New alert names for the health screen: 'wallet.reconcile-mismatch' {walletId} and 'wallet.removal-refund-failed' {episodeId, unlockId}.",
+   "WATCHED_SHARE.maxShares (ProgressService) now returns maxPositionMs / durationMs only; `completed` no longer counts as 100 %."
+  ],
+  "changeRequests": [
+   "apps/backend/src/modules/access/access-decision.spec.ts (finding 4; proven on a temporary copy, 19 + 16 tests pass): replace line 50 `const LOCKED = { status: 'LOCKED', requiresAccount: false, offers: [] };` with\n/** `wallet` offers coins for every coin-unlockable episode, at the price of the facts. */\nconst COINS = { type: 'COINS', price: expect.any(Number) as number, approximateMoney: null };\nconst LOCKED = { status: 'LOCKED', requiresAccount: false, offers: [COINS] };\nThe reason: AppModule imports PlaybackModule, which imports WalletModule, so the real 'wallet' CoinOfferPolicy is registered in every TestApp. Row 17's premise ('no offer without a module that can keep it') no longer holds; it may be renamed to 'LOCKED: the coin offer of the wallet'.",
+   "apps/backend/src/modules/access/access-offers.spec.ts (finding 4; proven on a temporary copy): in the test 'answers for a feed page of 20 with one statement, and asks each method once', replace\n  const before = { ...calls };\n  ...\n  expect(calls).toEqual({ COINS: before.COINS + 1, REWARDED_AD: before.REWARDED_AD + 1, PREMIUM: before.PREMIUM + 1 });\nwith\n  // `wallet` registered the coin offer before this stand-in, so the resolver asks the wallet.\n  const coins = jest.spyOn(app.get(CoinOfferPolicy).values()[0]!, 'offers');\n  const before = { ...calls };\n  const { result: decisions, operations } = await countOperations(app, () => access.resolveMany(viewer, ids));\n  expect(operations).toEqual(['queryRaw']);\n  expect(coins).toHaveBeenCalledTimes(1);\n  coins.mockRestore();\n  expect(calls).toEqual({ ...before, REWARDED_AD: before.REWARDED_AD + 1, PREMIUM: before.PREMIUM + 1 });\nThe 'test' COINS registration in the Offers stand-in is then never used and can be dropped. Re-run the whole backend suite afterwards.",
+   "Still open from the first W2-1 round (access module): `episode_unlocks` is read with raw SQL in WalletService.refundRemovedEpisode because `access` has no list of unlocks by episode. Ask UnlocksService for `coinUnlocksOf(episodeId, afterId, limit)` and the wallet will switch to it."
+  ],
+  "notDone": [
+   "Definition of done 'the backend suite stays green' is not met yet. access-decision.spec.ts and access-offers.spec.ts (16 tests) fail until the integrator applies changeRequests 1 and 2. Both are proven on temporary copies. Nothing in W2-1's paths can fix it without dropping the coin offer in production."
+  ],
+  "openIssues": [
+   "Finding 5, second suggestion, rejected: computing `paid` from 'DEBT_REPAID entries since the clawback' would count one repayment again for every open clawback. Example: debt A 420 and debt B 100, then 120 repaid; both reversals would each return up to 120. The wallet has a single debt counter, so the existing rule (cancel min(created, current debt), give back the rest as paid) keeps the total given back equal to what was repaid. The real defect, a second reversal of the same clawback, is fixed by the request-hash check.",
+   "Finding 7: of the two fixes on offer I chose the new lot over refusing, so an approved correction is never lost. The reversal row is then not in the original lot (originLotId and reversed_entry_id still tie it back). This differs from the plan text 'a compensating row into the same lot'; finance or docs may want to note it in BR-359.",
+   "A positive LEDGER_REVERSAL does not repay an open coin debt (BR-710), unlike other incoming coins. This is unchanged and was not reported. Finance should decide whether a correction counts as arriving coins.",
+   "After its last retry, a removal-refund job that keeps failing only raises 'jobs.dead-letter' plus one 'wallet.removal-refund-failed' alert per attempt; nothing reschedules it. Someone must retry the dead-lettered job (for example from the admin jobs screen) to meet BR-260's 24 h.",
+   "The reconciler alerts again on every run while a broken wallet stays broken: the nightly run, plus up to two hourly runs after the freeze. This is on purpose, since a person must fix it, but the health screen will count repeats.",
+   "In the full backend run under machine load, engagement.spec, analytics.spec and ads-routes.spec also failed (8 tests, run times 53-135 s). All three pass on their own (15/15). Not caused by W2-1; the integrator should watch for timeouts when the suite runs beside the GPU shoot.",
+   "Docs (PROJECT_STATUS, DEVELOPMENT_LOG, KNOWN_ISSUES) are outside my paths and not updated; the integrator records these fixes."
+  ]
+ },
+ "W2-3": {
+  "stage": "fix",
+  "id": "W2-3",
+  "done": true,
+  "files": [
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/billing/subscriptions/subscriptions.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/billing/subscriptions/subscriptions.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/billing/billing.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/billing/billing.types.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/billing/refunds.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/billing/billing.jobs.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/billing/checkout.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/billing/fake-bank.fixture-spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/billing/billing.spec.ts"
+  ],
+  "summary": "I checked all 8 reviewer findings against the code. All of them were valid, and all are fixed, each with an integration test on real PostgreSQL.\n\n1. CRITICAL, BR-626 (downgrade, then cancel, then resume renewed the old plan at the downgrade price): cancel() now drops the waiting change and resets the renewal price and currency from the subscription's last captured payment. Keeping next_plan_id is not possible, because the DB constraint ck_subscriptions_gateway allows next_plan_id only while auto_renew is on. quote() now also uses that payment's price and currency when a change is waiting. Before, it compared the upgrade's currency with the downgrade's renewal currency.\n2. MAJOR, BR-611 (two tabs, two paid plans): checkout now answers CONFLICT while another plan order of the same group is REDIRECTED. A CREATED order whose page was never handed out is CANCELLED instead, which covers a retry after the bank did not answer. If money still arrives for an order that did not name the live plan, started() no longer supersedes that plan. It flags STATUS_MISMATCH, saves no card, delivers nothing and leaves payment.subscriptionId empty.\n3. MAJOR, BR-613 (refunding the old payment after an upgrade kept the extra days): refunding or disputing the last payment of a SUPERSEDED plan now takes the extra days back from the new plan. This applies only in the new plan's first period, and the end never goes earlier than the plain period end or now. A failed refund or a won dispute gives the days back, or flags STATUS_MISMATCH if the new plan has ended. The finance refund preview's endsPremium now gives the real answer: true only when the refund would end premium at once.\n4. MAJOR (CheckoutDueHandler looped forever): expireDue walks the due orders by keyset, so each is looked at once per run. It stops when the job is aborted and returns how many it closed. An order the bank cannot be asked about stays open for one hour past its time, then expires. billing.reconcile keeps asking about it for a week.\n5. MAJOR, TV-23 / criterion 9 (sandbox plan for an ordinary account): plan checkout in the gateway's test mode now answers PRODUCT_NOT_AVAILABLE unless the buyer is a test account. If such an order is paid anyway, applyPurchase completes it with no coins, no plan and no mail, instead of failing with VY006 forever.\n6. MINOR (an unanswered refund never reached REFUND_MISMATCH): the last attempt of the billing.refund job opens a REFUND_MISMATCH item. The nightly billing.reconcile now also flags PENDING gateway refunds older than 24 hours, timed by the app clock (occurredAt) instead of the database's createdAt.\n7. MINOR ('refund-sent' marker written before credentials load): the marker is now written only after the provider's credentials are confirmed readable; otherwise the job tries again. Providers with supportsRefunds=false are no longer sent refunds automatically, which matches the MANUAL preview.\n8. MINOR (upgrade credit fixed at checkout): the credit is worked out again when the money arrives, taking the larger of the quoted and current values. If the old plan renewed while the upgrade page was open, the period it just paid now counts.\n\nUnmet acceptance criteria:\n- Criterion 5 is now met: the TV-51/52 scenarios (probes A and D) are covered by the tests for findings 1 and 3.\n- Criterion 9 is now met: a test of the real path shows another person gets NOT_FOUND on the owner's checkout. A sandbox plan for a test account becomes ACTIVE with is_test set, and a sandbox plan payment from an ordinary account completes the order with nothing delivered.\n\nThe test fake bank has a new refund mode, 'lost', where the request never reaches the bank.\n\nChecks: the backend type check and eslint on the whole billing module are clean, and jest passes 3 suites with 55 tests. No w23 test databases are left, and I deleted my scratch backup.",
+  "checks": [
+   {
+    "command": "node C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/scripts/heavy.mjs npx tsc -p apps/backend/tsconfig.json --noEmit",
+    "result": "pass (no errors; one test-body type error found earlier was fixed, then re-run clean)"
+   },
+   {
+    "command": "cd apps/backend && node ../../scripts/heavy.mjs npx eslint src/modules/billing",
+    "result": "pass (0 problems, exit 0)"
+   },
+   {
+    "command": "cd apps/backend && APP_TEST_RUN=w23fix node ../../scripts/heavy.mjs npx jest --maxWorkers=1 src/modules/billing/subscriptions/subscriptions.spec.ts",
+    "result": "pass: 19/19 tests"
+   },
+   {
+    "command": "cd apps/backend && APP_TEST_RUN=w23fix node ../../scripts/heavy.mjs npx jest --maxWorkers=1 src/modules/billing/billing.spec.ts",
+    "result": "pass: 25/25 tests"
+   },
+   {
+    "command": "cd apps/backend && APP_TEST_RUN=w23fix node ../../scripts/heavy.mjs npx jest --maxWorkers=2 src/modules/billing",
+    "result": "pass: 3 suites, 55/55 tests (billing-units, billing, subscriptions)"
+   },
+   {
+    "command": "Prisma query on localhost:54329: select datname from pg_database where datname like '%w23%'",
+    "result": "[] (every test database was dropped)"
+   }
+  ],
+  "exportsForOthers": [
+   "BillingService.refundEndsPremium(db, payment): whether refunding the payment ends premium at once (BR-715). It is backed by the new PlanFulfilment.refundEndsAccess(db, payment) in billing.types.ts.",
+   "RefundsService.sendToBank(refundId, lastAttempt = false): on the job's last attempt, an unanswered refund becomes a REFUND_MISMATCH reconciliation item. RefundsService.flagUnanswered() is the nightly 24-hour sweep, called by billing.reconcile.",
+   "CheckoutService.expireDue(limit = 50, signal?): looks at each due order once per run, returns how many orders it closed, and expires an order the bank cannot be asked about one hour after its time.",
+   "API behaviour: POST createSubscriptionCheckout answers CONFLICT while another plan page of the same plan group is open (REDIRECTED). It answers PRODUCT_NOT_AVAILABLE when the gateway is in test mode and the buyer is not a test account.",
+   "Finance refund preview: endsPremium is now false for a payment whose plan has already ended, and for the old payment of an upgrade while the new plan's paid days remain. It is true when only the upgrade's extra days are left.",
+   "On the payment that started an upgraded plan, payments.verification_facts now holds upgradeExtraDays (the credit actually applied) and upgradeTakenMs (time a refund or dispute of the old payment took away).",
+   "A plan payment that delivered nothing (a late renewal, an order for a plan nobody replaced, a sandbox payment of an ordinary account) has subscription_id NULL. Its reconciliation item (STATUS_MISMATCH) names the subscriptions.",
+   "Test fixture FakeBank.refundMode accepts 'lost': the refund request throws GatewayUnreachableError and the bank never records it."
+  ],
+  "changeRequests": [
+   "packages/contracts/src/finance.ts line 654: change the comment on FinanceRefundPreview.endsPremium to `/** Premium that ends at once (BR-715): the plan of this payment still runs, or only the extra days it bought for an upgrade are left. */`. This is a doc change only; the schema stays z.boolean().",
+   "Prisma schema and SQL (owner of prisma/): give the applied BR-613 credit proper columns instead of the verification_facts JSON workaround. For example, add to subscriptions: upgrade_credit_days int NOT NULL DEFAULT 0, upgrade_credit_taken_ms bigint NOT NULL DEFAULT 0, and upgrade_credit_payment_id text NULL REFERENCES payments(id). checkout_sessions.extra_days cannot hold the applied value because its guard trigger makes it immutable.",
+   "Web and mobile plan purchase screens (W1 owners): show the CONFLICT answer of createSubscriptionCheckout as 'a payment page for a plan is already open: finish it or wait until it expires', not as a generic error. Show PRODUCT_NOT_AVAILABLE in the gateway's test mode as 'plans cannot be bought right now'."
+  ],
+  "notDone": [],
+  "openIssues": [
+   "Rejected findings: none. All 8 reviewer findings were confirmed against the code and fixed.",
+   "BR-626 design choice: cancelling now drops a waiting downgrade together with its price, so after resuming, the buyer must choose the downgrade again. The DB constraint ck_subscriptions_gateway (next_plan_id IS NULL OR (next_plan_id <> plan_id AND auto_renew)) forbids keeping it. If the founder wants a resume to keep the downgrade, the constraint must drop 'AND auto_renew' (schema owner).",
+   "BR-613 limits: (1) the extra days are taken back only during the new plan's first period; after its first renewal they count as used. (2) Chained upgrades are not followed: after two upgrades, a refund of the oldest payment takes nothing back. (3) If the new plan has ended when a refund fails or a dispute is won, a STATUS_MISMATCH item asks a person to give the days back. All three are left for finance to handle by hand.",
+   "A late renewal payment that is flagged STATUS_MISMATCH no longer gets payments.subscription_id, so it can never be mistaken for the payment of the running period. The subscription id is in the reconciliation item's details.",
+   "Automatic refund sending now also skips providers with supportsRefunds=false, consistent with the MANUAL eligibility the preview already showed for them.",
+   "Disk C: had about 3.7 GB free during the run, below the 10 GB floor; about 11 GB was free at the end. I made no builds, deleted my scratch backup, and the harness dropped the test databases.",
+   "refunds.service.ts had CRLF line endings in the working tree and is now LF. .gitattributes (eol=lf) normalises this on commit anyway.",
+   "`prettier --check` reports style differences in almost every billing file, including files I did not touch. The package lint gate is eslint, which is clean, so I reformatted nothing.",
+   "I did not re-run the reviewer's probe in scratchpad/w23probe, because it asserts the old buggy outcomes. Its scenarios A to D are covered by the new tests in subscriptions.spec.ts."
+  ]
+ },
+ "W2-2": {
+  "stage": "fix",
+  "id": "W2-2",
+  "done": true,
+  "files": [
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/rewarded-unlocks.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/ad-offers.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/ads.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/ads-admin.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/ad-providers.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/admob.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/ads.jobs.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/days-without-ads.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/days-without-ads.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/reward-quota.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/reward-countries.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/ads.fixture-spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/small-pool.fixture-spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/ads-pool.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/ads-devices.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/ads-coins.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/ads-admin.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/ads/rewarded-unlocks.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/security/risk.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/security/risk.service.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/security/security.types.ts"
+  ],
+  "summary": "I fixed all 4 major and all 6 minor findings, except one part of finding 1, which I rejected with reasons (see openIssues). The 3 unmet acceptance criteria are now met. The full ads and security test set passed twice: 9 suites, 101 tests, about 4 minutes each run, with 2 jest workers on real PostgreSQL at port 54329. tsc and eslint pass.\n\nBefore the final runs I put back the old code for the counter-lock reads, the device check at the proof and the wallet lock. 4 of the new tests then failed: 5 of 8 starts got 503 on the small pool, both device rules let a late proof through, and the coin race never overlapped. With the fixes restored, all of them pass.\n\n**Major findings:**\n- **1. Device rules (BR-542, BR-511).**\n  - At the start, the count of earning accounts now includes other accounts' attempts still in flight, including ones only at AD_REQUESTED.\n  - The device's daily cap now counts in-flight attempts plus other users' starting attempts, but not the attempt the current tap replaces.\n  - When the proof arrives, `finish()` rechecks both rules under the device lock, counting only credited ads. It refuses with REJECTED / RISK_REJECTED and raises a flag carrying `stage: 'COMPLETION'`.\n  - New tests: 5 accounts on one device start before any proof; the 4th and 5th get 403, the 3 proofs unlock, and a MULTI_ACCOUNT flag is raised. Two more tests cover a late proof refused by each rule.\n- **2. Days without ads.** `GET /ads/config` now checks the day without ads itself instead of going through `gate()`, so it answers OFF on that day even when the rewarded-unlock rule is off. Tested with the rule off for AZ.\n- **3. Pool starvation.** The holder of the counter lock no longer reads through the pool:\n  - the offer gate is read before the lock and handed to the resolver;\n  - the account-age check reads `users.created_at` inside the transaction.\n  - New test `ads-pool.spec.ts`, with a pool of 4: 8 starts at once all get 201, and another person's `GET /ads/config` gets 200 while 4 of them hold the pool.\n- **4. B6-06 flaky.** `start`, `report` and `complete` now run with a 60 s transaction timeout instead of 15 s, and the reads above no longer happen under the lock. Stable in both full runs.\n\n**Minor findings:**\n- **5. Sample units in production.** Google's sample units (prefix `ca-app-pub-3940256099942544/`) are refused in production:\n  - in admin create and update, with error path `body.adUnitId`;\n  - in `forUnlock` and in `config()` through `servableUnits`;\n  - in the verifier, which treats them as test units.\n- **6. Local day.** A day without ads now follows the country's own calendar day across its time zones (new `days-without-ads.ts`). Covered by unit tests, and by an integration test at the Bishkek boundary of 19:00Z and 18:00Z.\n- **7. Title limit at start.** It now counts ads already shown but not yet proven. Tested: 429 with period TITLE and `blockedBy` LIMIT_TITLE, while another title stays allowed.\n- **8. OTHER_USER flag.** The AD_FRAUD flag now goes on the account named in the proof, not on the session owner, and the security event is recorded under that account.\n- **9. Risk score (BR-541).**\n  - The score is now the stored device score plus the signal points, capped at 100.\n  - \"More than 3 accounts on the device\" adds 30 points.\n  - A score of 90 or more stores a 30-day device block once and raises an AD_FRAUD flag.\n- **10. Coin race test.** A new helper `atOnceOnWallet` holds the person's wallet row until both the coin unlock and the ad proof are waiting on it, so the two transactions really overlap.\n\n**Acceptance criteria now met:**\n- Criterion 1: TV-44 now runs through both the service and HTTP channels, and B6-06 is stable.\n- Criterion 2: B6-06 is reliably met.\n- Criterion 6: production refuses test ad units, including Google's sample units.",
+  "checks": [
+   {
+    "command": "node scripts/heavy.mjs npx tsc -p apps/backend/tsconfig.json --noEmit",
+    "result": "exit 0"
+   },
+   {
+    "command": "cd apps/backend && npx eslint src/modules/ads src/modules/security",
+    "result": "exit 0, no warnings"
+   },
+   {
+    "command": "cd apps/backend && node ../../scripts/heavy.mjs npx jest --maxWorkers=2 src/modules/security src/modules/ads/days-without-ads.spec.ts",
+    "result": "2 suites, 10 tests passed"
+   },
+   {
+    "command": "cd apps/backend && node ../../scripts/heavy.mjs npx jest --maxWorkers=2 src/modules/ads/ads-devices.spec.ts src/modules/ads/ads-pool.spec.ts src/modules/ads/ads-coins.spec.ts",
+    "result": "3 suites, 9 tests passed (90 s)"
+   },
+   {
+    "command": "Same 3 suites with the old code put back (no lock-held gate, pool read of account age, no device check at the proof, no wallet lock), then the fixed files restored from a backup",
+    "result": "4 failed as expected: 5x503 on the 4-connection pool, both completion device rules, coin race 'Only 1 of 2 transactions waited'. The fixed code is back in place."
+   },
+   {
+    "command": "cd apps/backend && node ../../scripts/heavy.mjs npx jest --maxWorkers=2 src/modules/ads src/modules/security (run 1)",
+    "result": "9 suites, 101 tests passed, 228 s, exit 0"
+   },
+   {
+    "command": "cd apps/backend && node ../../scripts/heavy.mjs npx jest --maxWorkers=2 src/modules/ads src/modules/security (run 2, stability of B6-06 and the races)",
+    "result": "9 suites, 101 tests passed, exit 0"
+   },
+   {
+    "command": "SELECT datname FROM pg_database WHERE datname LIKE 'app_s_%' (port 54329)",
+    "result": "0 left over; my scratch backup deleted; disk C: 11 GB free"
+   }
+  ],
+  "exportsForOthers": [
+   "`RewardedUnlocksService.isDayWithoutAds(countryCode, at, tx?)` is now public, and it is the only check for BR-513 days without ads (by the country's local day). `RewardedUnlocksService.lockedGate(tx)` is used only by AdOffers.",
+   "`isAdmobSampleUnit(adUnitId)` and `ADMOB_SAMPLE_PUBLISHER` are exported from `ads/admob.ts` (replacing `ADMOB_TEST_UNITS`). `servableUnits(isProduction)` is exported from `ads/ad-providers.service.ts`: a Prisma where-filter that excludes test and sample units in production.",
+   "`RiskSignal` has a new required field `accountsOnDevice: number` (this account included). The RiskService constructor is now `(PrismaService, DevicesService, Clock)`. A score of 90 or more stores a 30-day block through `DevicesService.setRisk` and raises an AD_FRAUD flag.",
+   "`isDayWithoutAds(days, countryCode, at, fallbackZone)` and `zonesOfCountry(code)` are exported from `ads/days-without-ads.ts`.",
+   "Test helpers in `ads/ads.fixture-spec.ts`: `atOnce(userId, count, work)` no longer takes `app`. New: `atOnceOnWallet(userId, count, work)`, and `channel.eligibility(person, episodeId)` on both test channels. `ads/small-pool.fixture-spec.ts` sets DB_POOL_SIZE=4 when it is imported first.",
+   "An ad session with a device is now refused at proof time with REJECTED / RISK_REJECTED when the device reached its daily cap, or 3 other accounts earned on it, after the start. The viewer sees failureCode null (BR-545)."
+  ],
+  "changeRequests": [
+   "kernel/settings: add `SettingsService.flagInTx(tx: Tx, key: string, subject: { countryCode?: string | null; platform?: string | null }): Promise<boolean>`, which reads the flag and its overrides through the caller's transaction. Then AdOffers and `RewardedUnlocksService.gate()` can read the `ads` and `ads.rewarded_unlocks` switches under the lock, instead of reading the gate before it and handing it over.",
+   "auth: add `AccountsService.findActive(userId, opts?: { tx?: Tx })`, and add `createdAt` and `countryCode` to its result. Then `RewardCountries.createdAt` (a raw `SELECT created_at FROM users`) and the prover lookup in `RewardedUnlocksService.complete` can use it, and `ads` stops reading `users` directly.",
+   "devices: add `DevicesService.accountsOnDevice(db: Tx | PrismaClient, deviceId: string, since: Date): Promise<number>`, counting distinct `device_account_links.user_id` with `last_seen_at >= since`. RewardedUnlocksService.accountsOnDevice would use it for the BR-541 signal \"> 3 accounts on the device\", which today counts only accounts with ad sessions.",
+   "access: add an option `access.resolve(viewer, episodeId, { tx, offerGate?: OfferGate | null })` that is passed on to the AdOffers offer provider. It would replace the `WeakMap<Tx, OfferGate | null>` side channel in `RewardedUnlocksService.resolveLocked` and `lockedGate`.",
+   "wallet (still open from the first pass): export `WalletStore.lock(tx, userId)` through WalletModule, so `RewardedUnlocksService.lockWallet` stops issuing its own `SELECT 1 FROM coin_wallets ... FOR UPDATE`."
+  ],
+  "notDone": [
+   "I did not rerun `node apps/backend/prisma/sql/reward-limit.proof.mjs` (acceptance 4). It needs a scratch database prepared by `npm run db:check -- --keep`, and no SQL function or migration changed in this pass. The limits under 40 concurrent proofs are still covered by the 'forty at once' tests, which passed in both full runs."
+  ],
+  "openIssues": [
+   "I rejected part of finding 1: cancelling the superseded attempt's ad session, and no longer letting FAILED/SUPERSEDED attempts be verified.\n- BR-217 says two devices can start at the same moment and the second then ends REJECTED with LIMIT_REACHED / WEEKLY_LIMIT_REACHED at the proof.\n- TV-59 requires both proofs of two simultaneous starts to be processed: one UNLOCKED, one REJECTED with WEEKLY_LIMIT_REACHED. Starts run one at a time under the counter lock, so the second start always supersedes the first, and TV-59 is only possible if the superseded attempt can still be proven.\n- BR-507 counts the moment the ad was watched.\n- The database state machine allows FAILED -> VERIFIED.\n- B6-03 and B6-06 depend on the same behaviour.\nThe bypass the reviewer described is closed in a stronger way: both device rules are rechecked exactly when the proof arrives, under the device lock.",
+   "For an OTHER_USER proof I flag the account named in the proof, not the session's device. That device belongs to the session owner, who is the victim.",
+   "The BR-541 signal \"> 3 accounts on the device\" counts accounts that had ad sessions on the device in the last 30 days, not every account linked to the device. The fix is the devices change request.",
+   "A country with several time zones (RU, US) is treated as being on a day without ads during the local date of any of its zones, so the blocked span is up to 24 h plus the zone spread. A request carries no zone of its own, so a narrower check is not possible today.",
+   "The account-age offer check reads `users.created_at` with raw SQL in `ads/reward-countries.ts`, the only place in ads that touches `users`. It goes away once the auth change request lands."
+  ]
+ },
+ "W2-6": {
+  "stage": "fix",
+  "id": "W2-6",
+  "done": false,
+  "files": [
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/lib/features/unlock/ad_unlock.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/lib/features/unlock/unlock_data.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/lib/features/playback/locked_view.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/lib/features/watch/locked_offers.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/lib/features/wallet/wallet_data.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/lib/features/wallet/wallet_screen.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/lib/ui/app_money.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/lib/l10n/arb/app_en.arb",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/lib/l10n/arb/app_ru.arb",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/test/features/ad_unlock_test.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/test/features/locked_view_test.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/test/features/wallet_test.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/test/support/app_harness.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/test/support/memory_store.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/test/support/fake_ads.dart",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/mobile/test/support/money_json.dart"
+  ],
+  "summary": "I checked all six findings against the code. All six are valid and all are fixed in apps/mobile, each with tests. The package is still not done: two acceptance criteria depend on changes outside apps/mobile (listed in changeRequests).\n\n1. **Consent dead end (major).** CONSENT_REQUIRED no longer disables the ad button. `locked_view.dart` now sets a new `AppAdOffer.needsConsent` flag instead of a blocked reason. The button stays on, with the note 'Choose your ad settings first.' (`app_money.dart`). A tap shows the network's consent form before any session is created, and refusing personal ads gives a non-personalised request. The server half is not done: the contract has no field to carry the consent answer, and `start()` still refuses with AD_NOT_ELIGIBLE where consent is required. Until that change request lands, a viewer in those regions sees the form and then 'Ads aren't available right now.' That is honest, but the ad unlock still does not work there.\n\n2. **Old UNLOCKED replayed on recovery.** Recovery now treats an UNLOCKED attempt as news only if it opened less than an hour ago (the life of an ad session, BR-502) and its access has not ended. Otherwise the app forgets the stored attempt and asks the server for access again, with no toast and no old counts. The stored attempt is also deleted as soon as access for its episode answers Allow.\n\n3. **REWARD_LIMIT_REACHED period ignored.** The message now follows the error details. A DAY limit names the time the unlocks come back, the same text as the button note. WEEK and TITLE say 'You've reached the ad limit for now.' A limit met when the network's proof arrives uses the counts from the attempt. 'Back tomorrow' is now only the fallback when the server gives no details.\n\n4. **Exceptions leave the controller stuck.** `watchAd` now catches every exception, reports it, reports an ERROR for an open session and ends with adError, so nothing stays busy. A `show()` that throws is reported as SDK_EXCEPTION. A failure in the app itself, such as the phone's store failing, is reported as CLIENT_EXCEPTION so support can tell them apart; the reviewer suggested SDK_EXCEPTION for both. Recovery, ad reports and reading or deleting the stored attempt can no longer throw.\n\n5. **Cancel reuses the start key.** `cancel()` now clears the start key, and a run clears only its own key. A new tap after Cancel is therefore always a new attempt, and only the abandoned session is reported CANCELLED. The key is still kept across taps after a lost connection, as BR-354 requires.\n\n6. **Missing tests.** I added a widget test for each listed path: the offer blocked by CONSENT_REQUIRED, AD_NOT_ELIGIBLE, UNLOCK_METHOD_UNAVAILABLE, ALREADY_ENTITLED at start, this phone's own session on SESSION_IN_PROGRESS, an SDK error, a plugin that throws, a store that fails, TEST_UNIT_REFUSED in a release-like flow, the generic refusal, Cancel during start, the weekly limit, and the recovery cases (old unlock, recent unlock, episode open another way).\n\n**Unmet criteria I could close:**\n- The V12 Off state now exists: without a connection the wallet shows the last balance with 'Updated {time}'. That balance is kept in memory only, per person. Pull-to-refresh while offline no longer leaves an unhandled error.\n- The V12 row detail sheet exists: tap a ledger row to see the amount, balance after, date, the coins a spend used, and the reference with a copy button.\n- flutter analyze, the whole flutter test suite and the debug APK all pass (see checks). iOS cannot be compiled on this Windows machine and was not built.",
+  "checks": [
+   {
+    "command": "dart format (project page_width 110) on every touched file",
+    "result": "clean"
+   },
+   {
+    "command": "node scripts/heavy.mjs flutter analyze (whole app, after the final edit)",
+    "result": "No issues found!"
+   },
+   {
+    "command": "node scripts/heavy.mjs flutter test --concurrency=2 (whole suite, final code)",
+    "result": "204/204 passed"
+   },
+   {
+    "command": "node scripts/heavy.mjs flutter test --concurrency=2 test/features/ad_unlock_test.dart locked_view_test.dart wallet_test.dart test/l10n_test.dart test/ui watch_screen_test.dart journey_test.dart",
+    "result": "93/93 passed"
+   },
+   {
+    "command": "node scripts/heavy.mjs flutter build apk --debug --flavor dev",
+    "result": "Built build/app/outputs/flutter-apk/app-dev-debug.apk (197.6 MB, assembleDevDebug 65 s). C: stayed at 11.2 GB free or more during the build. I stopped the Gradle daemon this build started (PID 32528, created 15:00:52); no other process was touched."
+   },
+   {
+    "command": "iOS build",
+    "result": "Not possible on this Windows machine; not built."
+   }
+  ],
+  "exportsForOthers": [
+   "AppAdOffer.needsConsent (apps/mobile/lib/ui/app_money.dart): CONSENT_REQUIRED means 'show the consent form first', not a block; the button stays enabled and carries the note adBlockedConsent",
+   "adTestUnitsProvider (apps/mobile/lib/features/unlock/unlock_data.dart): whether this build requests only Google's test units (!kReleaseMode); tests can override it",
+   "lastWalletProvider and KnownWallet (apps/mobile/lib/features/wallet/wallet_data.dart): the last server balance of this app run and its time, in memory, reset when the person changes",
+   "LedgerDetails widget and ledgerPartText (wallet_screen.dart / wallet_data.dart); AppLedgerRow.onPressed opens the row details",
+   "adProblemText(l10n, state, {now}) in locked_offers.dart now reads the period, limit and resetsAt details of REWARD_LIMIT_REACHED, or the quota of the attempt",
+   "Test support: AppHarness.start(overrides: ...); harness answers may be futures (slow network); MemoryStore.writeError; FakeRewardedAds.showError; adSessionJson(unlockedAgo:, testUnit:); ledgerEntryJson(parts:)",
+   "New l10n keys (en and ru): ledgerCopyReference, ledgerPaidWith, ledgerPartBonus, ledgerPartPurchased, ledgerPartTest"
+  ],
+  "changeRequests": [
+   "CONTRACTS (packages/contracts/src/wallet.ts, AdSessionRequestSchema): add `adConsent: z.enum(['PERSONALIZED','NON_PERSONALIZED']).optional()` to the CONTENT_UNLOCK branch, and to COINS for parity, documented as 'the answer of the network consent form the app showed just before (BR-1404); required where cmpRequired; NON_PERSONALIZED still allows a non-personalised ad'. Then regenerate apps/mobile/lib/generated/*.g.dart.",
+   "BACKEND W2-2 (apps/backend/src/modules/ads/rewarded-unlocks.service.ts:202): replace `if (gate.isConsentRequired) throw new AppError('AD_NOT_ELIGIBLE')` with: refuse only when consent is required AND cmd.adConsent is absent; when NON_PERSONALIZED, serve the placement as non-personalised; append the answer as a consent record (ConsentsService.append, purpose for personalised ads, granted = adConsent === 'PERSONALIZED') for NFR-PRIV-02. Tests: start() in an EEA country with adConsent NON_PERSONALIZED creates the session; without adConsent it refuses.",
+   "CONTRACTS + BACKEND (playback.ts AccessOfferRewardedAd; apps/backend/src/modules/ads/ad-offers.ts:46 and :80): CONSENT_REQUIRED currently takes precedence over ACCOUNT_NOT_ELIGIBLE, ATTEMPT_IN_PROGRESS and LIMIT_DAILY/WEEKLY/TITLE, so in consent regions those real blocks are hidden. Add a separate `consentRequired: z.boolean()` to the REWARDED_AD offer and keep blockedBy for real blocks only, or at least report those blocks before CONSENT_REQUIRED. The app (needsConsent) and the web LockedEpisodeSheet (which also asks for consent on CONSENT_REQUIRED) can then read it.",
+   "BACKEND (apps/backend/src/modules/ads/ads.service.ts:60): getAdConfig returns off('CONSENT_REQUIRED') in consent regions. Once the consent travels with the session, it should return the placements (the client shows the consent form first) instead of switching ads off.",
+   "MOBILE FOLLOW-UP (W2-6, after the contract regeneration): pass `adConsent: consent == AdConsent.personalized ? PERSONALIZED : NON_PERSONALIZED` in AdSessionRequestContentUnlock (apps/mobile/lib/features/unlock/ad_unlock.dart, watchAd). This is a one-line change plus a test assertion on the request body.",
+   "ORCHESTRATOR (dependency): add google_mobile_ads to apps/mobile/pubspec.yaml. Then, inside apps/mobile: put Google's sample AdMob app id in android/app/src/debug/AndroidManifest.xml (com.google.android.gms.ads.APPLICATION_ID), take the release id from the founder's AdMob account through manifestPlaceholders, and add GADApplicationIdentifier and SKAdNetworkItems to the iOS Info.plist. After that, W2-6 writes the real AdMobRewardedAds: the UMP consent form, plus RewardedAd with ServerSideVerificationOptions(userId, customData)."
+  ],
+  "notDone": [
+   "Decision 'google_mobile_ads is present before the wave starts': not met. The dependency is not in pubspec.yaml and I may not add it. AdMobRewardedAds therefore still answers awaitingConfiguration, so no build offers an ad (see changeRequests).",
+   "Decision 'consent first, with Google's form where required': the app side is done and tested. The server still refuses the start (AD_NOT_ELIGIBLE) in EEA, UK and CH and when the country is unknown, so the ad unlock does not work end to end there until the contract and backend change requests land.",
+   "Run against the live ad network: waits for the founder's AdMob account.",
+   "V12 'Report a problem with this transaction': the app has no V28 support screen to send it to, so there is no button, by the same rule as 'Get coins'.",
+   "V12 Off state keeps the last balance in memory for the current app run only. A cold start without a connection still shows the error view; persisting the balance was left out so as not to store a person's coin balance on disk.",
+   "V15 with purpose=coins: not built, because coin ads are off (BR-517).",
+   "iOS: cannot be compiled on this Windows machine; not built or run."
+  ],
+  "openIssues": [
+   "No finding was rejected; all six were valid.",
+   "Finding 4: after an ad session exists, the app reports ERROR with code CLIENT_EXCEPTION for its own failures (store write, report chain) and SDK_EXCEPTION only for failures of the ad plugin. The reviewer suggested SDK_EXCEPTION for both; I split them so support can tell them apart.",
+   "Finding 2: 'recent' means unlocked less than an hour ago (the 60-minute ad session of BR-502) with access still running, judged by the device clock. Past that, the app never toasts and relies on the access answer alone.",
+   "The DAY limit now shows the same sentence twice, as the banner after the tap and as the button note after access refreshes. They agree, which was the point of finding 3. Dropping one of them would be a small UX follow-up.",
+   "Docs (PROJECT_STATUS, KNOWN_ISSUES) are outside apps/mobile. The integrator should record the consent dependency as a known issue: the ad unlock cannot start in consent regions until the contract and backend change lands."
+  ]
+ },
+ "W1-X": {
+  "stage": "build",
+  "id": "W1-X",
+  "done": false,
+  "files": [
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/catalog/licences.handler.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/catalog/licences.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/scripts/check-routes.mjs",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/analytics/series-stats.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/analytics/series-stats.handler.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/analytics/series-stats.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/analytics/analytics.module.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/analytics/analytics.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/catalog/edit-versions.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/catalog/edit-versions.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/catalog/catalog.module.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/catalog/series.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/catalog/episodes.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/discovery/ahead-of-contract.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/discovery/ahead-of-contract.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/discovery/series.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/discovery/feed/feed.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/discovery/feed/completion.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/discovery/popularity/series-stats.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/discovery/discovery.module.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/media/media.types.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/media/media-assets.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/rights/rights.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/lib/api/client.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/lib/api/client.test.ts"
+  ],
+  "summary": "This was a resume run. The earlier W1-X run had already built, reviewed and fixed the package, and commit e9882fc holds that work. I checked what existed, re-ran every check on the current tree, and closed one open issue from that run. Everything inside my paths is done and green. done is false only because some parts of the criteria live in files I do not own: the Arabic errors.json, plus the contract and schema halves of K-011 and K-015. They are listed in changeRequests.\n\n**State of each item, verified this run:**\n\n1. **Route check (plan section 2), `scripts/check-routes.mjs`.**\n   - It applies all four rules. \"Bound\" means served: a controller counts only when a module that AppModule reaches lists it.\n   - Calls through typed Dart clients count as calls; comments do not.\n   - `studio.listProjects` stays exempt until W4-2. `admin.listAuditLogs` is no longer exempt, because AppModule now mounts the admin module.\n   - Results on the current tree:\n     - `--self-test` passes.\n     - `--wave 1` and `--wave 2` both pass: 866 routes, 242 bound, 0 in unmounted controllers, 132 called by clients.\n   - The CI step (self-test, then `--wave 2`) is in `.github/workflows/ci.yml`. That change is uncommitted and was made by the integrator, not me.\n\n2. **Statistics rollup (S-7).**\n   - The `analytics.rollup` job fills `series_stats_daily` and `episode_stats_daily` from `watch_history` and the unlock rows.\n   - Revoked coin unlocks and reversed ad unlocks are left out.\n   - `AnalyticsService.seriesStats` exists, and discovery reads its ranking signals through it.\n\n3. **Licence jobs (K-010).**\n   - `rights.expire` and `rights.warn` run in catalog and ask rights through the `ASSET_RIGHTS` port.\n   - `rights.expire` looks back 7 days, plus records changed in that time.\n   - `rights.warn` announces each threshold (30, 7, 1 days) once per end date, and remembers it in a system audit record.\n   - **New this run:** when an episode is taken offline, the reason text (\"The licence of X ended on <date>\") now gives the date in `platform.time_zone` instead of UTC. A new test sets Asia/Bishkek and uses a licence ending at 20:30 UTC; the reason names the next day.\n\n4. **VERSION_CONFLICT (K-011).**\n   - `catalog/edit-versions.ts` compares and raises the version under the row lock in `SeriesService.update` and `EpisodesService.update`.\n   - It is proven by two parallel saves and two parallel PATCH requests, using a test database that adds the column.\n   - Over HTTP it waits for the contract and schema change.\n\n5. **K-015.**\n   - Backend: episode lists return `likeCount` and `isLiked`, and feed items return `freeEpisodeCount`. The types sit behind the `discovery/ahead-of-contract.ts` seam until the contract adds the fields.\n   - Web: every API call sends `X-Install-Id`, which `installId()` keeps in localStorage.",
+  "checks": [
+   {
+    "command": "node scripts/check-routes.mjs --self-test",
+    "result": "check-routes self-test passed"
+   },
+   {
+    "command": "node scripts/check-routes.mjs --wave 1",
+    "result": "exit 0: 866 routes, 602 in packages, 264 in section 8, 242 bound, 0 in unmounted controllers, 132 called; note for studio.listProjects (W4-2); ok"
+   },
+   {
+    "command": "node scripts/check-routes.mjs --wave 2 (the CI step's argument)",
+    "result": "exit 0, same totals, last finished wave 2: ok"
+   },
+   {
+    "command": "cd apps/backend && node ../../scripts/heavy.mjs npx jest src/modules/analytics src/modules/rights src/modules/media src/modules/catalog src/modules/discovery src/modules/engagement test/startup.spec.ts --maxWorkers=2",
+    "result": "29 suites, 273 tests passed (272 from the earlier run plus the new time-zone test), 271 s, exit 0"
+   },
+   {
+    "command": "cd apps/backend && node ../../scripts/heavy.mjs npx jest src/modules/catalog/licences.spec.ts --maxWorkers=1 --verbose",
+    "result": "6 passed, exit 0"
+   },
+   {
+    "command": "NODE_OPTIONS=--max-old-space-size=4096 node scripts/heavy.mjs npx tsc -p apps/backend/tsconfig.json --noEmit",
+    "result": "exit 0, no errors"
+   },
+   {
+    "command": "cd apps/backend && node ../../scripts/heavy.mjs npx eslint src/modules/catalog/licences.handler.ts src/modules/catalog/licences.spec.ts",
+    "result": "exit 0, clean"
+   },
+   {
+    "command": "cd apps/backend && npx prettier --check src/modules/catalog/licences.handler.ts src/modules/catalog/licences.spec.ts",
+    "result": "clean after prettier --write on the spec"
+   },
+   {
+    "command": "cd apps/web && node ../../scripts/heavy.mjs npx vitest run src/lib --maxWorkers=2",
+    "result": "11 files, 71 tests passed, exit 0"
+   }
+  ],
+  "exportsForOthers": [
+   "scripts/check-routes.mjs: CLI --wave <last finished wave> | --self-test. Exports readPlan, readBindings(files, mounted?), readMounted(files, entry = APP_MODULE), readCalls, check, EARLY_CALLS (only studio.listProjects until wave 4), APP_MODULE. A route counts as bound only when a module reached from AppModule lists its controller.",
+   "AnalyticsService.seriesStats(seriesIds, days, { at?, endingDaysAgo? }): Promise<Map<string, SeriesStats>> (analytics/series-stats.ts). Job analytics.rollup is handled by RollupHandler in AnalyticsModule. It recomputes the last 3 days, backfills up to 30, and leaves out revoked coin unlocks and REVERSED ad unlocks.",
+   "Jobs rights.expire and rights.warn: LicenceExpiryHandler and LicenceWarningHandler in CatalogModule (catalog/licences.handler.ts), which exports EXPIRY_LOOKBACK_MS (7 days), LICENCE_WARNING ('rights.licence.warn') and WARNING_DAYS [30, 7, 1]. Alerts: 'rights.licence-ended' { episodeId, assetIds } and 'rights.licence-ending' { recordId, assetId, endsAt, thresholdDays, daysLeft, episodeIds }. The unpublish reason gives the end date in platform.time_zone.",
+   "AssetRightsPort.licencesEnding({ after?, until, changedAfter?, assetIds? }) in media/media.types.ts, implemented by RightsService. MediaAssetsService.episodesWith(assetIds) returns episodes that use or used a file.",
+   "catalog/edit-versions.ts: readVersion, claimVersion, withVersion and EditRequest<T>, the K-011 seam until the version column and expectedVersion exist.",
+   "discovery/ahead-of-contract.ts: EpisodeListItemAhead (likeCount, isLiked) and FeedItemAhead (freeEpisodeCount). Delete it once the contract carries the fields.",
+   "apps/web/src/lib/api/client.ts exports installId(). Every browser API call sends X-Install-Id, kept in localStorage under 'app_install_id'."
+  ],
+  "changeRequests": [
+   "CI (integrator): .github/workflows/ci.yml already holds the step 'Routes of the plan are bound and served (plan section 2)', which runs `node scripts/check-routes.mjs --self-test` and then `--wave 2`. The change is uncommitted in the worktree; please commit it. Both commands pass on the current tree. Optional root package.json script: \"check:routes\": \"node scripts/check-routes.mjs\".",
+   "K-011 schema (integrator): `ALTER TABLE series ADD COLUMN version integer NOT NULL DEFAULT 0; ALTER TABLE episodes ADD COLUMN version integer NOT NULL DEFAULT 0;`, plus `version Int @default(0)` on models Series and Episode in schema.prisma.",
+   "K-011 contract (packages/contracts/src/admin.ts and routes/admin.routes.ts): add `version: z.int().min(0)` to AdminSeriesDetailSchema and AdminEpisodeDetailSchema. Add a required `expectedVersion: z.int().min(0)` to AdminUpdateSeriesRequestSchema and AdminUpdateEpisodeRequestSchema. Add 'VERSION_CONFLICT' to the errors of admin.updateSeries and admin.updateEpisode. catalog/edit-versions.ts already compares and raises the version. Afterwards, replace the EditRequest<...> wrapper in catalog/series.service.ts and episodes.service.ts with the contract types. The web edit forms must send expectedVersion from the detail they loaded and show the conflict.",
+   "K-015 contract (packages/contracts/src/catalog.ts): add `likeCount: z.int().min(0)` and `isLiked: z.boolean()` to EpisodeListItemSchema, and `freeEpisodeCount: z.int().min(0)` to FeedItemSchema. Then delete apps/backend/src/modules/discovery/ahead-of-contract.ts, use EpisodeList and FeedPage again, and regenerate apps/mobile/lib/generated with tool/generate.mjs.",
+   "K-015 i18n (owner of apps/web/src/i18n): apps/web/src/i18n/messages/ar/errors.json is still missing. Create it with Arabic translations of every key of en/errors.json, and register it in ar/index.ts like the other namespaces.",
+   "Schema (integrator, for scale): the hourly rollup reads unlock and watch tables by time without indexes. Add `CREATE INDEX IF NOT EXISTS ix_episode_unlocks_created_at ON episode_unlocks USING brin (created_at);`, `CREATE INDEX IF NOT EXISTS ix_rewarded_unlocks_unlocked_at ON rewarded_unlocks (unlocked_at) WHERE unlocked_at IS NOT NULL;` and `CREATE INDEX IF NOT EXISTS ix_watch_history_started_at ON watch_history USING brin (started_at);`.",
+   "Schema (W3-2 or integrator): series_stats_daily has no column for saves (favorites), which plan section 2 lists among the rollup figures. Add `saves integer NOT NULL DEFAULT 0`.",
+   "Docs (integrator):\n- ARCHITECTURE 4.10: rights.expire and rights.warn run in catalog through ASSET_RIGHTS.licencesEnding, which now takes changedAfter. DiscoveryModule imports AnalyticsModule.\n- Plan section 2: check-routes counts a route as bound only when AppModule mounts its controller.\n- KNOWN_ISSUES: K-010 and S-7 are done; K-011 and K-015 backend parts are done and wait for the contract and schema changes above; the route check and its CI step exist.",
+   "Kernel (optional, owner of mail templates): a mail template 'rights.licence-ending', so rights.warn can also mail the content team until U-06 notifications exist."
+  ],
+  "notDone": [
+   "Arabic errors.json (K-015): apps/web/src/i18n is not my path (change request).",
+   "K-011 over HTTP: the version column, expectedVersion and VERSION_CONFLICT in the route errors need the schema and contract change (change request). The service-level seam and its parallel-save and parallel-PATCH tests exist.",
+   "K-015 contract fields isLiked, likeCount and FeedItem.freeEpisodeCount: the API computes them, but the contract's response check drops them until the contract change (change request).",
+   "Rollup indexes and the saves column: schema is not my path (change requests with exact DDL)."
+  ],
+  "openIssues": [
+   "check-routes does not follow modules passed inside a dynamic module's options (`X.forRoot({ imports: [Y] })`). Their controllers read as not served, so the check fails loudly rather than passing silently. No module uses this form today.",
+   "rights.expire looks back 7 days. If the scheduler is down for longer than that, an end in that gap goes unnoticed for an episode already published. New publications are still blocked by the licence check at publication.",
+   "The rights jobs cover only copyright records attached to a file. Records attached only to an episode or a series, and ends per territory, are not modelled.",
+   "Licence warnings are alerts plus audit records until U-06 notifications or a mail template exist.",
+   "analytics.rollup recomputes only the last 3 days, so a coin revocation or ad reversal made later leaves the days already computed unchanged. This is documented in series-stats.ts.",
+   "Web install id: when localStorage is blocked, the id lasts only as long as the page.",
+   "The test harness drops the per-suite databases it creates from the shared template. I created no other databases and left no servers running."
+  ]
+ },
+ "W2-4": {
+  "stage": "fix",
+  "id": "W2-4",
+  "done": false,
+  "files": [
+   "apps/web/src/features/access/UnlockProvider.tsx",
+   "apps/web/src/features/access/unlock.test.tsx",
+   "apps/web/src/features/premium/plans.ts",
+   "apps/web/src/features/premium/PremiumStatus.tsx",
+   "apps/web/src/features/premium/PremiumScreen.tsx",
+   "apps/web/src/features/premium/premium.test.tsx",
+   "apps/web/src/features/store/useCheckout.ts",
+   "apps/web/src/features/store/checkout.ts",
+   "apps/web/src/features/store/checkout.test.ts",
+   "apps/web/src/features/store/store.test.tsx",
+   "apps/web/src/features/wallet/WalletScreen.tsx",
+   "apps/web/src/features/wallet/wallet.test.tsx",
+   "apps/web/src/components/media/CoinBalance.tsx",
+   "apps/web/src/i18n/messages/en/access.json",
+   "apps/web/src/i18n/messages/ru/access.json",
+   "apps/web/e2e/monetization.spec.ts"
+  ],
+  "summary": "I checked all 11 reviewer findings against the code. 8 are fixed inside the owned paths, and each fixed behaviour has a test. The other 3 (findings 6, 7, 9) need code I don't own, so they are written up as change requests. Two acceptance criteria are still not met for that reason: the default Playwright configs find no money tests, and the Unlocked tab is missing from the My List bar on the other tabs.\n\n**Fixed**\n- **Finding 1, feed re-ordered after an unlock.** UnlockProvider no longer refetches the feed. It updates the unlocked episode in place: the item becomes playable and its label says unlocked. The new test fails with the old code (the player showed Episode 2) and passes now.\n- **Finding 2, current plan never marked.** The plans page now finds the person's plan with `planOf()` in `plans.ts`, matching tier, name and period length. This is a stand-in until the contract carries a plan id. That plan shows \"Your plan\", and its button is disabled.\n- **Finding 3, live plan worked out differently from the server.** The web now uses the server's list of live states (PENDING, ACTIVE, GRACE, ON_HOLD, PAUSED).\n  - In GRACE or ON_HOLD, the same plan is paid again with a plain checkout. The status card has a \"Pay again\" button that selects the plan and focuses the pay button.\n  - A cancelled plan that is still active offers \"Turn renewal back on\" instead of a second purchase.\n  - Any other plan shows a note saying when it can be bought.\n  - ON_HOLD now has its own copy, a pay-again action and a cancel action (finding 10). Cancelling in GRACE or ON_HOLD warns that the plan ends now.\n- **Finding 4, `supportsRenewal` ignored.** Plans that renew only list payment options that can renew. If there are none, a notice replaces the button.\n- **Finding 5, errors behind dialogs and expired quotes.** The cancel and plan-change errors now show inside their dialogs. A CONFLICT on checkout or plan change gets a fresh quote and says the amount was worked out again.\n- **Finding 8, bank form blocked by the browser.** When the Content-Security-Policy blocks the bank form, the form is removed and the pay button is enabled again. The person sees an error, and a second press reuses the same idempotency key.\n- **Wallet offline (V12).** The balance header now says how old the balance is (\"Updated {time}\") when the browser is offline.\n- **Finding 11, viewer-context cache.** The spec now marks the account as a test account before its first page. A `test.fixme` documents the defect itself.\n- **Finding 6, partly.** The spec now fails loudly at load when its database, series or built wallet is missing, instead of skipping silently. The configs that would run it are not owned (change request 1).\n- **Copy.** Plans now say \"the plan starts once the bank confirms the payment\" instead of the coins wording.\n\n**Checks**\n- ESLint and tsc are clean, and the money feature tests all pass.\n- The full web suite has 5 failures, all in `src/config/nav.test.ts`. Another package added five admin pages that the admin menu still marks as not ready; my changes did not cause these.\n- **Mocked money API (stub API, money routes intercepted)**, real Chrome, phone 390x844 and desktop 1440x900: 14 checks passed with no console errors. I looked at every screenshot: current plan, grace and pay again, cancelled plan, cancel error inside its dialog, renewed quote inside the plan-change dialog, no renewing payment option, wallet offline with \"Updated now\", and the Russian grace screen.\n- **Real API**, built into a scratch folder with Billing and Subscriptions wired as change request 2 proposes, with its own database `app_w2_4_test` and a 12-episode test series imported from the kit media:\n  - All 10 tests in `monetization.spec.ts` passed on phone and desktop; the 2 `test.fixme` tests were skipped.\n  - I looked at the screenshots: the locked sheet, the unlocked episode playing with the balance toast, the Unlocked tab, and the plans page saying payments open later.\n- Every server I started was stopped. The test database was dropped and the scratch API, storage, environment file and outputs were deleted.",
+  "checks": [
+   {
+    "command": "node scripts/heavy.mjs npx tsc --noEmit -p tsconfig.json (apps/web)",
+    "result": "exit 0, no errors"
+   },
+   {
+    "command": "node scripts/heavy.mjs npx eslint src/features/access src/features/premium src/features/store src/features/wallet src/features/feed src/components/media e2e/monetization.spec.ts",
+    "result": "exit 0"
+   },
+   {
+    "command": "npx prettier --write on the 13 changed .ts/.tsx files, then tsc and eslint again",
+    "result": "the files now match the repository's Prettier settings; tsc and eslint still exit 0"
+   },
+   {
+    "command": "node scripts/heavy.mjs npx vitest run src/features/premium src/features/wallet src/features/store src/features/access src/components/media",
+    "result": "6 files, 72 tests passed"
+   },
+   {
+    "command": "node scripts/heavy.mjs npx vitest run (all of apps/web)",
+    "result": "413 passed, 5 failed. All 5 failures are in src/config/nav.test.ts: the admin pages /admin/economy, /admin/rewards, /admin/ads, /admin/subscriptions and /admin/settings were added by another package (untracked, 09:41), but ADMIN_NAV still has ready:false for them. Not caused by W2-4."
+   },
+   {
+    "command": "unit test 'keeps the order of the feed and plays the episode that was unlocked there' with the old invalidateQueries(['feed'])",
+    "result": "fails (the player showed Episode 2); passes with the fix"
+   },
+   {
+    "command": "node scripts/heavy.mjs npm run build:kit, then npx playwright test -c <scratch>/look.config.ts (stub API on 4010 with the money routes mocked through page.route, kit on 3261, channel chrome, phone 390x844 and desktop 1440x900)",
+    "result": "14 passed, no console or script errors. Screenshots reviewed: current plan, grace pay again, cancelled plan, cancel error inside its dialog, renewed quote inside the plan-change dialog, no renewing payment option, wallet offline 'Updated now', Russian grace screen"
+   },
+   {
+    "command": "MONEY_DATABASE_URL=.../app_w2_4_test MONEY_SERIES=the-letter-at-midnight-x7nj88 MONEY_BACKEND_DIST=<scratch dist> npx playwright test -c <scratch>/money.config.ts --project money-phone --project money-desktop (real API built with tsc into scratch, Billing and Subscriptions wired by a scratch entry, db:setup plus a 12-episode test import)",
+    "result": "10 passed, 2 skipped (the test.fixme for the viewer-context cache); screenshots reviewed"
+   },
+   {
+    "command": "npx playwright test --list e2e/monetization.spec.ts (default config) and -c playwright.real.config.ts",
+    "result": "0 tests: neither config matches the file. This needs change request 1."
+   },
+   {
+    "command": "npx playwright test -c <scratch money config> --list without a built wallet",
+    "result": "the spec now fails at load with 'Build the API with its wallet: ...' instead of skipping silently"
+   }
+  ],
+  "exportsForOthers": [
+   "features/premium/PremiumStatus.tsx: `PremiumStatus({ overview, onPayAgain? })` is passed `onPayAgain` only for a live gateway plan. It also exports the hook `useRenewal(item)`, which cancels or resumes a plan with an idempotency key and updates the entitlements and session.",
+   "features/premium/plans.ts: `isLiveGatewayPlan(item)` uses the server's live states. `planOf(item, plans)` matches by tier, name and period and is a stand-in until the contract has planId. `optionsFor(list, plan)` keeps only options with supportsRenewal for a renewing plan.",
+   "features/store/checkout.ts: the signature is now `goToBank(session, onBlocked: () => void)`. onBlocked runs once when the browser fires a securitypolicyviolation for form-action, and the form is removed.",
+   "features/store/useCheckout.ts: `start(body, onError?)` passes a per-call onError, and `BANK_PAGE_BLOCKED` is the ApiError shown when the CSP blocks the bank form. `busy` turns false again in that case.",
+   "components/media/CoinBalance.tsx: the new prop `readAt?: number`. With the header variant it shows 'Updated {time}' (test id app-balance-age); WalletScreen sets it only while offline.",
+   "New i18n keys in access.* (en and ru): planGraceWeb, planGraceStore, planOnHoldWeb, planOnHoldStore, payAgain, payAgainFor, changeAfterPayment, changeAfterCancel, changeAfterEnd, changeWhenActive, noRenewingPayment, quoteRenewed, cancelEndsNowBody, cancelledNowToast, balanceUpdated, payAtBankPlan. Removed: planOnHoldBody, planGrace.",
+   "e2e/monetization.spec.ts reads MONEY_DATABASE_URL and MONEY_SERIES, falling back to ACCOUNT_DATABASE_URL and ACCOUNT_SERIES. MONEY_BACKEND_DIST must be a built API that contains modules/wallet. REAL_API_ENV_DIR and MONEY_SHOTS are optional. Run command: ACCOUNT_DATABASE_URL=<..._test> ACCOUNT_SERIES=demo-name-on-the-will npx playwright test -c playwright.real.config.ts --project money-phone --project money-desktop"
+  ],
+  "changeRequests": [
+   "1. apps/web/playwright.real.config.ts: add two projects to `projects`: `{ name: 'money-phone', testMatch: 'monetization.spec.ts', use: PHONE }` and `{ name: 'money-desktop', testMatch: 'monetization.spec.ts', use: DESKTOP }`. Without them no config runs monetization.spec.ts. The default playwright.config.ts cannot run it because it uses the stub API, which serves no money routes.",
+   "2. Orchestrator, apps/backend/src/app.module.ts: add BillingModule (modules/billing/billing.module) and SubscriptionsModule (modules/billing/subscriptions/subscriptions.module) to `imports`, plus AdsModule once it is ready. Then rebuild apps/backend/dist. The current dist has no wallet, store or plan routes, so the web money screens get 404 from the real API.",
+   "3. Contract and backend: add `planId: IdSchema.nullable()` to PremiumEntitlementSchema (packages/contracts) and fill it from the subscription's planId in SubscriptionsService.overview. The web then replaces the `planOf()` heuristic in features/premium/plans.ts with `live.planId === plan.id`.",
+   "4. apps/web/src/features/library (Library.tsx and tabs.ts), V19: the bar on the Continue, Favorites, Following and History tabs lacks the Unlocked tab. Add `{ id: 'unlocked', label: t('account.tabUnlocked'), href: path(routes.unlocked) }` (import routes from '@/config/routes') to the Tabs items in Library, so all five My List tabs show the same five-tab bar. features/wallet/UnlockedLibrary.tsx already shows all five.",
+   "5. apps/web/src/features/watch/EpisodeStage.tsx: once the access decision turns ALLOW after the stage has stored `refused` (ENTITLEMENT_REQUIRED), clear `refused` and call `playback.retry()`, or use the playback grant from the unlock answer. Otherwise the stage keeps the old error after an unlock in that path.",
+   "6. apps/web/src/lib/security/csp.ts: add the hosted-checkout origins of the configured payment providers (for example the Freedom Pay payment page) to `form-action`. Today `form-action 'self'` blocks the bank form. The web now says so and frees the button instead of hanging, but no payment can go through until this is done.",
+   "7. Users and playback owners: invalidate the 30-second UsersService.viewerContext cache when is_test_account (or any field it caches) changes, for example in the admin action that marks a test account. Then change `test.fixme` to `test` in apps/web/e2e/monetization.spec.ts ('an account marked as a test account after its first page unlocks and plays at once').",
+   "8. Backend SubscriptionsService.checkout: it refuses every option with `!supportsRenewal` (PRODUCT_NOT_AVAILABLE) and always requires renewalTermsVersion, even for plans with isAutoRenewing false (passes). Either accept non-renewing options and drop the terms check for passes, as the contract implies, or stop listing passes in /store/plans.",
+   "9. Backend and contract, paying again in GRACE or ON_HOLD: `started` reports STATUS_MISMATCH when the payment uses a different providerKey than the subscription. Expose the subscription's provider key in PremiumEntitlement (so the web preselects it), or refuse another provider at checkout with a clear error code. The web now preselects the first renewing option.",
+   "10. Owner of the admin money pages (another package) or the orchestrator, apps/web/src/config/nav.ts: when /admin/economy, /admin/rewards, /admin/ads, /admin/subscriptions and /admin/settings land, pass `ready = true` (the fifth argument of `admin(...)`) for those five ADMIN_NAV entries. src/config/nav.test.ts fails until then."
+  ],
+  "notDone": [
+   "Criterion 1: `npx playwright test apps/web/e2e/monetization.spec.ts` still finds no tests in the repository's configs, because neither config matches the file. It needs change request 1, plus change request 2 for a dist that contains the money routes. With those two changes simulated in scratch, all 10 tests passed against the real API.",
+   "Criterion 5, V19: the Unlocked tab is still missing from the My List bar on the Continue, Favorites, Following and History tabs. The bar is rendered by features/library, which I do not own (change request 4).",
+   "Finding 9 (EpisodeStage keeps the ENTITLEMENT_REQUIRED error after an unlock in the refused path): features/watch is not owned (change request 5).",
+   "Arabic (a draft locale) did not get the 16 new access.* strings and falls back to English."
+  ],
+  "openIssues": [
+   "Until the contract carries planId (change request 3), `planOf()` finds the person's plan by tier, name and the longest period that fits the current period. Two web plans with the same tier, name and period would be ambiguous.",
+   "The double-billing warning still checks only plans bought through Apple or Google. A STRIPE store plan is not considered; that is backlog item U-01.",
+   "When the CSP blocks the bank form, the error is shown as INTEGRATION_AWAITING_CONFIGURATION ('This integration isn't set up yet.'). That is true for the person until change request 6 is applied, but it is not its own error code.",
+   "src/config/nav.test.ts has 5 failures caused by another package's untracked admin pages under app/(staff)/admin. I left ADMIN_NAV unchanged because those screens are not part of W2-4 and I have not reviewed them (change request 10).",
+   "Rejected finding: none. All 11 findings were valid. Findings 6, 7 and 9 need changes outside the owned paths; the web-side part of finding 6 is done (the spec now fails loudly).",
+   "Disk: free space on C: fell from 12 GB to 3.7 GB during the run because of other processes. This package's scratch API build, storage, import folder and test database were deleted. apps/web/.next (1.4 GB) is not from this package."
+  ]
+ },
+ "W2-5": {
+  "stage": "fix",
+  "id": "W2-5",
+  "done": false,
+  "files": [
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/admin/integrations/catalog.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/admin/integrations/catalog.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/admin/integrations/integrations.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/admin/audit/audit-log.service.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/backend/src/modules/admin/admin.spec.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/economy/products.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/economy/parts.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/economy/CoinPacks.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/economy/PlansScreen.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/economy/RewardPolicies.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/economy/AdsScreen.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/economy/sale.test.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/economy/ads.test.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/economy/economy.test.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/settings/platform/PaymentProviders.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/settings/platform/PlatformSettings.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/settings/platform/values.ts",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/settings/platform/ValueEditor.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/settings/platform/Flags.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/settings/platform/providers.test.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/integrations/Integrations.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/features/integrations/integrations.test.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/app/(staff)/admin/settings/page.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/app/(staff)/admin/ads/page.tsx",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/i18n/messages/en/economy.json",
+   "C:/project/vyora/.claude/worktrees/finish-work-other-account-28362c/apps/web/src/i18n/messages/ru/economy.json"
+  ],
+  "summary": "I fixed the valid review findings for W2-5 and added a test for each behaviour fix. All package checks pass. The work is not done: I did not repeat the browser walk on the fixed screens because C: has under 5 GB free, below the 10 GB floor. Two items also need changes outside my paths: wiring the nightly audit-chain check into the kernel job, and owner alerts for ad changes.\n\nFinding by finding:\n- **1 (major), plans could not be priced or put on sale:** fixed. Each paid plan row now has a \"How it is sold\" section. It shows whether the plan can go on sale, adds its subscription product (createProduct SUBSCRIPTION, starting off sale), adds web prices, and puts the product on or off sale, explaining what is missing. The plan editor no longer offers an \"On sale\" switch for a new plan (the API refuses that). It blocks putting a paid plan on sale until its product is on sale, and explains the API's PRODUCT_NOT_AVAILABLE refusal. Coin packs and plans now share one sale component (products.tsx).\n- **2 (major), no store SKU editor:** rejected in part, reason in openIssues. As a substitute, every pack and plan product now names what stops its sale (no web price, or the exact App Store or Google Play route that needs a store product). The activation dialog disables the button when it knows it will be refused, and the payment routes dialog warns before a store route is switched on.\n- **3 (major), the \"Open until\" field:** fixed. The field keeps what is typed and shows a saved end in the browser's time zone. A moment is read only in full (strict YYYY-MM-DDTHH:MM, round-trip checked), a past moment is refused, and the helper names the zone.\n- **4 (major), integrations nobody reads:** fixed. The catalog now offers only admob (with the exact fields the AdMob reporting reads), google-sign-in and apple-sign-in. Webhook addresses are shown only for payment gateways. A new static test checks that every catalog key is read by some code and that the AdMob fields match.\n- **5 (major), the nightly audit check left no record and sent no mail:** fixed inside the admin module; the kernel job still needs the change request. A new AuditLogService.check() writes the audit.chain.verify record, mails every owner when the chain is broken, and raises the metrics alarm. It is proven on real PostgreSQL by breaking the chain on purpose and restoring it. It is not yet called by the nightly job.\n- **6 (minor), wrong comparison for the limit effect:** fixed. It now compares against the rule that serves that country and platform today (servingRule).\n- **7 (minor), provider status:** fixed in both the payment provider and the ad network dialogs. Each now starts on \"Keep: current state\" and sends no status unless one is picked. Test mode is hidden in production; both pages pass the environment down.\n- **8 (minor), BR-521 text:** fixed. The ad network warning uses the BR-521 sentence with the live daily limit of that platform, or a version without the number for staff who cannot read the rules (the page then does not request them).\n- **9 (minor), no owner alerts for ad changes:** not done; the ads module is not mine. A change request covers it.\n- **10 (minor), raw names on screen:** fixed. Integration field names, ad network names, platforms, setting choices and the \"no free connection test\" text are now translated.\n- **11 (minor), emptied priority became 0:** fixed for payment routes, and the same defect in the ad network priority as well. Both now refuse an empty value.\n\nI removed five message keys that nothing used any more and added the new en/ru messages.",
+  "checks": [
+   {
+    "command": "node scripts/heavy.mjs npx tsc -p tsconfig.json --noEmit (apps/backend)",
+    "result": "exit 0, no errors (run again after prettier)"
+   },
+   {
+    "command": "node scripts/heavy.mjs npx jest --maxWorkers=2 src/modules/admin (apps/backend, real PostgreSQL 54329)",
+    "result": "2 suites, 16 of 16 tests pass, including the new nightly chain check test and catalog.spec.ts; run before the formatting-only prettier pass"
+   },
+   {
+    "command": "node scripts/heavy.mjs npx eslint src/modules/admin (apps/backend)",
+    "result": "exit 0"
+   },
+   {
+    "command": "node scripts/heavy.mjs npx tsc -p tsconfig.json --noEmit (apps/web)",
+    "result": "exit 0"
+   },
+   {
+    "command": "node scripts/heavy.mjs npx eslint src/features/economy src/features/settings src/features/integrations src/features/audit src/app/(staff)/admin (apps/web)",
+    "result": "exit 0. The first run found 3 react-hooks/purity errors (Date.now during render). Fixed: the time is read once when the row mounts, and a rule is checked again at the moment of saving"
+   },
+   {
+    "command": "node scripts/heavy.mjs npx vitest run --maxWorkers=2 src/features/economy src/features/settings src/features/integrations src/features/audit (apps/web)",
+    "result": "9 files, 47 of 47 tests pass, including the en/ru key and placeholder parity test"
+   },
+   {
+    "command": "node scripts/heavy.mjs npx prettier --check on every owned changed file",
+    "result": "All matched files use Prettier code style (after --write on owned files only)"
+   },
+   {
+    "command": "Browser walk (Playwright, Chrome, 390x844 and 1440x900, real API)",
+    "result": "Not repeated after the fixes: C: had 3.6 to 4.8 GB free, below the 10 GB floor. The earlier walk at 14:39, before the fixes, passed 3 tests (1 skipped) with 28 screenshots at both widths, in C:/Users/Farruh/AppData/Local/Temp/claude/s/047402541881/scratchpad/w25/shots. No walk database is left on 54329"
+   }
+  ],
+  "exportsForOthers": [
+   "Backend AdminModule (apps/backend/src/modules/admin/admin.module.ts): the 13 W2-5 admin routes (settings, flags, integrations, audit log and chain), guarded and audited.",
+   "OwnerAlerts.security(tx, kind, subject), kinds CREDENTIALS_SET, CREDENTIALS_REMOVED, SWITCH_ON, SWITCH_OFF, PROVIDER_CHANGED, ROLES_CHANGED, SECOND_FACTOR_RESET, AUDIT_CHAIN_BROKEN: mails every active owner inside the caller's transaction (BR-858).",
+   "AuditLogService.check(): Promise<AdminAuditChain | null> runs the audit chain check under an advisory lock. It writes the audit.chain.verify record, mails the owners and raises the metrics alarm on a break. It returns null when another check is already running. This is the method the kernel AUDIT_CHAIN_CHECK port should call.",
+   "Integration catalog: admob (publisherId, clientId, clientSecret, refreshToken), google-sign-in (clientIds), apple-sign-in (clientIds). Stripe, the app stores and streaming come back with their adapters.",
+   "Web apps/web/src/features/economy/products.tsx: ProductSale({product, name, heading, canEdit}), openWebPrices(product, now), useStoreRoutes(type), saleBlockers(product, stores, now).",
+   "Web apps/web/src/features/economy/RewardPolicies.tsx: servingRule(rules, countryCode, platform), isoFromLocal(text), localFromIso(iso), useRewardPolicies() (only requested with economy.config.read or edit).",
+   "Web apps/web/src/features/settings/platform/values.ts: fieldLabel(e, name) and enumLabel(e, value).",
+   "Web useOwnerChange({ run, invalidate, also?, done }): reauth plus the repeated call, invalidating two query keys.",
+   "AdsScreen and PlatformSettings now take environment: Environment (pages pass environmentLabel())."
+  ],
+  "changeRequests": [
+   "Kernel, nightly audit check (BR-857, BR-858). (1) In apps/backend/src/kernel/ports/ports.ts add: export const AUDIT_CHAIN_CHECK = Symbol('AUDIT_CHAIN_CHECK'); export interface AuditChainCheckPort { check(): Promise<unknown> }. (2) In apps/backend/src/kernel/audit/audit-chain.ts, inject PortsService into AuditChainHandler. handle() should first do: const port = this.ports.find<AuditChainCheckPort>(AUDIT_CHAIN_CHECK); if (port) { await port.check(); return; }. Keep the current verify plus metrics alert as the fallback. (3) In apps/backend/src/modules/admin/admin.module.ts add the provider { provide: AUDIT_CHAIN_CHECK, useExisting: AuditLogService } and register it with the ports registry in the same way as the other ports. I can make step 3 myself once steps 1 and 2 land.",
+   "Ads module, owner alerts (BR-858). Inside the transaction of updateAdProvider in apps/backend/src/modules/ads/ads-admin.service.ts: when clientAttestedAllowed or status changes, call the OWNER_ALERTS port with security(tx, 'PROVIDER_CHANGED', `${network}:${platform}`). Inside the transaction of updateAdPlacement: when enabled goes false call security(tx, 'SWITCH_OFF', placement.key), and when it goes true call security(tx, 'SWITCH_ON', placement.key). Add a test in the ads module that each change mails every owner once. This extends the OWNER_ALERTS kernel port requested earlier.",
+   "Store SKUs (U-01). When store purchases are scheduled: implement setProductStoreSkus in billing ProductsService (PUT /admin/products/:productId/store-skus, a lock on the product row, audited), and move admin.setProductStoreSkus out of UNBOUND_ROUTES['U-01'] in packages/contracts/src/route-plan.ts. The web will then add the SKU editor beside ProductSale.",
+   "Carried over: add AdminModule to apps/backend/src/app.module.ts under Layer 9.",
+   "Carried over: the W2-4 nav ready flags and permissions for /admin/economy, /admin/rewards, /admin/ads, /admin/subscriptions and /admin/settings.",
+   "Carried over: remove admin.listAuditLogs from EARLY_CALLS in scripts/check-routes.mjs.",
+   "Carried over: an OWNER_ALERTS kernel port so billing (provider and route changes), users (role changes) and auth (MFA reset) can call OwnerAlerts.security in their transactions.",
+   "Carried over: register the 'economy' and 'account' message namespaces in the staff namespaces.",
+   "Carried over, UI kit: the DataTable row button is 172x24 in the walk and needs 44 px. SearchBar filter and Select dense are 36 px."
+  ],
+  "notDone": [
+   "The browser walk after the fixes (plans sale section, coin pack sale states, Until a date field, ad network dialog, payment provider and route dialogs, integrations labels) at 390x844 and 1440x900 was not repeated. C: had 3.6 to 4.8 GB free, below the 10 GB floor, and a fresh API build, walk database and Next dev cache would need more. The screens are covered by the 47 vitest tests; the walk from before the fixes is in scratchpad/w25/shots.",
+   "Finding 9, owner alerts for ad network and placement changes: the ads module is not owned (change request).",
+   "Finding 5 is complete only once the kernel change request lands. Until then the nightly audit.verify-chain job still only raises the metrics alarm. The record, the owner mails and the A31 status come only from a person's check.",
+   "Finding 2, store SKU editor: not built (U-01 is unbound; see openIssues)."
+  ],
+  "openIssues": [
+   "Finding 2 rejected in part. admin.setProductStoreSkus is deliberately unbound (UNBOUND_ROUTES['U-01'] in packages/contracts/src/route-plan.ts; store purchases are deferred in IMPLEMENTATION_PLAN section 8), and the backend has no handler. An editor would call a route that does not exist, and mapping store SKUs without store purchases would suggest the apps can sell when they cannot. Instead the UI explains every blocker (BR-413) and the store route warning tells the owner to keep App Store and Google Play routes off to sell on the web.",
+   "Disk: C: is at 99 percent (4.8 GB free), below the 10 GB floor of the night rules. Nothing of mine is left there: no walk database (checked on 54329), and the scratch API build was deleted. apps/web/.next (1.4 GB, dated 17 December, with w15b2/w15b3 folders) is not mine and I left it.",
+   "integration_* labels in economy.json for stripe, the stores, streaming and others stay. They label every key of the contract's ADMIN_INTEGRATIONS, and the catalog will offer them again with their adapters.",
+   "Carried over: the seeded plans have no translated names, so rows show the plan code until the owner names them.",
+   "Carried over: the toast queue can show the reauth toast after the change toast (seen in the walk). The cause is in the shared Toast, not in W2-5.",
+   "The ad network dialog's type-to-confirm still asks for the raw network code (for example APPLIXIR_WEB) on purpose: it must be typed exactly and matches the server value."
+  ]
+ }
+}
