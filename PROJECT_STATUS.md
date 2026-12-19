@@ -6,8 +6,7 @@ _Last updated: 2026-12-20 (integrator of wave 2)._
 
 **Wave 2, money (P2), is integrated on branch `wave2-integration` (not pushed yet).** Wallet, rewarded ads with the 15-a-day limit, billing and plans, owner control, web money screens and the Android ad flow work together; every suite is green (backend 868, web 453, mobile 232). What is left is the real-API money walk and the emulator run (K-021). Details: docs/DEVELOPMENT_LOG.md, 2026-12-19/20.
 
-Earlier: 
-**Wave 1, the viewer journey (P1), is integrated.** In real Chrome against the built API and a seeded database a stranger finds a photoreal demo title, watches it from the protected HLS stream, sees why a locked episode is locked, registers, keeps what he watched and continues on a second device. Short version: [docs/PROGRESS.md](docs/PROGRESS.md); every check: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md); screens: `docs/progress/wave-1/`. Next: the leftovers of the integrator, then wave 2 (money). The plan is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+Earlier: **Wave 1, the viewer journey (P1), is integrated.** In real Chrome against the built API and a seeded database a stranger finds a photoreal demo title, watches it from the protected HLS stream, sees why a locked episode is locked, registers, keeps what he watched and continues on a second device. Short version: [docs/PROGRESS.md](docs/PROGRESS.md); every check: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md); screens: `docs/progress/wave-1/`. Next: the leftovers of the integrator, then wave 2 (money). The plan is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Done
 
