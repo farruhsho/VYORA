@@ -33,7 +33,7 @@ export class RiskService {
    */
   async score(input: { userId: string; deviceId: string | null; signal: RiskSignal }): Promise<RiskScore> {
     const { signal } = input;
-    const known = input.deviceId === null ? null : await this.deviceRisk(input.deviceId);
+    const known = input.deviceId === null ? null : await this.devices.byId(input.deviceId);
     const deviceScore = known?.riskScore ?? 0;
     const points: RiskPoints = {
       deviceScore,
@@ -41,7 +41,10 @@ export class RiskService {
       datacenterIp: signal.isDatacenterIp ? POINTS.datacenterIp : 0,
       capStreak: signal.capHitStreakDays >= CAP_STREAK_DAYS ? POINTS.capStreak : 0,
     };
-    const score = Math.min(MAX_SCORE, deviceScore + points.manyAccounts + points.datacenterIp + points.capStreak);
+    const score = Math.min(
+      MAX_SCORE,
+      deviceScore + points.manyAccounts + points.datacenterIp + points.capStreak,
+    );
     const now = this.clock.now();
     const blockedUntil = known?.rewardsBlockedUntil ?? null;
     const isBlocked = blockedUntil !== null && blockedUntil > now;
@@ -88,17 +91,6 @@ export class RiskService {
     }
     await tx.riskFlag.create({
       data: { ...where, score: flag.score ?? null, signals: flag.signals },
-    });
-  }
-
-  /**
-   * The stored risk of a device by its id. `auth` offers this read only for the device of the request (change request
-   * of W2-2: `DevicesService.byId`); until then it is read here, and never written.
-   */
-  private deviceRisk(deviceId: string) {
-    return this.prisma.device.findUnique({
-      where: { id: deviceId },
-      select: { id: true, riskScore: true, rewardsBlockedUntil: true },
     });
   }
 }

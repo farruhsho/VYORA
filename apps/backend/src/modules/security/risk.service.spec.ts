@@ -12,6 +12,8 @@ function setup(over: { riskScore?: number; rewardsBlockedUntil?: Date | null } =
   const blocks: { deviceId: string; score: number; until: Date | null }[] = [];
   const flags: unknown[] = [];
   const devices = {
+    // Only by the id of the attempt: there is no read of the device of the request any more.
+    byId: (id: string) => Promise.resolve(id === stored.id ? { ...stored, ageGateBlockedUntil: null } : null),
     setRisk: (_tx: Tx, deviceId: string, score: number, until: Date | null) => {
       blocks.push({ deviceId, score, until });
       stored.riskScore = score;
@@ -27,10 +29,6 @@ function setup(over: { riskScore?: number; rewardsBlockedUntil?: Date | null } =
   } as unknown as Tx;
   const prisma = {
     inTransaction: <T>(fn: (db: Tx) => Promise<T>) => fn(tx),
-    // Only by the id of the attempt: there is no read of the device of the request any more.
-    device: {
-      findUnique: ({ where }: { where: { id: string } }) => Promise.resolve(where.id === stored.id ? { ...stored } : null),
-    },
   } as unknown as PrismaService;
   return { risk: new RiskService(prisma, devices, clock), blocks, flags };
 }

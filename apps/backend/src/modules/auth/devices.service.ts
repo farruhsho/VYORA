@@ -25,6 +25,11 @@ export class DevicesService {
     });
   }
 
+  /** A stored device by its id, without touching it; null when it does not exist. */
+  byId(deviceId: string): Promise<DeviceView | null> {
+    return this.prisma.device.findUnique({ where: { id: deviceId }, select: VIEW });
+  }
+
   /** The device of the current request, or null when the client sent no install id. */
   async current(): Promise<DeviceView | null> {
     const { installIdHash, platform, appVersion } = this.context.get();
