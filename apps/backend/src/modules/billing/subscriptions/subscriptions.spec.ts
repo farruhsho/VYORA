@@ -27,7 +27,12 @@ beforeAll(async () => {
   app.clock.set(new Date(Math.floor(Date.now() / 1000) * 1000));
   bank.clock = () => app.clock.now();
   await app.prisma.fxRate.create({
-    data: { rateDate: addMs(app.clock.now(), -2 * DAY), currency: 'KGS', usdPerUnit: '0.0115', source: 'test' },
+    data: {
+      rateDate: addMs(app.clock.now(), -2 * DAY),
+      currency: 'KGS',
+      usdPerUnit: '0.0115',
+      source: 'test',
+    },
   });
   await connectFakeBank(app);
 });
@@ -35,10 +40,16 @@ afterAll(() => app.close());
 
 const buyer = () => app.make.signedIn({ platform: 'WEB', countryCode: 'KG' });
 /** The same person signed in at the instant the clock shows: a token of an earlier period has expired by then. */
-const now = async (person: SignedIn) => (await app.make.signIn(person.user, { platform: 'WEB', countryCode: 'KG' })).client;
+const now = async (person: SignedIn) =>
+  (await app.make.signIn(person.user, { platform: 'WEB', countryCode: 'KG' })).client;
 
 /** An active plan with its product and a som price for Kyrgyzstan. */
-async function plan(tier: PlanTier, period: PlanPeriod, amountMinor: number, periodDays: number | null = null) {
+async function plan(
+  tier: PlanTier,
+  period: PlanPeriod,
+  amountMinor: number,
+  periodDays: number | null = null,
+) {
   const created = await app.prisma.subscriptionPlan.create({
     data: {
       code: `${tier}_${period}_${randomInt(1_000_000)}`.toLowerCase(),
@@ -62,7 +73,15 @@ async function plan(tier: PlanTier, period: PlanPeriod, amountMinor: number, per
       planId: created.id,
       isActive: true,
       pricePoints: {
-        create: [{ store: 'GATEWAY', countryCode: 'KG', currency: 'KGS', amountMinor, effectiveFrom: addMs(app.clock.now(), -MINUTE) }],
+        create: [
+          {
+            store: 'GATEWAY',
+            countryCode: 'KG',
+            currency: 'KGS',
+            amountMinor,
+            effectiveFrom: addMs(app.clock.now(), -MINUTE),
+          },
+        ],
       },
     },
   });
@@ -78,11 +97,19 @@ async function pay(checkoutId: string): Promise<void> {
   });
   expect(reply.status).toBe(200);
   await app.jobs.drain(['webhooks.process']);
-  expect((await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: checkoutId } })).status).toBe('COMPLETED');
+  expect((await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: checkoutId } })).status).toBe(
+    'COMPLETED',
+  );
 }
 
-async function subscribe(person: SignedIn, planId: string, extra: { planChangeQuotedAt?: string } = {}): Promise<Subscription> {
-  const page = await (await now(person)).call(shop.createSubscriptionCheckout, {
+async function subscribe(
+  person: SignedIn,
+  planId: string,
+  extra: { planChangeQuotedAt?: string } = {},
+): Promise<Subscription> {
+  const page = await (
+    await now(person)
+  ).call(shop.createSubscriptionCheckout, {
     body: { planId, renewalTermsVersion: RENEWAL_TERMS_VERSION, ...extra },
   });
   await pay(page.id);
@@ -117,22 +144,63 @@ async function refundAsFinance(paymentId: string) {
   const preview = await staff.client.call(routes.finance.getRefundPreview, { params: { paymentId } });
   await staff.client.call(routes.finance.refundPayment, {
     params: { paymentId },
-    body: { previewToken: preview.previewToken!, reasonCode: 'SUPPORT_COMPENSATION', reasonText: 'The buyer asked for his money back' },
+    body: {
+      previewToken: preview.previewToken!,
+      reasonCode: 'SUPPORT_COMPENSATION',
+      reasonText: 'The buyer asked for his money back',
+    },
   });
   return preview;
 }
 
 describe('buying a web plan (BR-611, BR-626)', () => {
+  it('sells a pass that does not renew without terms of renewal, and keeps no card for it', async () => {
+    const pass = await plan('PREMIUM', 'MONTHLY', 59_900);
+    await app.prisma.subscriptionPlan.update({ where: { id: pass.id }, data: { isAutoRenewing: false } });
+    const person = await buyer();
+    const page = await (
+      await now(person)
+    ).call(shop.createSubscriptionCheckout, { body: { planId: pass.id } });
+    const order = await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: page.id } });
+    expect(order).toMatchObject({ recurringConsentVersion: null, renewalAmountMinor: null });
+    await pay(page.id);
+    const subscription = await app.prisma.subscription.findFirstOrThrow({
+      where: { userId: person.user.id, planId: pass.id },
+    });
+    expect(subscription).toMatchObject({ status: 'ACTIVE', autoRenew: false, savedPaymentMethodId: null });
+    expect(await hasAccess(person)).toBe(true);
+  });
+
+  it('still asks for the terms of renewal of a plan that renews', async () => {
+    const monthly = await plan('PREMIUM', 'MONTHLY', 59_900);
+    const person = await buyer();
+    const refused = await (
+      await now(person)
+    ).fail(shop.createSubscriptionCheckout, { body: { planId: monthly.id } });
+    expect(refused.code).toBe('RENEWAL_CONSENT_REQUIRED');
+  });
+
   it('[B6-22] needs the accepted renewal terms, starts the plan and keeps the card sealed', async () => {
     const premium = await plan('PREMIUM', 'MONTHLY', 49_900);
     const person = await buyer();
-    const refused = await person.client.fail(shop.createSubscriptionCheckout, { body: { planId: premium.id } });
+    const refused = await person.client.fail(shop.createSubscriptionCheckout, {
+      body: { planId: premium.id },
+    });
     expect(refused.code).toBe('RENEWAL_CONSENT_REQUIRED');
     const subscription = await subscribe(person, premium.id);
-    expect(subscription).toMatchObject({ status: 'ACTIVE', autoRenew: true, renewalAmountMinor: 49_900, renewalCurrency: 'KGS' });
+    expect(subscription).toMatchObject({
+      status: 'ACTIVE',
+      autoRenew: true,
+      renewalAmountMinor: 49_900,
+      renewalCurrency: 'KGS',
+    });
     expect(subscription.nextChargeAt).toEqual(subscription.currentPeriodEnd);
-    expect(subscription.currentPeriodEnd.getTime() - subscription.currentPeriodStart.getTime()).toBe(30 * DAY);
-    const method = await app.prisma.savedPaymentMethod.findUniqueOrThrow({ where: { id: subscription.savedPaymentMethodId! } });
+    expect(subscription.currentPeriodEnd.getTime() - subscription.currentPeriodStart.getTime()).toBe(
+      30 * DAY,
+    );
+    const method = await app.prisma.savedPaymentMethod.findUniqueOrThrow({
+      where: { id: subscription.savedPaymentMethodId! },
+    });
     expect(Buffer.from(method.tokenCiphertext).toString('utf8')).not.toContain('tok_');
     const overview = await person.client.call(shop.getEntitlements);
     expect(overview).toMatchObject({ isActive: true, tier: 'PREMIUM' });
@@ -161,14 +229,18 @@ describe('buying a web plan (BR-611, BR-626)', () => {
     const body = { planId: premium.id, renewalTermsVersion: RENEWAL_TERMS_VERSION };
     bank.isDown = true;
     try {
-      expect((await (await now(person)).fail(shop.createSubscriptionCheckout, { body })).code).toBe('SERVICE_UNAVAILABLE');
+      expect((await (await now(person)).fail(shop.createSubscriptionCheckout, { body })).code).toBe(
+        'SERVICE_UNAVAILABLE',
+      );
     } finally {
       bank.isDown = false;
     }
     const [unsent] = await app.prisma.checkoutSession.findMany({ where: { userId: person.user.id } });
     // The page of that order never reached the buyer, so a retry with another key replaces it.
     const first = await (await now(person)).call(shop.createSubscriptionCheckout, { body });
-    expect(await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: unsent!.id } })).toMatchObject({ status: 'CANCELLED' });
+    expect(await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: unsent!.id } })).toMatchObject({
+      status: 'CANCELLED',
+    });
     expect((await (await now(person)).fail(shop.createSubscriptionCheckout, { body })).code).toBe('CONFLICT');
 
     // Past its time on our side, the first page may still be paid at the bank while a second one is open.
@@ -179,10 +251,15 @@ describe('buying a web plan (BR-611, BR-626)', () => {
     const plans = await app.prisma.subscription.findMany({ where: { userId: person.user.id } });
     expect(plans).toEqual([expect.objectContaining({ status: 'ACTIVE', autoRenew: true })]);
     const extra = await app.prisma.payment.findUniqueOrThrow({
-      where: { id: (await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: second.id } })).paymentId! },
+      where: {
+        id: (await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: second.id } })).paymentId!,
+      },
     });
     expect(extra).toMatchObject({ status: 'COMPLETED', subscriptionId: null });
-    expect(await app.prisma.reconciliationItem.findFirst({ where: { entityId: extra.id } })).toMatchObject({ issue: 'STATUS_MISMATCH', status: 'OPEN' });
+    expect(await app.prisma.reconciliationItem.findFirst({ where: { entityId: extra.id } })).toMatchObject({
+      issue: 'STATUS_MISMATCH',
+      status: 'OPEN',
+    });
     expect(await app.prisma.savedPaymentMethod.count({ where: { userId: person.user.id } })).toBe(1);
   });
 });
@@ -215,41 +292,93 @@ describe('the catalogue of the owner (BR-600, BR-601)', () => {
     const unknown = await owner.client.fail(admin.createPlan, { body: standard('xx') });
     expect(unknown).toMatchObject({ code: 'LANGUAGE_NOT_SUPPORTED', details: { languageCode: 'xx' } });
     const created = await owner.client.call(admin.createPlan, { body: standard('en-US') });
-    const product = await owner.client.call(admin.createProduct, { body: { type: 'SUBSCRIPTION', sku: created.code, planId: created.id } });
+    const product = await owner.client.call(admin.createProduct, {
+      body: { type: 'SUBSCRIPTION', sku: created.code, planId: created.id },
+    });
     const price = await owner.client.call(admin.createProductPrice, {
       params: { productId: product.id },
       body: { store: 'GATEWAY', countryCode: 'KG', amountMinor: 29_900, currency: 'KGS', taxInclusive: true },
     });
-    await owner.client.call(admin.updateProduct, { params: { productId: product.id }, body: { isActive: true } });
+    await owner.client.call(admin.updateProduct, {
+      params: { productId: product.id },
+      body: { isActive: true },
+    });
     await owner.client.call(admin.updatePlan, { params: { planId: created.id }, body: { isActive: true } });
     const person = await buyer();
     const offered = (await person.client.call(shop.listPlans)).items.find((item) => item.id === created.id);
     expect(offered?.offer).toMatchObject({ price: { amountMinor: 29_900, currency: 'KGS' } });
-    expect(await subscribe(person, created.id)).toMatchObject({ status: 'ACTIVE', renewalAmountMinor: 29_900 });
-    for (const action of ['billing.plan.create', 'billing.product.create', 'billing.price.create', 'billing.plan.update']) {
+    expect(await subscribe(person, created.id)).toMatchObject({
+      status: 'ACTIVE',
+      renewalAmountMinor: 29_900,
+    });
+    for (const action of [
+      'billing.plan.create',
+      'billing.product.create',
+      'billing.price.create',
+      'billing.plan.update',
+    ]) {
       expect(await app.prisma.auditLog.count({ where: { action, actorUserId: owner.user.id } })).toBe(1);
     }
 
     const everybodyElse = await app.make.staff(...ROLE_KEYS.filter((role) => role !== 'owner'));
     const provider = await app.prisma.paymentProvider.findUniqueOrThrow({ where: { key: PROVIDER_KEY } });
     const refusals = [
-      await everybodyElse.client.fail(admin.createProduct, { body: { type: 'COIN_PACK', sku: `coins_${randomInt(1_000_000)}`, coins: 10 } }),
-      await everybodyElse.client.fail(admin.updateProduct, { params: { productId: product.id }, body: { isActive: false } }),
+      await everybodyElse.client.fail(admin.createProduct, {
+        body: { type: 'COIN_PACK', sku: `coins_${randomInt(1_000_000)}`, coins: 10 },
+      }),
+      await everybodyElse.client.fail(admin.updateProduct, {
+        params: { productId: product.id },
+        body: { isActive: false },
+      }),
       await everybodyElse.client.fail(admin.createProductPrice, {
         params: { productId: product.id },
         body: { store: 'GATEWAY', countryCode: 'KG', amountMinor: 100, currency: 'KGS', taxInclusive: true },
       }),
-      await everybodyElse.client.fail(admin.endProductPrice, { params: { productId: product.id, priceId: price.id } }),
-      await everybodyElse.client.fail(admin.createPlan, {
-        body: { code: `basic_${randomInt(1_000_000)}`, tier: 'BASIC', period: 'MONTHLY', periodDays: null, isAutoRenewing: true, trialDays: 0, graceDays: 7, benefits: { contentAccess: 'STANDARD', adExperience: 'AD_FREE', earlyAccess: false, maxQualityHeight: 720, maxStreams: 1, maxDevices: 2, downloadsAllowed: false, monthlyBonusCoins: 0 }, isActive: false, sortOrder: 1, translations: [{ languageCode: 'en-US', name: 'Basic', description: null, extraBenefits: [] }] },
+      await everybodyElse.client.fail(admin.endProductPrice, {
+        params: { productId: product.id, priceId: price.id },
       }),
-      await everybodyElse.client.fail(admin.updatePlan, { params: { planId: created.id }, body: { isActive: false } }),
-      await everybodyElse.client.fail(admin.updatePaymentProvider, { params: { paymentProviderId: provider.id }, body: { status: 'DISABLED' } }),
-      await everybodyElse.client.fail(admin.setPaymentRoutes, { params: { paymentProviderId: provider.id }, body: { routes: [] } }),
+      await everybodyElse.client.fail(admin.createPlan, {
+        body: {
+          code: `basic_${randomInt(1_000_000)}`,
+          tier: 'BASIC',
+          period: 'MONTHLY',
+          periodDays: null,
+          isAutoRenewing: true,
+          trialDays: 0,
+          graceDays: 7,
+          benefits: {
+            contentAccess: 'STANDARD',
+            adExperience: 'AD_FREE',
+            earlyAccess: false,
+            maxQualityHeight: 720,
+            maxStreams: 1,
+            maxDevices: 2,
+            downloadsAllowed: false,
+            monthlyBonusCoins: 0,
+          },
+          isActive: false,
+          sortOrder: 1,
+          translations: [{ languageCode: 'en-US', name: 'Basic', description: null, extraBenefits: [] }],
+        },
+      }),
+      await everybodyElse.client.fail(admin.updatePlan, {
+        params: { planId: created.id },
+        body: { isActive: false },
+      }),
+      await everybodyElse.client.fail(admin.updatePaymentProvider, {
+        params: { paymentProviderId: provider.id },
+        body: { status: 'DISABLED' },
+      }),
+      await everybodyElse.client.fail(admin.setPaymentRoutes, {
+        params: { paymentProviderId: provider.id },
+        body: { routes: [] },
+      }),
     ];
     expect(refusals.map((error) => error.code)).toEqual(Array(8).fill('FORBIDDEN'));
     expect(await app.prisma.pricePoint.count({ where: { productId: product.id } })).toBe(1);
-    expect((await app.prisma.paymentProvider.findUniqueOrThrow({ where: { id: provider.id } })).status).toBe('ACTIVE');
+    expect((await app.prisma.paymentProvider.findUniqueOrThrow({ where: { id: provider.id } })).status).toBe(
+      'ACTIVE',
+    );
   });
 });
 
@@ -258,16 +387,30 @@ describe('renewals (BR-623, BR-626)', () => {
     const premium = await plan('PREMIUM', 'MONTHLY', 49_900);
     const person = await buyer();
     const subscription = await subscribe(person, premium.id);
-    await app.prisma.pricePoint.updateMany({ where: { productId: premium.productId }, data: { effectiveTo: app.clock.now() } });
+    await app.prisma.pricePoint.updateMany({
+      where: { productId: premium.productId },
+      data: { effectiveTo: app.clock.now() },
+    });
     await app.prisma.pricePoint.create({
-      data: { productId: premium.productId, store: 'GATEWAY', countryCode: 'KG', currency: 'KGS', amountMinor: 59_900, effectiveFrom: app.clock.now() },
+      data: {
+        productId: premium.productId,
+        store: 'GATEWAY',
+        countryCode: 'KG',
+        currency: 'KGS',
+        amountMinor: 59_900,
+        effectiveFrom: app.clock.now(),
+      },
     });
     await renewAt(subscription.nextChargeAt!);
     const [order] = await renewalOrders(subscription);
     expect(order).toMatchObject({ amountMinor: 49_900, status: 'COMPLETED' });
     expect(bank.orders.get(order!.merchantReference)?.amountMinor).toBe(49_900);
     const renewed = await reload(subscription);
-    expect(renewed).toMatchObject({ status: 'ACTIVE', chargeAttempts: 0, currentPeriodStart: subscription.currentPeriodEnd });
+    expect(renewed).toMatchObject({
+      status: 'ACTIVE',
+      chargeAttempts: 0,
+      currentPeriodStart: subscription.currentPeriodEnd,
+    });
     expect(renewed.currentPeriodEnd).toEqual(addMs(subscription.currentPeriodEnd, 30 * DAY));
     expect(await app.prisma.payment.count({ where: { subscriptionId: subscription.id } })).toBe(2);
     // Without the accepted price the database refuses a renewing gateway plan.
@@ -288,15 +431,30 @@ describe('renewals (BR-623, BR-626)', () => {
       bank.chargeMode = 'ok';
     }
     const grace = await reload(subscription);
-    expect(grace).toMatchObject({ status: 'IN_GRACE', chargeAttempts: 1, graceUntil: addMs(end, 7 * DAY), nextChargeAt: addMs(end, DAY) });
+    expect(grace).toMatchObject({
+      status: 'IN_GRACE',
+      chargeAttempts: 1,
+      graceUntil: addMs(end, 7 * DAY),
+      nextChargeAt: addMs(end, DAY),
+    });
     expect(await hasAccess(person)).toBe(true);
     const mail = await app.mail(person.user.email!);
     expect(mail?.subject).toMatch(/could not be renewed/);
-    expect(mail?.text).toContain(`We will try again on ${iso(addMs(end, DAY)).slice(0, 10)} ${iso(addMs(end, DAY)).slice(11, 16)} UTC`);
+    expect(mail?.text).toContain(
+      `We will try again on ${iso(addMs(end, DAY)).slice(0, 10)} ${iso(addMs(end, DAY)).slice(11, 16)} UTC`,
+    );
     await renewAt(addMs(end, DAY));
     const back = await reload(subscription);
-    expect(back).toMatchObject({ status: 'ACTIVE', chargeAttempts: 0, graceUntil: null, currentPeriodStart: end });
-    const events = await app.prisma.entitlementEvent.findMany({ where: { entitlement: { subscriptionId: subscription.id } }, orderBy: { occurredAt: 'asc' } });
+    expect(back).toMatchObject({
+      status: 'ACTIVE',
+      chargeAttempts: 0,
+      graceUntil: null,
+      currentPeriodStart: end,
+    });
+    const events = await app.prisma.entitlementEvent.findMany({
+      where: { entitlement: { subscriptionId: subscription.id } },
+      orderBy: { occurredAt: 'asc' },
+    });
     expect(events.map((event) => event.event)).toEqual(['PURCHASED', 'RENEWAL_FAILED_GRACE', 'RECOVERED']);
   });
 
@@ -324,7 +482,8 @@ describe('renewals (BR-623, BR-626)', () => {
     const lapsed = await subscribe(other, premium.id);
     bank.chargeMode = 'decline';
     try {
-      for (const day of [0, 1, 3, 6, 7, 14, 21, 28, 30]) await renewAt(addMs(lapsed.currentPeriodEnd, day * DAY));
+      for (const day of [0, 1, 3, 6, 7, 14, 21, 28, 30])
+        await renewAt(addMs(lapsed.currentPeriodEnd, day * DAY));
     } finally {
       bank.chargeMode = 'ok';
     }
@@ -361,7 +520,10 @@ describe('renewals (BR-623, BR-626)', () => {
     expect((await reload(subscription)).currentPeriodStart).toEqual(subscription.currentPeriodStart);
     // A minute later `billing.sync` asks the bank for the order and finds the charge.
     const [pending] = await renewalOrders(subscription);
-    expect(await app.jobs.waiting('billing.sync')).toContainEqual({ store: PROVIDER_KEY, transactionId: pending!.merchantReference });
+    expect(await app.jobs.waiting('billing.sync')).toContainEqual({
+      store: PROVIDER_KEY,
+      transactionId: pending!.merchantReference,
+    });
     app.clock.set(addMs(subscription.nextChargeAt!, 2 * MINUTE));
     await app.jobs.drain(['billing.sync']);
     expect((await reload(subscription)).currentPeriodStart).toEqual(subscription.currentPeriodEnd);
@@ -370,7 +532,10 @@ describe('renewals (BR-623, BR-626)', () => {
     const orders = await renewalOrders(subscription);
     expect(orders).toHaveLength(1);
     expect(bank.chargesByOrder.get(orders[0]!.merchantReference)).toBe(1);
-    expect(await reload(subscription)).toMatchObject({ status: 'ACTIVE', currentPeriodStart: subscription.currentPeriodEnd });
+    expect(await reload(subscription)).toMatchObject({
+      status: 'ACTIVE',
+      currentPeriodStart: subscription.currentPeriodEnd,
+    });
     expect(await app.prisma.payment.count({ where: { subscriptionId: subscription.id } })).toBe(2);
   });
 });
@@ -380,9 +545,18 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     const premium = await plan('PREMIUM', 'MONTHLY', 49_900);
     const person = await buyer();
     const subscription = await subscribe(person, premium.id);
-    const overview = await person.client.call(shop.cancelSubscription, { params: { subscriptionId: subscription.id } });
-    expect(overview.items[0]).toMatchObject({ autoRenew: false, accessUntil: iso(subscription.currentPeriodEnd) });
-    expect(await reload(subscription)).toMatchObject({ status: 'ACTIVE', autoRenew: false, nextChargeAt: null });
+    const overview = await person.client.call(shop.cancelSubscription, {
+      params: { subscriptionId: subscription.id },
+    });
+    expect(overview.items[0]).toMatchObject({
+      autoRenew: false,
+      accessUntil: iso(subscription.currentPeriodEnd),
+    });
+    expect(await reload(subscription)).toMatchObject({
+      status: 'ACTIVE',
+      autoRenew: false,
+      nextChargeAt: null,
+    });
     app.clock.set(addMs(subscription.currentPeriodEnd, -MINUTE));
     expect(await hasAccess(person)).toBe(true);
     await renewAt(addMs(subscription.currentPeriodEnd, MINUTE));
@@ -399,7 +573,10 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     const subscription = await subscribe(person, premium.id);
     await person.client.call(shop.cancelSubscription, { params: { subscriptionId: subscription.id } });
     await person.client.call(shop.resumeSubscription, { params: { subscriptionId: subscription.id } });
-    expect(await reload(subscription)).toMatchObject({ autoRenew: true, nextChargeAt: subscription.currentPeriodEnd });
+    expect(await reload(subscription)).toMatchObject({
+      autoRenew: true,
+      nextChargeAt: subscription.currentPeriodEnd,
+    });
   });
 
   it('[B6-23] TV-51: an upgrade counts the rest of the old period by value', async () => {
@@ -422,14 +599,23 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     });
     app.clock.advance(11 * MINUTE);
     const stale = await client.fail(shop.createSubscriptionCheckout, {
-      body: { planId: premium.id, renewalTermsVersion: RENEWAL_TERMS_VERSION, planChangeQuotedAt: preview.quotedAt },
+      body: {
+        planId: premium.id,
+        renewalTermsVersion: RENEWAL_TERMS_VERSION,
+        planChangeQuotedAt: preview.quotedAt,
+      },
     });
     expect(stale.code).toBe('CONFLICT');
     app.clock.advance(-11 * MINUTE);
     const upgraded = await subscribe(person, premium.id, { planChangeQuotedAt: preview.quotedAt });
     expect(upgraded.currentPeriodEnd).toEqual(addMs(app.clock.now(), 67 * DAY));
     expect(upgraded.nextChargeAt).toEqual(upgraded.currentPeriodEnd);
-    expect(await reload(old)).toMatchObject({ status: 'SUPERSEDED', supersededById: upgraded.id, autoRenew: false, nextChargeAt: null });
+    expect(await reload(old)).toMatchObject({
+      status: 'SUPERSEDED',
+      supersededById: upgraded.id,
+      autoRenew: false,
+      nextChargeAt: null,
+    });
     expect((await client.call(shop.getEntitlements)).tier).toBe('PREMIUM');
   });
 
@@ -442,19 +628,35 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
       params: { subscriptionId: subscription.id },
       query: { planId: basic.id },
     });
-    expect(preview).toMatchObject({ starts: 'PERIOD_END', dueNow: { amountMinor: 0 }, renewalPrice: { amountMinor: 19_900 } });
+    expect(preview).toMatchObject({
+      starts: 'PERIOD_END',
+      dueNow: { amountMinor: 0 },
+      renewalPrice: { amountMinor: 19_900 },
+    });
     const late = await person.client.fail(shop.changePlan, {
       params: { subscriptionId: subscription.id },
-      body: { planId: basic.id, quotedAt: iso(addMs(app.clock.now(), -11 * MINUTE)), renewalTermsVersion: RENEWAL_TERMS_VERSION },
+      body: {
+        planId: basic.id,
+        quotedAt: iso(addMs(app.clock.now(), -11 * MINUTE)),
+        renewalTermsVersion: RENEWAL_TERMS_VERSION,
+      },
     });
     expect(late.code).toBe('CONFLICT');
     await person.client.call(shop.changePlan, {
       params: { subscriptionId: subscription.id },
       body: { planId: basic.id, quotedAt: preview.quotedAt, renewalTermsVersion: RENEWAL_TERMS_VERSION },
     });
-    expect(await reload(subscription)).toMatchObject({ planId: premium.id, nextPlanId: basic.id, renewalAmountMinor: 19_900 });
+    expect(await reload(subscription)).toMatchObject({
+      planId: premium.id,
+      nextPlanId: basic.id,
+      renewalAmountMinor: 19_900,
+    });
     await renewAt(subscription.nextChargeAt!);
-    expect(await reload(subscription)).toMatchObject({ planId: basic.id, nextPlanId: null, status: 'ACTIVE' });
+    expect(await reload(subscription)).toMatchObject({
+      planId: basic.id,
+      nextPlanId: null,
+      status: 'ACTIVE',
+    });
     const [order] = await renewalOrders(subscription);
     expect(order?.amountMinor).toBe(19_900);
   });
@@ -465,18 +667,30 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     const person = await buyer();
     const subscription = await subscribe(person, premium.id);
     const client = await now(person);
-    const preview = await client.call(shop.previewPlanChange, { params: { subscriptionId: subscription.id }, query: { planId: basic.id } });
+    const preview = await client.call(shop.previewPlanChange, {
+      params: { subscriptionId: subscription.id },
+      query: { planId: basic.id },
+    });
     await client.call(shop.changePlan, {
       params: { subscriptionId: subscription.id },
       body: { planId: basic.id, quotedAt: preview.quotedAt, renewalTermsVersion: RENEWAL_TERMS_VERSION },
     });
     await client.call(shop.cancelSubscription, { params: { subscriptionId: subscription.id } });
-    expect(await reload(subscription)).toMatchObject({ autoRenew: false, nextPlanId: null, renewalAmountMinor: 49_900, renewalCurrency: 'KGS' });
+    expect(await reload(subscription)).toMatchObject({
+      autoRenew: false,
+      nextPlanId: null,
+      renewalAmountMinor: 49_900,
+      renewalCurrency: 'KGS',
+    });
     await client.call(shop.resumeSubscription, { params: { subscriptionId: subscription.id } });
     await renewAt(subscription.nextChargeAt!);
     const [order] = await renewalOrders(subscription);
     expect(order).toMatchObject({ amountMinor: 49_900, status: 'COMPLETED' });
-    expect(await reload(subscription)).toMatchObject({ planId: premium.id, status: 'ACTIVE', renewalAmountMinor: 49_900 });
+    expect(await reload(subscription)).toMatchObject({
+      planId: premium.id,
+      status: 'ACTIVE',
+      renewalAmountMinor: 49_900,
+    });
   });
 
   it('[B6-23] BR-613: a refund of the old payment takes the extra days of the upgrade back, and a failed one returns them', async () => {
@@ -485,7 +699,9 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     const person = await buyer();
     const old = await subscribe(person, basic.id);
     app.clock.set(addMs(old.currentPeriodStart, 65 * DAY));
-    const quote = await (await now(person)).call(shop.previewPlanChange, { params: { subscriptionId: old.id }, query: { planId: premium.id } });
+    const quote = await (
+      await now(person)
+    ).call(shop.previewPlanChange, { params: { subscriptionId: old.id }, query: { planId: premium.id } });
     const upgraded = await subscribe(person, premium.id, { planChangeQuotedAt: quote.quotedAt });
     const start = upgraded.currentPeriodStart;
     expect(upgraded).toMatchObject({ currentPeriodEnd: addMs(start, 67 * DAY), periodValueMinor: 335_000 });
@@ -506,21 +722,38 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     } finally {
       bank.refundMode = 'ok';
     }
-    expect(await app.prisma.refund.findFirstOrThrow({ where: { paymentId: oldPayment.id } })).toMatchObject({ status: 'FAILED' });
-    expect(await reload(upgraded)).toMatchObject({ currentPeriodEnd: addMs(start, 67 * DAY), nextChargeAt: addMs(start, 67 * DAY), periodValueMinor: 335_000 });
+    expect(await app.prisma.refund.findFirstOrThrow({ where: { paymentId: oldPayment.id } })).toMatchObject({
+      status: 'FAILED',
+    });
+    expect(await reload(upgraded)).toMatchObject({
+      currentPeriodEnd: addMs(start, 67 * DAY),
+      nextChargeAt: addMs(start, 67 * DAY),
+      periodValueMinor: 335_000,
+    });
 
     // After the 7 paid days only extra days are left: the refund ends premium at once.
     app.clock.set(addMs(start, 10 * DAY));
     expect((await refundAsFinance(oldPayment.id)).endsPremium).toBe(true);
-    expect(await reload(upgraded)).toMatchObject({ status: 'ACTIVE', currentPeriodEnd: app.clock.now(), nextChargeAt: app.clock.now() });
+    expect(await reload(upgraded)).toMatchObject({
+      status: 'ACTIVE',
+      currentPeriodEnd: app.clock.now(),
+      nextChargeAt: app.clock.now(),
+    });
     expect(await hasAccess(person)).toBe(false);
     await app.jobs.drain(['billing.refund']);
-    expect(await app.prisma.payment.findUniqueOrThrow({ where: { id: oldPayment.id } })).toMatchObject({ status: 'REFUNDED' });
+    expect(await app.prisma.payment.findUniqueOrThrow({ where: { id: oldPayment.id } })).toMatchObject({
+      status: 'REFUNDED',
+    });
     const events = await app.prisma.entitlementEvent.findMany({
       where: { entitlement: { subscriptionId: upgraded.id } },
       orderBy: [{ occurredAt: 'asc' }, { createdAt: 'asc' }],
     });
-    expect(events.map((event) => event.event)).toEqual(['PLAN_CHANGED', 'REFUNDED', 'REFUND_REVERSED', 'REFUNDED']);
+    expect(events.map((event) => event.event)).toEqual([
+      'PLAN_CHANGED',
+      'REFUNDED',
+      'REFUND_REVERSED',
+      'REFUNDED',
+    ]);
   });
 
   it('[B6-23] BR-613: when the old plan renews while the upgrade page is open, the period it just paid is counted', async () => {
@@ -529,15 +762,25 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     const person = await buyer();
     const old = await subscribe(person, basic.id);
     app.clock.set(addMs(old.currentPeriodEnd, -5 * MINUTE));
-    const quote = await (await now(person)).call(shop.previewPlanChange, { params: { subscriptionId: old.id }, query: { planId: premium.id } });
+    const quote = await (
+      await now(person)
+    ).call(shop.previewPlanChange, { params: { subscriptionId: old.id }, query: { planId: premium.id } });
     expect(quote).toMatchObject({ starts: 'NOW', extraDays: 0 });
-    const page = await (await now(person)).call(shop.createSubscriptionCheckout, {
-      body: { planId: premium.id, renewalTermsVersion: RENEWAL_TERMS_VERSION, planChangeQuotedAt: quote.quotedAt },
+    const page = await (
+      await now(person)
+    ).call(shop.createSubscriptionCheckout, {
+      body: {
+        planId: premium.id,
+        renewalTermsVersion: RENEWAL_TERMS_VERSION,
+        planChangeQuotedAt: quote.quotedAt,
+      },
     });
     await renewAt(old.currentPeriodEnd);
     expect(await reload(old)).toMatchObject({ status: 'ACTIVE', currentPeriodStart: old.currentPeriodEnd });
     await pay(page.id);
-    const upgraded = await app.prisma.subscription.findFirstOrThrow({ where: { userId: person.user.id, planId: premium.id } });
+    const upgraded = await app.prisma.subscription.findFirstOrThrow({
+      where: { userId: person.user.id, planId: premium.id },
+    });
     // 300.00 of 30 unused days buy 15 days of the plan at 600.00.
     expect(upgraded.currentPeriodEnd).toEqual(addMs(upgraded.currentPeriodStart, 45 * DAY));
     expect(await reload(old)).toMatchObject({ status: 'SUPERSEDED', supersededById: upgraded.id });
@@ -549,15 +792,27 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     const subscription = await subscribe(person, premium.id);
     const staff = await app.make.staff('finance');
     const payment = await app.prisma.payment.findFirstOrThrow({ where: { subscriptionId: subscription.id } });
-    const preview = await staff.client.call(routes.finance.getRefundPreview, { params: { paymentId: payment.id } });
+    const preview = await staff.client.call(routes.finance.getRefundPreview, {
+      params: { paymentId: payment.id },
+    });
     expect(preview).toMatchObject({ endsPremium: true, clawback: { total: 0 } });
     await staff.client.call(routes.finance.refundPayment, {
       params: { paymentId: payment.id },
-      body: { previewToken: preview.previewToken!, reasonCode: 'SUPPORT_COMPENSATION', reasonText: 'The buyer asked for his money back' },
+      body: {
+        previewToken: preview.previewToken!,
+        reasonCode: 'SUPPORT_COMPENSATION',
+        reasonText: 'The buyer asked for his money back',
+      },
     });
-    expect(await reload(subscription)).toMatchObject({ status: 'REFUNDED', autoRenew: false, nextChargeAt: null });
+    expect(await reload(subscription)).toMatchObject({
+      status: 'REFUNDED',
+      autoRenew: false,
+      nextChargeAt: null,
+    });
     expect(await hasAccess(person)).toBe(false);
-    const detail = await staff.client.call(routes.finance.getSubscription, { params: { subscriptionId: subscription.id } });
+    const detail = await staff.client.call(routes.finance.getSubscription, {
+      params: { subscriptionId: subscription.id },
+    });
     expect(detail.events.map((event) => event.event)).toEqual(['PURCHASED', 'REFUNDED']);
   });
 });
@@ -572,23 +827,39 @@ describe('personal data (BR-1430, BR-1432)', () => {
     const contributors = app.get(UserDataContributors);
     const files: Record<string, string> = {};
     for (const key of ['billing', 'billing-plans']) {
-      for await (const { path, content } of contributors.get(key)!.export(person.user.id)) files[path] = content.toString();
+      for await (const { path, content } of contributors.get(key)!.export(person.user.id))
+        files[path] = content.toString();
     }
-    const method = await app.prisma.savedPaymentMethod.findUniqueOrThrow({ where: { id: subscription.savedPaymentMethodId! } });
-    expect(JSON.parse(files['billing/payments.json']!)).toMatchObject([{ kind: 'SUBSCRIPTION_INITIAL', grossMinor: 49_900, currency: 'KGS' }]);
+    const method = await app.prisma.savedPaymentMethod.findUniqueOrThrow({
+      where: { id: subscription.savedPaymentMethodId! },
+    });
+    expect(JSON.parse(files['billing/payments.json']!)).toMatchObject([
+      { kind: 'SUBSCRIPTION_INITIAL', grossMinor: 49_900, currency: 'KGS' },
+    ]);
     expect(JSON.parse(files['billing/orders.json']!)).toHaveLength(2);
-    expect(JSON.parse(files['billing/payment-methods.json']!)).toMatchObject([{ kind: method.kind, last4: method.last4 }]);
-    expect(JSON.parse(files['billing/plans.json']!)).toMatchObject([{ id: subscription.id, status: 'ACTIVE', autoRenew: true }]);
+    expect(JSON.parse(files['billing/payment-methods.json']!)).toMatchObject([
+      { kind: method.kind, last4: method.last4 },
+    ]);
+    expect(JSON.parse(files['billing/plans.json']!)).toMatchObject([
+      { id: subscription.id, status: 'ACTIVE', autoRenew: true },
+    ]);
     expect(Object.values(files).join('')).not.toMatch(/token|tok_/i);
 
     await app.prisma.inTransaction(async (tx) => {
       for (const key of ['billing', 'billing-plans']) await contributors.get(key)!.erase(tx, person.user.id);
     });
-    expect(await reload(subscription)).toMatchObject({ status: 'ACTIVE', autoRenew: false, nextChargeAt: null, cancelReason: 'ACCOUNT_DELETED' });
+    expect(await reload(subscription)).toMatchObject({
+      status: 'ACTIVE',
+      autoRenew: false,
+      nextChargeAt: null,
+      cancelReason: 'ACCOUNT_DELETED',
+    });
     const erased = await app.prisma.savedPaymentMethod.findUniqueOrThrow({ where: { id: method.id } });
     expect(erased.revokedAt).not.toBeNull();
     expect(Buffer.from(erased.tokenCiphertext).equals(Buffer.from(method.tokenCiphertext))).toBe(false);
-    expect((await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: open.id } })).status).toBe('CANCELLED');
+    expect((await app.prisma.checkoutSession.findUniqueOrThrow({ where: { id: open.id } })).status).toBe(
+      'CANCELLED',
+    );
     await renewAt(subscription.currentPeriodEnd);
     expect(await renewalOrders(subscription)).toHaveLength(0);
     expect((await reload(subscription)).status).toBe('EXPIRED');
@@ -603,16 +874,35 @@ describe('the gateway in test mode (TV-23)', () => {
     const premium = await plan('PREMIUM', 'MONTHLY', 49_900);
     const body = { planId: premium.id, renewalTermsVersion: RENEWAL_TERMS_VERSION };
     const person = await buyer();
-    expect((await (await now(person)).fail(shop.createSubscriptionCheckout, { body })).code).toBe('PRODUCT_NOT_AVAILABLE');
-    const tester = await app.make.signedIn({ platform: 'WEB', countryCode: 'KG', data: { isTestAccount: true } });
-    expect(await subscribe(tester, premium.id)).toMatchObject({ status: 'ACTIVE', isTest: true, environment: 'SANDBOX' });
+    expect((await (await now(person)).fail(shop.createSubscriptionCheckout, { body })).code).toBe(
+      'PRODUCT_NOT_AVAILABLE',
+    );
+    const tester = await app.make.signedIn({
+      platform: 'WEB',
+      countryCode: 'KG',
+      data: { isTestAccount: true },
+    });
+    expect(await subscribe(tester, premium.id)).toMatchObject({
+      status: 'ACTIVE',
+      isTest: true,
+      environment: 'SANDBOX',
+    });
     expect(await hasAccess(tester)).toBe(true);
 
     // An order of the test mode that an ordinary account holds anyway, for example one opened before this rule.
-    const actor = await app.asPerson({ client: await now(person) }, () => Promise.resolve(app.get(ContextService).user()));
+    const actor = await app.asPerson({ client: await now(person) }, () =>
+      Promise.resolve(app.get(ContextService).user()),
+    );
     const page = await app.as(
       { ...actor, isTestAccount: true },
-      () => app.get(SubscriptionsService).checkout({ ...actor, isTestAccount: true }, { countryCode: 'KG', platform: 'WEB' }, { ...body, acceptDoubleBilling: false }),
+      () =>
+        app
+          .get(SubscriptionsService)
+          .checkout(
+            { ...actor, isTestAccount: true },
+            { countryCode: 'KG', platform: 'WEB' },
+            { ...body, acceptDoubleBilling: false },
+          ),
       { idempotency: { key: randomUUID(), requestHash: 'a'.repeat(64) } },
     );
     await pay(page.id);
