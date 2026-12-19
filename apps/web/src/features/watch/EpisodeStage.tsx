@@ -131,6 +131,9 @@ export function EpisodeStage({
     retriedFor.current = access.dataUpdatedAt;
     retryGrant();
   }, [stale, retryGrant, access.dataUpdatedAt]);
+  // The fresh grant after that unlock: the refusal is over, so the stage forgets it. Otherwise it would keep asking the
+  // resolver for an episode the list already allows, and a later refusal of the grant could not be told from this one.
+  if (refused && decision === 'ALLOW' && grant !== null && code === undefined) setRefused(false);
 
   const [open, setOpen] = useState(true);
   const locked = decision !== 'ALLOW' && (refused || episode.canWatch === false || decision !== undefined);

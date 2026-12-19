@@ -14,7 +14,7 @@ export interface SearchBarProps {
   onSubmit?: (value: string) => void;
   placeholder: string;
   loading?: boolean;
-  /** `filter` is 36 high for staff tables. */
+  /** `filter` is 44 high for staff tables: the smallest target (QUALITY_BAR 2). `page` is 48. */
   variant?: 'page' | 'filter';
   autoFocus?: boolean;
   /** Read out when the results arrive: "24 results". */
@@ -59,7 +59,7 @@ export function SearchBar({
       role="search"
       className={clsx(
         'flex w-full items-center gap-2 rounded-full border border-line bg-surface-2 ps-4 pe-1 focus-within:outline-2 focus-within:outline-focus',
-        variant === 'page' ? 'h-12' : 'h-9',
+        variant === 'page' ? 'h-12' : 'h-11',
       )}
       onSubmit={(event) => {
         event.preventDefault();

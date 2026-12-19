@@ -2,6 +2,8 @@ export interface CspOptions {
   nonce: string;
   isDev: boolean;
   mediaOrigins: readonly string[];
+  /** Hosted payment pages that may receive a posted form (`PAYMENT_ORIGINS`, see `paymentOrigins`). */
+  paymentOrigins?: readonly string[];
   /** True when the visitor uses https. Local http development must not be upgraded. */
   isHttps: boolean;
 }
@@ -19,7 +21,13 @@ const EXTRA: Record<'connect' | 'img' | 'frame', readonly string[]> = { connect:
  * `style-src-attr 'unsafe-inline'`: React and next/image print `style="…"` attributes in server HTML, and a nonce cannot
  * cover attributes. `<style>` elements still need the nonce, and an attribute cannot run script or load a font.
  */
-export function contentSecurityPolicy({ nonce, isDev, mediaOrigins, isHttps }: CspOptions): string {
+export function contentSecurityPolicy({
+  nonce,
+  isDev,
+  mediaOrigins,
+  paymentOrigins = [],
+  isHttps,
+}: CspOptions): string {
   const media = mediaOrigins.join(' ');
   const directives: Record<string, string> = {
     'default-src': "'self'",
@@ -36,7 +44,8 @@ export function contentSecurityPolicy({ nonce, isDev, mediaOrigins, isHttps }: C
     'frame-src': EXTRA.frame.length > 0 ? EXTRA.frame.join(' ') : "'none'",
     'object-src': "'none'",
     'base-uri': "'none'",
-    'form-action': "'self'",
+    // Our own forms, and the payment page of a bank that takes the order as a posted form.
+    'form-action': `'self' ${paymentOrigins.join(' ')}`,
     'frame-ancestors': "'none'",
     'manifest-src': "'self'",
     ...(isHttps ? { 'upgrade-insecure-requests': '' } : {}),

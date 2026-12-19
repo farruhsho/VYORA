@@ -265,6 +265,8 @@
   "switchTo": "Switch to {plan}",
   "plansRegionTitle": "No plans in your region",
   "plansRegionBody": "Plans can't be bought from your country yet.",
+  "planCheckoutOpen": "A payment page for a plan is already open: finish it or wait until it expires.",
+  "plansUnavailable": "Plans can't be bought right now.",
   "doubleBillingTitle": "You already pay through {store}",
   "doubleBillingBody": "Your plan from {store} renews there. Buying here as well means paying twice. Cancel it in {store} first, or keep it.",
   "keepPlan": "Keep my plan",

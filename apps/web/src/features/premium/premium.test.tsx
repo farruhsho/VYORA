@@ -101,6 +101,35 @@ describe('PremiumScreen', () => {
     });
   });
 
+  it.each([
+    ['CONFLICT', 409, 'A payment page for a plan is already open: finish it or wait until it expires.'],
+    ['PRODUCT_NOT_AVAILABLE', 422, "Plans can't be bought right now."],
+  ])('says what a %s answer of the plan checkout means', async (code, status, words) => {
+    const calls = server(planList(), undefined, ({ route }) =>
+      route.includes('/subscriptions/web/checkout') ? apiError(code, status) : undefined,
+    );
+    renderAs(person(), <PremiumScreen />);
+    fireEvent.click(await screen.findByTestId('app-subscribe'));
+    const button = screen.getByTestId('app-subscribe');
+    await waitFor(() => expect(button).toHaveAccessibleDescription(words));
+    expect(screen.getByText(words)).toBeVisible();
+    expect(goToBank).not.toHaveBeenCalled();
+    expect(posts(calls, '/subscriptions/web/checkout')).toHaveLength(1);
+  });
+
+  it('words an open plan checkout in Russian too', async () => {
+    server(planList(), undefined, ({ route }) =>
+      route.includes('/subscriptions/web/checkout') ? apiError('CONFLICT', 409) : undefined,
+    );
+    renderAs(person({ uiLocale: 'ru' }), <PremiumScreen />, 'ru');
+    fireEvent.click(await screen.findByTestId('app-subscribe'));
+    expect(
+      await screen.findByText(
+        'Страница оплаты тарифа уже открыта: завершите оплату или дождитесь, пока она истечёт.',
+      ),
+    ).toBeVisible();
+  });
+
   it('says that payments open later and offers no button without a provider', async () => {
     server(planList(noProvider()));
     renderAs(person(), <PremiumScreen />);

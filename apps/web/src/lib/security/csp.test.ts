@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { contentSecurityPolicy } from './csp';
 import { staticSecurityHeaders } from './headers';
-import { mediaOrigins } from './origins';
+import { mediaOrigins, paymentOrigins } from './origins';
 
 const policy = (overrides = {}) =>
   Object.fromEntries(
@@ -29,12 +29,18 @@ describe('contentSecurityPolicy', () => {
     expect(csp['connect-src']).toBe("'self' https://media.example.com");
     expect(csp['object-src']).toBe("'none'");
     expect(csp['frame-ancestors']).toBe("'none'");
+    expect(csp['form-action']).toBe("'self'");
     expect(csp).toHaveProperty('upgrade-insecure-requests');
   });
   it('relaxes scripts for the development server alone', () => {
     expect(JSON.stringify(policy())).not.toContain('unsafe-eval');
     expect(policy({ isDev: true })['script-src']).toContain("'unsafe-eval'");
     expect(policy({ isHttps: false })).not.toHaveProperty('upgrade-insecure-requests');
+  });
+  it('lets forms go to the hosted payment pages that are configured, and nowhere else', () => {
+    const csp = policy({ paymentOrigins: ['https://pay.bank.example', 'https://checkout.other.example'] });
+    expect(csp['form-action']).toBe("'self' https://pay.bank.example https://checkout.other.example");
+    expect(csp['connect-src']).toBe("'self' https://media.example.com");
   });
 });
 
@@ -54,5 +60,17 @@ describe('mediaOrigins', () => {
     ]);
     expect(mediaOrigins({ NODE_ENV: 'production' })).toEqual([]);
     expect(() => mediaOrigins({ MEDIA_ORIGINS: 'javascript:alert(1)' })).toThrow(/MEDIA_ORIGINS/);
+  });
+});
+
+describe('paymentOrigins', () => {
+  it('keeps https origins, is empty by default and refuses plain http', () => {
+    expect(paymentOrigins({})).toEqual([]);
+    expect(paymentOrigins({ PAYMENT_ORIGINS: ' https://pay.bank.example/init?x=1 , https://b.example ' })).toEqual([
+      'https://pay.bank.example',
+      'https://b.example',
+    ]);
+    expect(() => paymentOrigins({ PAYMENT_ORIGINS: 'http://pay.bank.example' })).toThrow(/PAYMENT_ORIGINS/);
+    expect(() => paymentOrigins({ PAYMENT_ORIGINS: 'data:text/html,x' })).toThrow(/PAYMENT_ORIGINS/);
   });
 });

@@ -18,6 +18,7 @@ Copy `.env.example` to `.env.local` when a default does not fit.
 | `API_INTERNAL_URL` | at run time           | The API as this server reaches it. The browser never sees it.                        |
 | `PUBLIC_WEB_URL`   | at run time           | Public origin for canonical addresses, hreflang and the sitemap                      |
 | `MEDIA_ORIGINS`    | at build and run time | Hosts of posters and video. Anything else is blocked by the Content-Security-Policy. |
+| `PAYMENT_ORIGINS`  | at run time           | Hosted payment pages that may receive a posted form (CSP `form-action`). Empty: none. |
 | `APP_ENV_LABEL`    | at run time           | `PRODUCTION`, `STAGING` or `DEV`. Search engines are let in only for `PRODUCTION`.   |
 
 `next build` needs network access once, because `next/font` downloads the fonts and then serves them from our origin.

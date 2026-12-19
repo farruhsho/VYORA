@@ -173,7 +173,7 @@ export function DataTable<Row>({
                       <button
                         type="button"
                         className={clsx(
-                          'inline-flex min-h-9 items-center gap-1 rounded-control px-3 outline-offset-[-2px]! hover:text-fg',
+                          'inline-flex min-h-11 items-center gap-1 rounded-control px-3 outline-offset-[-2px]! hover:text-fg',
                           direction && 'text-fg',
                         )}
                         onClick={() =>
@@ -235,9 +235,14 @@ export function DataTable<Row>({
                         )}
                       >
                         {index === 0 && onRowOpen ? (
+                          // A target of 44 (QUALITY_BAR 2): the negative margin eats the padding of the cell, so the
+                          // row keeps its height of 52, or of 36 when compact.
                           <button
                             type="button"
-                            className="min-h-6 rounded-badge text-start underline-offset-4 hover:underline"
+                            className={clsx(
+                              'flex min-h-11 w-full min-w-11 items-center rounded-badge text-start underline-offset-4 hover:underline',
+                              density === 'compact' ? '-my-2' : '-my-1',
+                            )}
                             aria-label={t('common.openDetails', { name: rowLabel(row) })}
                             onClick={() => onRowOpen(row)}
                           >

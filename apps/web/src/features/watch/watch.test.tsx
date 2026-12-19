@@ -1,10 +1,23 @@
-import type { AccessDecision, AccessResult } from '@platform/contracts';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import type { AccessDecision, AccessResult, PlaybackGrant } from '@platform/contracts';
+import { focusManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { episodeId, episodePage, id, listItem, TITLES } from '../../../e2e/stub-catalog.mts';
 import { apiError, json, stubApi, type Call } from '../../../test/network';
 import { renderAs } from '@/features/account/testing';
 import { WatchScreen } from './WatchScreen';
+
+// jsdom plays nothing: the engine of the player stands still, so a grant can reach the stage.
+vi.mock('@/lib/player/engine', async (original) => ({
+  ...(await original<typeof import('@/lib/player/engine')>()),
+  createEngine: vi.fn(async () => ({
+    setActive: vi.fn(),
+    setAudio: vi.fn(),
+    resume: vi.fn(),
+    renew: vi.fn(),
+    destroy: vi.fn(),
+  })),
+}));
 
 const SERIES = TITLES[0]!;
 const open = (number: number) => {
@@ -36,6 +49,27 @@ function server(decision: AccessDecision, list: 'answers' | 'fails' = 'answers')
     return apiError('NOT_FOUND', 404);
   });
 }
+const grantOf = (episode: string): PlaybackGrant => ({
+  playbackSessionId: id(700),
+  episodeId: episode,
+  seriesId: id(100),
+  accessSource: 'COIN_UNLOCK',
+  manifestUrl: `https://media.example.com/media/v1/t1/master.m3u8`,
+  token: 't1',
+  expiresAt: new Date(Date.now() + 600_000).toISOString(),
+  maxHeight: 720,
+  qualities: [{ height: 720, requiresPremium: false }],
+  audioTracks: [],
+  subtitleTracks: [],
+  selectedAudioTrackId: null,
+  selectedSubtitleTrackId: null,
+  missingAudioLanguage: null,
+  startPositionMs: 0,
+  durationMs: 24_000,
+  creditsStartMs: null,
+  poster: null,
+  thumbnailsUrl: null,
+});
 const tokens = (calls: Call[]) => calls.filter(({ route }) => route.includes('/playback-token'));
 
 beforeEach(() => () => window.history.replaceState(null, '', '/en'));
@@ -65,6 +99,66 @@ describe('WatchScreen', () => {
     await waitFor(() => expect(tokens(calls).length).toBeGreaterThan(0));
     expect(tokens(calls)[0]!.route).toContain(episodeId(SERIES, 1));
     expect(screen.queryByTestId('app-locked-sheet')).toBeNull();
+  });
+
+  it('asks for the grant again once an unlock turns a refusal into ALLOW, and forgets the refusal', async () => {
+    let unlocked = false;
+    const calls = stubApi(({ route }) => {
+      const episode = episodeId(SERIES, 1);
+      if (route.includes('/access')) {
+        return json({
+          episodeId: episode,
+          seriesId: id(100),
+          number: 1,
+          decision: unlocked
+            ? { status: 'ALLOW', source: 'COIN_UNLOCK', until: null }
+            : { status: 'LOCKED', requiresAccount: false, offers: [] },
+          spendableCoins: null,
+          isWalletFrozen: false,
+        } satisfies AccessResult);
+      }
+      if (route.includes('/playback-token')) {
+        return unlocked ? json(grantOf(episode)) : apiError('ENTITLEMENT_REQUIRED', 403);
+      }
+      if (route.includes('/episodes?') || route.endsWith('/episodes')) {
+        return json({
+          items: Array.from({ length: 12 }, (_, n) => listItem(SERIES, n + 1, 'en-US', undefined)),
+          nextCursor: null,
+          totalCount: 12,
+          freeEpisodeCount: 10,
+        });
+      }
+      return apiError('NOT_FOUND', 404);
+    });
+    const first = (route: string) => route.includes(episodeId(SERIES, 1));
+    const accessCalls = () => calls.filter(({ route }) => first(route) && route.includes('/access')).length;
+    const grants = () => tokens(calls).filter(({ route }) => first(route));
+    open(1);
+    // The list allows episode 1, the server refuses its grant: the stage asks the resolver and shows the lock.
+    await screen.findByTestId('app-locked-sheet');
+    expect(grants()).toHaveLength(1);
+
+    // An unlock elsewhere: the next answer of the resolver is ALLOW, and the stage asks for a grant once more.
+    unlocked = true;
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(grants()).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByTestId('app-locked-sheet')).toBeNull());
+    expect(screen.queryByText("This didn't load")).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+
+    // The refusal is forgotten: the list allows the episode, so the resolver is not asked again.
+    const asked = accessCalls();
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(accessCalls()).toBe(asked);
+    expect(grants()).toHaveLength(2);
+    act(() => focusManager.setFocused(undefined));
   });
 
   it('names the tab after the episode on screen, also back at the first one', async () => {
