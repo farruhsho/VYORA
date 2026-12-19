@@ -26,7 +26,7 @@ import { ASSET_RIGHTS, type AssetRightsPort } from '../media/media.types';
 import { QcService } from '../media/qc.service';
 import { AdminViews, EPISODE_ROW, accessFilter } from './admin-views';
 import { lockEpisode, lockSeries, type LockedEpisode } from './catalog.locks';
-import { claimVersion, readVersion, withVersion, type EditRequest } from './edit-versions';
+import { claimVersion } from './edit-versions';
 import { CatalogService } from './catalog.service';
 import { ContentScope, holdsAll } from './content-scope';
 import { renumber } from './sequence';
@@ -157,8 +157,9 @@ export class EpisodesService {
       unpublishedAt: isoOrNull(row.unpublishedAt),
       removedAt: isoOrNull(row.removedAt),
       createdAt: iso(row.createdAt),
+      version: row.version,
     };
-    return withVersion(detail, await readVersion(this.prisma, 'episodes', episodeId));
+    return detail;
   }
 
   async create(actor: UserActor, request: AdminCreateEpisodeRequest): Promise<AdminEpisodeDetail> {
@@ -207,7 +208,7 @@ export class EpisodesService {
   async update(
     actor: UserActor,
     episodeId: string,
-    request: EditRequest<AdminUpdateEpisodeRequest>,
+    request: AdminUpdateEpisodeRequest,
   ): Promise<AdminEpisodeDetail> {
     await this.prisma.inTransaction(async (tx) => {
       const before = await this.lockForEdit(tx, actor, episodeId);

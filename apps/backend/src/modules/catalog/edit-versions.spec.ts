@@ -42,7 +42,7 @@ const both = <T>(save: (by: SignedIn) => Promise<T>) =>
 const actor = () => app.get(ContextService).user();
 
 describe('two editors of one series or episode (VERSION_CONFLICT, K-011)', () => {
-  it('overwrite each other while the version column of K-011 does not exist', async () => {
+  it('let saves without a version both pass and raise the version each time', async () => {
     const { seriesId, episodeId } = await draft();
     const saved = await Promise.all([
       manager.client.call(admin.updateSeries, { params: { seriesId }, body: { rating: 'AGE_16' } }),
@@ -50,20 +50,30 @@ describe('two editors of one series or episode (VERSION_CONFLICT, K-011)', () =>
       manager.client.call(admin.updateEpisode, { params: { episodeId }, body: { creditsStartMs: null } }),
     ]);
     expect(saved).toHaveLength(3);
-    await expect(app.prisma.inTransaction((tx) => readVersion(tx, 'series', seriesId))).resolves.toBeNull();
-    const detail = await app.asPerson(manager, () => app.get(SeriesService).get(actor(), seriesId));
-    expect(detail).not.toHaveProperty('version');
+    await expect(app.prisma.inTransaction((tx) => readVersion(tx, 'series', seriesId))).resolves.toBe(2);
+    const detail = await manager.client.call(admin.getSeries, { params: { seriesId } });
+    expect(detail.version).toBe(2);
   });
 
-  describe('with the column', () => {
-    beforeAll(async () => {
-      // The migration of the change request K-011.
-      await app.prisma
-        .$executeRaw`ALTER TABLE series ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 0`;
-      await app.prisma
-        .$executeRaw`ALTER TABLE episodes ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 0`;
+  it('refuse a PATCH from an older version with VERSION_CONFLICT', async () => {
+    const { seriesId } = await draft();
+    const { version } = await manager.client.call(admin.getSeries, { params: { seriesId } });
+    await manager.client.call(admin.updateSeries, {
+      params: { seriesId },
+      body: { rating: 'AGE_16', expectedVersion: version },
     });
+    const refused = await other.client.fail(admin.updateSeries, {
+      params: { seriesId },
+      body: { rating: 'AGE_18', expectedVersion: version },
+    });
+    expect(refused).toMatchObject({
+      status: 409,
+      code: 'VERSION_CONFLICT',
+      details: { currentVersion: version + 1 },
+    });
+  });
 
+  describe('in parallel', () => {
     it('refuse the second of two series editors who started from the same version', async () => {
       const { seriesId } = await draft();
       const series = app.get(SeriesService);

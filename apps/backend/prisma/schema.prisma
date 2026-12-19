@@ -3255,6 +3255,8 @@ model Series {
   favoriteCount            Int                 @default(0) @map("favorite_count")
   followCount              Int                 @default(0) @map("follow_count")
   createdAt                DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Optimistic lock of the edit form: every save raises it, a save from an older one is refused (VERSION_CONFLICT, K-011).
+  version                  Int                 @default(0)
   updatedAt                DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt                DateTime?           @map("deleted_at") @db.Timestamptz(3)
 
@@ -3435,6 +3437,8 @@ model Episode {
   posterAssetId        String?              @map("poster_asset_id") @db.Uuid
   likeCount            Int                  @default(0) @map("like_count")
   createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Optimistic lock of the edit form: every save raises it, a save from an older one is refused (VERSION_CONFLICT, K-011).
+  version              Int                  @default(0)
   updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt            DateTime?            @map("deleted_at") @db.Timestamptz(3)
 

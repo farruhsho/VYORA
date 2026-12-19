@@ -631,6 +631,8 @@ export const AdminSeriesAccessSchema = z.object({
 export type AdminSeriesAccess = z.infer<typeof AdminSeriesAccessSchema>;
 
 export const AdminSeriesDetailSchema = AdminSeriesListItemSchema.extend({
+  /** Raised by every save; sent back as `expectedVersion` (K-011). */
+  version: z.int().min(0),
   originalLanguageCode: LanguageCodeSchema,
   completion: SeriesCompletionSchema,
   isAiGenerated: z.boolean(),
@@ -703,6 +705,11 @@ export const AdminUpdateSeriesRequestSchema = z.strictObject({
     .array(z.strictObject({ countryCode: CountryCodeSchema, rating: ContentRatingSchema }))
     .max(250)
     .optional(),
+  /**
+   * The `version` of the detail the form was opened with. A save from an older version is refused with VERSION_CONFLICT
+   * (K-011); without it the save never conflicts.
+   */
+  expectedVersion: z.int().min(0).optional(),
 });
 export type AdminUpdateSeriesRequest = z.infer<typeof AdminUpdateSeriesRequestSchema>;
 
@@ -897,6 +904,8 @@ export type AdminQcSummary = z.infer<typeof AdminQcSummarySchema>;
 
 /** Encodes, tracks and files: media.getEpisodeMedia. */
 export const AdminEpisodeDetailSchema = AdminEpisodeListItemSchema.extend({
+  /** Raised by every save; sent back as `expectedVersion` (K-011). */
+  version: z.int().min(0),
   originalLanguageCode: LanguageCodeSchema,
   origin: ContentOriginSchema,
   isAiGenerated: z.boolean(),
@@ -942,6 +951,11 @@ export const AdminUpdateEpisodeRequestSchema = z.strictObject({
   creditsStartMs: z.int().min(0).nullable().optional(),
   ratingOverride: ContentRatingSchema.nullable().optional(),
   geo: GeoRequestSchema.nullable().optional(),
+  /**
+   * The `version` of the detail the form was opened with. A save from an older version is refused with VERSION_CONFLICT
+   * (K-011); without it the save never conflicts.
+   */
+  expectedVersion: z.int().min(0).optional(),
 });
 export type AdminUpdateEpisodeRequest = z.infer<typeof AdminUpdateEpisodeRequestSchema>;
 
