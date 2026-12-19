@@ -4,6 +4,7 @@ import { AppConfig } from '../../config/app-config.service';
 import { AuditService } from '../../kernel/audit/audit.service';
 import { Clock } from '../../kernel/clock/clock';
 import { ContextService } from '../../kernel/context/request-context';
+import { OWNER_ALERTS, PortsService, type OwnerAlertsPort } from '../../kernel/ports/ports';
 import { DAY, MINUTE, addMs } from '../../kernel/util/time';
 import { actorOf, makeTitle, type TestTitle } from '../access/titles.fixture-spec';
 import { AdProvidersService } from './ad-providers.service';
@@ -98,6 +99,16 @@ describe('a network without credentials', () => {
       ({ network, platform }) => network === 'ADMOB' && platform === 'ANDROID',
     )!;
     const params = { adProviderId: android.id };
+    // The owners hear of a network that goes live (BR-858); `admin` is not part of this app, so a stand-in listens.
+    const alerts: [string, string][] = [];
+    const ports = app.get(PortsService);
+    const find = ports.find.bind(ports);
+    const listener: OwnerAlertsPort = {
+      security: (_tx, kind, subject) => Promise.resolve(void alerts.push([kind, subject])),
+    };
+    const spy = jest
+      .spyOn(ports, 'find')
+      .mockImplementation(((port: symbol) => (port === OWNER_ALERTS ? listener : find(port))) as typeof ports.find);
     expect(await client.fail(admin.updateAdProvider, { params, body: { status: 'ACTIVE' } })).toMatchObject({
       status: 503,
       code: 'INTEGRATION_AWAITING_CONFIGURATION',
@@ -113,6 +124,8 @@ describe('a network without credentials', () => {
       },
     });
     expect(live).toMatchObject({ status: 'ACTIVE', contentUnlockApproved: true, clientAttestedAllowed: false });
+    spy.mockRestore();
+    expect(alerts).toEqual([['PROVIDER_CHANGED', 'ADMOB:ANDROID']]);
     expect(live.policyCheckedAt).not.toBeNull();
     const [audit] = await app.prisma.auditLog.findMany({ where: { action: 'ads.provider.update', entityId: android.id } });
     expect(audit).toMatchObject({
@@ -151,6 +164,7 @@ describe('production', () => {
       app.get(ContextService),
       production,
       app.get(Clock),
+      app.get(PortsService),
     );
     const sample = {
       key: 'sample',

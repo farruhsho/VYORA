@@ -136,6 +136,13 @@ describe('audit', () => {
       'audit.chain-broken',
       expect.objectContaining({ breaks: [{ seq: String(seq), problem: 'HASH_MISMATCH' }] }),
     );
+    // With `admin` in the app, the nightly check is recorded for A31 and the owners are mailed (BR-857, BR-858).
+    const recorded = await app.prisma.auditLog.findFirst({
+      where: { action: 'audit.chain.verify' },
+      orderBy: { seq: 'desc' },
+    });
+    expect(recorded?.after).toMatchObject({ state: 'BROKEN', brokenAtSeq: Number(seq) });
+    await app.jobs.drain(['mail.send']);
     await change(action);
     expect((await app.get(AuditChainService).verify()).breaks).toEqual([]);
   });

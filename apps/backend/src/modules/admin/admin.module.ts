@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AUDIT_CHAIN_CHECK, OWNER_ALERTS } from '../../kernel/ports/ports';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { BillingModule } from '../billing/billing.module';
 import { OwnerAlerts } from './alerts/owner-alerts';
@@ -18,6 +19,14 @@ import { AdminSettingsService } from './settings/admin-settings.service';
 @Module({
   imports: [ApprovalsModule, BillingModule],
   controllers: [AdminSettingsController, AuditLogController, FlagsController, IntegrationsController],
-  providers: [AdminSettingsService, AuditLogService, FlagsService, IntegrationsService, OwnerAlerts],
+  providers: [
+    AdminSettingsService,
+    AuditLogService,
+    FlagsService,
+    IntegrationsService,
+    OwnerAlerts,
+    { provide: OWNER_ALERTS, useExisting: OwnerAlerts },
+    { provide: AUDIT_CHAIN_CHECK, useExisting: AuditLogService },
+  ],
 })
 export class AdminModule {}

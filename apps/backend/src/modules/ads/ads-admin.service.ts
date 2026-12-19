@@ -15,6 +15,12 @@ import { AppConfig } from '../../config/app-config.service';
 import { AuditService } from '../../kernel/audit/audit.service';
 import { Clock } from '../../kernel/clock/clock';
 import { ContextService } from '../../kernel/context/request-context';
+import {
+  OWNER_ALERTS,
+  PortsService,
+  type OwnerAlertKind,
+  type OwnerAlertsPort,
+} from '../../kernel/ports/ports';
 import { iso, isoOrNull } from '../../kernel/util/time';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AdProvidersService } from './ad-providers.service';
@@ -35,6 +41,7 @@ export class AdsAdminService {
     private readonly context: ContextService,
     private readonly env: AppConfig,
     private readonly clock: Clock,
+    private readonly ports: PortsService,
   ) {}
 
   async config(): Promise<AdminAdConfig> {
@@ -124,6 +131,10 @@ export class AdsAdminService {
         after: providerAudit(after),
         ...(note ? { reasonText: note } : {}),
       });
+      // Views without a proof and the state of a network decide what unlocks an episode: every owner hears (BR-858).
+      if (after.clientAttestedAllowed !== before.clientAttestedAllowed || after.status !== before.status) {
+        await this.alertOwners(tx, 'PROVIDER_CHANGED', `${after.network}:${after.platform}`);
+      }
       this.prisma.afterCommit(tx, () => this.providers.refresh());
       return after;
     });
@@ -164,9 +175,17 @@ export class AdsAdminService {
         after: placementAudit(after),
         ...(note ? { reasonText: note } : {}),
       });
+      if (after.enabled !== before.enabled) {
+        await this.alertOwners(tx, after.enabled ? 'SWITCH_ON' : 'SWITCH_OFF', `ads.placement:${after.key}`);
+      }
       return after;
     });
     return placementView(updated);
+  }
+
+  /** Through `admin`, when it is part of the application (BR-858). */
+  private async alertOwners(tx: Tx, kind: OwnerAlertKind, subject: string): Promise<void> {
+    await this.ports.find<OwnerAlertsPort>(OWNER_ALERTS)?.security(tx, kind, subject);
   }
 
   async updateRules(request: AdminUpdateAdRulesRequest): Promise<AdminAdConfig> {

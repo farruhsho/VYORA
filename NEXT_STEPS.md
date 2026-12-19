@@ -5,11 +5,9 @@ _Last updated: 2026-12-19 (wave 2 integration, cloud session)._
 **Video generation is paused by the founder (2026-12-18 about 21:00): platform work only.** No shoot, dub, reference or benchmark job until he says so (PROJECT_STATUS, In flight).
 
 1. ~~Free the dev database port~~: done 2026-12-18 05:20, PostgreSQL runs on 54329 again.
-2. **Finish the integration of wave 2** (branch `wave2-integration`, draft PR #1; the wave 1 leftovers are done there):
-   - Done 2026-12-19: the PC's WIP (`wave2-wip-from-pc`, `df26512`) is merged; the change requests of W2-2 (wallet lock, reward country and device reads through `auth`) and W2-4 (plan id of an entitlement) are applied.
-   - Look for other change requests that the package reports named (the reports stay in the cache of run `wf_e859b13f-8e3` on the PC) and apply what is still missing.
-   - Walk wave 2 in real Chrome (`apps/web/e2e/monetization.spec.ts`, projects `money-phone` and `money-desktop` of `playwright.real.config.ts`) on the demo catalogue; screens in `docs/progress/wave-2/`.
-   - Then merge PR #1 into `main`.
+2. **Wave 2 is integrated** (2026-12-19, PR #1 merged into `main`). The change requests of the package reports (`wave2-assets/reports/` on branch `wave2-assets-from-pc`) are applied, except: W2-3.2 (columns for the upgrade credit instead of the JSON in `verification_facts`), W2-5.3 (store SKUs, backlog U-01), W2-6.6 (`google_mobile_ads`, waits for the founder), W1-X.9 (optional mail template `rights.licence-ending`). Still to do:
+   - Walk wave 2 in real Chrome (`apps/web/e2e/monetization.spec.ts`, projects `money-phone` and `money-desktop` of `playwright.real.config.ts`) on the demo catalogue; the clips are in `wave2-assets/demo-clips/` on branch `wave2-assets-from-pc`; screens in `docs/progress/wave-2/`. Turn the `test.fixme` of that spec into `test` once the test account is marked through the owner's route (W4), which empties the viewer cache.
+   - Deploy: `docs/DEPLOYMENT.md` (Docker images, `docker-compose.staging.yml`, `npm run bootstrap-owner`).
 3. **Walk the Android app** on an emulator against the same API and demo catalogue (W1-6), with screenshots in `docs/progress/wave-1/`.
 4. **Wave 3** in the order of the plan, once wave 2 is merged (the wave 2 packages W2-1 to W2-6 and W1-X are built, `e9882fc`).
 5. **Brief 7, after the series and only when the founder lifts the pause** (D-031 to D-034; status per item in `production/STATUS.md`): character references, the free benchmark arms A and B-local once the GPU and the disk allow, the comparison report.

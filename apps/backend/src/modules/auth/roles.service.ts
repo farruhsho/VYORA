@@ -5,6 +5,11 @@ import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AuditService } from '../../kernel/audit/audit.service';
 import { CacheService } from '../../kernel/cache/cache.service';
 import { Clock } from '../../kernel/clock/clock';
+import {
+  OWNER_ALERTS,
+  PortsService,
+  type OwnerAlertsPort,
+} from '../../kernel/ports/ports';
 import { ContextService } from '../../kernel/context/request-context';
 
 const KNOWN: ReadonlySet<string> = new Set(PermissionKeySchema.options);
@@ -19,6 +24,7 @@ export class RolesService {
     private readonly audit: AuditService,
     private readonly cache: CacheService,
     private readonly clock: Clock,
+    private readonly ports: PortsService,
   ) {}
 
   /** Uncached: a permission that was taken away must stop working at once. */
@@ -72,7 +78,7 @@ export class RolesService {
         approvalId: opts.approvalId ?? null,
       },
     });
-    this.changed(tx, userId, 'roles.assign', roleKey, opts.approvalId);
+    await this.changed(tx, userId, 'roles.assign', roleKey, opts.approvalId);
   }
 
   async revoke(tx: Tx, userId: string, roleKey: string): Promise<void> {
@@ -84,7 +90,7 @@ export class RolesService {
       where: { userId, roleId: role.id, revokedAt: null },
       data: { revokedAt: this.clock.now(), revokedById: actor.kind === 'user' ? actor.userId : null },
     });
-    if (count > 0) this.changed(tx, userId, 'roles.revoke', roleKey);
+    if (count > 0) await this.changed(tx, userId, 'roles.revoke', roleKey);
   }
 
   /**
@@ -136,8 +142,10 @@ export class RolesService {
     return rows[0];
   }
 
-  private changed(tx: Tx, userId: string, action: string, role: string, approvalId?: string): void {
+  private async changed(tx: Tx, userId: string, action: string, role: string, approvalId?: string): Promise<void> {
     this.audit.record(tx, { action, entityType: 'user', entityId: userId, after: { role }, approvalId });
     this.prisma.afterCommit(tx, () => this.cache.invalidateTag(`user:${userId}`));
+    // Every owner hears of a role given or taken (BR-858), through `admin` when it is part of the application.
+    await this.ports.find<OwnerAlertsPort>(OWNER_ALERTS)?.security(tx, 'ROLES_CHANGED', role);
   }
 }

@@ -13,6 +13,12 @@ import { AppConfig } from '../../config/app-config.service';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AuditService } from '../../kernel/audit/audit.service';
 import { Clock } from '../../kernel/clock/clock';
+import {
+  OWNER_ALERTS,
+  PortsService,
+  type OwnerAlertKind,
+  type OwnerAlertsPort,
+} from '../../kernel/ports/ports';
 import { ContextService } from '../../kernel/context/request-context';
 import { SettingsService } from '../../kernel/settings/settings.service';
 import { iso, isoOrNull, MINUTE } from '../../kernel/util/time';
@@ -49,6 +55,7 @@ export class PaymentProvidersService implements OnApplicationBootstrap, OnModule
     private readonly config: AppConfig,
     private readonly context: ContextService,
     private readonly clock: Clock,
+    private readonly ports: PortsService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -249,6 +256,8 @@ export class PaymentProvidersService implements OnApplicationBootstrap, OnModule
         after: providerAudit(updated),
         reasonText: note,
       });
+      // Who takes the money of the platform changed: every owner hears (BR-858).
+      await this.alertOwners(tx, 'PROVIDER_CHANGED', updated.key);
       return updated;
     });
     await this.refresh();
@@ -265,8 +274,8 @@ export class PaymentProvidersService implements OnApplicationBootstrap, OnModule
       seen.add(key);
     }
     await this.prisma.inTransaction(async (tx) => {
-      const [provider] = await tx.$queryRaw<{ id: string; store: string }[]>`
-        SELECT id, store::text AS store FROM payment_providers WHERE id = ${id}::uuid FOR UPDATE`;
+      const [provider] = await tx.$queryRaw<{ id: string; key: string; store: string }[]>`
+        SELECT id, key, store::text AS store FROM payment_providers WHERE id = ${id}::uuid FOR UPDATE`;
       if (!provider) throw notFound('payment_provider');
       const before = await tx.paymentRoute.findMany({ where: { providerId: id } });
       const keep = new Set(body.routes.map((route) => `${route.countryCode ?? 'ZZ'}|${route.platform}|${route.productType}`));
@@ -301,6 +310,7 @@ export class PaymentProvidersService implements OnApplicationBootstrap, OnModule
         after: { routes: body.routes.map((route) => routeAudit({ ...route, countryCode: route.countryCode ?? 'ZZ' })) },
         reasonText: body.note,
       });
+      await this.alertOwners(tx, 'PROVIDER_CHANGED', `${provider.key}:routes`);
     });
     return this.list();
   }
@@ -333,6 +343,11 @@ export class PaymentProvidersService implements OnApplicationBootstrap, OnModule
       lastError: row.lastError,
       updatedAt: iso(row.updatedAt),
     };
+  }
+
+  /** Through `admin`, when it is part of the application (BR-858). */
+  private async alertOwners(tx: Tx, kind: OwnerAlertKind, subject: string): Promise<void> {
+    await this.ports.find<OwnerAlertsPort>(OWNER_ALERTS)?.security(tx, kind, subject);
   }
 }
 

@@ -76,3 +76,15 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **Files:** `apps/backend/src/modules/{ads,auth,wallet,security,billing/subscriptions}/**`, `packages/contracts/src/monetization.ts`, `apps/web/src/features/{premium,store}/**`, `apps/mobile/lib/generated/models.g.dart`, mobile tests, docs.
 - **Tests:** backend 69 suites, 852 tests (the last run had 5 failures in `risk.service.spec`, which stubbed the old read; fixed and rerun: security and auth 40 of 40), backend e2e 8, web 55 files 437 tests, contracts 40, mobile 208, lint and type-check of all workspaces, `check-routes --wave 2`.
 
+## 2026-12-19: integration of wave 2, third part, and the deployment (cloud session, branch `wave2-integration`)
+
+- **Reports of the packages** came from the PC (`wave2-assets/reports/`, branch `wave2-assets-from-pc`). Each change request was checked against the code; several were done already (access specs of W2-1, modules in AppModule, the Unlocked tab, the admin menu flags, the route check).
+- **Ads (W2-6, W2-2):** `adConsent` travels with the ad session; a consent region refuses only without an answer, which is kept as a PERSONALIZED_ADS consent record; the offer has `consentRequired` beside the real blocks; the ad config returns the placements there. `SettingsService.flagInTx`, `AccountsService.findActive({ tx })`, `DevicesService.accountsOnDevice`, the offer gate as an option of `access.resolve`.
+- **W2-1:** `UnlocksService.coinUnlocksOf` for the refund of a removed episode.
+- **W1-X:** migration `0008_statistics_indexes_and_saves` (saves per title and day, BRIN indexes on `episode_unlocks.created_at` and `watch_history.started_at`, a partial index on `rewarded_unlocks.unlocked_at`).
+- **Billing (W2-4):** a pass that does not renew is sold without renewal terms; settling a plan in GRACE or ON_HOLD pays its own provider, another one answers INVALID_STATE.
+- **Owners (W2-5):** kernel ports `OWNER_ALERTS` and `AUDIT_CHAIN_CHECK`; ad networks and placements, payment providers and routes, roles and the reset of a staff member's second factor mail every owner; the nightly chain check is recorded for A31.
+- **Web (W2-4, W2-3, W2-5):** money projects of the real Playwright config, the player after an unlock, `PAYMENT_ORIGINS` in `form-action`, plan checkout errors, staff namespaces, 44 px targets, Arabic access texts.
+- **Deployment:** Dockerfiles of the API and the web, `docker-compose.staging.yml` (PostgreSQL 17 with a UTF-8 locale, migrate step, API and workers, web, Caddy), `deploy/staging.env.example`, `npm run bootstrap-owner`, `docs/DEPLOYMENT.md`. The images were not built here (no Docker daemon).
+- **Not done:** W2-3.2, W2-5.3 (U-01), W2-6.6 (`google_mobile_ads`, waits for the founder), W1-X.9; the browser walks (no browser can be downloaded in the cloud container) and the Android emulator (no KVM).
+

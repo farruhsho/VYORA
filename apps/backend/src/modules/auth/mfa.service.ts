@@ -9,7 +9,13 @@ import { Clock } from '../../kernel/clock/clock';
 import type { UserActor } from '../../kernel/context/actor';
 import { CryptoService } from '../../kernel/crypto/crypto.service';
 import { MailService } from '../../kernel/mail/mail.service';
-import { ANALYTICS_TRACKER, PortsService, type AnalyticsTrackerPort } from '../../kernel/ports/ports';
+import {
+  ANALYTICS_TRACKER,
+  OWNER_ALERTS,
+  PortsService,
+  type AnalyticsTrackerPort,
+  type OwnerAlertsPort,
+} from '../../kernel/ports/ports';
 import { SecurityEventsService } from '../../kernel/security-events/security-events.service';
 import { SettingsService } from '../../kernel/settings/settings.service';
 import { LoginThrottleService } from './login-throttle.service';
@@ -110,6 +116,8 @@ export class MfaService {
     await this.reset(tx, userId);
     await tx.user.update({ where: { id: userId }, data: { mfaEnabled: true } });
     const [code] = await this.createCodes(tx, userId, 1);
+    // Every owner hears of it (BR-858), through `admin` when it is part of the application.
+    await this.ports.find<OwnerAlertsPort>(OWNER_ALERTS)?.security(tx, 'SECOND_FACTOR_RESET', userId);
     return code!;
   }
 
