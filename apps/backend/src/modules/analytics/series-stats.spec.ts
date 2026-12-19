@@ -379,6 +379,26 @@ describe('statistics per title and episode (analytics.rollup, S-7)', () => {
     expect(await seriesRow(series.id, shiftDay(today(), -1))).toBeNull();
   });
 
+  it('count the saves to My List of the day, also by guests, without test accounts', async () => {
+    const series = await title(1);
+    const [ann, tester] = await Promise.all([
+      app.make.user(),
+      app.make.user({ data: { isTestAccount: true } }),
+    ]);
+    const { guestSessionId } = await guest();
+    await app.prisma.favorite.createMany({
+      data: [
+        { userId: ann.id, seriesId: series.id },
+        { guestSessionId, seriesId: series.id },
+        { userId: tester.id, seriesId: series.id },
+      ],
+    });
+
+    const { failed } = await rollup();
+    expect(failed).toEqual([]);
+    expect(await seriesRow(series.id)).toMatchObject({ starts: 0, unlocks: 0, saves: 2 });
+  });
+
   it('write the same rows on every run and remove what nothing produces any more', async () => {
     const series = await title(1);
     const viewer = await app.make.user();

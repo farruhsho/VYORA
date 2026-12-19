@@ -191,28 +191,47 @@ export class SeriesStatsStore {
           JOIN episodes e ON e.id = u.episode_id
          GROUP BY e.series_id, u.day
       ),
+      -- Saves to My List that still stand; a title taken off the list again is no save (plan section 2).
+      saved AS (
+        SELECT f.series_id, (f.created_at AT TIME ZONE ${zone})::date AS day, count(*)::int AS saves
+          FROM favorites f
+          LEFT JOIN users u ON u.id = f.user_id
+          CROSS JOIN bounds b
+         WHERE f.created_at >= b.starts_at AND f.created_at < b.ends_at
+           AND u.is_test_account IS NOT TRUE
+         GROUP BY f.series_id, day
+      ),
+      days AS (
+        SELECT series_id, day FROM watched
+        UNION SELECT series_id, day FROM unlocked
+        UNION SELECT series_id, day FROM saved
+      ),
       fresh AS (
-        SELECT coalesce(w.series_id, n.series_id) AS series_id, coalesce(w.day, n.day) AS day,
+        SELECT d.series_id, d.day,
                coalesce(w.starts, 0) AS starts, coalesce(w.completes, 0) AS completes,
                coalesce(w.first_starts, 0) AS first_starts, coalesce(w.first_completes, 0) AS first_completes,
                coalesce(w.viewers, 0) AS viewers, coalesce(w.rewatchers, 0) AS rewatchers,
-               coalesce(w.watch_seconds, 0) AS watch_seconds, coalesce(n.unlocks, 0) AS unlocks
-          FROM watched w
-          FULL JOIN unlocked n ON n.series_id = w.series_id AND n.day = w.day
+               coalesce(w.watch_seconds, 0) AS watch_seconds, coalesce(n.unlocks, 0) AS unlocks,
+               coalesce(v.saves, 0) AS saves
+          FROM days d
+          LEFT JOIN watched w ON w.series_id = d.series_id AND w.day = d.day
+          LEFT JOIN unlocked n ON n.series_id = d.series_id AND n.day = d.day
+          LEFT JOIN saved v ON v.series_id = d.series_id AND v.day = d.day
       ),
       written AS (
         INSERT INTO series_stats_daily AS t (id, series_id, date, starts, completes, first_episodes_starts,
                                              first_episodes_completes, distinct_viewers, rewatch_viewers,
-                                             watch_seconds, unlocks, computed_at)
+                                             watch_seconds, unlocks, saves, computed_at)
         SELECT gen_random_uuid(), series_id, day, starts, completes, first_starts, first_completes, viewers,
-               rewatchers, watch_seconds, unlocks, ${now}
+               rewatchers, watch_seconds, unlocks, saves, ${now}
           FROM fresh
         ON CONFLICT (series_id, date) DO UPDATE SET
           starts = excluded.starts, completes = excluded.completes,
           first_episodes_starts = excluded.first_episodes_starts,
           first_episodes_completes = excluded.first_episodes_completes,
           distinct_viewers = excluded.distinct_viewers, rewatch_viewers = excluded.rewatch_viewers,
-          watch_seconds = excluded.watch_seconds, unlocks = excluded.unlocks, computed_at = excluded.computed_at
+          watch_seconds = excluded.watch_seconds, unlocks = excluded.unlocks, saves = excluded.saves,
+          computed_at = excluded.computed_at
         RETURNING t.series_id, t.date
       ),
       removed AS (
