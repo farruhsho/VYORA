@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { TestApp } from '../../../test/harness';
 import { MetricsService } from '../../kernel/metrics/metrics.service';
 import { PortsService } from '../../kernel/ports/ports';
+import { SettingsService } from '../../kernel/settings/settings.service';
 import { DAY, MINUTE, addMs } from '../../kernel/util/time';
 import { MediaAssetsService } from '../media/media-assets.service';
 import { ASSET_RIGHTS, type AssetRightsPort } from '../media/media.types';
@@ -145,6 +146,35 @@ describe('licences that end (rights.expire, BR-1325)', () => {
     } finally {
       read.mockRestore();
       app.clock.advance(-10 * MINUTE);
+    }
+  });
+
+  it('name the day of the end in the calendar of the platform', async () => {
+    const settings = app.get(SettingsService);
+    const zone = (value: string) =>
+      app.asSystem(() =>
+        app.prisma.inTransaction((tx) =>
+          settings.set(tx, 'platform.time_zone', value, { reasonCode: 'TEST', reasonText: 'Licence test' }),
+        ),
+      );
+    const today = app.clock.now().toISOString().slice(0, 10);
+    const tomorrow = addMs(new Date(`${today}T00:00:00Z`), DAY)
+      .toISOString()
+      .slice(0, 10);
+    // 20:30 UTC is 02:30 of the next day in Bishkek (UTC+6).
+    const night = await licensed(new Date(`${today}T20:30:00Z`), 'night.mp4');
+    await zone('Asia/Bishkek');
+    app.clock.set(`${today}T21:00:00Z`);
+    try {
+      expect((await app.jobs.runCron('rights.expire')).failed).toEqual([]);
+      expect(await statusOf(night)).toBe('UNPUBLISHED');
+      const entry = await app.prisma.auditLog.findFirstOrThrow({
+        where: { action: 'content.episode.unpublish', entityId: night.episodeId },
+      });
+      expect(entry.reasonText).toContain(`The licence of night.mp4 ended on ${tomorrow}`);
+    } finally {
+      await zone('UTC');
+      app.clock.set(`${today}T12:00:00Z`);
     }
   });
 });

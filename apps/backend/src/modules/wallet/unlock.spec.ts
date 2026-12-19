@@ -307,6 +307,33 @@ describe('[B6-18] at most one debit, whatever arrives at the same moment', () =>
     expect(await counts(person.user)).toEqual(before);
   });
 
+  it('answers a retry after the network changed with the first answer (BR-354)', async () => {
+    const person = await app.make.signedIn();
+    await fund(app, person.user, { bucket: 'PURCHASED', amount: 100 });
+    const [episode] = lockedOf(await titleAt(30));
+    const key = randomUUID();
+    const send = (networkMode: 'WIFI' | 'CELLULAR') =>
+      person.client.call(api.unlockEpisode, {
+        params: { episodeId: episode!.id },
+        body: { expectedPrice: 30, networkMode },
+        idempotencyKey: key,
+      });
+
+    expect(await send('WIFI')).toMatchObject({ status: 'UNLOCKED', debited: 30, wallet: { balance: 70 } });
+    const before = await counts(person.user);
+    expect(await send('CELLULAR')).toMatchObject({
+      status: 'UNLOCKED',
+      debited: 30,
+      wallet: { balance: 70 },
+    });
+    expect(await counts(person.user)).toEqual(before);
+    // Another price under the same key is another request.
+    expect(await failure(person.client, episode!, 40, key)).toMatchObject({
+      status: 409,
+      code: 'IDEMPOTENCY_CONFLICT',
+    });
+  });
+
   it('keeps every wallet explained by its ledger when fifty people unlock at once', async () => {
     const [a, b] = lockedOf(await titleAt(20, 4));
     const people = await Promise.all(Array.from({ length: 50 }, () => app.make.signedIn()));

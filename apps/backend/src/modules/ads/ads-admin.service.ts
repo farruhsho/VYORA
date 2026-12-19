@@ -64,7 +64,17 @@ export class AdsAdminService {
       if (!locked) throw notFound('ad provider');
       const before = await tx.adProvider.findUniqueOrThrow({ where: { id: providerId } });
       const now = this.clock.now();
-      const next = { ...before, ...change, config: change.config ?? (before.config as Prisma.JsonObject) };
+      // One switch stops views without a proof (BR-521): such a network then loses its approval for unlocks as well,
+      // which the database asks for, unless the same request approves it again, which is refused below.
+      const isWithdrawn =
+        change.clientAttestedAllowed === false && before.clientAttestedAllowed && before.verificationMethod === 'NONE';
+      const contentUnlockApproved = change.contentUnlockApproved ?? (isWithdrawn ? false : undefined);
+      const next = {
+        ...before,
+        ...change,
+        contentUnlockApproved: contentUnlockApproved ?? before.contentUnlockApproved,
+        config: change.config ?? (before.config as Prisma.JsonObject),
+      };
       if (change.clientAttestedAllowed !== undefined && change.clientAttestedAllowed !== before.clientAttestedAllowed) {
         if (!(actor.isStaffSession && actor.roles.includes(OWNER))) {
           throw new AppError('FORBIDDEN', { permission: 'owner' });
@@ -85,7 +95,7 @@ export class AdsAdminService {
       if (next.contentUnlockApproved && next.verificationMethod === 'NONE' && !next.clientAttestedAllowed) {
         throw new AppError('INVALID_STATE', { currentState: 'CLIENT_ATTESTED' });
       }
-      const isApproving = change.contentUnlockApproved === true && !before.contentUnlockApproved;
+      const isApproving = contentUnlockApproved === true && !before.contentUnlockApproved;
       const attestation =
         change.clientAttestedAllowed === undefined || change.clientAttestedAllowed === before.clientAttestedAllowed
           ? {}
@@ -96,7 +106,7 @@ export class AdsAdminService {
         where: { id: providerId },
         data: {
           ...(change.status !== undefined ? { status: change.status } : {}),
-          ...(change.contentUnlockApproved !== undefined ? { contentUnlockApproved: change.contentUnlockApproved } : {}),
+          ...(contentUnlockApproved !== undefined ? { contentUnlockApproved } : {}),
           ...(change.policySourceUrl !== undefined ? { policySourceUrl: change.policySourceUrl } : {}),
           ...(change.policyNotes !== undefined ? { policyNotes: change.policyNotes } : {}),
           ...(change.priority !== undefined ? { priority: change.priority } : {}),

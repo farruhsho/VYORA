@@ -47,20 +47,27 @@ class AppCoinBalance extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _isHeader ? _header(context) : _chip(context);
 
+  /// A child of the row of the balance. A long balance with text at 200 % is scaled down to the width of a small phone
+  /// instead of running off it (QUALITY_BAR); it is never scaled up.
   Widget _number(BuildContext context, TextStyle style, Color color) {
     final format = AppFormat.of(context);
     final balance = this.balance;
-    if (balance == null) {
-      return SizedBox(
-        width: style.fontSize! * 2,
-        child: AppSkeleton(height: style.fontSize),
-      );
-    }
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: balance.toDouble()),
-      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : AppDurations.slow,
-      curve: AppEasings.standard,
-      builder: (context, value, _) => Text(format.number(value.round()), style: style.copyWith(color: color)),
+    return Flexible(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: balance == null
+            ? SizedBox(
+                width: style.fontSize! * 2,
+                child: AppSkeleton(height: style.fontSize),
+              )
+            : TweenAnimationBuilder<double>(
+                tween: Tween(end: balance.toDouble()),
+                duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : AppDurations.slow,
+                curve: AppEasings.standard,
+                builder: (context, value, _) =>
+                    Text(format.number(value.round()), style: style.copyWith(color: color)),
+              ),
+      ),
     );
   }
 

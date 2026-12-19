@@ -39,6 +39,10 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm ci
       - run: npm run build:packages
+      - name: Routes of the plan are bound and served (plan section 2)
+        run: |
+          node scripts/check-routes.mjs --self-test
+          node scripts/check-routes.mjs --wave 2
       - run: npx prisma generate
         working-directory: apps/backend
       - name: Schema and SQL sources apply twice, and 15 unlocks a day hold with 40 connections

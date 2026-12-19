@@ -8,6 +8,7 @@ import { SecurityModule } from '../security/security.module';
 import { UsersModule } from '../users/users.module';
 import { REWARDED_UNLOCK_LIST } from '../wallet/wallet.types';
 import { WebhooksModule } from '../webhooks/webhooks.module';
+import { AdFreePlans } from './ad-free-plans';
 import { AdOffers } from './ad-offers';
 import { AdProvidersService } from './ad-providers.service';
 import { AdmobSsvHandler } from './admob-ssv.handler';
@@ -38,6 +39,7 @@ import { RewardedUnlocksService } from './rewarded-unlocks.service';
   ],
   controllers: [AdsController, AdsAdminController],
   providers: [
+    AdFreePlans,
     AdOffers,
     AdProvidersService,
     AdmobKeys,
