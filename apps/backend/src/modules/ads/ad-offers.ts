@@ -7,6 +7,7 @@ import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AdOfferPolicy, type OfferPolicy, type RewardedAdOffer } from '../access/access.types';
 import type { EpisodeAccessFacts } from '../catalog/catalog.types';
 import type { ViewerContext } from '../users/users.types';
+import { AdFreePlans } from './ad-free-plans';
 import type { RewardPolicyView } from './ads.types';
 import { RewardCountries } from './reward-countries';
 import { RewardedUnlocksService, durationOf } from './rewarded-unlocks.service';
@@ -14,8 +15,8 @@ import { limitRefusal, quotaView } from './reward-quota';
 
 /**
  * The REWARDED_AD offer of the resolver (ARCHITECTURE 4.10). Missing in the answer: not offered here at all (rule off,
- * day without ads, no approved network, emergency stop, scope not allowed). `blockedBy`: offered, but not now.
- * With `tx` the reads of this module go through `tx`, so a caller that holds a lock does not wait for a second
+ * day without ads, no approved network, emergency stop, scope not allowed, a plan without ads). `blockedBy`: offered,
+ * but not now. With `tx` the reads of this module go through `tx`, so a caller that holds a lock does not wait for a second
  * connection; only the switches come from the 10-second cache of the kernel, which has no read in a transaction yet.
  */
 @Injectable()
@@ -26,6 +27,7 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
     private readonly countries: RewardCountries,
     private readonly prisma: PrismaService,
     private readonly context: ContextService,
+    private readonly plans: AdFreePlans,
   ) {}
 
   onModuleInit(): void {
@@ -59,6 +61,8 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
       );
     }
 
+    // BR-532: no rewarded prompt on a plan without ads, so the locked sheet, the eligibility and the start agree.
+    if (await this.plans.refusesRewarded(actor.userId, at, tx)) return new Map();
     const db = tx ?? this.prisma;
     const policy = await this.unlocks.limitsOf(db, actor.userId, platform, viewer.countryCode, at);
     const isAccountRefused = !policy.isEnabled || (await this.isAccountRefused(db, actor, policy, at));

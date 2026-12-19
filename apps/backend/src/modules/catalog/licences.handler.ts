@@ -61,10 +61,14 @@ export class LicencedEpisodes {
     return result;
   }
 
-  async describe(licences: readonly LicenceEnd[]): Promise<string> {
+  /** The reason of an unpublication. The day of each end is the one of the platform's calendar, as in the warnings. */
+  async describe(licences: readonly LicenceEnd[], zone: string): Promise<string> {
     const names = await this.assets.names(licences.map(({ assetId }) => assetId));
     return licences
-      .map(({ assetId, endsAt }) => `The licence of ${names.get(assetId) ?? assetId} ended on ${day(endsAt)}`)
+      .map(
+        ({ assetId, endsAt }) =>
+          `The licence of ${names.get(assetId) ?? assetId} ended on ${dateInZone(endsAt, zone)}`,
+      )
       .join('; ');
   }
 }
@@ -79,6 +83,7 @@ export class LicenceExpiryHandler implements JobHandlerOf<'rights.expire'> {
     private readonly metrics: MetricsService,
     private readonly catalog: CatalogService,
     private readonly assets: MediaAssetsService,
+    private readonly settings: SettingsService,
     private readonly episodes: LicencedEpisodes,
   ) {}
 
@@ -92,11 +97,12 @@ export class LicenceExpiryHandler implements JobHandlerOf<'rights.expire'> {
     });
     if (ended.length === 0) return;
     const affected = await this.episodes.using(ended, ['PUBLISHED']);
+    const zone = await this.settings.get('platform.time_zone');
     const failures: unknown[] = [];
     for (const episodeId of affected.keys()) {
       if (signal.aborted) break;
       try {
-        await this.takeOffline(episodeId, now);
+        await this.takeOffline(episodeId, now, zone);
       } catch (error) {
         // One episode must not keep the others online. The retry of the job tries it again.
         logger.error({ err: error, episodeId }, 'An episode without a licence could not be taken offline');
@@ -106,7 +112,7 @@ export class LicenceExpiryHandler implements JobHandlerOf<'rights.expire'> {
     if (failures.length > 0) throw failures[0];
   }
 
-  private async takeOffline(episodeId: string, now: Date): Promise<void> {
+  private async takeOffline(episodeId: string, now: Date, zone: string): Promise<void> {
     const taken = await this.prisma.inTransaction(async (tx) => {
       const episode = await lockEpisode(tx, episodeId);
       if (episode?.status !== 'PUBLISHED') return null;
@@ -114,7 +120,7 @@ export class LicenceExpiryHandler implements JobHandlerOf<'rights.expire'> {
       const used = await this.assets.ofEpisode(episodeId);
       const ended = await this.episodes.rights.licencesEnding({ until: now, assetIds: used });
       if (ended.length === 0) return null;
-      const reason = await this.episodes.describe(ended);
+      const reason = await this.episodes.describe(ended, zone);
       await this.catalog.transitionEpisode(tx, episodeId, 'UNPUBLISHED', { reason, reasonCode: 'LEGAL' });
       return ended;
     });
@@ -239,5 +245,3 @@ const facts = ({ licence, thresholdDays, daysLeft, episodeIds }: Warning) => ({
   daysLeft,
   episodeIds,
 });
-
-const day = (date: Date) => iso(date).slice(0, 10);

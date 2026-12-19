@@ -1,6 +1,6 @@
 import type { CoinOperationType, LedgerPage, LedgerQuery, Wallet } from '@platform/contracts';
 import { Injectable, Logger } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type CoinTransaction } from '@prisma/client';
 import { AppError, notFound } from '../../common/errors/app-error';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AuditService, type OverrideReason } from '../../kernel/audit/audit.service';
@@ -385,7 +385,11 @@ export class WalletService implements WalletStatePort {
     return { ...result, replayed: false };
   }
 
-  /** BR-359: executor of an approved LEDGER_REVERSAL. A compensating row into the same lot, never below zero. */
+  /**
+   * BR-359: executor of an approved LEDGER_REVERSAL. A compensating row into the same lot, never below zero. A row that
+   * a removal refund or a refund reversal gave back already is not given back twice, and a repayment that is undone
+   * leaves its debt owed again (BR-703).
+   */
   async reverseEntry(
     tx: Tx,
     { entryId, approvalId, reason, actor }: ReverseEntryCommand,
@@ -404,6 +408,8 @@ export class WalletService implements WalletStatePort {
       requestHash,
     );
     if (stored) return resultOf(stored);
+    if (await this.compensated(tx, entry))
+      throw new AppError('INVALID_STATE', { currentState: 'ALREADY_COMPENSATED' });
     const [lot] = await this.store.lotsById(tx, [entry.lotId]);
     const amount = -entry.amount;
     // BR-325: the coins of a deleted account were forfeited; none come back.
@@ -435,6 +441,14 @@ export class WalletService implements WalletStatePort {
       paymentId: entry.paymentId,
       episodeUnlockId: entry.episodeUnlockId,
     });
+    const debtCreated = entry.type === 'DEBT_REPAYMENT' ? amount : 0;
+    if (debtCreated > 0) {
+      booking.changeDebt(this.crypto.newId(), 'DEBT_CREATED', debtCreated, {
+        causeRef: `entry:${entryId}`,
+        idempotencyKey: `debt:${booking.operationId}`,
+        isTest: entry.isTest,
+      });
+    }
     const result = { operationId: booking.operationId, netAmount: amount, balanceAfter: booking.total };
     await booking.writeOperation(tx, {
       operationType: 'LEDGER_REVERSAL',
@@ -456,11 +470,12 @@ export class WalletService implements WalletStatePort {
       entityType: 'coin_transaction',
       entityId: entryId,
       before: { type: entry.type, amount: entry.amount, lotId: entry.lotId },
-      after: { operationId: booking.operationId, amount, lotId: target.id },
+      after: { operationId: booking.operationId, amount, lotId: target.id, debtCreated },
       reasonCode: reason.reasonCode,
       reasonText: reason.reasonText,
       approvalId,
     });
+    await this.announce(tx, entry.userId, booking.operationId, { credited: 0, debtChange: debtCreated });
     return { ...result, replayed: false };
   }
 
@@ -857,6 +872,29 @@ export class WalletService implements WalletStatePort {
       select: { id: true },
     });
     return lots.map(({ id }) => id);
+  }
+
+  /**
+   * Whether another operation gave this row back already. A removal refund returns every spend of its unlock that no
+   * correction returned, and a refund reversal every row of its clawback, each in full and once (BR-260, BR-712).
+   */
+  private async compensated(
+    tx: Tx,
+    entry: Pick<CoinTransaction, 'userId' | 'type' | 'operationId' | 'episodeUnlockId'>,
+  ): Promise<boolean> {
+    const by: Prisma.CoinOperationWhereInput | null =
+      entry.type === 'SPEND_UNLOCK' && entry.episodeUnlockId
+        ? {
+            operationType: 'CONTENT_REMOVAL_REFUND',
+            idempotencyKey: `removal:${entry.episodeUnlockId}`,
+          }
+        : entry.type === 'REFUND_CLAWBACK' || entry.type === 'CHARGEBACK_CLAWBACK'
+          ? {
+              operationType: 'REFUND_REVERSAL',
+              requestHash: contentHash({ clawbackOperationId: entry.operationId }),
+            }
+          : null;
+    return by !== null && (await tx.coinOperation.count({ where: { userId: entry.userId, ...by } })) > 0;
   }
 
   /** Ledger rows less what approved LEDGER_REVERSAL rows already gave back of them (BR-359); rows with nothing left go. */

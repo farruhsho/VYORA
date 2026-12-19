@@ -15,11 +15,21 @@ export interface RiskSignal {
   isDatacenterIp: boolean | null;
 }
 
+/** The parts of a score, stored with every decision that the score makes (BR-546). */
+export interface RiskPoints {
+  /** The stored score of the device (attestation, emulator, root), 0 without a device. */
+  deviceScore: number;
+  manyAccounts: number;
+  datacenterIp: number;
+  capStreak: number;
+}
+
 export interface RiskScore {
   /** 0 to 100: the stored score of the device plus the points of the signals, capped (BR-541). */
   score: number;
   /** Rewards are blocked: a score of 90 or more now, or a block of the device that still runs. */
   blocked: boolean;
+  points: RiskPoints;
 }
 
 export interface RiskFlagInput {
@@ -27,6 +37,6 @@ export interface RiskFlagInput {
   deviceId?: string;
   kind: RiskFlagKind;
   score?: number;
-  /** Rule keys and counters. Never secrets or contact data. */
-  signals: Prisma.InputJsonObject;
+  /** The rule that decided, then its counters. Never secrets or contact data. */
+  signals: Prisma.InputJsonObject & { rule: string };
 }
