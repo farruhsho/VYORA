@@ -1,2 +1,10 @@
 #include "Generated.xcconfig"
 #include "Brand.xcconfig"
+// The AdMob app id of our account (ca-app-pub-...~...). Empty until the founder opens the account: the Dart side then
+// answers "awaiting configuration" and never calls the ad SDK, and the plugin's registration does not touch GADMobileAds
+// (google_mobile_ads 9.3.0, FLTGoogleMobileAdsPlugin.m). NOT YET VERIFIED: that the Google Mobile Ads SDK 13.x itself does
+// not raise GADInvalidInitializationException at launch with an empty GADApplicationIdentifier. Run a release build without
+// AdMob.xcconfig on a Mac before shipping iOS (docs/KNOWN_ISSUES.md). A release machine writes the id into AdMob.xcconfig,
+// which is not in git.
+ADMOB_APP_ID =
+#include? "AdMob.xcconfig"

@@ -78,7 +78,6 @@ AppLockedView _withOffers(
             },
             isPermanent: ad.duration is AccessDurationPermanent,
             blockedReason: _blockedReason(ad, l10n, now ?? DateTime.now()),
-            // Not a block: the tap shows the consent form before the ad (BR-1404).
             needsConsent: ad.consentRequired,
           ),
     hasPlans: offers.any((offer) => offer is AccessOfferPremium),

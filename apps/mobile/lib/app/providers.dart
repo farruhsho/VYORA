@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/ads/admob_rewarded_ads.dart';
+import '../core/ads/google_mobile_ads_platform.dart';
 import '../core/ads/rewarded_ads.dart';
 import '../core/api/api_client.dart';
 import '../core/api/api_exception.dart';
@@ -105,7 +106,7 @@ final progressQueueProvider = Provider<ProgressQueue>((ref) {
 });
 
 /// The ad network of rewarded unlocks. Tests put a fake flagged `isTest` in its place.
-final rewardedAdsProvider = Provider<RewardedAds>((_) => const AdMobRewardedAds());
+final rewardedAdsProvider = Provider<RewardedAds>((_) => AdMobRewardedAds(const GoogleMobileAdsPlatform()));
 
 /// Languages, store links and switches set by the owner.
 final appConfigProvider = FutureProvider<CatalogAppConfig>(

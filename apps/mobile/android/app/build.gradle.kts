@@ -26,6 +26,23 @@ val appLinkHost: String = providers.gradleProperty("APP_LINK_HOST")
     .orElse(providers.environmentVariable("APP_LINK_HOST"))
     .getOrElse("links.invalid")
 
+/**
+ * The AdMob app id of release builds (ca-app-pub-...~...), from the founder's AdMob account. Set with ADMOB_APP_ID in the
+ * environment or -PADMOB_APP_ID=... Debug and profile builds always take Google's sample id from their own manifests.
+ * Without one a release build leaves the ad SDK out of its start and the app answers "awaiting configuration" (R-CONF).
+ */
+val admobAppId: String = providers.gradleProperty("ADMOB_APP_ID")
+    .orElse(providers.environmentVariable("ADMOB_APP_ID"))
+    .getOrElse("")
+    .trim()
+
+/** Google's public sample app id: it serves only test ads, so a release build refuses it. */
+val sampleAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
+
+if (admobAppId.isNotEmpty() && (admobAppId == sampleAdmobAppId || !Regex("""ca-app-pub-\d+~\d+""").matches(admobAppId))) {
+    throw GradleException("ADMOB_APP_ID must be the app id of our AdMob account (ca-app-pub-<digits>~<digits>), not Google's sample id")
+}
+
 android {
     namespace = "com.dastovia.app"
     compileSdk = flutter.compileSdkVersion
@@ -47,6 +64,11 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["appLinkHost"] = appLinkHost
+        manifestPlaceholders["admobAppId"] = admobAppId
+    }
+
+    if (admobAppId.isEmpty()) {
+        sourceSets.getByName("release").manifest.srcFile("src/noAdmob/AndroidManifest.xml")
     }
 
     signingConfigs {
