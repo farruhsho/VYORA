@@ -18,8 +18,23 @@ export async function orNotFound<T>(load: Promise<T>): Promise<T> {
 
 /** One address per page: an old slug leads to the current one for good (NAVIGATION 5.1). */
 export function requireSlug(asked: string, current: string, locale: Locale, path: string): void {
-  if (safeDecode(asked) !== current) permanentRedirect(localizePath(path, locale));
+  if (safeDecode(asked) !== current) permanentRedirect(locationOf(localizePath(path, locale)));
 }
+
+/**
+ * A path for a redirect. Slugs of titles can be Cyrillic or another script, and the Location header takes only ASCII:
+ * an unencoded slug made `/ru/series/<latin slug>` answer 500 (ERR_INVALID_CHAR) instead of leading to the Russian one.
+ */
+export function locationOf(path: string): string {
+  return encodeURI(safeDecodeUri(path));
+}
+const safeDecodeUri = (value: string): string => {
+  try {
+    return decodeURI(value);
+  } catch {
+    return value;
+  }
+};
 const safeDecode = (value: string): string => {
   try {
     return decodeURIComponent(value);

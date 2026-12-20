@@ -5,7 +5,7 @@ import { EpisodesScreen } from '@/features/series/EpisodesScreen';
 import { loadSeries } from '@/features/series/load';
 import { localizePath } from '@/i18n/locales';
 import { pageI18n } from '@/i18n/page';
-import { requireSlug } from '@/lib/seo/catalogPage';
+import { locationOf, requireSlug } from '@/lib/seo/catalogPage';
 import { pageMetadata } from '@/lib/seo/metadata';
 
 type Props = PageProps<'/[locale]/series/[slug]/episodes'>;
@@ -27,6 +27,6 @@ export default async function EpisodesPage({ params }: Props) {
   const { slug } = await params;
   const series = await loadSeries(decodeURIComponent(slug), locale.code);
   requireSlug(slug, series.slug, locale, routes.episodes(series));
-  if (series.contentType === 'FILM') redirect(localizePath(routes.series(series), locale));
+  if (series.contentType === 'FILM') redirect(locationOf(localizePath(routes.series(series), locale)));
   return <EpisodesScreen key={series.id} series={series} />;
 }

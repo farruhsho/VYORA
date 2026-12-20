@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
 import { localeFromSegment, LOCALES, splitLocale } from '@/i18n/locales';
-import { catalogMetadata } from './catalogPage';
+import { catalogMetadata, locationOf } from './catalogPage';
 import { serializeJsonLd } from './JsonLd';
 import { pageMetadata, rootMetadata } from './metadata';
 
@@ -76,4 +76,16 @@ it('the sitemap lists every language of the public pages and no other page', asy
   expect([...paths]).toEqual(['/discover', '/discover/trending', '/discover/explore']);
   expect(urls).toHaveLength(LOCALES.length * paths.size);
   expect(urls.filter((url) => /admin|studio|login|settings/.test(url))).toEqual([]);
+});
+
+describe('locationOf', () => {
+  it('encodes a Cyrillic slug for the Location header and leaves an encoded one alone', () => {
+    const path = '/ru/series/демо-имя-в-завещании-vaev5m';
+    const encoded =
+      '/ru/series/%D0%B4%D0%B5%D0%BC%D0%BE-%D0%B8%D0%BC%D1%8F-%D0%B2-%D0%B7%D0%B0%D0%B2%D0%B5%D1%89%D0%B0%D0%BD%D0%B8%D0%B8-vaev5m';
+    expect(locationOf(path)).toBe(encoded);
+    expect(locationOf(encoded)).toBe(encoded);
+    expect(locationOf('/en/series/rank-ash/ep/2?from=feed')).toBe('/en/series/rank-ash/ep/2?from=feed');
+    expect(() => new Headers({ location: locationOf(path) })).not.toThrow();
+  });
 });
