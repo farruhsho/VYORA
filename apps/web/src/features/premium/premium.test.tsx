@@ -224,6 +224,19 @@ describe('PremiumScreen', () => {
     expect(previews(calls)).toEqual([]);
   });
 
+  it('pays a plan in grace again through the provider that holds it, even when another is listed first', async () => {
+    const other = option({ key: 'other', name: 'Other bank' });
+    const calls = server(planList({ paymentOptions: [other, option()] }), () =>
+      overview([
+        entitlement({ state: 'GRACE', graceEndsAt: '2027-01-03T09:00:00.000Z', providerKey: 'freedom' }),
+      ]),
+    );
+    renderAs(person(), <PremiumScreen />);
+    fireEvent.click(await screen.findByTestId('app-subscribe'));
+    await waitFor(() => expect(goToBank).toHaveBeenCalledTimes(1));
+    expect(posts(calls, '/subscriptions/web/checkout')[0]!.body).toMatchObject({ paymentOption: 'freedom' });
+  });
+
   it('says how to get a plan on hold back and lets it be cancelled', async () => {
     server(planList(), () => overview([entitlement({ state: 'ON_HOLD', accessUntil: null })]));
     renderAs(person(), <PremiumScreen />);

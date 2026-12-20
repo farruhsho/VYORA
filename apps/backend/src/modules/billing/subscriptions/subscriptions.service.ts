@@ -408,6 +408,7 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
       planId: row.planId,
       planName: row.plan ? planName(row.plan, locale) : null,
       store: row.subscription?.provider ?? null,
+      providerKey: row.subscription?.provider === 'GATEWAY' ? (row.subscription.providerKey ?? null) : null,
       autoRenew: row.autoRenew,
       isTrial: false,
       startsAt: iso(row.startsAt),

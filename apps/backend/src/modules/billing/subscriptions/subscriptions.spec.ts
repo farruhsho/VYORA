@@ -208,8 +208,10 @@ describe('buying a web plan (BR-611, BR-626)', () => {
       subscriptionId: subscription.id,
       planId: premium.id,
       store: 'GATEWAY',
+      providerKey: subscription.providerKey,
       autoRenew: true,
     });
+    expect(subscription.providerKey).toEqual(expect.any(String));
   });
 
   it('[B6-22] refuses a second renewing web plan without a fresh quote', async () => {
