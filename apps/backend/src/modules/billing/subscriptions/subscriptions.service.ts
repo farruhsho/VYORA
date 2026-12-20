@@ -11,7 +11,6 @@ import type {
   CheckoutSession,
   Payment,
   PricePoint,
-  Prisma,
   Subscription,
   SubscriptionPlan,
   SubscriptionPlanTranslation,
@@ -937,9 +936,6 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
 }
 
 const TIERS = ['FREE', 'BASIC', 'STANDARD', 'CUSTOM', 'PREMIUM'] as const;
-
-const factsOf = (payment: Payment): Prisma.JsonObject =>
-  (payment.verificationFacts as Prisma.JsonObject | null) ?? {};
 
 /** The end of the running period without any extra days. */
 const plainEnd = (subscription: Subscription & { plan: SubscriptionPlan }): Date =>
