@@ -100,3 +100,17 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **K-021 fixed:** `/ru/series/<latin slug>` answered 500 (Cyrillic slug unencoded in the Location header). **K-022 open:** search and the home screen disagree about titles in another original language.
 - **Payments on the stand:** FreedomPay, Finik and KICB have web routes for KG, all switched off and without credentials, so the store answers `NOT_IN_REGION`. Without an edge that sets a country header no country is known at all; for a test stand in Kyrgyzstan `DEV_COUNTRY_CODE=KG` makes the region rules apply.
 - **Files:** `apps/web/src/lib/seo/catalogPage.ts`, `apps/web/src/lib/seo/seo.test.ts`, `apps/web/src/app/[locale]/(viewer)/series/[slug]/episodes/page.tsx`, `docs/KNOWN_ISSUES.md`, `docs/DEVELOPMENT_LOG.md`.
+
+## 2026-12-20: local test stand, QA pass and the Video Studio MVP (branch feature/video-studio)
+
+- **Local stand** on the founder's PC from main + PR #2 (worktree `C:/project/dastovia-local`, outside the repo): embedded Postgres 17 in UTF-8 (ru-RU), API on 4000, web on 3000 (dev mode because of K-028). 11 published titles (7 series, 4 films) imported through the real upload path. QA pass by 12 agents with a second verifying run: 19 bugs, recorded as K-027 to K-036. ADMIN-1 (studio projects 404) is fixed by this branch.
+- **Tears reshoot of РАНГ: ПЕПЕЛ e01** with free local models (FLUX.2 klein keys, Wan 2.2 5B, LatentSync): shots s11a, s10a, s03b; cut 3 in the lab.
+- **Video Studio design** (workflow `wf_2496223a-cb3`): scouts, 3 designs, judge, spec and 6 work packages: `docs/design/VIDEO_STUDIO_SPEC.md`, `docs/design/VIDEO_STUDIO_PACKAGES.json`. Decisions D-035 to D-038.
+- **Video Studio build** (workflow `wf_929c9ebc-dee`, 18 agents, each package implemented, reviewed adversarially and fixed):
+  - WP-1 `apps/backend/src/modules/ai`: registry, gateway (estimate token, one job per take, budget reservation, quota, kill switch), prompt safety (real-person list, minors in en and ru), dispatch/poll/import/reconcile/sweep handlers, dev-mock adapter, routes, `prisma/seed/ai-registry.ts`.
+  - WP-2 `ai/adapters/comfyui`: local ComfyUI adapter (FLUX.2 klein and Wan 2.2 5B graphs, GPU lock, error mapping) and `packages/contracts/src/video-studio.ts` (recipe, presets incl. safe tears, prompt lint).
+  - WP-3 `modules/studio/story`: projects, episodes, script versions, scenes, G1/G4 decisions, pipeline counts.
+  - WP-4 `modules/studio/shots`: shots, prompt, generateShot/generateScene with G1/G2 checks, takes, selectTake.
+  - WP-5 `apps/web/src/features/video-studio`: Composer, ModelPicker/ModelCatalog, Stage, TakesGrid, QueueDrawer, GpuChip, Dropzone, i18n `studio`.
+  - WP-6 screens: episode board, project page, `/studio/generate`, `/studio/queue`, `/studio/models`, `/admin/ai/models`, i18n `studioScreens`.
+- **Wiring (orchestrator):** AppModule imports AiModule, StudioStoryModule and StudioShotsModule; seed calls seedAiRegistry; env `COMFYUI_GPU_LOCK_PATH`; contracts `AiEstimate.etaSec` and `StudioPipeline.counts` (optional); nav (Генератор, Очередь GPU, Модели, admin AI models ready); namespaces studio and studioScreens; dev kit section.

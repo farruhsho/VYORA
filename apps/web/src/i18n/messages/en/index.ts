@@ -7,6 +7,8 @@ import errors from './errors.json';
 import nav from './nav.json';
 import player from './player.json';
 import staff from './staff.json';
+import studio from './studio.json';
+import studioScreens from './studioScreens.json';
 import viewer from './viewer.json';
 
 const messages = {
@@ -19,6 +21,8 @@ const messages = {
   nav,
   player,
   staff,
+  studio,
+  studioScreens,
   viewer,
 };
 export default messages;

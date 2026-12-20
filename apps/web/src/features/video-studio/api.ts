@@ -1,0 +1,34 @@
+/**
+ * The API of the video studio: three domains, imported per domain so the bundle does not pull the whole route table. Every
+ * call goes to our own `/api` origin; ComfyUI is never called from the browser (spec 1.3, 1.4).
+ */
+import type { AiTaskType } from '@platform/contracts';
+import { aiRoutes } from '@platform/contracts/dist/routes/ai.routes';
+import { mediaRoutes } from '@platform/contracts/dist/routes/media.routes';
+import { studioRoutes } from '@platform/contracts/dist/routes/studio.routes';
+import { apiFor } from '@/lib/api/client';
+
+export const api = apiFor({ ai: aiRoutes, studio: studioRoutes, media: mediaRoutes });
+
+export type JobFilter = {
+  projectId?: string;
+  shotId?: string;
+  status?: string;
+};
+
+/** Query keys. Everything of the studio starts with `video-studio`, so one invalidation refreshes the kit. */
+export const keys = {
+  all: ['video-studio'] as const,
+  modelOptions: (taskType: AiTaskType, projectId?: string) =>
+    ['video-studio', 'model-options', taskType, projectId ?? null] as const,
+  models: (taskType?: AiTaskType) => ['video-studio', 'models', taskType ?? null] as const,
+  providers: () => ['video-studio', 'providers'] as const,
+  providerTest: (providerId: string) => ['video-studio', 'provider-test', providerId] as const,
+  routing: () => ['video-studio', 'routing'] as const,
+  estimate: (body: unknown) => ['video-studio', 'estimate', body] as const,
+  jobs: (filter: JobFilter) => ['video-studio', 'jobs', filter] as const,
+  job: (jobId: string) => ['video-studio', 'job', jobId] as const,
+  takes: (shotId: string) => ['video-studio', 'takes', shotId] as const,
+  accessUrl: (assetId: string) => ['video-studio', 'access-url', assetId] as const,
+  queue: () => ['video-studio', 'queue'] as const,
+};

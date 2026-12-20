@@ -85,10 +85,12 @@
   "projects": "Проекты",
   "newSeries": "Новый сериал",
   "quality": "Качество",
-  "queue": "Очередь",
+  "queue": "Очередь GPU",
   "history": "История",
   "costs": "Расходы",
   "voices": "Голоса",
   "templates": "Шаблоны",
-  "support": "Помощь"
+  "support": "Помощь",
+  "generator": "Генератор",
+  "models": "Модели"
 }

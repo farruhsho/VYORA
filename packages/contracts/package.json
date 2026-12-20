@@ -13,7 +13,7 @@
     "gen:enums": "node scripts/gen-enums.mjs",
     "build": "npm run gen:enums && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && tsc -p tsconfig.test.json && node --test \"test/*.test.mjs\""
+    "test": "npm run build && tsc -p tsconfig.test.json && node --test \"test/*.test.mjs\" dist/video-studio.spec.js"
   },
   "dependencies": {
     "zod": "^4.1.0"

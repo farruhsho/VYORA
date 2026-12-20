@@ -3,14 +3,21 @@
 import type { ProjectSummary } from '@platform/contracts';
 import { studioRoutes } from '@platform/contracts/dist/routes/studio.routes';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { CursorPager } from '@/components/ui/Pagination';
 import { PageHeader } from '@/components/shell/StaffShell';
+import { useScreensI18n } from '@/features/studio-board/messages';
 import { useI18n } from '@/i18n/provider';
 import { apiFor } from '@/lib/api/client';
+import { useSession } from '@/lib/session/provider';
 import { useCursorPages } from '@/lib/utils/useCursorPages';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
+import { NewProjectDialog } from './NewProjectDialog';
 
 const api = apiFor({ studio: studioRoutes });
 
@@ -26,9 +33,29 @@ const GATE_VARIANT: Record<Gate['state'], BadgeVariant> = {
   INVALIDATED: 'warning',
 };
 
-/** S01 as a table. The board and the filters belong to the Studio screens. */
+/** Episodes of one project and how many have an approved script (G1). One small request per row of the page. */
+function EpisodeProgress({ projectId }: { projectId: string }) {
+  const { x } = useScreensI18n();
+  const episodes = useQuery({
+    queryKey: ['video-studio', 'screens', 'episodes', projectId],
+    queryFn: ({ signal }) =>
+      api.studio.listEpisodes({ params: { projectId }, query: { limit: 100 } }, { signal }),
+    staleTime: 30_000,
+  });
+  if (!episodes.data) return <span className="text-fg-subtle">…</span>;
+  const items = episodes.data.items;
+  if (items.length === 0) return <span className="text-fg-subtle">{x('projects.episodesNone')}</span>;
+  const approved = items.filter((episode) => episode.scriptStatus === 'APPROVED').length;
+  return <span>{x('projects.episodesValue', { n: items.length, approved })}</span>;
+}
+
+/** S01 as a table, with each project's episodes and «Новый проект». A row opens the series page. */
 export function ProjectList() {
   const { t, format } = useI18n();
+  const { x } = useScreensI18n();
+  const { can } = useSession();
+  const router = useRouter();
+  const [creating, setCreating] = useState(false);
   const { values, set } = useUrlFilters(['sort']);
   const sort = ['title', '-title', 'updatedAt'].find((value) => value === values.sort) as
     'title' | '-title' | 'updatedAt' | undefined;
@@ -56,6 +83,7 @@ export function ProjectList() {
       ),
     },
     { id: 'stage', header: t('staff.stage'), cell: (row) => t(`staff.stage${row.column}`) },
+    { id: 'episodes', header: x('projects.episodes'), cell: (row) => <EpisodeProgress projectId={row.id} /> },
     {
       id: 'progress',
       header: t('staff.progress'),
@@ -103,13 +131,30 @@ export function ProjectList() {
   ];
   return (
     <>
-      <PageHeader title={t('staff.projectsTitle')} body={t('staff.projectsBody')} />
+      <PageHeader
+        title={t('staff.projectsTitle')}
+        body={t('staff.projectsBody')}
+        {...(can('studio.project.create')
+          ? {
+              actions: (
+                <Button
+                  variant="primary"
+                  iconStart={Plus}
+                  label={x('projects.new')}
+                  onClick={() => setCreating(true)}
+                  testId="projects-new"
+                />
+              ),
+            }
+          : {})}
+      />
       <DataTable
         caption={t('staff.projectsTitle')}
         columns={columns}
         rows={query.data?.items}
         rowKey={(row) => row.id}
-        rowLabel={(row) => row.title}
+        rowLabel={(row) => x('projects.open', { title: row.title })}
+        onRowOpen={(row) => router.push(`/studio/p/${row.id}`)}
         sort={sort ?? '-updatedAt'}
         onSortChange={(next) => set({ sort: next === '-updatedAt' ? '' : next })}
         loading={query.isFetching}
@@ -127,6 +172,7 @@ export function ProjectList() {
           />
         }
       />
+      {creating && <NewProjectDialog onClose={() => setCreating(false)} />}
     </>
   );
 }

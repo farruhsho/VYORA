@@ -53,6 +53,7 @@ import {
   UsersRound,
   Wallet,
   type LucideIcon,
+  Wand2,
 } from 'lucide-react';
 import type { SourceMessages } from '@/i18n/messages';
 
@@ -104,6 +105,13 @@ export const STUDIO_NAV: readonly NavGroup[] = [
         ready: true,
       },
       {
+        href: '/studio/generate',
+        label: 'nav.generator',
+        icon: Wand2,
+        permission: ['studio.generate'],
+        ready: true,
+      },
+      {
         href: '/studio/new',
         label: 'nav.newSeries',
         icon: Plus,
@@ -121,8 +129,15 @@ export const STUDIO_NAV: readonly NavGroup[] = [
         href: '/studio/queue',
         label: 'nav.queue',
         icon: ListVideo,
-        permission: ['ai.queue.manage'],
-        ready: false,
+        permission: ['studio.generate', 'ai.queue.manage'],
+        ready: true,
+      },
+      {
+        href: '/studio/models',
+        label: 'nav.models',
+        icon: Boxes,
+        permission: ['studio.generate', 'ai.registry.read'],
+        ready: true,
       },
       {
         href: '/studio/history',
@@ -208,7 +223,7 @@ export const ADMIN_NAV: readonly NavGroup[] = [
     label: 'nav.groupAi',
     items: [
       admin('/ai/providers', 'nav.aiProviders', Network, ['ai.registry.read']),
-      admin('/ai/models', 'nav.aiModels', Bot, ['ai.registry.read']),
+      admin('/ai/models', 'nav.aiModels', Bot, ['ai.registry.read'], true),
       admin('/ai/keys', 'nav.aiKeys', KeyRound, ['ai.credential.manage']),
       admin('/ai/settings', 'nav.aiSettings', SlidersHorizontal, ['ai.registry.read', 'ai.budget.read']),
       admin('/ai/prompts', 'nav.aiPrompts', MessageSquareText, ['ai.prompt.read']),

@@ -1,0 +1,149 @@
+import type { GenerationJobStatus } from '@platform/contracts';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { json, stubApi } from '../../../test/network';
+import { TakeCard } from './TakeCard';
+import { TakesGrid } from './TakesGrid';
+import { PROJECT_ID, SHOT_ID, estimate, job, jobDetail, page, renderStudio, result } from './testing';
+
+const RU: Record<GenerationJobStatus, string> = {
+  QUEUED: 'В очереди · позиция 2',
+  SUBMITTING: 'Отправка в ComfyUI',
+  RUNNING: 'Генерация…',
+  SUCCEEDED: 'Дубль 1',
+  FAILED_NEEDS_REVIEW: 'Не хватило видеопамяти',
+  UNKNOWN_NEEDS_RECONCILE: 'Статус неизвестен — сверяем с ComfyUI, повторно не отправляем',
+  PENDING_APPROVAL: 'Нужен бюджет или одобрение',
+  BLOCKED_BUDGET: 'Нужен бюджет или одобрение',
+  REJECTED_SAFETY: 'Промпт отклонён проверкой: minors',
+  CANCELLED: 'Отменено',
+};
+
+describe('TakeCard', () => {
+  it.each(Object.entries(RU) as [GenerationJobStatus, string][])('shows %s in Russian', (status, text) => {
+    stubApi(() => undefined);
+    const onRetry = vi.fn();
+    const onCancel = vi.fn();
+    renderStudio(
+      <TakeCard
+        job={job({
+          status,
+          ...(status === 'FAILED_NEEDS_REVIEW' ? { errorClass: 'PROVIDER_CAPACITY' as const } : {}),
+          ...(status === 'REJECTED_SAFETY' ? { errorMessage: 'minors' } : {}),
+        })}
+        result={status === 'SUCCEEDED' ? result() : null}
+        takeNo={1}
+        position={2}
+        onRetry={onRetry}
+        onCancel={onCancel}
+      />,
+      { segment: 'ru' },
+    );
+    const card = screen.getByTestId('studio-take-card');
+    expect(card).toHaveAttribute('data-status', status);
+    expect(card).toHaveTextContent(text);
+    const retry = within(card).queryByRole('button', { name: 'Повторить' });
+    const cancel = within(card).queryByRole('button', { name: 'Отменить' });
+    expect(Boolean(retry)).toBe(status === 'FAILED_NEEDS_REVIEW');
+    expect(Boolean(cancel)).toBe(
+      ['QUEUED', 'SUBMITTING', 'RUNNING', 'PENDING_APPROVAL', 'BLOCKED_BUDGET'].includes(status),
+    );
+  });
+
+  it('a running take shows elapsed time against the ETA, never a made-up percent', () => {
+    stubApi(() => undefined);
+    const startedAt = new Date(Date.now() - 72_000).toISOString();
+    renderStudio(<TakeCard job={job({ status: 'RUNNING', startedAt })} takeNo={3} etaSec={100} />, {
+      segment: 'ru',
+    });
+    expect(screen.getByTestId('studio-take-elapsed')).toHaveTextContent('1:12 из ~1:40');
+    expect(screen.getByTestId('studio-take-card')).not.toHaveTextContent('%');
+  });
+
+  it('marks test output and the main take', () => {
+    stubApi(() => undefined);
+    renderStudio(
+      <TakeCard
+        job={job({ status: 'SUCCEEDED', isTest: true })}
+        result={result({ isSelected: true })}
+        takeNo={2}
+      />,
+      { segment: 'ru' },
+    );
+    const card = screen.getByTestId('studio-take-card');
+    expect(card).toHaveTextContent('ТЕСТ');
+    expect(card).toHaveTextContent('Основной');
+    expect(card).toHaveTextContent('сид 2');
+  });
+
+  it('the reconcile card has no retry, even with a retry handler', () => {
+    stubApi(() => undefined);
+    renderStudio(<TakeCard job={job({ status: 'UNKNOWN_NEEDS_RECONCILE' })} takeNo={1} onRetry={vi.fn()} />);
+    expect(screen.getByTestId('studio-take-card')).toHaveTextContent(
+      'Status unknown: checking with ComfyUI, not sent again',
+    );
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+});
+
+describe('TakesGrid', () => {
+  it('polls while a job is unfinished, then shows the finished take and stops', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const running = job({ status: 'RUNNING', startedAt: new Date().toISOString() });
+      let status: GenerationJobStatus = 'RUNNING';
+      const take = result({ jobId: running.id });
+      const calls = stubApi(({ route }) => {
+        if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page([{ ...running, status }]));
+        if (route === `GET /api/v1/ai/jobs/${running.id}`)
+          return json(jobDetail({ ...running, status: 'SUCCEEDED' }, [take]));
+        return undefined;
+      });
+      renderStudio(<TakesGrid source={{ kind: 'shot', shotId: SHOT_ID, label: '1.2' }} />, { segment: 'ru' });
+      expect(await screen.findByText('Дубли шота 1.2 · 1')).toBeInTheDocument();
+      expect(screen.getByTestId('studio-take-card')).toHaveAttribute('data-status', 'RUNNING');
+      const lists = () => calls.filter(({ route }) => route.startsWith('GET /api/v1/ai/jobs?')).length;
+      expect(lists()).toBe(1);
+      expect(calls[0]!.route).toContain(`shotId=${SHOT_ID}`);
+
+      status = 'SUCCEEDED';
+      await vi.advanceTimersByTimeAsync(3100);
+      await waitFor(() =>
+        expect(screen.getByTestId('studio-take-card')).toHaveAttribute('data-status', 'SUCCEEDED'),
+      );
+      expect(await screen.findByText('Дубль готов')).toBeInTheDocument();
+      const after = lists();
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(lists()).toBe(after);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('retries a failed take in two steps and never offers it for an unknown state', async () => {
+    const failed = job({ status: 'FAILED_NEEDS_REVIEW', errorClass: 'TRANSIENT', shotId: null });
+    const unknown = job({ status: 'UNKNOWN_NEEDS_RECONCILE', shotId: null });
+    const calls = stubApi(({ route, body }) => {
+      if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page([failed, unknown]));
+      if (route === `POST /api/v1/ai/jobs/${failed.id}/retry`) {
+        return (body as { estimateToken?: string }).estimateToken
+          ? json({ outcome: 'STARTED', jobs: [job()], result: null })
+          : json({ outcome: 'ESTIMATE', estimate: estimate() });
+      }
+      return undefined;
+    });
+    renderStudio(<TakesGrid source={{ kind: 'sandbox', projectId: PROJECT_ID }} />);
+    expect(await screen.findByText('Sandbox · 2')).toBeInTheDocument();
+    expect(calls[0]!.route).toContain(`projectId=${PROJECT_ID}`);
+    const cards = screen.getAllByTestId('studio-take-card');
+    const reconcile = cards.find((card) => card.dataset.status === 'UNKNOWN_NEEDS_RECONCILE')!;
+    expect(within(reconcile).queryByRole('button', { name: 'Retry' })).toBeNull();
+    const broken = cards.find((card) => card.dataset.status === 'FAILED_NEEDS_REVIEW')!;
+    expect(broken).toHaveTextContent('ComfyUI unavailable');
+    fireEvent.click(within(broken).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(calls.filter(({ route }) => route.endsWith('/retry'))).toHaveLength(2));
+    const [first, second] = calls.filter(({ route }) => route.endsWith('/retry'));
+    expect(first!.headers.get('Idempotency-Key')).not.toBe(second!.headers.get('Idempotency-Key'));
+    expect(second!.body).toMatchObject({ estimateToken: 'estimate-token-0123456789abcdef' });
+  });
+});

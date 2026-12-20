@@ -1,0 +1,315 @@
+import { HEADERS } from '@platform/contracts/dist/common';
+import type { Shot } from '@platform/contracts';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { json, type Call } from '../../../test/network';
+import {
+  PROJECT_ID,
+  SCENE_ID,
+  SHOT_ID,
+  STUDIO_PERMISSIONS,
+  job,
+  page,
+  provider,
+  renderStudio,
+  result,
+  shot,
+} from '@/features/video-studio/testing';
+import { BoardPage } from './BoardPage';
+import {
+  EPISODE_ID,
+  SCENE_2_ID,
+  episode,
+  gate,
+  project,
+  scene,
+  sceneSummary,
+  script,
+  stubStudio,
+} from './testing';
+
+const BASE = '/api/v1/studio';
+
+interface World {
+  scenes?: ReturnType<typeof sceneSummary>[];
+  shots?: Shot[];
+  script?: ReturnType<typeof script>;
+  extra?: (call: Call) => Response | undefined;
+}
+
+function world({ scenes = [], shots = [], script: own = script(), extra }: World = {}) {
+  return stubStudio((call) => {
+    const fromExtra = extra?.(call);
+    if (fromExtra) return fromExtra;
+    const { route } = call;
+    if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
+    if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`)) return json(page([episode()]));
+    if (route === `GET ${BASE}/episodes/${EPISODE_ID}/script`) return json(own);
+    if (route === `GET ${BASE}/episodes/${EPISODE_ID}/scenes`) return json({ items: scenes });
+    if (route.startsWith(`GET ${BASE}/episodes/${EPISODE_ID}/shots`)) return json({ items: shots });
+    if (route === `GET ${BASE}/scenes/${SCENE_ID}`)
+      return json(scene({ ...scenes[0], gate: scenes[0]?.gate ?? gate() }));
+    return undefined;
+  });
+}
+
+const take = (takeNo: number) => ({
+  result: result({ isSelected: true }),
+  takeNo,
+  stage: null,
+  modelId: null,
+  modelKey: 'wan22.ti2v5b',
+  actualCostMicrosUsd: 0,
+  prompt: null,
+  isSelected: true,
+});
+
+afterEach(() => window.history.pushState({}, '', '/'));
+
+describe('BoardPage', () => {
+  it('shows the empty episode with «Добавить сцену» (ru)', async () => {
+    world();
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    expect(await screen.findByText('В эпизоде пока нет сцен')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Добавить сцену' })).toBeInTheDocument();
+    expect(screen.queryByText('Сначала утвердите сценарий (G1)')).not.toBeInTheDocument();
+    expect(screen.getByText('Откройте на широком экране')).toBeInTheDocument();
+  });
+
+  it('asks to approve the script first (G1) and links to the series page (ru)', async () => {
+    world({ script: script({ approvedVersion: null, current: null }) });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    expect(await screen.findByText('Сначала утвердите сценарий (G1)')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть сериал' })).toHaveAttribute(
+      'href',
+      `/studio/p/${PROJECT_ID}`,
+    );
+    expect(screen.getByRole('button', { name: '+ Сцена' })).toBeDisabled();
+  });
+
+  it('warns when ComfyUI is not running (ru)', async () => {
+    world({
+      extra: ({ route }) => {
+        if (route.startsWith('GET /api/v1/admin/ai/providers')) return json(page([provider()]));
+        if (route === 'POST /api/v1/admin/ai/providers/p-local/test')
+          return json({
+            ok: false,
+            checkedAt: '2026-12-20T10:00:00.000Z',
+            latencyMs: null,
+            errorClass: 'TRANSIENT',
+            message: 'ComfyUI is not running (ECONNREFUSED)',
+          });
+        if (route.startsWith('GET /api/v1/admin/ai/models')) return json(page([]));
+        return undefined;
+      },
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, {
+      segment: 'ru',
+      permissions: [...STUDIO_PERMISSIONS, 'ai.registry.read', 'ai.registry.edit'],
+    });
+    expect(
+      await screen.findByText('Локальная GPU не подключена: запустите ComfyUI (COMFYUI_URL)'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a foreign GPU lock from a waiting job (ru)', async () => {
+    world({
+      extra: ({ route }) =>
+        route.startsWith('GET /api/v1/ai/jobs')
+          ? json(page([job({ status: 'QUEUED', errorMessage: 'GPU занята: vyora-lab pid 7' })]))
+          : undefined,
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    expect(
+      await screen.findByText('GPU занята: vyora-lab pid 7. Задания ждут в очереди'),
+    ).toBeInTheDocument();
+  });
+
+  it('maps shot statuses onto the cards and outlines the gaps in red (ru)', async () => {
+    const shots = [
+      shot({ id: 'a', shotNumber: 1, status: 'DRAFT' }),
+      shot({ id: 'b', shotNumber: 2, status: 'SELECTED', selectedTake: take(2) }),
+      shot({ id: 'c', shotNumber: 3, status: 'STALE' }),
+      shot({ id: 'd', shotNumber: 4, activeJob: job({ status: 'UNKNOWN_NEEDS_RECONCILE' }) }),
+    ];
+    world({ scenes: [sceneSummary({ shotCount: 4 })], shots });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    const cards = await screen.findAllByTestId('board-shot-card');
+    expect(cards.map((card) => within(card).getByTestId('board-shot-status').textContent)).toEqual([
+      'Черновик',
+      'Выбран дубль 2',
+      'Устарел',
+      'Статус неизвестен',
+    ]);
+    expect(cards.map((card) => card.hasAttribute('data-gap'))).toEqual([true, false, true, true]);
+    expect(screen.getByText(/10,0 с из 5,0/)).toBeInTheDocument();
+    expect(screen.getByText(/Длинно: нужно 4–6 с/)).toBeInTheDocument();
+  });
+
+  it('opens the shot panel from ?shot= and shows its tabs (ru)', async () => {
+    window.history.pushState({}, '', `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}?shot=${SHOT_ID}`);
+    world({ scenes: [sceneSummary({ shotCount: 1 })], shots: [shot()] });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    const panel = await screen.findByTestId('board-shot-panel');
+    expect(within(panel).getByText('Шот 1.2')).toBeInTheDocument();
+    for (const name of ['Съёмка', 'Дубли', 'Детали']) {
+      expect(within(panel).getByRole('tab', { name })).toBeInTheDocument();
+    }
+    expect(within(panel).getByRole('button', { name: 'Развернуть' })).toBeInTheDocument();
+    expect(within(panel).getByTestId('studio-prompt')).toBeInTheDocument();
+  });
+
+  it('«Авто-шоты» creates 2 shots of 2.5 s for each scene without shots', async () => {
+    const calls = world({
+      scenes: [
+        sceneSummary({ id: SCENE_ID, sceneNumber: 1, shotCount: 0 }),
+        sceneSummary({ id: SCENE_2_ID, sceneNumber: 2, shotCount: 0 }),
+        sceneSummary({ id: '0192f0c1-0000-7000-8000-0000000000c3', sceneNumber: 3, shotCount: 2 }),
+      ],
+      extra: ({ route }) =>
+        /^POST \/api\/v1\/studio\/scenes\/.+\/shots$/.test(route) ? json(shot(), 201) : undefined,
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Авто-шоты (2 на сцену)' }));
+    const dialog = await screen.findByTestId('board-auto-shots');
+    expect(dialog).toHaveTextContent('Без шотов: 2 сцены');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Создать 4 шота' }));
+    await waitFor(() => expect(screen.getByText('Создано 4 шота')).toBeInTheDocument());
+    const creates = calls.filter(({ route }) => route.startsWith('POST /api/v1/studio/scenes/'));
+    expect(creates.map(({ route }) => route)).toEqual([
+      `POST ${BASE}/scenes/${SCENE_ID}/shots`,
+      `POST ${BASE}/scenes/${SCENE_ID}/shots`,
+      `POST ${BASE}/scenes/${SCENE_2_ID}/shots`,
+      `POST ${BASE}/scenes/${SCENE_2_ID}/shots`,
+    ]);
+    expect(creates.every(({ body }) => JSON.stringify(body) === JSON.stringify({ durationMs: 2500 }))).toBe(
+      true,
+    );
+  });
+
+  it('approves the scene at G4 through studio.decideGate (ru)', async () => {
+    window.history.pushState({}, '', `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}?shot=${SHOT_ID}`);
+    const ready = sceneSummary({ shotCount: 1, version: 4, gate: gate({ state: 'READY' }) });
+    const calls = world({
+      scenes: [ready],
+      shots: [shot({ status: 'SELECTED', selectedTake: take(1) })],
+      extra: ({ route }) =>
+        route === `POST ${BASE}/gate-decisions` ? json({ id: 'decision' }, 201) : undefined,
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, {
+      segment: 'ru',
+      permissions: [...STUDIO_PERMISSIONS, 'studio.gate.decide'],
+    });
+    const panel = await screen.findByTestId('board-shot-panel');
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Детали' }));
+    const chips = await within(panel).findByTestId('board-gate-chips');
+    expect(chips).toHaveTextContent('G4 сцена · готов');
+    expect(chips).toHaveTextContent('G2 актёры · без актёров: пройден');
+    await waitFor(() => expect(within(panel).getByTestId('board-g4-approve')).toBeEnabled());
+    fireEvent.click(within(panel).getByTestId('board-g4-approve'));
+    await waitFor(() =>
+      expect(calls.some(({ route }) => route === `POST ${BASE}/gate-decisions`)).toBe(true),
+    );
+    const decision = calls.find(({ route }) => route === `POST ${BASE}/gate-decisions`)!;
+    expect(decision.body).toEqual({
+      gate: 'G4_SCENE_OUTPUT',
+      artifactId: SCENE_ID,
+      artifactVersion: 4,
+      decision: 'APPROVED',
+    });
+    expect(decision.headers.get(HEADERS.idempotencyKey)).toBeTruthy();
+    expect(await screen.findByText('Сцена 1 одобрена (G4)')).toBeInTheDocument();
+  });
+
+  it('shoots a scene only after its free estimate, with the token and a new key (ru)', async () => {
+    const calls = world({
+      scenes: [sceneSummary({ shotCount: 2 })],
+      shots: [shot({ id: 'a', shotNumber: 1 }), shot({ id: 'b', shotNumber: 2 })],
+      extra: ({ route, body }) => {
+        if (route !== `POST ${BASE}/scenes/${SCENE_ID}/generate`) return undefined;
+        const token = (body as { estimateToken?: string }).estimateToken;
+        return token
+          ? json({ outcome: 'STARTED', jobs: [job(), job(), job(), job()], result: null })
+          : json({
+              outcome: 'ESTIMATE',
+              estimate: {
+                estimateToken: 'estimate-token-0123456789abcdef',
+                expiresAt: '2026-12-20T10:10:00.000Z',
+                items: [],
+                totalMicrosUsd: 0,
+                reserveMicrosUsd: 0,
+                budgets: [],
+                approval: { required: false, reasons: [], thresholdMicrosUsd: 0 },
+                blockers: [],
+                warnings: [],
+                etaSec: 400,
+              },
+            });
+      },
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Снять сцену' }));
+    const dialog = await screen.findByTestId('board-shoot-scene');
+    await within(dialog).findByText('2 шота × 2 дубля · бесплатно · ≈ ~7 мин');
+    const priced = calls.filter(({ route }) => route.endsWith('/generate'));
+    expect(priced).toHaveLength(1);
+    expect(priced[0]!.body).toEqual({});
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Снять' }));
+    expect(await screen.findByText('В очереди 4 дубля')).toBeInTheDocument();
+    const [first, second] = calls.filter(({ route }) => route.endsWith('/generate'));
+    expect(second!.body).toEqual({ estimateToken: 'estimate-token-0123456789abcdef' });
+    expect(second!.headers.get(HEADERS.idempotencyKey)).not.toBe(first!.headers.get(HEADERS.idempotencyKey));
+  });
+  it('re-checks a fresh estimate from the start step and never starts a paid scene (ru)', async () => {
+    const estimate = (overrides: Record<string, unknown>) => ({
+      estimateToken: 'estimate-token-0123456789abcdef',
+      expiresAt: '2026-12-20T10:10:00.000Z',
+      items: [],
+      totalMicrosUsd: 0,
+      reserveMicrosUsd: 0,
+      budgets: [],
+      approval: { required: false, reasons: [], thresholdMicrosUsd: 0 },
+      blockers: [],
+      warnings: [],
+      etaSec: 400,
+      ...overrides,
+    });
+    const calls = world({
+      scenes: [sceneSummary({ shotCount: 2 })],
+      shots: [shot({ id: 'a', shotNumber: 1 }), shot({ id: 'b', shotNumber: 2 })],
+      extra: ({ route, body }) => {
+        if (route !== `POST ${BASE}/scenes/${SCENE_ID}/generate`) return undefined;
+        const token = (body as { estimateToken?: string }).estimateToken;
+        // The first token expired: the server prices again, and now the scene costs money.
+        return token
+          ? json({
+              outcome: 'ESTIMATE',
+              estimate: estimate({
+                estimateToken: 'paid-token-0123456789abcdef',
+                totalMicrosUsd: 120_000,
+                reserveMicrosUsd: 120_000,
+              }),
+            })
+          : json({ outcome: 'ESTIMATE', estimate: estimate({}) });
+      },
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Снять сцену' }));
+    const dialog = await screen.findByTestId('board-shoot-scene');
+    await within(dialog).findByText('2 шота × 2 дубля · бесплатно · ≈ ~7 мин');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Снять' }));
+    expect(
+      await within(dialog).findByText(
+        'Это действие не бесплатное. Нужны бюджет и разрешение владельца, поэтому здесь его не запустить.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Снять' })).not.toBeInTheDocument();
+    const generates = calls.filter(({ route }) => route.endsWith('/generate'));
+    expect(generates).toHaveLength(2);
+    expect(
+      generates.some(
+        ({ body }) => (body as { estimateToken?: string }).estimateToken === 'paid-token-0123456789abcdef',
+      ),
+    ).toBe(false);
+  });
+});

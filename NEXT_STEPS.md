@@ -1,6 +1,8 @@
 # DASTOVIA — Next steps (exact, in order)
 
-_Last updated: 2026-12-19 (wave 2 integration, cloud session)._
+_Last updated: 2026-12-20 (Video Studio MVP)._
+
+**Video Studio (branch `feature/video-studio`, draft PR):** 1) start ComfyUI (`C:/project/vyora-lab/comfyui`), set `COMFYUI_URL=http://127.0.0.1:8188` and `COMFYUI_GPU_LOCK_PATH` in `apps/backend/.env`, run `npm run db:seed`, and walk sandbox → key frame → video take → board → select take → G4 against the real GPU; 2) fix what the walk finds and K-037 to K-039; 3) add the Wan 2.2 A14B GGUF recipe as the «Максимальное качество (медленно)» preset if the founder's test clip is better; 4) the founder reviews the PR. Never merge into main without his yes.
 
 **Video generation is paused by the founder (2026-12-18 about 21:00): platform work only.** No shoot, dub, reference or benchmark job until he says so (PROJECT_STATUS, In flight).
 

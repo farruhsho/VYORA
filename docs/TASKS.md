@@ -95,3 +95,12 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 - [ ] Run the reference jobs and benchmark arm A after the series (GPU)
 - [ ] Local free text model (llama.cpp + Qwen3.5 GGUF) once disk allows
 - [ ] Comparison report and the choice of the production mix
+
+## Video Studio MVP (2026-12-20, branch feature/video-studio)
+
+- [x] Design: scouts, 3 designs, judge, spec (`docs/design/VIDEO_STUDIO_SPEC.md`)
+- [x] WP-1 AI gateway core, WP-2 ComfyUI adapter + presets/lint, WP-3 studio story, WP-4 studio shots, WP-5 web kit, WP-6 web screens (each reviewed and fixed)
+- [x] Wiring: AppModule, seed, env, contracts, nav, i18n, dev kit
+- [ ] End-to-end walk against a real local ComfyUI on the GPU
+- [ ] K-037 to K-039
+- [ ] Founder review of the draft PR
