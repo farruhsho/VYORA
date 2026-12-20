@@ -281,6 +281,8 @@ export const AiEstimateSchema = z.object({
   /** Total x `ai.reservation_factor` (BR-1203). */
   reserveMicrosUsd: UsdMicrosSchema.nullable(),
   budgets: z.array(AiBudgetImpactSchema),
+  /** Seconds until all takes are ready, from measured timings and the queue ahead. Null when unknown. */
+  etaSec: z.int().nonnegative().nullable().optional(),
   approval: z.object({
     required: z.boolean(),
     reasons: z.array(z.enum(['OVER_JOB_THRESHOLD', 'OVER_EPISODE_BUDGET', 'PRICE_UNKNOWN', 'TOO_MANY_JOBS'])),

@@ -30,5 +30,5 @@ export function getI18n(locale: Locale): I18n {
 export const CLIENT_NAMESPACES = {
   viewer: ['common', 'errors', 'nav', 'access', 'player', 'viewer', 'auth', 'account'],
   // `economy`: the owner's money and platform screens. `account`: the fresh confirmation (G-REAUTH) of their changes.
-  staff: ['common', 'errors', 'nav', 'staff', 'player', 'access', 'auth', 'account', 'economy'],
+  staff: ['common', 'errors', 'nav', 'staff', 'player', 'access', 'auth', 'account', 'economy', 'studio', 'studioScreens'],
 } as const satisfies Record<string, readonly Namespace[]>;

@@ -85,10 +85,12 @@
   "projects": "Projects",
   "newSeries": "New series",
   "quality": "Quality",
-  "queue": "Queue",
+  "queue": "GPU queue",
   "history": "History",
   "costs": "Costs",
   "voices": "Voices",
   "templates": "Templates",
-  "support": "Help"
+  "support": "Help",
+  "generator": "Generator",
+  "models": "Models"
 }
