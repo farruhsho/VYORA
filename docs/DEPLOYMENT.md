@@ -3,8 +3,11 @@
 How to run DASTOVIA on one Linux server with Docker for staging. Production is a separate step with stricter checks
 (see the end of this guide).
 
-The guide was written on 2026-12-19 without a Docker daemon: the images and the compose file have not been built or
-started yet. `docker compose config` parses the compose file. The first real build is the first test, so read its output.
+First build and start on 2026-12-20 (cloud container, Docker 29): both images build, `migrate` ends with exit code 0,
+every service turns healthy, `bootstrap-owner` creates the owner, and sign-in, two-step setup and the admin API work
+behind Caddy. That run found and fixed K-020 (every sign-in failed). Idle, the whole stack used about 750 MB of RAM.
+Not covered by that run: the `apt-get` step of the runtime images (the container could not reach the Debian mirrors, so
+it was skipped there), Let's Encrypt (the test used `localhost`) and the pages in a real browser.
 
 ## What runs
 
@@ -211,8 +214,8 @@ dc up -d
   by one process can be seen by another only after the entry expires.
 - **Legal texts**: placeholders until the owner publishes real ones.
 - **AI providers**: no keys, no generation.
-- **Images not built yet**: written without a Docker daemon. Expect to fix small things on the first build. The images
-  keep the development dependencies (the deploy commands run through ts-node), so they are larger than necessary.
+- **Image size**: the images keep the development dependencies (the deploy commands run through ts-node), so they are
+  larger than necessary.
 
 ## Production differs
 

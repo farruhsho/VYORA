@@ -9,7 +9,11 @@ export class AppConfig {
   constructor(private readonly config: ConfigService<Env, true>) {}
 
   get<K extends keyof Env>(key: K): Env[K] {
-    return this.config.get(key, { infer: true });
+    const value = this.config.get(key, { infer: true }) as Env[K] | '';
+    // validateEnv drops empty values ("not set"), but ConfigService then falls back to the raw process.env value, which
+    // is still ''. Docker Compose sets every optional variable this way (`${VAR:-}`), so '' must read as not set too.
+    // Otherwise DEV_COUNTRY_CODE='' became a country '' and every sign-in failed on a database check (K-020).
+    return (value === '' ? undefined : value) as Env[K];
   }
 
   get isProduction(): boolean {

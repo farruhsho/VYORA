@@ -88,3 +88,11 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **Deployment:** Dockerfiles of the API and the web, `docker-compose.staging.yml` (PostgreSQL 17 with a UTF-8 locale, migrate step, API and workers, web, Caddy), `deploy/staging.env.example`, `npm run bootstrap-owner`, `docs/DEPLOYMENT.md`. The images were not built here (no Docker daemon).
 - **Not done:** W2-3.2, W2-5.3 (U-01), W2-6.6 (`google_mobile_ads`, waits for the founder), W1-X.9; the browser walks (no browser can be downloaded in the cloud container) and the Android emulator (no KVM).
 
+## 2026-12-20: first Docker build of the staging stack (cloud session, branch `fix/docker-first-build`)
+
+- **Built** `apps/backend/Dockerfile` and `apps/web/Dockerfile` and started `docker-compose.staging.yml` with `STAGING_DOMAIN=localhost`. The cloud container could not reach the Debian mirrors, so the `apt-get` step of the runtime stages was skipped for this run only (a local copy of the Dockerfiles); the files in the repository are unchanged.
+- **Result:** `migrate` applied 0001 to 0008, made 56 queues and seeded; API, scheduler, both workers, web and Caddy healthy; `/api/v1/health/ready` ok; about 750 MB RAM idle. `bootstrap-owner` made the owner.
+- **K-020 fixed:** sign-in answered 500 (`ck_security_events_values`), because an empty `DEV_COUNTRY_CODE` from compose was read as the country `''`. `AppConfig.get` now reads `''` as not set. New `src/config/app-config.service.spec.ts` fails without the fix.
+- **Walked over HTTP after the fix:** owner sign-in, TOTP enrollment, admin API (integrations, payment providers, reward policies, plans, products, settings, legal documents), the admin pages economy, rewards, ads, subscriptions, settings, audit, and a second sign-in with the TOTP challenge. `GET /admin/users` is in the contract but not bound in the API (404); the web does not use it.
+- **Tests:** backend 865 tests, 815 pass; the 50 failures are the same on `main` in this container and come from the missing FFmpeg (`spawn ffmpeg ENOENT`).
+- **Files:** `apps/backend/src/config/app-config.service.ts`, `apps/backend/src/config/app-config.service.spec.ts`, `docs/DEPLOYMENT.md`, `docs/KNOWN_ISSUES.md`, `docs/DEVELOPMENT_LOG.md`.
