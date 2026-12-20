@@ -5125,6 +5125,8 @@ model Payment {
   settlementLines ProviderSettlementLine[] @relation("SettlementLinePayment")
   fiscalReceipts  FiscalReceipt[]          @relation("PaymentFiscalReceipts")
 
+  upgradeCredits Subscription[] @relation("SubscriptionUpgradeCreditPayment")
+
   @@unique([provider, providerKey, providerTransactionId])
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -5249,18 +5251,24 @@ model Subscription {
   /// BR-624 restore transfer limit (once per 90 days).
   lastTransferAt         DateTime?          @map("last_transfer_at") @db.Timestamptz(3)
   version                Int                @default(0)
+  /// BR-613: the extra days of an upgrade, the payment that started the plan with them, and the time a refund or dispute of
+  /// the old plan's last payment took back.
+  upgradeCreditDays      Int                @default(0) @map("upgrade_credit_days")
+  upgradeCreditTakenMs   BigInt             @default(0) @map("upgrade_credit_taken_ms")
+  upgradeCreditPaymentId String?            @map("upgrade_credit_payment_id") @db.Uuid
   createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user          User                @relation("UserSubscriptions", fields: [userId], references: [id], onDelete: Restrict)
-  plan          SubscriptionPlan    @relation("PlanSubscriptions", fields: [planId], references: [id], onDelete: Restrict)
-  nextPlan      SubscriptionPlan?   @relation("SubscriptionNextPlan", fields: [nextPlanId], references: [id], onDelete: Restrict)
-  supersededBy  Subscription?       @relation("SubscriptionSupersede", fields: [supersededById], references: [id], onDelete: Restrict)
-  supersedes    Subscription?       @relation("SubscriptionSupersede")
-  paymentMethod SavedPaymentMethod? @relation("SubscriptionPaymentMethod", fields: [savedPaymentMethodId], references: [id], onDelete: Restrict)
-  payments      Payment[]           @relation("SubscriptionPayments")
-  entitlements  Entitlement[]       @relation("SubscriptionEntitlements")
-  replacedIn    CheckoutSession[]   @relation("CheckoutReplacesSubscription")
+  user                 User                @relation("UserSubscriptions", fields: [userId], references: [id], onDelete: Restrict)
+  plan                 SubscriptionPlan    @relation("PlanSubscriptions", fields: [planId], references: [id], onDelete: Restrict)
+  nextPlan             SubscriptionPlan?   @relation("SubscriptionNextPlan", fields: [nextPlanId], references: [id], onDelete: Restrict)
+  upgradeCreditPayment Payment?            @relation("SubscriptionUpgradeCreditPayment", fields: [upgradeCreditPaymentId], references: [id], onDelete: Restrict)
+  supersededBy         Subscription?       @relation("SubscriptionSupersede", fields: [supersededById], references: [id], onDelete: Restrict)
+  supersedes           Subscription?       @relation("SubscriptionSupersede")
+  paymentMethod        SavedPaymentMethod? @relation("SubscriptionPaymentMethod", fields: [savedPaymentMethodId], references: [id], onDelete: Restrict)
+  payments             Payment[]           @relation("SubscriptionPayments")
+  entitlements         Entitlement[]       @relation("SubscriptionEntitlements")
+  replacedIn           CheckoutSession[]   @relation("CheckoutReplacesSubscription")
 
   @@unique([provider, providerKey, providerSubscriptionId])
   @@index([userId, status])

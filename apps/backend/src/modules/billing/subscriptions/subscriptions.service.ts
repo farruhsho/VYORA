@@ -505,12 +505,6 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
     const extraDays = credited
       ? Math.max(order.extraDays, await this.creditNow(tx, credited, plan, payment, start))
       : 0;
-    if (extraDays > 0) {
-      await tx.payment.update({
-        where: { id: payment.id },
-        data: { verificationFacts: { ...factsOf(payment), upgradeExtraDays: extraDays } },
-      });
-    }
     const id = this.crypto.newId();
     if (replaced) {
       await tx.subscription.update({
@@ -545,6 +539,9 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
           payment.grossMinor + Math.floor((extraDays * payment.grossMinor) / periodDaysOf(plan)),
         environment: payment.environment,
         isTest: payment.isTest,
+        // BR-613: the extra days and the payment that started this plan, kept in columns of their own.
+        upgradeCreditDays: extraDays,
+        upgradeCreditPaymentId: extraDays > 0 ? payment.id : null,
       },
       include: { plan: { include: { translations: true } } },
     });
@@ -644,15 +641,14 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
   ): Promise<UpgradeCredit | null> {
     if (old.status !== 'SUPERSEDED' || !old.supersededById) return null;
     if ((await this.lastPayment(db, old.id))?.id !== payment.id) return null;
-    const first = await db.payment.findFirst({
-      where: { subscriptionId: old.supersededById, kind: 'SUBSCRIPTION_INITIAL', capturedAt: { not: null } },
-      orderBy: [{ capturedAt: 'asc' }, { id: 'asc' }],
+    const next = await db.subscription.findUnique({
+      where: { id: old.supersededById },
+      include: { upgradeCreditPayment: true },
     });
-    if (!first) return null;
-    const facts = factsOf(first);
-    const extraDays = typeof facts.upgradeExtraDays === 'number' ? facts.upgradeExtraDays : 0;
-    if (extraDays <= 0) return null;
-    const takenMs = typeof facts.upgradeTakenMs === 'number' ? facts.upgradeTakenMs : 0;
+    if (!next || next.upgradeCreditDays <= 0 || !next.upgradeCreditPayment) return null;
+    const first = next.upgradeCreditPayment;
+    const extraDays = next.upgradeCreditDays;
+    const takenMs = Number(next.upgradeCreditTakenMs);
     return { payment: first, successorId: old.supersededById, extraDays, takenMs };
   }
 
@@ -717,9 +713,9 @@ export class SubscriptionsService implements PlanFulfilment, OnModuleInit {
   }
 
   private noteTaken(tx: Tx, credit: UpgradeCredit, takenMs: number) {
-    return tx.payment.update({
-      where: { id: credit.payment.id },
-      data: { verificationFacts: { ...factsOf(credit.payment), upgradeTakenMs: takenMs } },
+    return tx.subscription.update({
+      where: { id: credit.successorId },
+      data: { upgradeCreditTakenMs: BigInt(takenMs) },
     });
   }
 
