@@ -7,7 +7,7 @@ import type {
   UploadSession,
 } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
-import type { MediaAsset, MediaKind } from '@prisma/client';
+import type { MediaAsset, MediaKind, Prisma } from '@prisma/client';
 import { AppError, notFound } from '../../common/errors/app-error';
 import { AppConfig } from '../../config/app-config.service';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
@@ -23,12 +23,17 @@ import { SNIFF_BYTES, detectType } from './ffmpeg/sniff';
 import { focusOf } from './media-views';
 import { ASSET_RIGHTS, type AssetRightsPort, type ImageView, type MediaAssetView } from './media.types';
 import { FileAccessService } from './upload/file-access.service';
-import { IntakeService, objectOf, pictureObject } from './upload/intake.service';
+import { FileInspector } from './upload/inspector';
+import { IntakeService, factsOf, objectOf, pictureObject } from './upload/intake.service';
 import { UploadsService } from './upload/uploads.service';
 import { EMPTY_REPORT, readReport, writeReport, type StoredFacts } from './upload/validation';
 
 /** Files of an episode that are made from a cut. They come and go with it. */
 export const ROLES_OF_CUT = ['SPRITE_SHEET', 'THUMBNAIL_VTT', 'PREVIEW_CLIP'] as const;
+/** The same with the poster, when it is a frame of the cut. A poster that a person chose belongs to no cut. */
+const MADE_FROM_CUT = {
+  OR: [{ role: { in: [...ROLES_OF_CUT] } }, { role: 'POSTER', videoAssetId: { not: null } }],
+} satisfies Prisma.EpisodeAssetWhereInput;
 /** Why a cut of a removed master cannot be played or packaged again. */
 export const SOURCE_REMOVED = 'The master file was removed';
 
@@ -48,6 +53,8 @@ const OWN_WORK: MediaRightsInput = { rightsType: 'ORIGINAL_AI', territories: [] 
 
 /** A file that our own pipeline made from files that were already checked. */
 export interface DerivedFile {
+  /** Set when objects are stored under this id already. */
+  id?: string;
   kind: MediaKind;
   ref: ObjectRef;
   mimeType: string;
@@ -58,6 +65,9 @@ export interface DerivedFile {
   height?: number;
   facts?: StoredFacts;
 }
+
+/** A picture in storage that has no row yet: its small copies are named after its id. */
+export type StoredPicture = DerivedFile & { id: string; facts: StoredFacts };
 
 @Injectable()
 export class MediaAssetsService {
@@ -76,6 +86,7 @@ export class MediaAssetsService {
     private readonly uploads: UploadsService,
     private readonly intake: IntakeService,
     private readonly access: FileAccessService,
+    private readonly inspector: FileInspector,
   ) {}
 
   createUpload(actor: UserActor, req: CreateUploadRequest): Promise<UploadSession> {
@@ -226,7 +237,7 @@ export class MediaAssetsService {
     };
     const [files, audio, subtitles] = await Promise.all([
       this.prisma.episodeAsset.findMany({
-        where: { episodeId, isCurrent: true, role: { notIn: [...ROLES_OF_CUT] } },
+        where: { episodeId, isCurrent: true, NOT: MADE_FROM_CUT },
         select: { assetId: true },
       }),
       this.prisma.audioTrack.findMany({ ...tracks, select: { sourceAssetId: true } }),
@@ -257,6 +268,42 @@ export class MediaAssetsService {
   }
 
   /**
+   * Stores a picture that our pipeline took from a checked video the way an uploaded one is stored: a clean copy without
+   * metadata and small pictures. `directory` is empty except for the file. Give the result to `addDerived`, which makes
+   * the row, or to `discardPicture`.
+   */
+  async storePicture(
+    picture: { file: string; directory: string; mimeType: 'image/jpeg' },
+    signal: AbortSignal,
+  ): Promise<StoredPicture> {
+    const id = this.crypto.newId();
+    const inspected = await this.inspector.inspect(
+      { ...picture, kind: 'IMAGE', isUpload: false },
+      [],
+      signal,
+    );
+    const { sha256, sizeBytes } = await this.inspector.hash(inspected.file);
+    return {
+      id,
+      kind: 'IMAGE',
+      ref: await this.intake.store(id, inspected, sha256),
+      mimeType: inspected.mimeType,
+      sha256,
+      sizeBytes,
+      ...(inspected.width === null ? {} : { width: inspected.width }),
+      ...(inspected.height === null ? {} : { height: inspected.height }),
+      facts: factsOf(inspected),
+    };
+  }
+
+  /** Nobody used it, and no row names it. */
+  async discardPicture({ id, ref, facts }: StoredPicture): Promise<void> {
+    for (const { width } of facts.pictures ?? [])
+      await this.storage.delete(pictureObject('private', id, width));
+    await this.storage.delete(ref);
+  }
+
+  /**
    * Row for a file that a render job made from `source`. It has the rights of its source, because it contains nothing
    * else.
    */
@@ -271,7 +318,7 @@ export class MediaAssetsService {
     });
     if (known) return known.id;
     const rights = await this.rights.ofAsset(source.id);
-    const id = this.crypto.newId();
+    const id = file.id ?? this.crypto.newId();
     await tx.mediaAsset.create({
       data: {
         id,
@@ -320,7 +367,7 @@ export class MediaAssetsService {
    */
   async remove(tx: Tx, assetId: string): Promise<void> {
     const made = await tx.episodeAsset.findMany({
-      where: { role: { in: [...ROLES_OF_CUT] }, videoAsset: { sourceAssetId: assetId } },
+      where: { ...MADE_FROM_CUT, videoAsset: { sourceAssetId: assetId } },
       select: { assetId: true },
     });
     const now = this.clock.now();

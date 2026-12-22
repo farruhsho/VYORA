@@ -10,7 +10,7 @@ import { StorageService, type ObjectRef, type StorageBucket } from '../../../ker
 import { inWorkDirectory } from '../work-directory';
 import { FileInspector, type InspectedFile } from './inspector';
 import { MalwareScanner, type MalwareVerdict } from './malware-scanner';
-import { FileRejected, readReport, writeReport, type ValidationCheck } from './validation';
+import { FileRejected, readReport, writeReport, type StoredFacts, type ValidationCheck } from './validation';
 
 export const objectOf = (asset: Pick<MediaAsset, 'bucket' | 'objectKey'>): ObjectRef => ({
   bucket: asset.bucket as StorageBucket,
@@ -119,7 +119,7 @@ export class IntakeService {
         signal,
       );
       const stored = inspected.file === file ? original : await this.inspector.hash(inspected.file);
-      await this.store(asset, inspected, stored.sha256);
+      await this.store(asset.id, inspected, stored.sha256);
       return { scan, checks, accepted: { ...inspected, ...stored }, rejection: null };
     } catch (error) {
       if (!(error instanceof FileRejected)) throw error;
@@ -128,16 +128,18 @@ export class IntakeService {
   }
 
   /** Writes to new keys. Nothing points to them until the row is READY. */
-  private async store(asset: MediaAsset, inspected: InspectedFile, sha256: string): Promise<void> {
-    await this.storage.put(masterObject(asset.id, sha256), createReadStream(inspected.file), {
+  async store(assetId: string, inspected: InspectedFile, sha256: string): Promise<ObjectRef> {
+    const master = masterObject(assetId, sha256);
+    await this.storage.put(master, createReadStream(inspected.file), {
       contentType: inspected.mimeType,
       sha256,
     });
     for (const { file, width } of inspected.pictures) {
-      await this.storage.put(pictureObject('private', asset.id, width), createReadStream(file), {
+      await this.storage.put(pictureObject('private', assetId, width), createReadStream(file), {
         contentType: 'image/webp',
       });
     }
+    return master;
   }
 
   private async accept(
@@ -158,10 +160,7 @@ export class IntakeService {
       validationReport: writeReport({
         checks,
         rejection: null,
-        facts: {
-          ...accepted.facts,
-          pictures: accepted.pictures.map(({ width, height }) => ({ width, height })),
-        },
+        facts: factsOf(accepted),
       }),
     });
     if (isMine) await this.discard(asset);
@@ -218,6 +217,12 @@ export class IntakeService {
 const masterObject = (assetId: string, sha256: string): ObjectRef => ({
   bucket: 'masters',
   key: `${sha256.slice(0, 2)}/${sha256}/${assetId}`,
+});
+
+/** What later steps read about a file: what was measured, and which small pictures exist. */
+export const factsOf = ({ facts, pictures }: InspectedFile): StoredFacts => ({
+  ...facts,
+  pictures: pictures.map(({ width, height }) => ({ width, height })),
 });
 
 const scanRow = (

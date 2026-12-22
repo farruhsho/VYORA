@@ -48,6 +48,18 @@ export const webhooksRoutes = defineRoutes('webhooks', {
     errors: CALLBACK_ERRORS,
   },
 
+  receiveAppleSignIn: {
+    method: 'POST',
+    path: '/webhooks/apple-sign-in',
+    auth: 'public',
+    description:
+      'Sign in with Apple server-to-server notifications: consent-revoked, account-delete, email-disabled, email-enabled. A JWT signed by Apple for our client id; a revoked consent unlinks the Apple sign-in',
+    rawBody: true,
+    response: WebhookAckSchema,
+    rateLimit: 'webhook',
+    errors: CALLBACK_ERRORS,
+  },
+
   receivePaymentGateway: {
     method: 'POST',
     path: '/webhooks/payments/:providerKey',

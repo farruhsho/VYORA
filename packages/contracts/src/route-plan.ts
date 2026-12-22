@@ -13,11 +13,8 @@ export type RouteId = { [D in keyof ApiRoutes]: RouteIdOf<D> }[keyof ApiRoutes];
 export const UNBOUND_ROUTES = {
   /** Store purchases, customer portal */
   'U-01': [
-    'monetization.submitApplePurchase',
-    'monetization.submitGooglePurchase',
     'monetization.restorePurchases',
     'monetization.createBillingPortal',
-    'admin.setProductStoreSkus',
     'admin.createPaymentProvider',
     'finance.syncSubscription',
     'finance.transferSubscription',

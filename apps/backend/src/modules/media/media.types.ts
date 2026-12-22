@@ -297,6 +297,6 @@ export interface EpisodeDirectoryPort {
     episodeId: string,
     cut: { videoAssetId: string; contentHash: string; durationMs: number; isSameCut: boolean },
   ): Promise<void>;
-  /** The poster was set through the episode files of the media routes. */
-  setPoster(tx: Tx, episodeId: string, assetId: string): Promise<void>;
+  /** The poster was set through the episode files of the media routes, or taken from the video. Null: there is none. */
+  setPoster(tx: Tx, episodeId: string, assetId: string | null): Promise<void>;
 }

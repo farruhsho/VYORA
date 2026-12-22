@@ -62,7 +62,7 @@ import { WalletBridge } from './wallet-bridge';
     { provide: BillingWallet, useClass: WalletBridge },
     { provide: FISCAL_RECEIPTS, useClass: AwaitingFiscalService },
   ],
-  exports: [BillingMails, BillingService, BillingWallet, CheckoutService, PaymentProvidersService, PlanFulfilments, ProductsService, PurchaseRules],
+  exports: [BillingMails, BillingService, BillingWallet, CheckoutService, PaymentAdapters, PaymentProvidersService, PaymentsService, PlanFulfilments, ProductsService, PurchaseRules, RefundsService],
 })
 export class BillingModule implements OnModuleInit {
   constructor(

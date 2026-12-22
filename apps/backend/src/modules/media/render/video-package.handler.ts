@@ -19,6 +19,7 @@ import {
   type RenderWork,
 } from '../media.types';
 import { cutOf, ladderFor, type Cut, type LadderStep } from './cut';
+import { EpisodePictures } from './episode-pictures.service';
 import {
   PLAYLIST,
   checkVideoPackage,
@@ -54,6 +55,7 @@ export class VideoPackageHandler implements RenderHandler, OnModuleInit {
     private readonly ports: PortsService,
     private readonly handlers: RenderHandlers,
     private readonly requests: RenderRequests,
+    private readonly pictures: EpisodePictures,
   ) {}
 
   onModuleInit(): void {
@@ -231,6 +233,7 @@ export class VideoPackageHandler implements RenderHandler, OnModuleInit {
       durationMs: cut.durationMs,
       isSameCut: current?.contentHash === video.contentHash,
     });
+    await this.pictures.follow(tx, ready);
     await this.requests.followUps(tx, ready, projectId);
   }
 }

@@ -90,51 +90,51 @@ const defaultRule = async ({ client }: SignedIn) =>
   )!;
 
 describe('[W2-5] the daily limit of rewarded unlocks', () => {
-  it('is lowered from 15 to 12 and refuses the 13th ad at once; back at 15 three are left', async () => {
+  it('is lowered from 10 to 8 and refuses the 9th ad at once; back at 10 two are left', async () => {
     await enableAdmob(app, 'ANDROID');
     const person = await viewer(app);
-    const { episodes } = await makeTitle(app, { episodes: 14, series: { freeEpisodeCount: 0 } });
+    const { episodes } = await makeTitle(app, { episodes: 10, series: { freeEpisodeCount: 0 } });
     const service = serviceChannel(app);
-    for (const episode of episodes.slice(0, 12)) {
+    for (const episode of episodes.slice(0, 8)) {
       const session = await service.start(person, episode.id);
       await service.report(person, session.id, 'SHOWN');
       await service.prove(session);
     }
 
     const boss = await owner();
-    const fifteen = await defaultRule(boss);
-    expect(fifteen.dailyLimit).toBe(15);
-    const twelve = await boss.client.call(admin.setRewardPolicy, {
-      body: ruleFrom(fifteen, { dailyLimit: 12 }),
+    const ten = await defaultRule(boss);
+    expect(ten.dailyLimit).toBe(10);
+    const eight = await boss.client.call(admin.setRewardPolicy, {
+      body: ruleFrom(ten, { dailyLimit: 8 }),
     });
-    expect(twelve).toMatchObject({ dailyLimit: 12, retiredAt: null, createdBy: { id: boss.user.id } });
+    expect(eight).toMatchObject({ dailyLimit: 8, retiredAt: null, createdBy: { id: boss.user.id } });
 
-    expect(await httpChannel(app).refusal(person, episodes[12]!.id)).toMatchObject({
+    expect(await httpChannel(app).refusal(person, episodes[8]!.id)).toMatchObject({
       status: 429,
       code: 'REWARD_LIMIT_REACHED',
-      details: { period: 'DAY', limit: 12, used: 12 },
+      details: { period: 'DAY', limit: 8, used: 8 },
     });
     const [record] = await app.prisma.auditLog.findMany({
-      where: { action: 'ads.reward_policy.publish', entityId: twelve.id },
+      where: { action: 'ads.reward_policy.publish', entityId: eight.id },
     });
     expect(record).toMatchObject({
       actorUserId: boss.user.id,
-      before: { dailyLimit: 15 },
-      after: { dailyLimit: 12 },
+      before: { dailyLimit: 10 },
+      after: { dailyLimit: 8 },
       result: 'SUCCESS',
     });
 
-    await boss.client.call(admin.setRewardPolicy, { body: ruleFrom(twelve, { dailyLimit: 15 }) });
+    await boss.client.call(admin.setRewardPolicy, { body: ruleFrom(eight, { dailyLimit: 10 }) });
     const { decision } = await person.client.call(playback.getEpisodeAccess, {
-      params: { episodeId: episodes[12]!.id },
+      params: { episodeId: episodes[8]!.id },
     });
     const offer =
       'offers' in decision ? decision.offers.find((item) => item.type === 'REWARDED_AD') : undefined;
     expect(offer).toMatchObject({
-      quota: { dailyLimit: 15, usedToday: 12, remainingToday: 3 },
+      quota: { dailyLimit: 10, usedToday: 8, remainingToday: 2 },
       blockedBy: null,
     });
-    await httpChannel(app).start(person, episodes[12]!.id);
+    await httpChannel(app).start(person, episodes[8]!.id);
   });
 });
 
@@ -557,6 +557,27 @@ describe('[W2-5] credentials', () => {
       params: { integrationKey: GATEWAY },
       body: { values: { secretKey: FAKE_BANK.secretKey } },
     });
+  });
+
+  it('offers no key form for a gateway whose adapter this build does not have', async () => {
+    const boss = await owner();
+    await app.prisma.paymentProvider.upsert({
+      where: { key: 'no-code-bank' },
+      update: {},
+      create: { key: 'no-code-bank', displayName: 'No code bank', store: 'GATEWAY', adapterKey: 'no-code-bank' },
+    });
+    const keys = (await boss.client.call(admin.listIntegrations)).items.map(({ key }) => key);
+    expect(keys).toContain(GATEWAY);
+    expect(keys).not.toContain('gateway-no-code-bank');
+    expect(
+      await boss.client.fail(admin.configureIntegration, {
+        params: { integrationKey: 'gateway-no-code-bank' },
+        body: { values: { secretKey: 'never-stored-0001' } },
+      }),
+    ).toMatchObject({ status: 404 });
+    expect(
+      await app.prisma.integrationCredential.count({ where: { integrationKey: 'gateway-no-code-bank' } }),
+    ).toBe(0);
   });
 
   it('says that a service without a free test was not tested, and keeps its state', async () => {

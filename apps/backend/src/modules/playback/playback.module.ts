@@ -9,6 +9,7 @@ import { UsersModule } from '../users/users.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { WATCHED_SHARE } from '../wallet/wallet.types';
 import { ContinueService } from './continue.service';
+import { DownloadsService } from './downloads.service';
 import { HistoryService } from './history.service';
 import { PlaybackReads } from './playback-reads.service';
 import { PlaybackController } from './playback.controller';
@@ -24,6 +25,7 @@ import { UnlockService } from './unlock.service';
   controllers: [PlaybackController],
   providers: [
     ContinueService,
+    DownloadsService,
     HistoryService,
     PlaybackData,
     PlaybackReads,

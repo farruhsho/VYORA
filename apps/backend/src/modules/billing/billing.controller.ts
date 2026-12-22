@@ -97,6 +97,11 @@ export class BillingAdminController {
     return this.products.updateProduct(params.productId, body);
   }
 
+  @Route(admin.setProductStoreSkus)
+  setProductStoreSkus(@Input() { params, body }: RouteInput<typeof admin.setProductStoreSkus>) {
+    return this.products.setStoreSkus(params.productId, body);
+  }
+
   @Route(admin.createProductPrice)
   createProductPrice(@Input() { params, body }: RouteInput<typeof admin.createProductPrice>) {
     return this.products.createPrice(params.productId, body);

@@ -94,7 +94,7 @@ describe('an episode, from its upload to a protected stream', () => {
         .filter(({ isCurrent }) => isCurrent)
         .map(({ role }) => role)
         .sort(),
-    ).toEqual(['MASTER_VIDEO', 'PREVIEW_CLIP', 'SPRITE_SHEET', 'THUMBNAIL_VTT']);
+    ).toEqual(['MASTER_VIDEO', 'POSTER', 'PREVIEW_CLIP', 'SPRITE_SHEET', 'THUMBNAIL_VTT']);
   }, 300_000);
 
   it('passes the measured check, and then only the captions are missing', async () => {

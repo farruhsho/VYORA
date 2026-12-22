@@ -6,6 +6,7 @@ import { CurrentActor, CurrentUser, Ctx, type RequestContext } from '../../kerne
 import { Input, Route, type RouteInput } from '../../kernel/http/route.decorator';
 import { UsersService } from '../users/users.service';
 import { ContinueService } from './continue.service';
+import { DownloadsService } from './downloads.service';
 import { HistoryService } from './history.service';
 import { isWatcher, type Watcher } from './owner';
 import { PlaybackService } from './playback.service';
@@ -29,7 +30,16 @@ export class PlaybackController {
     private readonly continues: ContinueService,
     private readonly users: UsersService,
     private readonly unlocks: UnlockService,
+    private readonly downloads: DownloadsService,
   ) {}
+
+  @Route(api.createEpisodeDownload)
+  async createEpisodeDownload(
+    @Ctx() context: RequestContext,
+    @Input() { params, body }: RouteInput<typeof api.createEpisodeDownload>,
+  ) {
+    return this.downloads.create(await this.viewer(context), params.episodeId, body);
+  }
 
   @Route(api.createPlaybackToken)
   async createPlaybackToken(

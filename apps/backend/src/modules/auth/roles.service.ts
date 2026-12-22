@@ -57,7 +57,12 @@ export class RolesService {
   }
 
   /** The caller routes `owner` through approvals (BR-853). Here: only an owner may act on an owner (BR-860). */
-  async assign(tx: Tx, userId: string, roleKey: string, opts: { approvalId?: string } = {}): Promise<void> {
+  async assign(
+    tx: Tx,
+    userId: string,
+    roleKey: string,
+    opts: { approvalId?: string; expiresAt?: Date | null; reason?: string } = {},
+  ): Promise<void> {
     const role = await this.lockRole(tx, roleKey);
     await this.requireMayActOn(tx, userId, roleKey);
     const actor = this.context.get().actor;
@@ -76,6 +81,8 @@ export class RolesService {
         grantedAt: now,
         grantedById: actor.kind === 'user' ? actor.userId : null,
         approvalId: opts.approvalId ?? null,
+        expiresAt: opts.expiresAt ?? null,
+        reason: opts.reason ?? null,
       },
     });
     await this.changed(tx, userId, 'roles.assign', roleKey, opts.approvalId);

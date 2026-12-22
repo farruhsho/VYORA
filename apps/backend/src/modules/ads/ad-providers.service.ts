@@ -18,6 +18,8 @@ export const AD_NETWORKS: Readonly<Record<AdNetwork, AdNetworkSpec>> = {
   GAM_WEB: { verification: 'SIGNED_CALLBACK', isBuilt: false, requiredConfig: ['networkCode'] },
   APPLIXIR_WEB: { verification: 'SIGNED_CALLBACK', isBuilt: false, requiredConfig: ['zoneId'] },
   YANDEX_WEB: { verification: 'NONE', isBuilt: true, requiredConfig: [] },
+  // The TEST ad of a development stand, proven by this server (test-ad-network.ts). Never in production.
+  TEST_WEB: { verification: 'SIGNED_CALLBACK', isBuilt: true, requiredConfig: [] },
 };
 
 /** How old the copy for the synchronous status of the callback intake may be in another process. */
@@ -47,8 +49,12 @@ export class AdProvidersService implements OnApplicationBootstrap {
     this.snapshot = { at: this.clock.now().getTime(), rows: await this.prisma.adProvider.findMany() };
   }
 
-  /** A network that is not built, or lacks a public id, is waiting for configuration whatever its row says. */
+  /**
+   * A network that is not built, or lacks a public id, is waiting for configuration whatever its row says. The TEST network
+   * counts only on a development stand with ADS_TEST_NETWORK on, never in production.
+   */
   isConfigured(provider: Pick<AdProvider, 'network' | 'config'>): boolean {
+    if (provider.network === 'TEST_WEB' && !this.config.adsTestNetworkEnabled) return false;
     const spec = AD_NETWORKS[provider.network];
     const config = (provider.config ?? {}) as Record<string, unknown>;
     return spec.isBuilt && spec.requiredConfig.every((key) => typeof config[key] === 'string' && config[key] !== '');
@@ -76,7 +82,7 @@ export class AdProvidersService implements OnApplicationBootstrap {
 
   /**
    * The network that may open content on this platform now, with an enabled rewarded unit: ACTIVE (SANDBOX only for test
-   * accounts outside production), approved by the owner, and with a proof of the view or the owner's acceptance without
+   * accounts outside production, or the TEST network of a stand for anybody there), approved by the owner, and with a proof of the view or the owner's acceptance without
    * one (BR-520, BR-521). Production never serves a test unit or a sample of Google.
    */
   async forUnlock(
@@ -88,7 +94,8 @@ export class AdProvidersService implements OnApplicationBootstrap {
     const live = rows.filter(
       (row) =>
         this.isConfigured(row) &&
-        (row.status === 'ACTIVE' || (row.status === 'SANDBOX' && isTest && !this.config.isProduction)),
+        (row.status === 'ACTIVE' ||
+          (row.status === 'SANDBOX' && (isTest || row.network === 'TEST_WEB') && !this.config.isProduction)),
     );
     if (live.length === 0) {
       return { reason: rows.some((row) => row.status !== 'DISABLED') ? 'AWAITING_CONFIGURATION' : 'NO_NETWORK' };

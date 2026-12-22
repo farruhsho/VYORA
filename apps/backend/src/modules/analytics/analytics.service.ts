@@ -21,6 +21,7 @@ import {
   type AnalyticsTrackerPort,
 } from '../../kernel/ports/ports';
 import { DAY, HOUR, addMs } from '../../kernel/util/time';
+import { AttributionService } from './attribution.service';
 import { SeriesStatsStore, type SeriesStats, type SeriesStatsWindow } from './series-stats';
 
 export interface EventSubject {
@@ -42,6 +43,7 @@ export class AnalyticsService implements AnalyticsTrackerPort {
     private readonly crypto: CryptoService,
     private readonly ports: PortsService,
     private readonly stats: SeriesStatsStore,
+    private readonly attribution: AttributionService,
   ) {}
 
   /** Ranking signals for discovery from `series_stats_daily`, which `analytics.rollup` fills (BR-903). */
@@ -60,9 +62,26 @@ export class AnalyticsService implements AnalyticsTrackerPort {
     props: EventProperties<E>,
     subject: EventSubject,
   ): Promise<void> {
+    const guest = name === 'signup_completed' && tx ? await this.guestBehind(tx, subject) : {};
     await (tx ?? this.prisma).analyticsEvent.create({
-      data: { ...this.frame(name, props, subject), id: this.crypto.newId(), occurredAt: this.clock.now() },
+      data: {
+        ...this.frame(name, props, { ...subject, ...guest }),
+        id: this.crypto.newId(),
+        occurredAt: this.clock.now(),
+      },
     });
+  }
+
+  /**
+   * A new account keeps the guest session it was made from, and with it the source of the first visit. Only with consent;
+   * without it the account came from an unknown place.
+   */
+  private async guestBehind(tx: Tx, { userId }: EventSubject): Promise<Pick<EventSubject, 'guestSessionId'>> {
+    const context = this.context.peek();
+    if (!userId || context?.actor.kind !== 'guest') return {};
+    if (!(await this.attribution.mayLink(context.actor, context.countryCode))) return {};
+    await this.attribution.creditRegistration(tx, userId, context.actor);
+    return { guestSessionId: context.actor.guestSessionId };
   }
 
   /** Stores what the client may send. A repeated batch changes nothing, and without consent nothing is stored. */

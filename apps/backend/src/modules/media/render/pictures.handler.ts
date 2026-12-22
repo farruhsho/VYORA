@@ -1,4 +1,4 @@
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { MediaAsset, VideoAsset } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -7,12 +7,19 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { PermanentJobError } from '../../../kernel/jobs/job-handler';
 import { StorageService } from '../../../kernel/storage/storage.service';
 import { MINUTE, SECOND } from '../../../kernel/util/time';
-import { MediaTools, localInput } from '../ffmpeg/media-tools';
+import { MediaToolError, MediaTools, localInput } from '../ffmpeg/media-tools';
 import { contentTypeOf } from '../gate/media-gate';
-import { MediaAssetsService, ROLES_OF_CUT, type DerivedFile } from '../media-assets.service';
+import {
+  MediaAssetsService,
+  ROLES_OF_CUT,
+  type DerivedFile,
+  type StoredPicture,
+} from '../media-assets.service';
 import { RenderHandlers, type RenderHandler, type RenderResult, type RenderWork } from '../media.types';
 import { vttTime } from '../upload/subtitles';
+import { FileRejected } from '../upload/validation';
 import { uploadDirectory } from './hls-package';
+import { EpisodePictures } from './episode-pictures.service';
 import { targetOf } from './render-requests.service';
 import { fetchSource } from './source-file';
 
@@ -49,10 +56,14 @@ async function derived(
   };
 }
 
-/** Pictures for the timeline of the player: sheets of small frames with a WebVTT index. */
+/**
+ * Pictures for the timeline of the player: sheets of small frames with a WebVTT index. And the picture of the episode, when
+ * nobody gave it one.
+ */
 @Injectable()
 export class ThumbnailsHandler implements RenderHandler, OnModuleInit {
   readonly kind = 'THUMBNAILS' as const;
+  private readonly logger = new Logger(ThumbnailsHandler.name);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -60,6 +71,7 @@ export class ThumbnailsHandler implements RenderHandler, OnModuleInit {
     private readonly tools: MediaTools,
     private readonly handlers: RenderHandlers,
     private readonly assets: MediaAssetsService,
+    private readonly pictures: EpisodePictures,
   ) {}
 
   onModuleInit(): void {
@@ -89,7 +101,7 @@ export class ThumbnailsHandler implements RenderHandler, OnModuleInit {
 
     const prefix = `e/${video.episodeId}/t/${video.id}`;
     await uploadDirectory(this.storage, output, prefix, signal);
-    const pictures = await Promise.all(
+    const tiles = await Promise.all(
       sheets.map((name) =>
         derived(output, name, `${prefix}/${name}`, {
           kind: 'IMAGE',
@@ -99,10 +111,13 @@ export class ThumbnailsHandler implements RenderHandler, OnModuleInit {
       ),
     );
     const index = await derived(output, 'thumbs.vtt', `${prefix}/thumbs.vtt`, { kind: 'OTHER' });
+    const picture = await this.pictureOf(video, file, directory, signal);
     return {
       commit: async (tx) => {
-        for (const picture of pictures) {
-          const assetId = await this.assets.addDerived(tx, video.source, picture);
+        // First, because it locks the episode, and whoever changes its files holds that lock.
+        if (picture) await this.pictures.set(tx, video, picture);
+        for (const tile of tiles) {
+          const assetId = await this.assets.addDerived(tx, video.source, tile);
           await setEpisodeFile(tx, video, assetId, 'SPRITE_SHEET');
         }
         await setEpisodeFile(
@@ -113,6 +128,22 @@ export class ThumbnailsHandler implements RenderHandler, OnModuleInit {
         );
       },
     };
+  }
+
+  /** A frame that cannot be taken costs the viewers no timeline: the tile keeps its number until somebody looks. */
+  private async pictureOf(
+    video: Cut,
+    file: string,
+    directory: string,
+    signal: AbortSignal,
+  ): Promise<StoredPicture | null> {
+    try {
+      return await this.pictures.take(video, file, directory, signal);
+    } catch (error) {
+      if (!(error instanceof MediaToolError) && !(error instanceof FileRejected)) throw error;
+      this.logger.warn({ err: error, episodeId: video.episodeId }, 'An episode stays without a picture');
+      return null;
+    }
   }
 }
 

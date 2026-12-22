@@ -12,19 +12,29 @@ import type {
 import { isRunningIn, matchesLanguages, speaksOneOf } from './audience';
 import { Cards, trailer } from './cards.service';
 import { CatalogIndex } from './catalog-index.service';
-import { PopularityService } from './popularity/popularity.service';
+import { PopularityService, type TopSeries } from './popularity/popularity.service';
 import type { DiscoveryViewer } from './viewers.service';
 
 const ITEMS = 20;
 const HEROES = 5;
+/** «Топ-10»: never more, and fewer when fewer titles have viewers (the title then drops the number). */
+const TOP = 10;
 
 /** "Continue watching" comes from `playback`, so the rail has no content here. */
 type ComputedKey = Exclude<SystemRailKey, 'CONTINUE_WATCHING'>;
-type RailTexts = Record<ComputedKey, (language: string) => string>;
+/** The argument is the language of a language rail, and the number of titles of the top. */
+type RailTexts = Record<ComputedKey, (value: string) => string>;
+
+/** Says what the top counts, so the list does not pretend to be more than it is. */
+const TOP_BASIS: Record<'en' | 'ru', Record<TopSeries['basis'], string>> = {
+  en: { VIEWERS: 'By viewers over 7 days', COUNTERS: 'By likes and saves' },
+  ru: { VIEWERS: 'По зрителям за 7 дней', COUNTERS: 'По лайкам и сохранениям' },
+};
 
 /** Other languages get the English names until they are translated. The apps can name a rail by its `kind`. */
 const TITLES: Record<'en' | 'ru', RailTexts> = {
   en: {
+    TOP_10: (size) => (Number(size) >= TOP ? `Top ${TOP} this week` : 'Top this week'),
     TRENDING: () => 'Trending',
     NEW_RELEASES: () => 'New releases',
     FILMS: () => 'Films',
@@ -33,6 +43,7 @@ const TITLES: Record<'en' | 'ru', RailTexts> = {
     SUBTITLE_LANGUAGE: (language) => `Subtitles: ${language}`,
   },
   ru: {
+    TOP_10: (size) => (Number(size) >= TOP ? `Топ-${TOP} недели` : 'Топ недели'),
     TRENDING: () => 'Сейчас смотрят',
     NEW_RELEASES: () => 'Новинки',
     FILMS: () => 'Фильмы',
@@ -42,7 +53,8 @@ const TITLES: Record<'en' | 'ru', RailTexts> = {
   },
 };
 
-const textsOf = (locale: string): RailTexts => (locale.split('-')[0] === 'ru' ? TITLES.ru : TITLES.en);
+const isRussian = (locale: string): boolean => locale.split('-')[0] === 'ru';
+const textsOf = (locale: string): RailTexts => (isRussian(locale) ? TITLES.ru : TITLES.en);
 
 type Draft = Omit<HomeRail, 'items'> & { series: readonly SeriesView[] };
 
@@ -174,6 +186,16 @@ export class Rails {
       subtitle: null,
     };
     switch (key) {
+      case 'TOP_10': {
+        const top = await this.popularity.top(series, TOP);
+        return {
+          ...rail,
+          title: textsOf(viewer.locale).TOP_10(String(top.series.length)),
+          subtitle: TOP_BASIS[isRussian(viewer.locale) ? 'ru' : 'en'][top.basis],
+          path: '/discover/trending',
+          series: top.series,
+        };
+      }
       case 'TRENDING':
         return { ...rail, path: '/discover/trending', series: await this.popularity.sort(series) };
       case 'NEW_RELEASES':
@@ -234,7 +256,7 @@ export class Rails {
 }
 
 /** For the minutes in which the order of the editor cannot be read. */
-const FALLBACK = (['TRENDING', 'NEW_RELEASES', 'FILMS', 'PREMIUM'] as const).map((key): HomeRailView => ({
+const FALLBACK = (['TOP_10', 'NEW_RELEASES', 'FILMS', 'PREMIUM'] as const).map((key): HomeRailView => ({
   source: 'SYSTEM',
   key,
   audience: 'ALL',

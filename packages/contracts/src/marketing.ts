@@ -824,9 +824,16 @@ export type MarketingLinkClicks = z.infer<typeof MarketingLinkClicksSchema>;
 
 /**
  * First page of a visit that did not come through `/go`: search, referral or a URL with its own UTM values. The server
- * derives the channel, drops bots and sets the attribution cookie only with consent (UR-08).
+ * derives the channel and marks bots. It ties the visit to the guest session or account only with consent; without it the
+ * visit is counted alone (UR-08), and one of the team is not stored at all. Robots are no persons: their visits always stay
+ * with their session. No cookie of its own: the guest session is already first-party.
  */
 export const RecordMarketingLandingRequestSchema = z.strictObject({
+  /**
+   * Random id of this one visit, kept only in the memory of the page. The same visit sent again after a yes to statistics
+   * takes the place of the one that was counted without a person, so it counts once.
+   */
+  visitId: IdSchema.optional(),
   landingPath: InternalPathSchema.max(1024),
   referrerHost: text(1, 255).optional(),
   utmSource: UtmSchema.optional(),

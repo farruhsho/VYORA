@@ -123,6 +123,11 @@ export const envSchema = z.object({
 
   // Ads
   ADS_SSV_ENABLED: bool.default(true),
+  /**
+   * Development stands only: the TEST ad network of this server (TEST_WEB), whose ad the server proves itself, so a stand
+   * without an ad account can walk the whole rewarded unlock. Refused in production here and ignored there by the code.
+   */
+  ADS_TEST_NETWORK: bool.default(false),
 
   // AI
   ANTHROPIC_API_KEY: z.string().optional(),
@@ -192,6 +197,7 @@ export function environmentProblems(env: Env): string[] {
   if (!production) return problems;
   refuse(env.PROCESS_ROLE === 'all', 'PROCESS_ROLE=all is for development only');
   refuse(env.ENABLE_DEV_MOCK_PROVIDERS, 'ENABLE_DEV_MOCK_PROVIDERS must be off');
+  refuse(env.ADS_TEST_NETWORK, 'ADS_TEST_NETWORK must be off: the test ad network opens content without a real ad');
   refuse(!env.COOKIE_SECURE, 'COOKIE_SECURE must be true');
   refuse(env.EMAIL_DRIVER === 'dev-outbox', 'EMAIL_DRIVER=dev-outbox stores mails with links: use smtp');
   refuse(env.MALWARE_SCANNER === 'none', 'MALWARE_SCANNER=none is for development only');

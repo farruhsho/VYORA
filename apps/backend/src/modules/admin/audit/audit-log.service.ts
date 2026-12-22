@@ -31,6 +31,8 @@ export interface AuditListQuery {
   requestId?: string | undefined;
   from?: string | undefined;
   to?: string | undefined;
+  /** IANA zone of `from` and `to`; UTC without it. */
+  timeZone?: string | undefined;
   cursor?: string | undefined;
   limit: number;
 }
@@ -57,6 +59,39 @@ const VERIFY_ACTION = 'audit.chain.verify';
 /** One check at a time over the whole log. */
 const VERIFY_LOCK = 'audit-chain-verify';
 const DAY_MS = 86_400_000;
+
+/** The calendar day after `YYYY-MM-DD`. */
+export const nextDay = (day: string): string =>
+  new Date(Date.parse(`${day}T00:00:00.000Z`) + DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * The instant a calendar day starts in an IANA zone: `2026-12-21` in `Asia/Bishkek` starts at 2026-12-20T18:00Z.
+ * Without a zone the day is a UTC day.
+ */
+export function startOfDay(day: string, timeZone: string = 'UTC'): Date {
+  const midnight = Date.parse(`${day}T00:00:00.000Z`);
+  if (timeZone === 'UTC') return new Date(midnight);
+  const clock = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  });
+  /** Wall clock of the zone minus UTC, at an instant. */
+  const offset = (at: number): number => {
+    const parts = clock.formatToParts(at);
+    const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
+    const wall = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
+    return wall - Math.floor(at / 1000) * 1000;
+  };
+  // The second pass uses the offset at the guessed instant, which differs when a clock change falls between the two.
+  const guess = midnight - offset(midnight);
+  return new Date(midnight - offset(guess));
+}
 
 /** A31: the audit log, read only. Nothing in the product edits or deletes a record (BR-857). */
 @Injectable()
@@ -85,10 +120,8 @@ export class AuditLogService {
         query.result ? { result: query.result } : {},
         query.flagged === undefined ? {} : { flagged: query.flagged },
         query.requestId ? { requestId: query.requestId } : {},
-        query.from ? { occurredAt: { gte: new Date(`${query.from}T00:00:00.000Z`) } } : {},
-        query.to
-          ? { occurredAt: { lt: new Date(new Date(`${query.to}T00:00:00.000Z`).getTime() + DAY_MS) } }
-          : {},
+        query.from ? { occurredAt: { gte: startOfDay(query.from, query.timeZone) } } : {},
+        query.to ? { occurredAt: { lt: startOfDay(nextDay(query.to), query.timeZone) } } : {},
         cursor ? { seq: { lt: BigInt(cursor[0] as number) } } : {},
       ],
     };

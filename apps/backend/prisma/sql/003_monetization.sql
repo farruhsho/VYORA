@@ -7,7 +7,7 @@
 --
 -- Runs after 001 and 002, uses their helpers and SQLSTATEs, and is idempotent like them.
 --
--- The daily limit (default 15) is held by four independent locks:
+-- The daily limit (default 10 since D-036; it was 15) is held by four independent locks:
 --   a. app_take_reward_slot serializes all slot changes of one user with an advisory lock;
 --   b. its UPDATE is conditional: ... SET used = used + 1 WHERE used < limit;
 --   c. CHECK (used <= daily_limit) on daily_reward_counters;
@@ -529,7 +529,7 @@ ALTER TABLE ad_sessions ADD CONSTRAINT ck_ad_sessions_slot CHECK (
 
 ALTER TABLE ad_providers DROP CONSTRAINT IF EXISTS ck_ad_providers_values;
 ALTER TABLE ad_providers ADD CONSTRAINT ck_ad_providers_values CHECK (
-  (platform = 'WEB') = (network IN ('GAM_WEB', 'YANDEX_WEB', 'APPLIXIR_WEB')) AND jsonb_typeof(config) = 'object'
+  (platform = 'WEB') = (network IN ('GAM_WEB', 'YANDEX_WEB', 'APPLIXIR_WEB', 'TEST_WEB')) AND jsonb_typeof(config) = 'object'
   AND (NOT content_unlock_approved
        OR ((verification_method <> 'NONE' OR client_attested_allowed) AND policy_checked_at IS NOT NULL AND policy_source_url IS NOT NULL))
   -- The owner took the risk by name. A network that proves its views does not need this (BR-521).
@@ -691,9 +691,9 @@ CREATE INDEX IF NOT EXISTS ix_payments_unsettled_p ON payments (captured_at) WHE
 -- -----------------------------------------------------------------------------
 -- 6. DEFAULT POLICY AND RECONCILIATION
 -- -----------------------------------------------------------------------------
--- The platform always has a default: 15 unlocks per account and day, each for 48 hours (brief 6; the owner changes it).
+-- The platform always has a default: 10 unlocks per account and day since D-036 (brief 6 said 15; the owner changes it).
 INSERT INTO rewarded_unlock_policies (id, reason_text)
-SELECT gen_random_uuid(), 'Default of founder brief 6: 15 successful unlocks per account and day'
+SELECT gen_random_uuid(), 'Default: 10 successful unlocks per account and day (D-036)'
  WHERE NOT EXISTS (SELECT 1 FROM rewarded_unlock_policies WHERE country_code = 'ZZ' AND platform IS NULL AND retired_at IS NULL);
 
 -- Nightly REWARD_COUNTERS reconciliation: counters whose number differs from the slots that rows really hold.

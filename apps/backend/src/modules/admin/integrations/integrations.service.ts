@@ -56,12 +56,15 @@ export class IntegrationsService {
     const actor = this.context.user();
     const gateways = await this.prisma.paymentProvider.findMany({
       where: { store: 'GATEWAY' },
-      select: { key: true },
+      select: { key: true, adapterKey: true },
       orderBy: { key: 'asc' },
     });
+    // A gateway without code in this build would only collect a key that nothing reads.
     const keys = [
       ...Object.keys(INTEGRATIONS),
-      ...gateways.map(({ key }) => `${GATEWAY_PREFIX}${key}`),
+      ...gateways
+        .filter(({ adapterKey }) => this.providers.hasAdapter(adapterKey))
+        .map(({ key }) => `${GATEWAY_PREFIX}${key}`),
     ].filter((key) => hasPermission(actor.permissions, integrationPermission(key)));
     return { items: await Promise.all(keys.map((key) => this.view(key))) };
   }
@@ -165,9 +168,9 @@ export class IntegrationsService {
     if (key.startsWith(GATEWAY_PREFIX)) {
       const provider = await this.prisma.paymentProvider.findFirst({
         where: { key: key.slice(GATEWAY_PREFIX.length), store: 'GATEWAY' },
-        select: { id: true },
+        select: { adapterKey: true },
       });
-      if (provider) return GATEWAY;
+      if (provider && this.providers.hasAdapter(provider.adapterKey)) return GATEWAY;
     }
     throw notFound('integration');
   }

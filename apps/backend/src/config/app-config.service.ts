@@ -28,6 +28,11 @@ export class AppConfig {
     return !this.isProduction && this.get('ENABLE_DEV_MOCK_PROVIDERS');
   }
 
+  /** The TEST ad network of a development stand (TEST_WEB). Never in production, whatever the environment says. */
+  get adsTestNetworkEnabled(): boolean {
+    return !this.isProduction && this.get('ADS_TEST_NETWORK') === true;
+  }
+
   get processRole(): ProcessRole {
     return this.get('PROCESS_ROLE');
   }

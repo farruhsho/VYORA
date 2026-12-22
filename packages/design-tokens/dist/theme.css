@@ -629,6 +629,42 @@
   --vy-locked-episode-title: var(--vy-text-primary);
   --vy-locked-episode-body: var(--vy-text-secondary);
   --vy-locked-episode-price: var(--vy-feature-coin);
+  --vy-category-top-from: #9C6500;
+  --vy-category-top-to: #5A1A00;
+  --vy-category-new-from: #0E7490;
+  --vy-category-new-to: #1E3A8A;
+  --vy-category-films-from: #4F46E5;
+  --vy-category-films-to: #1E1B4B;
+  --vy-category-fantasy-from: #7C3AED;
+  --vy-category-fantasy-to: #2E1065;
+  --vy-category-anime-from: #DB2777;
+  --vy-category-anime-to: #6D28D9;
+  --vy-category-drama-from: #BE123C;
+  --vy-category-drama-to: #4C0519;
+  --vy-category-romance-from: #C2185B;
+  --vy-category-romance-to: #6B0F3A;
+  --vy-category-action-from: #C2410C;
+  --vy-category-action-to: #7F1D1D;
+  --vy-category-thriller-from: #0F766E;
+  --vy-category-thriller-to: #0B1F2A;
+  --vy-category-comedy-from: #A16207;
+  --vy-category-comedy-to: #7C2D12;
+  --vy-category-historical-from: #92400E;
+  --vy-category-historical-to: #3B1F0B;
+  --vy-category-horror-from: #7F1D1D;
+  --vy-category-horror-to: #160606;
+  --vy-category-mystery-from: #4338CA;
+  --vy-category-mystery-to: #111A3D;
+  --vy-category-family-from: #047857;
+  --vy-category-family-to: #064E3B;
+  --vy-category-revenge-from: #B91C1C;
+  --vy-category-revenge-to: #3F0D0D;
+  --vy-category-rise-to-power-from: #B45309;
+  --vy-category-rise-to-power-to: #4A1D05;
+  --vy-category-science-fiction-from: #0369A1;
+  --vy-category-science-fiction-to: #082F49;
+  --vy-category-default-from: #475569;
+  --vy-category-default-to: #1E293B;
 }
 
 @media (min-width: 52.5rem) {

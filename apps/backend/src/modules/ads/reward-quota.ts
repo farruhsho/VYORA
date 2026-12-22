@@ -83,7 +83,7 @@ export function limitRefusal(quota: QuotaRow, policy: RewardPolicyView, at: Date
   return null;
 }
 
-/** "14 of 15 left today". Counts the account, not the device (BR-216). */
+/** "9 of 10 left today". Counts the account, not the device (BR-216). */
 export function quotaView(quota: QuotaRow, policy: RewardPolicyView): AccessRewardQuota {
   return {
     dailyLimit: policy.dailyLimit,

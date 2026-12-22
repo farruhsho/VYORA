@@ -658,7 +658,14 @@ export const AdFormatSchema = z.enum([
 ]);
 export type AdFormat = z.infer<typeof AdFormatSchema>;
 
-export const AdNetworkSchema = z.enum(['ADMOB', 'GAM_APP', 'GAM_WEB', 'YANDEX_WEB', 'APPLIXIR_WEB']);
+export const AdNetworkSchema = z.enum([
+  'ADMOB',
+  'GAM_APP',
+  'GAM_WEB',
+  'YANDEX_WEB',
+  'APPLIXIR_WEB',
+  'TEST_WEB',
+]);
 export type AdNetwork = z.infer<typeof AdNetworkSchema>;
 
 export const AdPurposeSchema = z.enum(['COINS', 'CONTENT_UNLOCK']);

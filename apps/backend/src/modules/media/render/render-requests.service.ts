@@ -5,8 +5,16 @@ import { contentHash } from '../../../kernel/util/canonical-json';
 import type { RenderParams } from '../media.types';
 import { RenderService } from '../render.service';
 
-/** Raise it when a change of the encoder settings must produce new packages for the same input. */
-const PIPELINE_VERSION = 1;
+/** Raise one when a change of its settings must produce new results for the same input. */
+const PIPELINE = {
+  HLS_VIDEO_PACKAGE: 1,
+  HLS_AUDIO_PACKAGE: 1,
+  SUBTITLE_PACKAGE: 1,
+  QC_ANALYSIS: 1,
+  // 2: also takes the picture of the episode.
+  THUMBNAILS: 2,
+  PREVIEW_CLIP: 1,
+} as const satisfies Partial<Record<RenderJobKind, number>>;
 /** What a viewer waits for comes first (0 = first). */
 const PRIORITY = {
   HLS_VIDEO_PACKAGE: 1,
@@ -52,11 +60,12 @@ export class RenderRequests {
   }
 
   private async add(tx: Tx, kind: keyof typeof PRIORITY, target: Target): Promise<string> {
-    const params: RenderParams = { targetId: target.id, pipeline: PIPELINE_VERSION };
+    const pipeline = PIPELINE[kind];
+    const params: RenderParams = { targetId: target.id, pipeline };
     const { renderJobId } = await this.renders.enqueue(tx, {
       kind,
       targetId: target.id,
-      inputHash: contentHash({ input: target.input, pipeline: PIPELINE_VERSION }),
+      inputHash: contentHash({ input: target.input, pipeline }),
       params,
       priority: PRIORITY[kind],
       episodeId: target.episodeId,

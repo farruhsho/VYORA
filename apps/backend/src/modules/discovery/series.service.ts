@@ -168,10 +168,11 @@ export class SeriesService {
     const place = all.findIndex(({ number }) => number === episodeNumber);
     const episode = all[place];
     if (!episode) throw notFound('episode');
-    const [toCard, likes, isFree] = await Promise.all([
+    const [toCard, likes, isFree, topRankOf] = await Promise.all([
       this.cards.mapper(),
       this.engagement.likesOfEpisodes([episode.id]),
       this.isFreeForEverybody(episode.id),
+      this.popularity.topRanker(viewer.locale),
     ]);
     const neighbour = (other: EpisodeView | undefined) => (other ? episodeRef(other) : null);
     return {
@@ -192,6 +193,7 @@ export class SeriesService {
       transcriptExcerpt: null,
       previous: neighbour(all[place - 1]),
       next: neighbour(all[place + 1]),
+      topRank: topRankOf(view),
     };
   }
 

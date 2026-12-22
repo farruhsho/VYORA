@@ -56,7 +56,7 @@ export class EpisodeDirectory implements EpisodeDirectoryPort {
     this.catalog.forget(tx, episode.seriesId);
   }
 
-  async setPoster(tx: Tx, episodeId: string, assetId: string): Promise<void> {
+  async setPoster(tx: Tx, episodeId: string, assetId: string | null): Promise<void> {
     const { seriesId } = await this.lock(tx, episodeId);
     await tx.episode.update({ where: { id: episodeId }, data: { posterAssetId: assetId } });
     this.catalog.forget(tx, seriesId);

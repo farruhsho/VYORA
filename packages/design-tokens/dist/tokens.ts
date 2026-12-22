@@ -600,6 +600,80 @@ export const componentVar = {
       "body": "var(--vy-locked-episode-body)",
       "price": "var(--vy-locked-episode-price)"
     }
+  },
+  "category": {
+    "top": {
+      "from": "var(--vy-category-top-from)",
+      "to": "var(--vy-category-top-to)"
+    },
+    "new": {
+      "from": "var(--vy-category-new-from)",
+      "to": "var(--vy-category-new-to)"
+    },
+    "films": {
+      "from": "var(--vy-category-films-from)",
+      "to": "var(--vy-category-films-to)"
+    },
+    "fantasy": {
+      "from": "var(--vy-category-fantasy-from)",
+      "to": "var(--vy-category-fantasy-to)"
+    },
+    "anime": {
+      "from": "var(--vy-category-anime-from)",
+      "to": "var(--vy-category-anime-to)"
+    },
+    "drama": {
+      "from": "var(--vy-category-drama-from)",
+      "to": "var(--vy-category-drama-to)"
+    },
+    "romance": {
+      "from": "var(--vy-category-romance-from)",
+      "to": "var(--vy-category-romance-to)"
+    },
+    "action": {
+      "from": "var(--vy-category-action-from)",
+      "to": "var(--vy-category-action-to)"
+    },
+    "thriller": {
+      "from": "var(--vy-category-thriller-from)",
+      "to": "var(--vy-category-thriller-to)"
+    },
+    "comedy": {
+      "from": "var(--vy-category-comedy-from)",
+      "to": "var(--vy-category-comedy-to)"
+    },
+    "historical": {
+      "from": "var(--vy-category-historical-from)",
+      "to": "var(--vy-category-historical-to)"
+    },
+    "horror": {
+      "from": "var(--vy-category-horror-from)",
+      "to": "var(--vy-category-horror-to)"
+    },
+    "mystery": {
+      "from": "var(--vy-category-mystery-from)",
+      "to": "var(--vy-category-mystery-to)"
+    },
+    "family": {
+      "from": "var(--vy-category-family-from)",
+      "to": "var(--vy-category-family-to)"
+    },
+    "revenge": {
+      "from": "var(--vy-category-revenge-from)",
+      "to": "var(--vy-category-revenge-to)"
+    },
+    "riseToPower": {
+      "from": "var(--vy-category-rise-to-power-from)",
+      "to": "var(--vy-category-rise-to-power-to)"
+    },
+    "scienceFiction": {
+      "from": "var(--vy-category-science-fiction-from)",
+      "to": "var(--vy-category-science-fiction-to)"
+    },
+    "default": {
+      "from": "var(--vy-category-default-from)",
+      "to": "var(--vy-category-default-to)"
+    }
   }
 } as const;
 
@@ -1703,6 +1777,80 @@ export const components = {
         "body": "#A4ABB9",
         "price": "#FFB443"
       }
+    },
+    "category": {
+      "top": {
+        "from": "#9C6500",
+        "to": "#5A1A00"
+      },
+      "new": {
+        "from": "#0E7490",
+        "to": "#1E3A8A"
+      },
+      "films": {
+        "from": "#4F46E5",
+        "to": "#1E1B4B"
+      },
+      "fantasy": {
+        "from": "#7C3AED",
+        "to": "#2E1065"
+      },
+      "anime": {
+        "from": "#DB2777",
+        "to": "#6D28D9"
+      },
+      "drama": {
+        "from": "#BE123C",
+        "to": "#4C0519"
+      },
+      "romance": {
+        "from": "#C2185B",
+        "to": "#6B0F3A"
+      },
+      "action": {
+        "from": "#C2410C",
+        "to": "#7F1D1D"
+      },
+      "thriller": {
+        "from": "#0F766E",
+        "to": "#0B1F2A"
+      },
+      "comedy": {
+        "from": "#A16207",
+        "to": "#7C2D12"
+      },
+      "historical": {
+        "from": "#92400E",
+        "to": "#3B1F0B"
+      },
+      "horror": {
+        "from": "#7F1D1D",
+        "to": "#160606"
+      },
+      "mystery": {
+        "from": "#4338CA",
+        "to": "#111A3D"
+      },
+      "family": {
+        "from": "#047857",
+        "to": "#064E3B"
+      },
+      "revenge": {
+        "from": "#B91C1C",
+        "to": "#3F0D0D"
+      },
+      "riseToPower": {
+        "from": "#B45309",
+        "to": "#4A1D05"
+      },
+      "scienceFiction": {
+        "from": "#0369A1",
+        "to": "#082F49"
+      },
+      "default": {
+        "from": "#475569",
+        "to": "#1E293B"
+      }
     }
   },
   "light": {
@@ -1895,6 +2043,80 @@ export const components = {
         "title": "#0A0C10",
         "body": "#434A59",
         "price": "#7E4806"
+      }
+    },
+    "category": {
+      "top": {
+        "from": "#9C6500",
+        "to": "#5A1A00"
+      },
+      "new": {
+        "from": "#0E7490",
+        "to": "#1E3A8A"
+      },
+      "films": {
+        "from": "#4F46E5",
+        "to": "#1E1B4B"
+      },
+      "fantasy": {
+        "from": "#7C3AED",
+        "to": "#2E1065"
+      },
+      "anime": {
+        "from": "#DB2777",
+        "to": "#6D28D9"
+      },
+      "drama": {
+        "from": "#BE123C",
+        "to": "#4C0519"
+      },
+      "romance": {
+        "from": "#C2185B",
+        "to": "#6B0F3A"
+      },
+      "action": {
+        "from": "#C2410C",
+        "to": "#7F1D1D"
+      },
+      "thriller": {
+        "from": "#0F766E",
+        "to": "#0B1F2A"
+      },
+      "comedy": {
+        "from": "#A16207",
+        "to": "#7C2D12"
+      },
+      "historical": {
+        "from": "#92400E",
+        "to": "#3B1F0B"
+      },
+      "horror": {
+        "from": "#7F1D1D",
+        "to": "#160606"
+      },
+      "mystery": {
+        "from": "#4338CA",
+        "to": "#111A3D"
+      },
+      "family": {
+        "from": "#047857",
+        "to": "#064E3B"
+      },
+      "revenge": {
+        "from": "#B91C1C",
+        "to": "#3F0D0D"
+      },
+      "riseToPower": {
+        "from": "#B45309",
+        "to": "#4A1D05"
+      },
+      "scienceFiction": {
+        "from": "#0369A1",
+        "to": "#082F49"
+      },
+      "default": {
+        "from": "#475569",
+        "to": "#1E293B"
       }
     }
   }

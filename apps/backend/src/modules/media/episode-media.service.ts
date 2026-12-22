@@ -24,6 +24,7 @@ import { ROLES_OF_CUT, requireUsable } from './media-assets.service';
 import { EPISODE_DIRECTORY, type EpisodeDirectoryPort, type EpisodeMediaFacts } from './media.types';
 import { audioTrackView, renderJobView, subtitleTrackView, videoAssetView } from './media-views';
 import { RenderService } from './render.service';
+import { EpisodePictures } from './render/episode-pictures.service';
 import { RenderRequests } from './render/render-requests.service';
 import { TracksService } from './tracks.service';
 import { FileAccessService } from './upload/file-access.service';
@@ -65,6 +66,7 @@ export class EpisodeMediaService {
     private readonly tracks: TracksService,
     private readonly requests: RenderRequests,
     private readonly renders: RenderService,
+    private readonly pictures: EpisodePictures,
   ) {}
 
   async get(
@@ -139,7 +141,14 @@ export class EpisodeMediaService {
       await this.setFile(tx, episodeId, asset.id, role, languageCode, null);
       // Every viewer gets the one poster of the episode. A poster for another language stays a file of it.
       const isForEveryone = languageCode === null || languageCode === originalLanguageCode;
-      if (role === 'POSTER' && isForEveryone) await this.episodes.setPoster(tx, episodeId, asset.id);
+      if (role === 'POSTER' && isForEveryone) {
+        // A frame that was taken from the video makes room, in whatever language this poster is.
+        await tx.episodeAsset.updateMany({
+          where: { episodeId, role, videoAssetId: { not: null }, isCurrent: true },
+          data: { isCurrent: false },
+        });
+        await this.episodes.setPoster(tx, episodeId, asset.id);
+      }
       this.audit.record(tx, {
         action: 'media.episode.set_file',
         entityType: 'episode',
@@ -298,6 +307,7 @@ export class EpisodeMediaService {
       durationMs: known.durationMs!,
       isSameCut: false,
     });
+    await this.pictures.follow(tx, ready);
     // A package that was outdated when it was done never got its check and its pictures. Done work is not repeated.
     await this.requests.followUps(tx, ready, episode.projectId);
     return ready;

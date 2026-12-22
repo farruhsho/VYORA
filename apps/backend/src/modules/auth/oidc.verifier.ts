@@ -48,6 +48,16 @@ const PROVIDERS: Record<OAuthProviderKey, ProviderSpec> = {
   },
 };
 
+const APPLE_EVENTS = ['email-disabled', 'email-enabled', 'consent-revoked', 'account-delete'] as const;
+export interface AppleSignInEvent {
+  type: (typeof APPLE_EVENTS)[number];
+  /** The Apple user id, `oauth_accounts.provider_subject`. */
+  subject: string;
+  eventTime: number | null;
+  /** Hash of the notification, to process each once. */
+  tokenId: string;
+}
+
 type Jwk = JsonWebKey & { kid?: string; kty?: string; use?: string };
 interface Claims {
   sub?: unknown;
@@ -146,6 +156,40 @@ export class OidcVerifier {
       email: verified && typeof claims.email === 'string' && claims.email.length <= 254 ? claims.email : null,
       isPrivateRelay: claims.is_private_email === true || claims.is_private_email === 'true',
       name: typeof claims.name === 'string' ? claims.name.trim().slice(0, 50) || null : null,
+    };
+  }
+
+  /**
+   * A Sign in with Apple server-to-server notification: a JWT that Apple signs with the same keys as the identity
+   * tokens, for one of our client ids. Returns its `events` claim. Throws INTEGRATION_AWAITING_CONFIGURATION or
+   * WEBHOOK_SIGNATURE_INVALID.
+   */
+  async appleNotification(token: string): Promise<AppleSignInEvent> {
+    const audience = await this.clientIds('apple');
+    if (audience.length === 0) {
+      throw new AppError('INTEGRATION_AWAITING_CONFIGURATION', { integration: PROVIDERS.apple.vaultKey });
+    }
+    let claims: Claims & { events?: unknown };
+    try {
+      claims = await this.claimsOf('apple', token, audience);
+    } catch {
+      throw new AppError('WEBHOOK_SIGNATURE_INVALID');
+    }
+    let events: Record<string, unknown>;
+    try {
+      events = (typeof claims.events === 'string' ? JSON.parse(claims.events) : claims.events) as Record<string, unknown>;
+    } catch {
+      throw new AppError('WEBHOOK_SIGNATURE_INVALID');
+    }
+    const type = events?.type;
+    if (typeof events?.sub !== 'string' || !APPLE_EVENTS.includes(type as AppleSignInEvent['type'])) {
+      throw new AppError('WEBHOOK_SIGNATURE_INVALID');
+    }
+    return {
+      type: type as AppleSignInEvent['type'],
+      subject: events.sub,
+      eventTime: typeof events.event_time === 'number' ? events.event_time : null,
+      tokenId: this.crypto.hashToken(token),
     };
   }
 

@@ -16,7 +16,7 @@ import type { SystemRailKey } from './catalog.types';
 const KEY = 'catalog.home_rails';
 const DEFAULT_KEYS: readonly SystemRailKey[] = [
   'CONTINUE_WATCHING',
-  'TRENDING',
+  'TOP_10',
   'NEW_RELEASES',
   'FILMS',
   'AUDIO_LANGUAGE',

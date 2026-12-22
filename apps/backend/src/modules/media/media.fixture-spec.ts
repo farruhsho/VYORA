@@ -61,7 +61,7 @@ export class TestEpisodes implements EpisodeDirectoryPort {
     this.cuts.push({ episodeId, videoAssetId, isSameCut });
   }
 
-  async setPoster(tx: Tx, episodeId: string, assetId: string): Promise<void> {
+  async setPoster(tx: Tx, episodeId: string, assetId: string | null): Promise<void> {
     await tx.episode.update({ where: { id: episodeId }, data: { posterAssetId: assetId } });
   }
 }

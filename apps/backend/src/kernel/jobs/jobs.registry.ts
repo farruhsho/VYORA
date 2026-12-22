@@ -61,6 +61,7 @@ export interface QueuePayloads {
   'retention.purge': EmptyPayload;
   'rights.warn': EmptyPayload;
   'users.delete-due': EmptyPayload;
+  'users.lift-suspensions': EmptyPayload;
   'seo.performance-import': EmptyPayload;
 }
 export type QueueName = keyof QueuePayloads;
@@ -182,6 +183,7 @@ export const QUEUES: { readonly [Q in QueueName]: QueueSpec } = {
   'retention.purge': cronTask('scheduler', { timeoutSeconds: 30 * MIN }),
   'rights.warn': cronTask('scheduler'),
   'users.delete-due': cronTask('scheduler'),
+  'users.lift-suspensions': cronTask('scheduler'),
   'seo.performance-import': cronTask('scheduler', { timeoutSeconds: 15 * MIN }),
 };
 
@@ -198,6 +200,7 @@ export const CRON: Partial<Record<QueueName, string>> = {
   'access.expire-entitlements': '*/5 * * * *',
   'ads.expire-attempts': '*/5 * * * *',
   'rights.expire': '*/5 * * * *',
+  'users.lift-suspensions': '*/5 * * * *',
   'ai.sweep': '*/5 * * * *',
   'media.sweep': '*/5 * * * *',
   'billing.renew-due': '5 * * * *',

@@ -15,6 +15,7 @@ import { EngagementService } from '../../engagement/engagement.service';
 import { Cards, episodeRef } from '../cards.service';
 import { CatalogIndex } from '../catalog-index.service';
 import { LockStates } from '../lock-states.service';
+import { PopularityService } from '../popularity/popularity.service';
 import { Viewers, type DiscoveryViewer } from '../viewers.service';
 import { completedOf, resumeOf } from '../watching/watch-state.service';
 import { ShownEpisodes, decodeFeedCursor, encodeFeedCursor, markOf, type FeedCursor } from './feed-cursor';
@@ -57,6 +58,7 @@ export class FeedService {
     private readonly locks: LockStates,
     private readonly engagement: EngagementService,
     private readonly cards: Cards,
+    private readonly popularity: PopularityService,
   ) {}
 
   async page(query: FeedQuery): Promise<FeedPage> {
@@ -170,11 +172,12 @@ export class FeedService {
   ): Promise<FeedItem[]> {
     const episodeIds = items.map(({ item }) => item.episode.id);
     const seriesIds = [...new Set(items.map(({ item }) => item.seriesId))];
-    const [likes, liked, states, toCard] = await Promise.all([
+    const [likes, liked, states, toCard, topRankOf] = await Promise.all([
       this.engagement.likesOfEpisodes(episodeIds),
       this.engagement.likedEpisodeIds(viewer.actor, episodeIds),
       this.engagement.stateOf(viewer.actor, seriesIds),
       this.cards.mapper(),
+      this.popularity.topRanker(viewer.locale),
     ]);
     return items.map(({ item, position }) => {
       const { view } = item.ranked;
@@ -193,6 +196,7 @@ export class FeedService {
         isFavorite,
         isFollowing,
         freeEpisodeCount: view.freeEpisodeCount,
+        topRank: topRankOf(view),
       };
     });
   }

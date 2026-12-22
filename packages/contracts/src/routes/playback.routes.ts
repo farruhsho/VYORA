@@ -2,6 +2,8 @@
 import { LanguageCodeSchema, NoContentSchema, idParams, pageQuery } from '../common';
 import {
   AccessResultSchema,
+  EpisodeDownloadRequestSchema,
+  EpisodeDownloadSchema,
   HistoryPageSchema,
   PlaybackContinuePageSchema,
   PlaybackGrantSchema,
@@ -45,6 +47,28 @@ export const playbackRoutes = defineRoutes('playback', {
       'RATING_RESTRICTED',
       'ACCOUNT_RESTRICTED',
       'STREAM_LIMIT',
+    ],
+  },
+  createEpisodeDownload: {
+    method: 'POST',
+    path: '/episodes/:episodeId/download',
+    auth: 'user',
+    description:
+      'Short-lived link to an MP4 of the episode, for a person whose plan includes downloads and who may watch it',
+    params: idParams('episodeId'),
+    body: EpisodeDownloadRequestSchema,
+    response: EpisodeDownloadSchema,
+    rateLimit: 'heavy',
+    audited: true,
+    errors: [
+      'DOWNLOADS_NOT_IN_PLAN',
+      'DOWNLOAD_LIMIT_REACHED',
+      'ENTITLEMENT_REQUIRED',
+      'NOT_PUBLISHED',
+      'GEO_BLOCKED',
+      'RATING_RESTRICTED',
+      'ACCOUNT_RESTRICTED',
+      'SERVICE_UNAVAILABLE',
     ],
   },
   createPreviewToken: {

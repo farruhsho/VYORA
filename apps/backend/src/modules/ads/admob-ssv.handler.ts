@@ -10,6 +10,8 @@ import {
 } from '../webhooks/webhooks.types';
 import { AdProvidersService } from './ad-providers.service';
 import { AdmobVerifier, parseAdmobCallback } from './admob';
+import { GuestRewardedUnlocks } from './guest-rewarded-unlocks.service';
+import type { VerifiedAdEvent } from './ads.types';
 import { RewardedUnlocksService } from './rewarded-unlocks.service';
 
 /**
@@ -27,6 +29,7 @@ export class AdmobSsvHandler implements WebhookHandler, OnModuleInit {
     private readonly verifier: AdmobVerifier,
     private readonly providers: AdProvidersService,
     private readonly unlocks: RewardedUnlocksService,
+    private readonly guests: GuestRewardedUnlocks,
   ) {}
 
   onModuleInit(): void {
@@ -58,7 +61,7 @@ export class AdmobSsvHandler implements WebhookHandler, OnModuleInit {
       this.logger.log({ webhookEventId: event.id }, 'AdMob callback without an ad session');
       return 'IGNORED';
     }
-    const { outcome } = await this.unlocks.complete({
+    const proof: VerifiedAdEvent = {
       network: 'ADMOB',
       providerEventId: callback.transactionId,
       adSessionId: callback.customData,
@@ -66,7 +69,11 @@ export class AdmobSsvHandler implements WebhookHandler, OnModuleInit {
       adUnit: callback.adUnit,
       occurredAt: callback.timestamp,
       isTest: event.isTest,
-    });
+    };
+    // An attempt of a guest (D-035) has its own row; its `user_id` in the callback is `guest:<session>`.
+    const { outcome } = (await this.guests.owns(proof.adSessionId))
+      ? await this.guests.complete(proof)
+      : await this.unlocks.complete(proof);
     this.logger.log({ webhookEventId: event.id, outcome }, 'AdMob reward processed');
     return 'PROCESSED';
   }

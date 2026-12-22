@@ -1,0 +1,3 @@
+# TEST ONLY chain made for stores.spec.ts (not Apple keys, see README.md). The root .gitignore drops *.pem;
+# these must be committed or the spec fails on a fresh clone.
+!*.pem

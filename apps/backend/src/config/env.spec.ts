@@ -68,6 +68,7 @@ describe('environment', () => {
   it.each([
     ['PROCESS_ROLE', 'all'],
     ['ENABLE_DEV_MOCK_PROVIDERS', 'true'],
+    ['ADS_TEST_NETWORK', '1'],
     ['COOKIE_SECURE', 'false'],
     ['EMAIL_DRIVER', 'dev-outbox'],
     ['MALWARE_SCANNER', 'none'],

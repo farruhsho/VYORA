@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ACCOUNT_STATE, ACTOR_RESOLVER } from '../../kernel/ports/ports';
 import { AccessTokenService } from './access-token.service';
+import { AppleNotificationsController } from './apple-notifications.controller';
 import { AccountSecurityController } from './account-security.controller';
 import { AccountSecurityService } from './account-security.service';
 import { AccountsService } from './accounts.service';
@@ -27,7 +28,7 @@ import { SignInTickets } from './sign-in-tickets';
 /** Accounts, sessions, guests, second factor, providers, devices and roles (layer 1). */
 @Module({
   imports: [JwtModule.register({})],
-  controllers: [AuthController, AccountSecurityController],
+  controllers: [AuthController, AccountSecurityController, AppleNotificationsController],
   providers: [
     AccessTokenService,
     AccountCreationSteps,
@@ -56,6 +57,7 @@ import { SignInTickets } from './sign-in-tickets';
   ],
   exports: [
     AccountCreationSteps,
+    AccountSecurityService,
     AccountsService,
     DevicesService,
     GuestMergeContributors,

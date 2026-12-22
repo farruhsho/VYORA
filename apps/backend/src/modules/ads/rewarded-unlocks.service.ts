@@ -945,7 +945,7 @@ export class RewardedUnlocksService {
   }
 
   /** A rule of rewarded ads: the row of the country in `ad_policy_rules`, else its default row, else the setting. */
-  private async adRule(tx: Tx, ruleType: keyof typeof RULE_DEFAULTS, countryCode: string | null): Promise<number> {
+  async adRule(tx: Tx, ruleType: keyof typeof RULE_DEFAULTS, countryCode: string | null): Promise<number> {
     const rules = await tx.adPolicyRule.findMany({
       where: {
         format: 'REWARDED',
@@ -980,7 +980,11 @@ export class RewardedUnlocksService {
       _max: { dailyLimit: true },
     });
     const cap = Math.max(await this.adRule(tx, 'DEVICE_DAILY', countryCode), 2 * (highest.dailyLimit ?? 0));
-    const credited = await tx.adSession.count({ where: { deviceId, status: 'CREDITED', creditedAt: { gte: day!.start } } });
+    const creditedToAccounts = await tx.adSession.count({ where: { deviceId, status: 'CREDITED', creditedAt: { gte: day!.start } } });
+    // The rewarded unlocks of guests on this device count too (D-035): signing up does not reset what the device used.
+    const credited =
+      creditedToAccounts +
+      (await tx.guestAdUnlock.count({ where: { deviceId, status: 'UNLOCKED', unlockedAt: { gte: day!.start } } }));
     const inFlight =
       stage === 'START'
         ? await tx.rewardedUnlock.count({

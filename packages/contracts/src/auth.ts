@@ -63,6 +63,11 @@ export const AuthConfigSchema = z.object({
       provider: OAuthProviderParamSchema,
       status: z.enum(['AVAILABLE', 'AWAITING_CONFIGURATION', 'DISABLED']),
       clientId: z.string().nullable(),
+      /**
+       * The server revokes this provider's tokens when the account is deleted (Apple's REST revoke, App Review
+       * 5.1.1(v)). Absent means no: the iOS app does not offer Sign in with Apple for new sign-ins until it is true.
+       */
+      tokenRevokedOnDeletion: z.boolean().optional(),
     }),
   ),
   /** Current versions to accept at registration. */

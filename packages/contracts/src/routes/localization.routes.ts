@@ -68,7 +68,7 @@ export const localizationRoutes = defineRoutes('localization', {
     method: 'GET',
     path: '/admin/languages',
     auth: LANGUAGES,
-    description: 'All languages with their switches and completeness',
+    description: 'All languages with their switches and the titles that use them',
     response: LanguageSettingsListSchema,
   },
   createLanguage: {
@@ -86,11 +86,14 @@ export const localizationRoutes = defineRoutes('localization', {
     method: 'PATCH',
     path: '/admin/languages/:languageCode',
     auth: LANGUAGES,
-    description: 'Change names, switches, order or the reading speed limit',
+    description:
+      'Turn a language or its content on or off. Turning off needs a reason. The interface switch is read-only until U-12',
     params: LanguageParamsSchema,
     body: UpdateLanguageRequestSchema,
     response: LanguageSettingsSchema,
+    idempotent: true,
     audited: true,
+    reauth: true,
     errors: ['INVALID_STATE'],
   },
   listAutoPublishPolicies: {

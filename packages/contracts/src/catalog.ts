@@ -293,6 +293,19 @@ export type EpisodeList = z.infer<typeof EpisodeListSchema>;
 
 export const EpisodePageParamsSchema = z.object({ slug: SeoSlugSchema, episodeNumber: episodeNumberInput });
 
+/**
+ * Place of the title in a Top-10 of the catalog ranking (the one of the TOP_10 rail): `all` when it is in the overall top
+ * 10, else the slug of its primary genre when it is in the top 10 of that genre. Null outside both: a place is never
+ * made up, and a title nobody watched (or liked, saved, followed) has none.
+ */
+export const TopRankSchema = z.object({
+  position: z.int().min(1).max(10),
+  scope: z.union([z.literal('all'), SeoSlugSchema]),
+  /** Name of the list in the language of the request: «Топ-10», "Top of the week" or the name of the genre. */
+  scopeLabel: z.string(),
+});
+export type TopRank = z.infer<typeof TopRankSchema>;
+
 /** Text around the player for visitors who arrive from search or a shared link (V31). Public and cacheable. */
 export const EpisodePageSchema = z.object({
   series: SeriesCardSchema,
@@ -313,6 +326,8 @@ export const EpisodePageSchema = z.object({
   transcriptExcerpt: z.object({ languageCode: LanguageCodeSchema, text: z.string() }).nullable(),
   previous: EpisodeRefSchema.nullable(),
   next: EpisodeRefSchema.nullable(),
+  /** Place of the series in a Top-10. Optional so older servers and caches stay valid. */
+  topRank: TopRankSchema.nullable().optional(),
 });
 export type EpisodePage = z.infer<typeof EpisodePageSchema>;
 
@@ -337,6 +352,8 @@ export const HomeRailSchema = z.object({
   id: z.string(),
   kind: z.enum([
     'COLLECTION',
+    /** The 10 most watched titles of 7 days, in order. Fewer when fewer titles have viewers. */
+    'TOP_10',
     'TRENDING',
     'NEW_RELEASES',
     'FILMS',
@@ -423,6 +440,8 @@ export const FeedItemSchema = z.object({
   isFollowing: z.boolean(),
   /** Free episodes of the title now, so a locked item can say "Episodes 1-N are free" (BR-101..106, K-015). */
   freeEpisodeCount: z.int().min(0),
+  /** Place of the series in a Top-10. Optional so older servers and caches stay valid. */
+  topRank: TopRankSchema.nullable().optional(),
 });
 export type FeedItem = z.infer<typeof FeedItemSchema>;
 
@@ -617,6 +636,11 @@ export const SearchResultPageSchema = SeriesListSchema.extend({
   matching: z.enum(['FULL', 'TITLE_PREFIX']),
   /** Popular series, filled only when nothing matched (J-16 F1). */
   fallback: z.array(SeriesCardSchema),
+  /**
+   * "Did you mean": the text as a found title spells it, present only when every result comes from the typing-error
+   * fallback (SRCH-002). Optional, so that older clients still read the page.
+   */
+  suggestion: z.string().min(1).max(200).optional(),
 });
 export type SearchResultPage = z.infer<typeof SearchResultPageSchema>;
 

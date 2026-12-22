@@ -10,6 +10,8 @@ import { EpisodeDirectory } from './episode-directory.service';
 import { EpisodesController } from './episodes.controller';
 import { EpisodesService } from './episodes.service';
 import { HomeRailsService } from './home-rails.service';
+import { LanguagesAdminController } from './languages-admin.controller';
+import { LanguagesAdminService } from './languages-admin.service';
 import { LicenceExpiryHandler, LicenceWarningHandler, LicencedEpisodes } from './licences.handler';
 import { PublishDueHandler } from './publish-due.handler';
 import { PublishingQueueService } from './publishing-queue.service';
@@ -21,7 +23,7 @@ import { TaxonomyService } from './taxonomy.service';
 /** Series, films, episodes, taxonomy, home rails and the state of publication (layer 3). */
 @Module({
   imports: [MediaModule],
-  controllers: [SeriesController, EpisodesController, TaxonomyController],
+  controllers: [SeriesController, EpisodesController, TaxonomyController, LanguagesAdminController],
   providers: [
     AdminViews,
     CatalogReadService,
@@ -30,6 +32,7 @@ import { TaxonomyService } from './taxonomy.service';
     EpisodeContentListeners,
     EpisodesService,
     HomeRailsService,
+    LanguagesAdminService,
     LicenceExpiryHandler,
     LicenceWarningHandler,
     LicencedEpisodes,

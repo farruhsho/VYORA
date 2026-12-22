@@ -580,7 +580,7 @@ export class ContentImporter {
 }
 
 /** The cut that viewers get or will get when its package is done: the newest one that did not fail or was replaced. */
-function chosenCut(videoAssets: MediaEpisode['videoAssets']): MediaEpisode['videoAssets'][number] | null {
+export function chosenCut(videoAssets: MediaEpisode['videoAssets']): MediaEpisode['videoAssets'][number] | null {
   return (
     videoAssets
       .filter(({ status }) => status === 'PENDING' || status === 'PROCESSING' || status === 'READY')

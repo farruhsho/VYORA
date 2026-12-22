@@ -139,6 +139,14 @@ export const ERRORS = {
   INSUFFICIENT_COINS: err(402, 'Not enough coins', z.object({ shortfall: CoinsSchema })), // BR-212
   UNLOCK_METHOD_UNAVAILABLE: err(409, 'This episode cannot be unlocked this way'), // BR-110..112
   SEQUENCE_LOCKED: err(409, 'An episode cannot be inserted before a published one'), // BR-100
+  /** The plans of the person do not include downloads (`downloadsAllowed`). */
+  DOWNLOADS_NOT_IN_PLAN: err(403, 'Downloads come with a plan that includes them'),
+  /** Downloads per account and day (`DOWNLOADS_PER_DAY`). */
+  DOWNLOAD_LIMIT_REACHED: err(
+    429,
+    'You have reached the download limit for today',
+    z.object({ limit: z.int(), retryAfterSeconds: z.int().min(0) }),
+  ),
 
   // ---- wallet and rewards ----
   WALLET_FROZEN: err(423, 'The wallet is temporarily locked'), // BR-358

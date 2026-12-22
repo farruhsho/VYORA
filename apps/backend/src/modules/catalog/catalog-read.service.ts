@@ -19,6 +19,7 @@ import type {
 import { HomeRailsService } from './home-rails.service';
 import { publicSlug, shortIdNumberOf } from './slugs';
 import { alphabetical, cutPage, millis, sortedPage } from './sql-page';
+import { MAX_FUZZY_TITLES, searchPhrase, type FuzzyTitle } from './search-text';
 import { pickName, pickText } from './texts';
 import {
   countSeriesByLanguage,
@@ -42,6 +43,27 @@ export interface PublishedSeriesQuery {
 const TTL_SECONDS = 30;
 /** Finds a word of five letters with one wrong. Lower values find words that only share a syllable. */
 const TYPING_ERROR_SIMILARITY = 0.4;
+
+/** Tiers of a match are this far apart, so that the trigram similarity (0 to 1) only orders titles inside a tier. */
+const TIER = 10;
+/** Taglines and synopses are long: a text of one or two letters is in almost all of them. */
+const MIN_TEXT_SEARCH = 3;
+/**
+ * The words of a title, folded: small letters for every alphabet whatever the locale of the database, «ё» as «е»,
+ * and anything but a letter or a digit as one space (the same as `wordsOf` in JavaScript), with a space at each end.
+ * The ICU collation lets `[:alnum:]` know every alphabet even when the database runs under the C locale.
+ *
+ * Written out with constants only: the trigram index `ix_series_translations_title_words_trgm`
+ * (prisma/sql/005_search.sql) is built on exactly this expression, and PostgreSQL uses it only when the query repeats
+ * it as it is. Change one, change both in a migration.
+ */
+const TITLE_WORDS = Prisma.raw(
+  `(' ' || btrim(regexp_replace(translate(lower(t.title COLLATE "und-x-icu"), 'ё', 'е'), '[^[:alnum:]]+', ' ', 'g')) || ' ')`,
+);
+/** Tagline and synopsis, folded the same way; `ix_series_translations_text_trgm` is built on this expression. */
+const TITLE_TEXT = Prisma.raw(
+  `translate(lower((coalesce(t.tagline, '') || ' ' || coalesce(t.synopsis, '')) COLLATE "und-x-icu"), 'ё', 'е')`,
+);
 
 /** A public series has something to watch. */
 const PUBLIC_SERIES = Prisma.sql`s.status = 'PUBLISHED' AND s.deleted_at IS NULL AND s.published_episode_count > 0`;
@@ -129,35 +151,77 @@ export class CatalogReadService {
 
   /**
    * Titles that contain the text or nearly contain it, in every language that viewers see: a person may remember the
-   * original title or the translated one. Exact titles come first, then beginnings, then parts, then typing errors.
+   * original title or the translated one. Capital and small letters, and «ё» and «е», are equal. The exact title
+   * comes first, then a title with the text as whole words, then one with a word that begins with it, then the text
+   * inside a word, then the tagline or synopsis, then typing errors that the trigram index finds. `strictIds` are the
+   * found titles that really contain the text (everything but those typing errors), `titleIds` those of them whose
+   * title contains it (not only the tagline or synopsis).
    */
   async searchTitles(q: {
     text: string;
     locale: string;
     cursor: string | null;
     limit: number;
-  }): Promise<{ items: SeriesView[]; nextCursor: string | null }> {
-    const text = q.text.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
-    if (text === '') return { items: [], nextCursor: null };
-    const part = `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+  }): Promise<{ items: SeriesView[]; nextCursor: string | null; strictIds: string[]; titleIds: string[] }> {
+    const phrase = searchPhrase(q.text);
+    if (phrase === '') return { items: [], nextCursor: null, strictIds: [], titleIds: [] };
+    const like = (text: string) => text.replace(/[\\%_]/g, '\\$&');
+    const inside = `%${like(phrase)}%`;
+    const whole = `% ${like(phrase)} %`;
+    const beginning = `% ${like(phrase)}%`;
+    // Every condition of WHERE can use a trigram index, so a search reads the matching titles, not every title.
+    const inText =
+      phrase.length >= MIN_TEXT_SEARCH ? Prisma.sql`${TITLE_TEXT} LIKE ${inside}` : Prisma.sql`false`;
     const found = Prisma.sql`
-      SELECT s.id, max(round((
-          CASE WHEN lower(t.title) = ${text} THEN 3
-               WHEN starts_with(lower(t.title), ${text}) THEN 2
-               WHEN t.title ILIKE ${part} THEN 1 ELSE 0 END
-          + word_similarity(${text}, t.title))::numeric, 4))::float8 AS value
-      FROM series_translations t JOIN series s ON s.id = t.series_id
-      WHERE (t.title ILIKE ${part} OR ${text} <% t.title)
-        AND (t.review_state IN ('APPROVED', 'PUBLISHED') OR t.language_code = s.original_language_code)
-        AND ${PUBLIC_SERIES}
-      GROUP BY s.id`;
-    // The operator `<%` can use the trigram index, and it reads its threshold from a setting of the transaction.
+      SELECT id, max(round((tier * ${TIER} + word_similarity(${phrase}, words))::numeric, 4))::float8 AS value
+      FROM (
+        SELECT s.id, ${TITLE_WORDS} AS words,
+          CASE WHEN ${TITLE_WORDS} = ${` ${phrase} `} THEN 5
+               WHEN ${TITLE_WORDS} LIKE ${whole} THEN 4
+               WHEN ${TITLE_WORDS} LIKE ${beginning} THEN 3
+               WHEN ${TITLE_WORDS} LIKE ${inside} THEN 2
+               WHEN ${inText} THEN 1
+               ELSE 0 END AS tier
+        FROM series_translations t JOIN series s ON s.id = t.series_id
+        WHERE (${TITLE_WORDS} LIKE ${inside} OR ${phrase} <% ${TITLE_WORDS} OR ${inText})
+          AND (t.review_state IN ('APPROVED', 'PUBLISHED') OR t.language_code = s.original_language_code)
+          AND ${PUBLIC_SERIES}
+      ) scored
+      GROUP BY id`;
+    // The operator `<%` reads its threshold from a setting of the transaction.
     const [, rows] = await this.prisma.$transaction([
       this.prisma
         .$executeRaw`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(TYPING_ERROR_SIMILARITY)}, true)`,
       sortedPage(this.prisma, { rows: found, type: 'number', descending: true }, q.cursor, q.limit),
     ]);
-    return this.page(rows, q.limit, q.locale);
+    const page = await this.page(rows, q.limit, q.locale);
+    const tierOf = new Map(rows.map(({ id, value }) => [id, Math.floor(Number(value) / TIER)]));
+    const ids = page.items.map(({ id }) => id);
+    return {
+      ...page,
+      strictIds: ids.filter((id) => (tierOf.get(id) ?? 0) >= 1),
+      titleIds: ids.filter((id) => (tierOf.get(id) ?? 0) >= 2),
+    };
+  }
+
+  /**
+   * Every title that viewers may see, in every approved language, for the typing-error fallback of the search. At
+   * most `MAX_FUZZY_TITLES`; the caller still checks region, age and languages of the viewer.
+   */
+  publicTitles(): Promise<FuzzyTitle[]> {
+    return this.cache.wrap(
+      'public-titles',
+      TTL_SECONDS,
+      () =>
+        this.prisma.$queryRaw<FuzzyTitle[]>`
+          SELECT s.id AS "seriesId", t.title
+          FROM series_translations t JOIN series s ON s.id = t.series_id
+          WHERE (t.review_state IN ('APPROVED', 'PUBLISHED') OR t.language_code = s.original_language_code)
+            AND ${PUBLIC_SERIES}
+          ORDER BY s.latest_episode_published_at DESC NULLS LAST, s.id, t.language_code
+          LIMIT ${MAX_FUZZY_TITLES}`,
+      [CATALOG_TAG],
+    );
   }
 
   /** Published episodes by their position in the series, both ends included. */
