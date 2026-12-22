@@ -1302,6 +1302,7 @@
         "regions": [],
         "local": {
           "tool": "comfyui",
+          "installed": false,
           "files": [
             {
               "name": "diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",

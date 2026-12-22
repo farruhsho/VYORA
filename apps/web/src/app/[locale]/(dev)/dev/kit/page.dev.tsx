@@ -32,6 +32,7 @@ export default async function KitPage({ params }: { params: Promise<{ locale: st
         'player',
         'viewer',
         'staff',
+        'studio',
       ])}
     >
       <SkipLink label={getI18n(locale).t('common.skipToContent')} />

@@ -24,6 +24,9 @@ import { RightsModule } from './modules/rights/rights.module';
 import { SecurityModule } from './modules/security/security.module';
 import { PublicationModule } from './modules/studio/publication/publication.module';
 import { StudioCoreModule } from './modules/studio-core/studio-core.module';
+import { AiModule } from './modules/ai/ai.module';
+import { StudioStoryModule } from './modules/studio/story/studio-story.module';
+import { StudioShotsModule } from './modules/studio/shots/studio-shots.module';
 import { UsersModule } from './modules/users/users.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
@@ -56,6 +59,9 @@ import { PrismaModule } from './prisma/prisma.module';
     AccessModule,
     EngagementModule,
     StudioCoreModule,
+    AiModule,
+    StudioStoryModule,
+    StudioShotsModule,
     // Layer 5
     WalletModule,
     ModerationModule,

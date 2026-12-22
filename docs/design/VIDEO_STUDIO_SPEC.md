@@ -1,0 +1,515 @@
+# DASTOVIA Видеостудия: final spec (judged and merged)
+
+Repository: `C:/project/dastovia-studio`, branch `feature/video-studio` (HEAD d52d532 + PR #2).
+
+## 0. The verdict
+
+All three scores are 1-10.
+
+| Criterion | A. Generator-first | B. Series-first («Съёмочная доска») | C. Operator-first («Монтажный стол») |
+|---|---|---|---|
+| Convenience (Higgsfield/Syntx-level ease) | 9: one screen, three actions to the first take, a sandbox | 8: the composer is a side drawer that expands to the Higgsfield 2-column view | 7: powerful, but dense (tree, composer and takes on one screen, plus the batch dialog) |
+| Fit for series production with locked characters | 6: series is a "collection attached to a shot", the board is secondary | 10: the 2-shots-per-5-second-scene rule, the cast chips with the G2 lock, the story strip, the gate chips | 9: the to-do filters, the stale handling, the overnight batch |
+| Feasibility (current schema, contracts, one RTX 4070 8 GB) | 9: no schema change; the sandbox is just a project | 9: no schema change; the bound route set is realistic | 6: the critics need a Python port, the queue pause, the hardware chip (RAM/disk are not available from the backend), and a `GenerateShotRequest.kind` contract change |
+| Honesty (no fake functionality; paid = awaiting configuration) | 9 | 9 (it hides tabs that are not built, per plan rule 6) | 8 (the morning report and the hardware chip are partly data we do not have) |
+| Quality bar (cinematic, photoreal) | 8: lints and the safe-tears preset | 9: lints, the key-QC hint, the "Говорящий план" preset, one hero face per shot | 9: automatic critics (but deferred) |
+| **Total (of 50)** | **41** | **45** | **39** |
+
+**Winner: B (series-first) as the base.** Grafted onto it:
+- **From A:**
+  - the composer is ONE component, reused in a **Песочница** (sandbox) generator at `/studio/generate`, which is what the founder literally asked for ("как на хиксфилд");
+  - the 3-pane Higgsfield layout (composer | stage | takes);
+  - the Stage with 2-up compare;
+  - the "Повторить настройки / Новый сид" quick actions;
+  - the automatic second step of the spend flow for $0 jobs;
+  - the GPU chip in the top strip;
+  - the shared ModelCatalog used in 3 places (the Syntx idea).
+- **From C:**
+  - a standalone `/studio/queue` page with single-GPU honesty and bulk cancel;
+  - the stale banner ("nothing regenerates automatically");
+  - the board filters as a to-do list («Без ключа · Без дубля · Ошибки · Устарели»);
+  - ETAs from measured timings;
+  - the kill-switch label;
+  - the batch-scope idea (deferred as «Ночная пачка»);
+  - the brightness-drift check (deferred to P2).
+
+## 1. Non-negotiable rules (these apply to every package)
+
+1. **No paid generation.**
+   - Paid models are seeded `isEnabled=false`. Their provider is `AWAITING_CONFIGURATION` and the platform budget is 0 (`authorizations.json` grants are `[]`, D-032).
+   - The UI shows the models greyed out with their registry price and the reason «Ожидает настройки · нет разрешения владельца (D-032)».
+   - There is no button anywhere that can start a paid job. The server refuses with `MODEL_NOT_ELIGIBLE` / `INTEGRATION_AWAITING_CONFIGURATION` / `BUDGET_NOT_SET`.
+2. **Never fake.**
+   - The `dev-mock` adapter runs only when `ENABLE_DEV_MOCK_PROVIDERS` is on; its results are `is_test`, carry a red «ТЕСТ» badge and cannot pass a gate.
+   - These are shown disabled, each with its real reason:
+     - prompt enhance: «Ожидает настройки: нет локальной LLM»;
+     - breakDownScript: the same reason;
+     - lip sync, TTS and finish: «Локальный раннер не подключён»;
+     - premium: «Премиум-модели ожидают настройки».
+   - No fake progress percent. No fake preset previews (presets show text only until our own loops exist).
+3. **The free local path is the working path.**
+   - Models: FLUX.2 klein 4B for keys, Wan 2.2 TI2V-5B + LongLive 4-step for takes.
+   - Both run through the ComfyUI HTTP API at `COMFYUI_URL`. ComfyUI stays a separate process (GPL-3.0) and is never started from the web.
+4. **API keys never reach the browser.** Takes are served only from the media origin or a signed `media` access-url, never from `COMFYUI_URL`. CSP is unchanged.
+5. **Money and budget logic is server-side only.**
+   - The two-step spend rule applies even at $0: call without `estimateToken` to get the price, then call with the token and a NEW Idempotency-Key.
+   - For a $0 estimate the client fires step 2 automatically, without a dialog. For more than $0 a CostEstimate dialog is shown (never reachable in the MVP).
+6. **Quality bar (cinematic and photoreal).**
+   - The measured recipe is the default: 704×1280, 73 frames, 4 steps, cfg 1, shift 5, LoRA few-step 1.0 / cfg 0.5, VAEDecodeTiled 512, 24 fps.
+   - The keyframe carries the identity.
+   - Prompt lints and physics presets are built in; this fixes the founder's "milky tears" complaint.
+
+## 2. Information architecture and navigation
+
+### Studio sidebar (STUDIO_NAV)
+
+| Order | Label (ru) | Route | Permission | MVP |
+|---|---|---|---|---|
+| 1 | Проекты | `/studio` (exists; extended with episode progress) | studio.project.read | yes |
+| 2 | Генератор | `/studio/generate` (sandbox, or `?shot=` for shot context) | studio.generate | **yes, new** |
+| 3 | Очередь GPU | `/studio/queue` (existing nav item, set ready:true) | studio.generate \| ai.queue.manage | **yes** |
+| 4 | Модели | `/studio/models` (read-only Syntx catalogue) | studio.generate \| ai.registry.read | **yes, new** |
+| 5 | Персонажи | `/studio/characters` | — | P2, stays ready:false |
+| 6 | Проверка дублей | `/studio/review` (phone) | — | P2 |
+| 7 | Расходы | `/studio/costs` | — | P2, stays ready:false |
+
+### Inside a project
+- `/studio/p/[projectId]` is the «Сериал» page:
+  - an episode grid with a progress bar (shots with a selected take / all shots);
+  - buttons «Новый эпизод» (createEpisodes) and «Сценарий» (a script textarea: saveScriptDraft → createScriptVersion → G1 decide).
+- `/studio/p/[projectId]/episodes/[episodeId]` is the **«Съёмочная доска»**, the heart of the studio.
+  - `?shot=<id>` opens the shot panel (deep-linkable).
+  - A project sub-nav sits in the header: a Series › Episode switcher plus tabs. Only «Доска» exists in the MVP; tabs that are not built are hidden, never shown disabled.
+
+### Admin
+- `/admin/ai/models` is set to ready:true. It is the same ModelCatalog in admin mode: read-only plus provider check in the MVP (permission ai.registry.read).
+- The other `/admin/ai/*` items stay ready:false.
+
+### Shell
+- Board and Generator use `StaffShell contained` (fixed height).
+- Below 840 px they show EmptyState «Откройте на широком экране».
+- Between 840 and 1199 px the left rail collapses to icons.
+
+## 3. Shared components (one composer, learned once)
+
+All live in `apps/web/src/features/video-studio/` and are used by both the Board shot panel and `/studio/generate`.
+
+### 3.1 Composer (one column, top to bottom, nothing hidden in tabs)
+
+1. **Режим** (segmented Tabs): «Видео» (VIDEO_GENERATION) | «Кадр» (IMAGE_GENERATION, the keyframe).
+2. **Модель** (the ModelPicker card).
+   - It shows the routed default plus badges: «Бесплатно · локально», «Закреплена», «9:16 · до 4 с».
+   - Clicking it opens a side Sheet with the ModelCatalog, filtered by mode. Groups:
+     - «Рекомендовано»;
+     - «Локальные бесплатные»;
+     - «Не установлены — нет файлов модели»;
+     - «Платные — ожидают настройки» (price shown, disabled, reason taken from `ai.listModelOptions` `excluded[].reason`).
+3. **В кадре** (shot context only). Cast chips from the scene's SceneCharacter rows.
+   - A lock icon means the identity version is locked.
+   - A red chip «Личность не закреплена (G2)» disables Generate.
+   - In the MVP there is no character UI (W4-3). Shots without characters pass G2 trivially, and the identity is carried by the keyframe.
+4. **Кадры** (frames).
+   - The «Первый кадр» slot is FIRST_FRAME. The «+ конечный кадр» slot is LAST_FRAME; it is disabled with «Модель не умеет конечный кадр» when the model's capabilities lack it, which is the case for Wan 5B.
+   - Slot menu:
+     - «Загрузить» (Dropzone → media.uploads multipart);
+     - «Из дублей-кадров» (pick an image take);
+     - «Сгенерировать кадр» (switches the mode to Кадр with the same prompt; the chosen image comes back into the slot).
+   - A visible 9:16 704×1280 crop overlay reads «Будет обрезано по центру до 9:16».
+   - An empty slot in video mode means t2v, with the hint «Без кадра — только для мест и спин: лица придумаются».
+   - Key-QC hint under the slot: «Проверьте ключ: слёзы, капли, искры — видео их повторит».
+5. **Ссылки** (Кадр mode only; at most 3 refs for FLUX.2 klein). Manual image-asset chips. @-mentions are P2.
+6. **Промпт.**
+   - A multiline autosize Input with a counter.
+   - Placeholder: «Действие → реакция других → одна камера. Внешность уже в ключе.»
+   - The suffix «Cinematic film scene, realistic physics, natural motion.» is always shown and editable.
+   - Lint chips appear below; they are warnings, never blocks (§3.4).
+   - The negative prompt field is hidden for cfg-1 models, with the note «При cfg 1 негатив не работает — пишите, что должно быть».
+   - «Улучшить» is disabled with its awaiting-configuration reason.
+7. **Пресеты.** Chip rows, at most one choice per row:
+   - Камера: Статика, Медленный наезд, Отъезд, Ручная камера, Панорама, Облёт, Кран вверх.
+   - Свет: Ночной неон, Золотой час, Дождливая ночь, Нуар.
+   - Оптика: 35 мм, 85 мм портрет, Малая ГРИП.
+   - Физика: «Слёзы-вода», «Без частиц», «Спокойные волосы», «Говорящий план».
+   - A preset appends its English fragment at the end of the prompt between invisible markers `⟦cam⟧…⟦/cam⟧`. The text stays visible and editable. Changing the camera chip replaces only that fragment.
+   - The camera preset also sets `Shot.cameraMovement` (its ru label).
+   - «Говорящий план» sets the length to 97 frames and shows the hint «Первый кадр — губы сомкнуты, лицо 280–320 px».
+8. **Параметры.**
+   - «Длительность»: RadioCards 73 кадра · 3 с (default) / 81 · 3,4 с / 97 · 4 с (говорящий).
+     - These map to `settings.durationSec` 3.04 / 3.38 / 4.04 at fps 24; the adapter rounds to 4k+1.
+     - Above 81 frames: warning «после ~80 кадра появляются чужие лица».
+     - 121 frames is not offered.
+   - «Дублей»: 1-4 (default 2).
+   - «Размер»: 704×1280 (финал) | 480×832 «черновик».
+   - Collapsed «Дополнительно»: seed (empty = auto), read-only recipe values (4 шага · cfg 1 · shift 5 · LoRA 1.0/0.5).
+9. **Generate button** (sticky footer, primary lg; Ctrl+Enter).
+   - Label: «Снять {n} дубля · бесплатно · ~{eta}».
+   - The ETA comes from the estimate response, which uses seeded timings: ~100 s per 73-frame take, ~207 s per 97-frame take, 15-35 s per key. It adds «+ очередь ~N мин» when jobs are ahead. With no data the ETA reads «время неизвестно».
+   - Disabled states, each with its reason:
+     - «ComfyUI не запущен — запустите локальный сервер»;
+     - «Платная модель · нет разрешения владельца»;
+     - «Сначала закрепите личность: {name} (G2)»;
+     - «Генерация отключена владельцем» (kill switch `ai_generation`);
+     - «Лимит задач на сегодня исчерпан».
+   - Autosave in shot context: setShotPrompt + updateShot every 10 s and on Generate; the composer shows «Сохранено 12:41».
+
+### 3.2 Stage (centre, the Higgsfield results view)
+- StudioPreview is a plain `<video>` (9:16, loop, mute toggle) fed by the signed access-url. Controls: frame step ← →, scrub Slider, 0.5x/1x.
+- «Сравнить» opens a 2-up view with synced playback. 4-up is P2.
+- Metadata line: `model key@version · сид 2 · 73 кадра · 704×1280 · 1:38` plus a disclosure «Промпт этого дубля».
+- A «Модель изменилась после этого дубля» badge appears when the take's model key differs from the current routing.
+- Usable-window marks: the first 8 and the last 8 frames are shaded «обрезать», with the hint «Берите 1,5–2,5 с из дубля».
+- Take action bar:
+  - «★ Выбрать этот дубль» (shot context; selectTake; a confirm explains that it voids the G4 approval);
+  - «Повторить настройки»;
+  - «Новый сид»;
+  - «Тот же сид, новый промпт»;
+  - «Сделать первым кадром шота» (image takes; setShotPrompt FIRST_FRAME);
+  - «Брак…» (ReasonDialog with tags: Слёзы/жидкость как пятно, Частицы/снег, Чужие руки/люди в кадре, Лицо поплыло, Новый человек, Кадр темнеет, Мультяшные волосы, Слабое движение, Другое). In the MVP the reason is kept in sessionStorage and labelled «не сохраняется на сервере», because `ai.rateResult` is U-10.
+  - «Переснять с учётом брака» maps the tags to positive `instruction` text. Example: tears → "Her cheeks stay clean and dry; clear tears only brim on the lower lids."
+  - «В липсинк» is disabled: «Локальный раннер не подключён».
+  - «Прикрепить к шоту…» (sandbox only) is P2 and hidden in the MVP.
+
+### 3.3 Takes column (right) and JobStatus states
+- Header «Дубли шота 1.2 · 5» or «Песочница · 23». Filters: Все / Видео / Кадры / Выбранный / Брак.
+- 2-column grid of 9:16 thumbs; hovering plays the loop. Each card shows a take number, the model short name, the seed, «★ Основной», «ТЕСТ», and the reject tag.
+- GenerationJobStatus mapped to card states:
+
+| Status | Card |
+|---|---|
+| QUEUED | «В очереди · позиция {n}» + «Отменить» (ai.cancelJob) |
+| SUBMITTING / RUNNING | Stage text from job and attempt data: «Ждёт GPU» (attempt error PROVIDER_CAPACITY / lock), «Генерация…», «Импорт и проверка файла». Elapsed vs ETA «1:12 из ~1:40». No percent unless the server sends `progress`. |
+| SUCCEEDED | Thumbnail. Toast «Дубль готов» with «Показать». Document title «(1) Готово». |
+| FAILED_NEEDS_REVIEW | Red card with the mapped message («Не хватило видеопамяти», «Ошибка графа ComfyUI: …», «ComfyUI недоступен») + «Повторить» (ai.retryJob) |
+| UNKNOWN_NEEDS_RECONCILE | Amber card «Статус неизвестен — сверяем с ComfyUI, повторно не отправляем». **No retry button.** |
+| PENDING_APPROVAL / BLOCKED_BUDGET | «Нужен бюджет или одобрение» (never for $0 jobs) |
+| REJECTED_SAFETY | «Промпт отклонён проверкой: {rule}» |
+| CANCELLED | Greyed out |
+
+- Polling: TanStack `refetchInterval` 3 s while any visible job is unfinished, otherwise 0. No SSE (U-10).
+
+### 3.4 Prompt lint
+A pure shared module, `packages/contracts/src/video-studio.ts`, used by the web client and the adapter's `problems()`.
+
+| Rule id | Detects | ru message | Fix action |
+|---|---|---|---|
+| `negation` | never / no longer / никогда / "без" + noun in the positive prompt | «Отрицание вызывает обратное — опишите, что должно быть» | — |
+| `tears-cheek` | tear(s)/teardrop running/streaming/streaking/rolling down (the) cheek(s); слёзы текут/катятся по щекам | «Слёзы станут белыми полосами» | «Слёзы-вода» |
+| `particles-closeup` | glitter/dust/sparkles/sparks/snow/particles while framing is close-up or talking | «Частицы превращаются в хлопья и мешают липсинку» | «Без частиц» |
+| `shatter` | shatter/explode into shards | «Разлом выглядит как фейерверк — переставьте сцену» | — |
+| `negative-cfg1` | a negative prompt with cfg 1 | «Негатив не работает при cfg 1» | — |
+| `t2v-face` | video mode, no first frame, a person word present | «Без первого кадра лицо будет другим» | — |
+| `appearance-in-video` | hair/eyes colour/dress words in a video prompt | «Внешность берётся из ключа» | — |
+| `frames-long` | frames > 81 | «После ~80 кадра появляются чужие лица» | — |
+
+Errors (server rejects with INVALID_INPUT): width or height not a multiple of 32; frames not 4k+1, or more than 121; more than 3 refs.
+
+## 4. Screen: «Съёмочная доска» (episode board)
+
+```
+┌ Header: Сериал › Эпизод 1 ▾ | [Доска] | [● Очередь GPU 2] [GPU: свободен] [Бесплатно · локально] ┐
+├ Stepper: Сценарий(G1) · Сцены · Ключи 6/12 · Дубли 4/12 · Выбрано 3/12 · Липсинк — · Монтаж — · QC — · Публикация —   (future steps "скоро") │
+├──────────────┬────────────────────────────────────────────┬─────────────────────────────────────┤
+│ LEFT 260px   │ CENTRE: scene rows                          │ RIGHT: Шот-панель (Sheet side 520px,│
+│ Фильтр:      │ Сцена 1 · 5,0 с из 5,0 · Крыша ночью        │ «Развернуть» = full-width           │
+│ Все/Без ключа│ [1.1 card][1.2 card][+ шот]                 │ Higgsfield 3-pane: Composer|Stage|  │
+│ /Без дубля/  │ Сцена 2 · 2,5 с ⚠ нет выбранного дубля       │ Takes)                              │
+│ Ошибки/Устар.│ …   [+ Сцена]                               │ Tabs: Съёмка · Дубли(n) · Детали    │
+├──────────────┴────────────────────────────────────────────┴─────────────────────────────────────┤
+│ STORYBOARD STRIP: selected take | key | red gap per shot in order · 1:42 / план 2:00 · ▶ Смотреть подряд │
+└────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Shot card** (about 140 px wide, 9:16)
+- Thumbnail priority: the selected take (plays on hover), then the newest take, then the keyframe, then «Нет ключевого кадра».
+- Header: `1.2 · 2,5 с · camera chip`.
+- A ⚠ badge appears when the prompt has lint warnings.
+- Status chip: Черновик / Готов к съёмке / В очереди №n / Съёмка 1:12 из ~1:40 / Дублей: n / Выбран дубль n / Одобрен ✓ / Устарел / Ошибка / Статус неизвестен / Платная модель · нет разрешения.
+- A red outline means no selected take.
+- Enter opens the shot; arrow keys move between cards. A "⋯" menu holds «Снять 2 дубля», «Дублировать шот», «Удалить».
+- No reorder in the MVP (setShotOrder is U-11).
+
+**Scene row**
+- Number · the summed trimmed duration against 5,0 с (warns below 4 or above 6) · location text.
+- «Снять сцену» calls generateScene. A confirm first: «{n} шотов × 2 дубля · бесплатно · ≈ {eta}».
+- «Изменить сцену» calls updateScene.
+- When the scene is stale: the banner «Сцена изменилась — дубли устарели» with «Оставить» (keepStaleScene) or «Переснять». Nothing regenerates automatically.
+
+**Board header actions**
+- «Авто-шоты (2 на сцену)» creates 2 shots of durationMs 2500 for each scene that has none, with default settings `{aspectRatio:'9:16', resolution:'704x1280', durationSec:3.04, fps:24}`.
+- «Снять все шоты без дублей» is P2 (generateEpisodeShots); hidden in the MVP.
+- «+ Сцена» opens a dialog: title, description, location text.
+
+**States**
+- Empty episode: «В эпизоде пока нет сцен» + «Добавить сцену».
+- No approved script version: Banner «Сначала утвердите сценарий (G1)» with a link to the project page.
+- ComfyUI down: warning Banner «Локальная GPU не подключена: запустите ComfyUI (COMFYUI_URL)».
+- GPU lock held by someone else: info Banner «GPU занята: {owner}. Задания ждут в очереди».
+- Loading: skeleton cards. Error: ErrorState with retry (GET only).
+
+**Детали tab**
+- Description, framing and duration (updateShot); the references list; the job history.
+- Gate chips G1-G5.
+- G4: «Одобрить дубль» / «Вернуть» through studio.decideGate (permission studio.gate.decide). A model never approves.
+
+**Strip**: «Смотреть подряд» is a client-side playlist of the selected mp4s, trimmed to the usable window by `currentTime`. It is not a render.
+
+## 5. Screen: «Генератор» `/studio/generate` (sandbox)
+- Uses the same three panes as the expanded shot panel.
+- Top strip: the context switcher [Песочница ▾] / [Сериал › Эп › Шот] · the GPU chip · the queue button with a badge.
+- **Sandbox context**: a lazily created ProductionProject «Песочница — {displayName}» with `publishable=false`, one per user.
+  - Endpoint: the web calls `studio.listProjects?kind=sandbox`. If the filter is not in the contract, it calls `studio.createProject` with a reserved slug `sandbox-{userId}` and finds it again by slug.
+  - Jobs go through `ai.createJobs` with `target:{projectId}`.
+  - Sandbox results can never pass a publication gate.
+- **Shot context** (`?shot=`): the composer is pre-filled from the shot and Generate calls `studio.generateShot`, exactly as in the board panel.
+- «Прикрепить к шоту» is P2 and hidden.
+
+## 6. Screen: «Очередь GPU» `/studio/queue` (plus a drawer from the header button)
+- Top card: «Сейчас на GPU»: the job, its context link, its stage, elapsed vs ETA.
+  - Line: «Один GPU: задачи выполняются по одной. Всего ≈ {min} мин».
+  - The GPU lock owner is shown if a foreign owner holds it.
+- DataTable (compact): position · context (Песочница or Сериал › Эп › Шот) · model · takes · JobStatus with «Попытка n из m» · ETA · author · actions (Отменить / Повторить).
+  - Filters: Активные / Готовые / Ошибки / Требуют проверки.
+  - Bulk cancel.
+- Data: `ai.listJobs` (own jobs; ai.queue.manage sees everyone's). Admins also get `ai.getQueue`.
+- Pause and resume (`ai.setQueueState`) are P2.
+
+## 7. Screen: «Модели» (Syntx view): `/studio/models` (read) and `/admin/ai/models` (admin)
+- Task tabs: Видео · Картинки · Липсинк · Голос · Текст · Музыка. Search, plus filters «Доступна сейчас / Платные / Не установлены».
+- Model card:
+  - name and `key@version`;
+  - status badge:
+    - «Работает · локально · 0 $» (green);
+    - «Нет файлов модели» (grey);
+    - «Платно · ожидает настройки» (with price, e.g. «$0.05/с»);
+    - «Нет адаптера» (Seedance, Kling, Veo, LTX, PixVerse);
+    - «Отклонена» (collapsed);
+  - the pinned flag; modes (t2v/i2v/ref/lip sync); max frames and fps; VRAM need and «помещается на этой машине: да/нет»; licence and «коммерческое использование: да/нет/проверить» with its verification date;
+  - measured speed (from `capabilities.timings`, e.g. «≈34 с сэмплинг + 67 с декод на 73 кадра»).
+- «Рекомендовано для задачи» strip from `ai.listRouting`.
+- Provider strip (admin, and the studio read view if permitted):
+  - ComfyUI «Подключено · 127.0.0.1:8188 · VRAM 4,1/8 ГБ», or «Ожидает настройки: задайте COMFYUI_URL»;
+  - «Проверить подключение» runs `ai.testProvider` and lists missing model files;
+  - paid providers show «Ключ не задан».
+- No enable toggles and no key UI in the MVP. Keys are P2, owner only, masked.
+
+## 8. End-to-end flow (free, local)
+1. «Новый проект» (createProject) → «Эпизод» (createEpisodes) → «Сценарий» (saveScriptDraft → createScriptVersion → decideGate G1 «Утвердить сценарий»).
+2. On the board: «+ Сцена» (createScene, which needs the scriptVersionId of the approved version) → «Авто-шоты» (createShot ×2).
+3. Open shot 1.1, choose Кадр mode, prompt the character block + action + the «Слёзы-вода» preset if needed, then «Сгенерировать 3 кадра».
+   - This calls `ai.createJobs` {taskType IMAGE_GENERATION, target {projectId, episodeId, sceneId, shotId}, settings {resolution '1088x1920'… the episode size, count 3}}.
+   - Then «Сделать первым кадром шота» → setShotPrompt with references [{assetId, kind FIRST_FRAME}].
+4. Video mode: prompt + «Медленный наезд» → «Снять 2 дубля · бесплатно · ~3–4 мин».
+   - This calls `studio.generateShot` {takes:2} without a token, receives the estimate ($0), then calls it again with the estimateToken and a new key.
+5. Worker: ai.dispatch → comfyui.submit (GPU lock, upload start image, POST /prompt) → ai.poll → ai.import (importGenerated → GenerationResult + $0 cost line + `ai.job.finished` outbox event; delete the ComfyUI output).
+6. Takes appear. Compare, then «★ Выбрать» (selectTake) → G4 «Одобрить дубль» (decideGate).
+7. The strip «Смотреть подряд» checks rhythm. Lip sync, cut, QC and publication are P2/P3 and shown on the Stepper as «скоро».
+
+## 9. Backend
+
+### 9.1 Modules (new folders; disjoint ownership)
+- `apps/backend/src/modules/ai/`: AiModule, layer 3 (already in module-layers.json). It cannot import studio-core (layer 4), so **gate checks run in the studio shots module before calling the gateway**.
+- `apps/backend/src/modules/ai/adapters/comfyui/`: the ComfyUI adapter (a separate package in the same module tree; the module registers it through the `AI_ADAPTERS` multi-provider token).
+- `apps/backend/src/modules/studio/story/`: StudioStoryModule (W4-2 subset).
+- `apps/backend/src/modules/studio/shots/`: StudioShotsModule (W4-4 slice).
+
+### 9.2 Adapter interface
+Fixed here so packages can build in parallel. File `modules/ai/adapters/adapter.types.ts`, owned by WP-1:
+
+```ts
+export interface AiAdapter {
+  key: string;                        // 'comfyui' | 'dev-mock'
+  taskTypes: AiTaskType[];
+  idempotentSubmit: boolean;          // comfyui: false
+  configured(): Promise<{ ok: true } | { ok: false; reason: string }>; // 'set COMFYUI_URL' | 'awaiting files: …'
+  test(): Promise<ProviderTestResult>; // {ok, latencyMs, details: {devices?, vramFreeMb?, vramTotalMb?, missingFiles: string[], lockOwner: string|null}}
+  estimate(input: AdapterJobInput): { costMicrosUsd: 0n; etaSec: number | null; warnings: LintFinding[]; errors: LintFinding[] };
+  submit(input: AdapterJobInput, ctx: { attemptKey: string; jobId: string }): Promise<SubmitResult>;
+  poll(providerRequestId: string): Promise<PollResult>;
+  cancel(providerRequestId: string): Promise<void>;
+  findByJob(jobId: string): Promise<{ providerRequestId: string } | null>; // reconcile, never resubmit
+  cleanup?(outputs: ProviderFile[]): Promise<void>;
+}
+type SubmitResult = { kind: 'ACCEPTED'; providerRequestId: string; pollAfterMs: number };
+class ProviderError { code: 'INVALID_INPUT'|'TRANSIENT'|'UNKNOWN_STATE'|'PROVIDER_CAPACITY'|'CONTENT_REJECTED'|'AUTH'; mayHaveBeenAccepted: boolean; retryAfterMs?: number; message: string }
+type PollResult = { state: 'RUNNING'; progress: { stage: string; step?: number; steps?: number } | null }
+  | { state: 'DONE'; files: ProviderFile[]; meta: Record<string, unknown> }
+  | { state: 'FAILED'; error: ProviderError } | { state: 'NOT_FOUND' };
+type ProviderFile = { url: string; kind: 'VIDEO'|'IMAGE'; seed: number|null; width: number; height: number; durationMs: number|null; fileName: string };
+type AdapterJobInput = { taskType: AiTaskType; modelKey: string; recipe: ModelRecipe; prompt: string; negativePrompt: string|null;
+  startImage: {assetId: string; bytes: () => Promise<Buffer>; sha256: string} | null; refs: same[]; width: number; height: number; frames: number|null; seed: number; steps?: number };
+```
+
+The gateway turns `settings.count = N` into N attempts' worth of graphs. MVP rule: **one GenerationJob per take**, seeds `base+i`, created in one transaction under one request idempotency key with the derived per-job keys `${requestKey}:${i}`. This keeps the CHECK `provider idempotency key = jobId:attemptNo` intact.
+
+### 9.3 Seed
+`apps/backend/prisma/seed/ai-registry.ts` exports `seedAiRegistry(prisma)`. It is idempotent (upsert by key) and reads `production/models/registry.json` (path resolved from the repository root).
+- Providers:
+  - `local-oss` uses adapterKey `comfyui`. Its status is ACTIVE when `COMFYUI_URL` is set at seed time, otherwise AWAITING_CONFIGURATION. The runtime `configured()` is the truth.
+  - alibaba, bytedance, kling, google, pixverse, lightricks, anthropic: AWAITING_CONFIGURATION, adapterKey null.
+- Models:
+  - pinned local video and image models: `isEnabled=true`, maxConcurrency 1, wallTimeoutSec 1800 (video) / 300 (image), commercialUseAllowed=true with a verification date (Apache-2.0);
+  - LatentSync: commercialUseAllowed=null («проверить»);
+  - candidates or models without files: `isEnabled=false` with reason «нет файлов модели»;
+  - paid models: `isEnabled=false`;
+  - rejected keys are skipped;
+  - `capabilities` JSON holds modes, maxFrames, fps, vramGb, fitsThisMachine, licence, timings, recipe {steps, cfg, shift, loras, files[{name, sha256?}]}.
+- Prices:
+  - **explicit $0 AiModelPrice rows** for the local models;
+  - registry list prices for paid models (unit per second, per image or per 1M tokens).
+- AiConfiguration: VIDEO_GENERATION → wan 5B, IMAGE_GENERATION → flux2 klein. (2026-12-23: the 5B weights are deleted, D-038. The seed switches the model off and sets no VIDEO_GENERATION default.)
+- Budgets: none are created by the seed. The gateway lazily creates a per-user and per-project AiBudget with limit 0 and maxJobs from `ai.quota.user_daily_jobs`.
+
+### 9.4 Services (modules/ai)
+- **AiRegistryService.candidates(taskType, {projectId, publishable, modelId?})** returns `{eligible[], excluded[{modelId, reason}]}`. Reasons, in order:
+  - «модель выключена»;
+  - «провайдер ожидает настройки»;
+  - «нет адаптера»;
+  - «нет разрешения владельца (D-032)» (price > 0);
+  - «нет цены» (a null price is never zero);
+  - «коммерческое использование не подтверждено» (publishable project, BR-1337);
+  - «нет файлов модели» (from cached adapter `configured()`).
+- **AiGatewayService**
+  - `estimate(actor, cmd)` checks kill switch, quota, eligibility, lint and safety. It returns {costMicrosUsd, etaSec (seeded timings × takes + queue ahead), warnings, errors, estimateToken}.
+  - The token is an HMAC (key derived with HMAC-SHA256(CREDENTIALS_MASTER_KEY, 'ai-estimate-token:v1')) over the canonical body hash + actor id + expiry 10 min.
+  - `submit(tx, actor, cmd)` creates GenerationJob rows QUEUED (or PENDING_APPROVAL if cost > threshold, BLOCKED_BUDGET if over budget), reserves on AiBudget with a conditional UPDATE in scope_key order, and enqueues `ai.dispatch` through the outbox in the same tx.
+  - Also `cancel` and `retry`. Error codes as in the contract.
+- **PromptSafetyService.check(prompt)**: a rule list (real-name blocklist file, minors terms) → PROMPT_BLOCKED or REJECTED_SAFETY. Output safety stays PENDING.
+
+### 9.5 Jobs (handlers for queues that already exist on worker-ai)
+- `ai.dispatch {generationJobId}`:
+  1. lock the job FOR UPDATE SKIP LOCKED;
+  2. take the model slot (pg advisory lock on modelId; maxConcurrency 1);
+  3. insert attempt n (key `jobId:n`);
+  4. commit;
+  5. call `adapter.submit` outside the tx;
+  6. store `providerRequestId`, then enqueue `ai.poll`.
+  - PROVIDER_CAPACITY (GPU lock busy) re-enqueues with retryAfter and does not consume an attempt.
+  - UNKNOWN_STATE sets the job UNKNOWN_NEEDS_RECONCILE.
+- `ai.poll {attemptId, poll}`: RUNNING re-enqueues with backoff (5 s up to 30 s) and enforces wallTimeoutSec; DONE enqueues `ai.import`; FAILED maps to FAILED_NEEDS_REVIEW, or retries if TRANSIENT and attempts remain.
+- `ai.import {attemptId}`: for each file, `MediaAssetsService.importGenerated({url, allowedHosts:[host(COMFYUI_URL)], kind, projectId, isTest})`, then GenerationResult {assetId, seed, width, height, durationMs, contentHash, meta{graphHash, modelKeys, loras, steps, cfg, shift, frames, promptVersion}}, a $0 cost line, settle the reservation, set SUCCEEDED, update the circuit, write the outbox event `ai.job.finished`, then `adapter.cleanup` and POST /free.
+- `ai.reconcile`: `adapter.findByJob(jobId)` and resume polling if found; otherwise FAILED_NEEDS_REVIEW «не найдено в ComfyUI». It never resubmits.
+- `ai.sweep` (cron */5): attempts with no poll for 10 minutes go to reconcile; expired reservations are released.
+
+### 9.6 ComfyUI adapter (`modules/ai/adapters/comfyui/`)
+- `graphs.ts` holds pure builders ported from vyora-lab comfy_client / wan_fast:
+  - `buildKlein({prompt, refs, w, h, seed, steps=4})`;
+  - `buildWan5b({prompt, startImage|null, w=704, h=1280, frames=73, seed, steps=4, cfg=1, shift=5, loraFew=1, loraCfg=0.5, tile=512})` ending in CreateVideo(fps 24) → SaveVideo(mp4, h264).
+  - Each returns `{graph, modelFiles, graphHash}`.
+- `problems.ts` re-exports the lint from contracts plus the size/frame/ref errors.
+- `http.ts`: fetch with long tolerant timeouts (240 s per status call).
+- Inputs are uploaded with `POST /upload/image` (type=input, overwrite=false) as `dst_<assetId>_<sha8>.png`.
+- `submit` sends `POST /prompt {prompt, client_id: attemptKey, extra_data:{dastovia_job: jobId}}`. Error mapping:
+  - node_errors → INVALID_INPUT (`mayHaveBeenAccepted` false);
+  - ECONNREFUSED → TRANSIENT (false);
+  - timeout after send → UNKNOWN_STATE (true).
+- `poll` reads `/history/{id}`, then `/queue`. An execution_error containing OOM / "out of memory" maps to PROVIDER_CAPACITY.
+- `cancel`: `/queue {delete}` when pending, `/interrupt` when running.
+- `findByJob` scans /queue and /history for `extra_data.dastovia_job`.
+- `test` calls `/system_stats` and `/object_info/UNETLoader` (+ CLIPLoader, VAELoader, LoraLoaderModelOnly) and reports missing files.
+- `gpu-lock.ts`:
+  - when the host is 127.0.0.1/localhost and `COMFYUI_GPU_LOCK_PATH` is set (default unset; dev sets `C:/project/vyora-lab/GPU_LOCK.txt`), take the lock with the owner format `dastovia-backend pid host lock=<uuid>` using exclusive create;
+  - a foreign owner → PROVIDER_CAPACITY «GPU занята: {owner}»;
+  - never steal or delete a foreign lock;
+  - release once the prompt has left the queue.
+- ETA defaults (seconds) live in the registry `capabilities.timings`: klein 7/13/19/32 by ref count; wan 73f 100, 81f 140, 97f 207, 480×832 73f 50.
+
+### 9.7 Routes bound in this build (all exist in contracts and are not UNBOUND)
+- **ai** (`modules/ai/ai.controller.ts`, `ai-admin.controller.ts`):
+  - user: `ai.listModelOptions`, `ai.createEstimate`, `ai.createJobs`, `ai.listJobs`, `ai.getJob`, `ai.cancelJob` (audited), `ai.retryJob`;
+  - admin read: `ai.listProviders`, `ai.getProvider`, `ai.listModels`, `ai.getModel`, `ai.listModelPrices`, `ai.listRouting`, `ai.listAdapters`, `ai.testProvider`, `ai.getQueue`, `ai.listBudgets`.
+- **studio story** (`modules/studio/story/`): `studio.createProject`, `studio.listProjects` (only if not already bound; check the publication controller), `studio.getProject`, `studio.createEpisodes`, `studio.listEpisodes`, `studio.getScript`, `studio.saveScriptDraft`, `studio.createScriptVersion`, `studio.listScenes`, `studio.createScene`, `studio.getScene`, `studio.updateScene`, `studio.deleteScene`, `studio.keepStaleScene`, `studio.decideGate` (G1 and G4 only in the MVP; others → GATE_NOT_PASSED «не поддерживается в этой сборке»), `studio.getPipeline`.
+- **studio shots** (`modules/studio/shots/`): `studio.listShots`, `studio.createShot`, `studio.getShot`, `studio.updateShot`, `studio.deleteShot`, `studio.setShotPrompt`, `studio.generateShot`, `studio.listTakes`, `studio.selectTake`, `studio.generateScene`.
+- Every studio route resolves its project with `ProjectsService.requireProject(actor, projectId, perm)`; another user's project returns 404.
+- Idempotent routes declare `@Route(route, 'header')`.
+- `generateShot` checks G1 (approved script version) and G2 (every SceneCharacter with a locked identityVersionId; none → pass) through `GatesService`, then builds the command (VIDEO_GENERATION, subject ids, prompt + settings + FIRST_FRAME/LAST_FRAME refs, qualityStage DRAFT, `forPublication = project.publishable`) and calls `AiGatewayService.submit(tx, …)`. It sets Shot.status GENERATING and activeJob.
+- `selectTake`, in one tx: Shot.selectedResultId + status SELECTED + GenerationResult.isSelected (unset the others) + `GatesService.artifactChanged` (voids G4, marks the cut stale) + `AuditService.record`.
+- `ai.job.finished` consumer in the shots module: updates Shot.status GENERATED/FAILED.
+
+### 9.8 Tables
+All exist; **no schema or migration change in the MVP**.
+
+### 9.9 Deferred contract and schema change requests (P2, integrator)
+1. Unbind U-10 `ai.rateResult` (reject reasons persisted).
+2. Unbind U-11 `studio.setShotOrder` and `studio.previewShotPrompt`.
+3. Unbind U-10 `ai.streamJob` / `streamJobs`, plus an optional `progress{stage,step,steps}` on the job summary (the adapter reads ComfyUI /ws).
+4. New `studio.attachResultToShot` / `studio.uploadTake`, using a $0 "manual" provider job and attempt (no schema change).
+5. Presets as PromptTemplate rows.
+6. `quality.critic` queue for the critics (brightness drift, SFace, milky-streak detector through a lab-runner shim).
+
+## 10. MVP scope (this build)
+**In:**
+- the AI core with the comfyui and dev-mock adapters and the registry seed;
+- the studio story subset and the shots slice;
+- the shared composer, stage, takes and queue drawer;
+- the board, the project page, the sandbox generator, the queue page, the models catalogue (studio and admin read);
+- en and ru strings;
+- tests.
+
+**Deferred, shown honestly disabled or hidden:**
+
+| Phase | Items |
+|---|---|
+| P2 | rateResult persistence, SSE progress, shot reorder, «Прикрепить к шоту», upload clip as take, end frame for models that support it, «Последний кадр → следующий шот», @-mentions + the Character Library (W4-3), «Снять все шоты без дублей» (generateEpisodeShots) + «Ночная пачка», queue pause, preset preview loops, automatic critics, mobile «Проверка дублей», key management |
+| P3 | lab-runner shim (TTS, LatentSync, finish_1080), timeline and cut, render, G5 QC, publication flow from the board |
+| P4 | paid providers, only after a founder grant + key + server budget |
+
+## 11. Tests (definition of done)
+
+**Backend**, Jest, existing pattern, embedded Postgres harness `apps/backend/test/harness`:
+- `graphs.spec`: node classes and wiring for buildKlein and buildWan5b against the exported kit JSON structure (copy the needed fixtures into `adapters/comfyui/__fixtures__/`, never read vyora-lab at test time) with recipe deltas; frames 4k+1; sizes multiples of 32.
+- `problems.spec` and the contracts lint spec: every rule, including both Russian and English tear phrases.
+- `comfyui.adapter.spec` against a local fake HTTP server:
+  - accepted;
+  - node_errors → INVALID_INPUT;
+  - refused → TRANSIENT;
+  - timeout after send → UNKNOWN_STATE and no second /prompt;
+  - OOM → PROVIDER_CAPACITY;
+  - cancel pending vs running;
+  - findByJob;
+  - a foreign GPU lock → PROVIDER_CAPACITY and the file untouched;
+  - test() lists missing files.
+- `gateway.int-spec` (dev-mock, is_test):
+  - estimate → createJobs with token → dispatch → poll → import → results with an asset and a $0 cost line;
+  - a $0 job goes QUEUED, not PENDING_APPROVAL;
+  - the same key → same jobs;
+  - a token reused with a different body → refused;
+  - paid model → MODEL_NOT_ELIGIBLE / INTEGRATION_AWAITING_CONFIGURATION;
+  - cancelled job → the attempt insert is refused (trigger);
+  - a crash between submit and store → UNKNOWN_NEEDS_RECONCILE → reconcile finds it and does not resubmit;
+  - daily quota → GENERATION_LIMIT_REACHED;
+  - kill switch.
+- `seed.spec`: local models have $0 price rows; paid models are disabled.
+- `story.int-spec`: project → episode → script version → G1 → scene; 404 for another user's project.
+- `shots.int-spec`:
+  - generateShot uses the FIRST_FRAME ref;
+  - G1 missing → GATE_NOT_PASSED(G1);
+  - unlocked SceneCharacter → GATE_NOT_PASSED(G2);
+  - selectTake sets all three fields + voids G4 + writes an audit row;
+  - generateScene skips shots that already have a usable take;
+  - 404 cross-owner.
+- `startup.spec` still passes (no bound route in UNBOUND).
+
+**Web**, Vitest, `renderApp` en and ru, network stub:
+- `promptLint` (via contracts);
+- composer:
+  - a preset inserts an editable fragment, and replacing it changes only that fragment;
+  - lint chips render;
+  - the label reads «бесплатно» with the ETA;
+  - a paid model is disabled with its reason;
+  - the G2 chip blocks;
+  - ComfyUI down disables Generate;
+- two-step generate sends the token and a new idempotency key, with no dialog at $0;
+- TakeCard covers all statuses, and UNKNOWN_NEEDS_RECONCILE has no retry;
+- selectTake shows the G4 confirm;
+- ShotCard status mapping;
+- the board's empty and G1 banners;
+- ModelCatalog badges;
+- the queue table;
+- `nav.test` passes; the ru namespaces are complete (tsc).
+
+**Manual GPU smoke** (owner present, GPU_LOCK free, disk ≥ 6 GB free): one key plus 2 takes of one e01 shot. Expect about 30 s for the key and about 3-4 min for the takes. Record the timings in `docs/DEVELOPMENT_LOG.md`.
+
+## 12. Key ru labels
+The namespaces are `studio` (shared, owned by WP-5) and `studioScreens` (owned by WP-6). Labels follow sections 3-7:
+
+Съёмочная доска, Генератор, Песочница, Очередь GPU, Модели, Видео, Кадр, Первый кадр, Последний кадр, Сгенерировать кадр, Сделать первым кадром шота, Промпт, Пресеты, Камера, Свет, Оптика, Физика, Слёзы-вода, Без частиц, Говорящий план, Длительность, Дублей, Черновик, Дополнительно, «Снять {n, plural, one {# дубль} few {# дубля} other {# дублей}} · бесплатно · ~{eta}», Выбрать этот дубль, Повторить настройки, Новый сид, Тот же сид, новый промпт, Брак…, Переснять с учётом брака, Сравнить, Смотреть подряд, Авто-шоты (2 на сцену), Снять сцену, Ожидает настройки, Нет разрешения владельца (D-032), Нет файлов модели, Нет адаптера, Работает · локально · 0 $, GPU свободен, GPU занята: {owner}, ComfyUI не запущен, Локальный раннер не подключён, Статус неизвестен — сверяем с ComfyUI, повторно не отправляем, Не хватило видеопамяти, Откройте на широком экране.

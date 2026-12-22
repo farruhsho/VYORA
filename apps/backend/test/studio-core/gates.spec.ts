@@ -1,17 +1,23 @@
 import { Injectable, Module, type OnModuleInit } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { TestApp, type SignedIn } from '../../../test/harness';
-import { ContextService } from '../../kernel/context/request-context';
-import type { DomainEvents } from '../../kernel/events/domain-events';
-import { OnDomainEvent } from '../../kernel/events/outbox.service';
-import { SettingsService } from '../../kernel/settings/settings.service';
-import { CatalogModule } from '../catalog/catalog.module';
-import { MediaModule } from '../media/media.module';
-import { RightsModule } from '../rights/rights.module';
-import { GatesService } from './gates.service';
-import { ProjectsService } from './projects.service';
-import { StudioCoreModule } from './studio-core.module';
-import { ArtifactDependants, ArtifactSources, type ArtifactRef, type GateCommand } from './studio-core.types';
+import { TestApp, type SignedIn } from '../harness';
+import { ContextService } from '../../src/kernel/context/request-context';
+import type { DomainEvents } from '../../src/kernel/events/domain-events';
+import { OnDomainEvent } from '../../src/kernel/events/outbox.service';
+import { SettingsService } from '../../src/kernel/settings/settings.service';
+import { CatalogModule } from '../../src/modules/catalog/catalog.module';
+import { MediaModule } from '../../src/modules/media/media.module';
+import { RightsModule } from '../../src/modules/rights/rights.module';
+import { GatesService } from '../../src/modules/studio-core/gates.service';
+import { ProjectsService } from '../../src/modules/studio-core/projects.service';
+import { StudioCoreModule } from '../../src/modules/studio-core/studio-core.module';
+import { StoryGatesService } from '../../src/modules/studio/story/story-gates.service';
+import {
+  ArtifactDependants,
+  ArtifactSources,
+  type ArtifactRef,
+  type GateCommand,
+} from '../../src/modules/studio-core/studio-core.types';
 
 const sha = (text: string = randomUUID()) => createHash('sha256').update(text).digest('hex');
 
@@ -62,6 +68,10 @@ let gates: GatesService;
 beforeAll(async () => {
   app = await TestApp.start({
     imports: [MediaModule, RightsModule, CatalogModule, StudioCoreModule, ScriptsModule],
+    // The story module of the app registers the real SCRIPT_VERSION and SCENE sources; this spec tests the gates
+    // against its own fake sources, so the real registration is left out here.
+    override: (builder) =>
+      builder.overrideProvider(StoryGatesService).useValue({ onModuleInit: () => undefined }),
   });
   owner = await app.make.staff('owner');
   creator = await app.make.staff('creator');

@@ -109,6 +109,20 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - Stand: the switch was turned on through SettingsService (audited, reason TEST). Production keeps it off until the founder decides (D-035).
 - Tests: backend `guest-rewarded-unlocks.spec.ts` 6/6, related ads/access specs 50/50, rewarded-unlocks spec green; web `media.test.tsx` and `features/access` 45/45. `users.spec.ts` data export (zip parsing) fails independently of this change.
 
+## 2026-12-20: local test stand, QA pass and the Video Studio MVP (branch feature/video-studio)
+
+- **Local stand** on the founder's PC from main + PR #2 (worktree `C:/project/dastovia-local`, outside the repo): embedded Postgres 17 in UTF-8 (ru-RU), API on 4000, web on 3000 (dev mode because of K-031). 11 published titles (7 series, 4 films) imported through the real upload path. QA pass by 12 agents with a second verifying run: 19 bugs, recorded as K-030 to K-039. ADMIN-1 (studio projects 404) is fixed by this branch.
+- **Tears reshoot of РАНГ: ПЕПЕЛ e01** with free local models (FLUX.2 klein keys, Wan 2.2 5B, LatentSync): shots s11a, s10a, s03b; cut 3 in the lab.
+- **Video Studio design** (workflow `wf_2496223a-cb3`): scouts, 3 designs, judge, spec and 6 work packages: `docs/design/VIDEO_STUDIO_SPEC.md`, `docs/design/VIDEO_STUDIO_PACKAGES.json`. Decisions D-041 to D-044.
+- **Video Studio build** (workflow `wf_929c9ebc-dee`, 18 agents, each package implemented, reviewed adversarially and fixed):
+  - WP-1 `apps/backend/src/modules/ai`: registry, gateway (estimate token, one job per take, budget reservation, quota, kill switch), prompt safety (real-person list, minors in en and ru), dispatch/poll/import/reconcile/sweep handlers, dev-mock adapter, routes, `prisma/seed/ai-registry.ts`.
+  - WP-2 `ai/adapters/comfyui`: local ComfyUI adapter (FLUX.2 klein and Wan 2.2 5B graphs, GPU lock, error mapping) and `packages/contracts/src/video-studio.ts` (recipe, presets incl. safe tears, prompt lint).
+  - WP-3 `modules/studio/story`: projects, episodes, script versions, scenes, G1/G4 decisions, pipeline counts.
+  - WP-4 `modules/studio/shots`: shots, prompt, generateShot/generateScene with G1/G2 checks, takes, selectTake.
+  - WP-5 `apps/web/src/features/video-studio`: Composer, ModelPicker/ModelCatalog, Stage, TakesGrid, QueueDrawer, GpuChip, Dropzone, i18n `studio`.
+  - WP-6 screens: episode board, project page, `/studio/generate`, `/studio/queue`, `/studio/models`, `/admin/ai/models`, i18n `studioScreens`.
+- **Wiring (orchestrator):** AppModule imports AiModule, StudioStoryModule and StudioShotsModule; seed calls seedAiRegistry; env `COMFYUI_GPU_LOCK_PATH`; contracts `AiEstimate.etaSec` and `StudioPipeline.counts` (optional); nav (Генератор, Очередь GPU, Модели, admin AI models ready); namespaces studio and studioScreens; dev kit section.
+
 ## 2026-12-21: store listing pack (track LISTING, D-037)
 
 - `docs/store/`: README.md (every field and file, ru then en), GOOGLE_PLAY.md, APP_STORE.md, STORE_RELEASE_CHECKLIST.md (owner steps: accounts, D-U-N-S, agreements, where each key goes). Graphics in `docs/store/assets/` made by `docs/store/tools/*.mjs` from the stand as a guest on phone viewports: Play icon 512, feature graphic 1024x500 ru/en from real frames of «РАНГ: ПЕПЕЛ», 7 phone shots 1080x1920 per language, Apple icon 1024 without alpha, 7 shots per language at 1206x2622, 1320x2868 and 1284x2778, captions in Playfair Display and Inter.
@@ -166,3 +180,11 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **Account optional:** `LockedEpisodeSheet`, guest card of `Profile` (D-040).
 - **Casting v2** in the lab, `episodes/rang-pepel/cast_v2` (D-039): 22 portraits, two looks per hero, FLUX.2 klein. `gpu.py` holds the lock and guards memory and disk. With `--fast-disk --reserve-vram 6 --disable-all-custom-nodes` ComfyUI needs about 5.5 GB of commit instead of 13, but the disk dips by about 8 GB while it runs.
 - Tests: backend 97 suites, 1095 tests; web 80 files, 691 tests; tsc and eslint clean.
+
+## 2026-12-23: the Video Studio joins the site branch (branch `feature/studio-happywan`)
+
+- **Why:** the founder asked for HappyWan (Alibaba Cloud Model Studio, paid) in the Video Studio of the admin. The studio lived on `feature/video-studio`, without the site work of 20 to 22 December. The new branch is `feature/player-reels-ads` with `feature/video-studio` merged into it. This step holds no HappyWan code yet.
+- **Numbers:** both branches had used the same ones. The site keeps D-035 to D-040 and K-027 to K-029. The studio's D-035 to D-038 are now D-041 to D-044, its K-027 to K-039 are K-030 to K-042.
+- **Wan 2.2 TI2V-5B is gone from the laptop (D-038):** `installed: false` in `production/models/registry.json`. The seed switches such a model off also in a database that was seeded earlier, and takes it out of the default routing (`prisma/seed/ai-registry.ts`). There is no default video model now.
+- **Found by reading, not by git:** the ComfyUI adapter was ready only with the files of both local models, so without the 5B weights the stills of FLUX.2 klein would have stopped too. Readiness is now asked per model (`adapter.types.ts`, `ai-adapter.registry.ts`, `ai-registry.service.ts`, `comfyui.adapter.ts`, `graphs.ts`).
+- **QA issues of the studio branch** checked against the merged code: K-032 is fixed by the site branch, the sign-in buttons of K-035 exist; K-031, K-033 and K-037 are still open by reading.

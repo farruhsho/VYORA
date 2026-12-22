@@ -1,6 +1,8 @@
 # DASTOVIA — Next steps (exact, in order)
 
-_Last updated: 2026-12-22._
+_Last updated: 2026-12-23 (branch `feature/studio-happywan`: the Video Studio joined the site branch)._
+
+**Video Studio (branch `feature/studio-happywan` = `feature/player-reels-ads` + `feature/video-studio`, local, not pushed):** no local video model is ready: the weights of Wan 2.2 5B are deleted (D-038), and the ComfyUI adapter has no graph for 14B. Stills of FLUX.2 klein work. 0) the founder asked on 2026-12-23 for HappyWan (Alibaba Cloud Model Studio, paid) in the studio of the admin: adapter, key in the admin, price before every start; 1) start ComfyUI (`C:/project/vyora-lab/comfyui`), set `COMFYUI_URL=http://127.0.0.1:8188` and `COMFYUI_GPU_LOCK_PATH` in `apps/backend/.env`, run `npm run db:seed`, and walk sandbox → key frame → video take (needs step 0 or 3) → board → select take → G4 against the real GPU; 2) fix what the walk finds and K-040 to K-042; 3) add the Wan 2.2 A14B GGUF graph and recipe (D-038 made 14B the only local video model); 4) the founder reviews the PR. Never merge into main without his yes.
 
 ## Next, in this order (2026-12-22)
 

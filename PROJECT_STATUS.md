@@ -1,6 +1,6 @@
 # DASTOVIA — Project status
 
-_Last updated: 2026-12-22 (viewer, admin and store work of 20 to 22 December; draft PR of `feature/player-reels-ads`)._
+_Last updated: 2026-12-23 (branch `feature/studio-happywan` joins the site work of 20 to 22 December, draft PR of `feature/player-reels-ads`, and the Video Studio MVP of `feature/video-studio`)._
 
 ## Now (2026-12-22)
 
@@ -10,6 +10,7 @@ Branch `feature/player-reels-ads` (from `origin/main` plus the fixes of PR #2), 
 - **Admin:** owner money panel, finance, users and guests, roles, moderation, support, refunds, security centre, languages, legal texts, reports, funnel.
 - **Stores:** listing pack and the founder's steps in `docs/store/`. **Launch:** [docs/LAUNCH_PLAN_RU.md](docs/LAUNCH_PLAN_RU.md).
 - **Film:** «Шестая башня» is written (40 episodes, branch `content/new-series-40`, PR #6), nothing is filmed. Video is made with Wan 2.2 14B only (D-038); memory of the laptop is the blocker (K-027).
+- **Video Studio (2026-12-23):** merged with the site branch in `feature/studio-happywan` (local). The menu of the studio has the generator, the GPU queue and the models. The deleted Wan 2.2 5B is shown as not installed and is no default; no local video model is ready, stills of FLUX.2 klein are.
 - **Waits for the founder:** FreedomPay contract, lawyer, domain and server, guest ads in production (D-035), first button after the sign-up (K-028).
 
 ## Current milestone (text of 2026-12-19)
@@ -27,6 +28,9 @@ Branch `feature/player-reels-ads` (from `origin/main` plus the fixes of PR #2), 
 - **Brief 7, production without Claude** (D-031 to D-034): `production/` holds a verified registry of 58 models (9 pinned, `docs/research/models-brief7-2026-12.md`), profiles `local-free` (default), `qwen-cloud`, `claude-first`, a router that falls back on quota, billing or outage only, a resumable runner with an append-only journal, spend ledger and GPU lock, 14 provider-neutral skills, `AGENTS.md` and `QWEN.md`, the Character Bible (`docs/series/rang-pepel/CHARACTER_BIBLE.md`) with 40 reference jobs, and the benchmark plan. 91 tests pass. Per item: `production/STATUS.md`. The founder chose free only (D-032), so no hosted model runs; the comparison report does not exist until the benchmark runs after the series.
 
 ## In flight
+
+- **Video Studio MVP (2026-12-20, branch `feature/video-studio` from main + PR #2, draft PR):** founder asked for an editor «как на Higgsfield ... и как в Syntx» for our series. Built in 6 packages (W4-1 minimal AI gateway, ComfyUI local adapter, studio story, studio shots, web kit, web screens) and wired: `/studio/generate` (generator), `/studio/p/<project>/episodes/<episode>` (shooting board), `/studio/queue`, `/studio/models`, `/admin/ai/models`. Free local models only (D-032); paid models are listed disabled with their price. Decisions D-041 to D-044, spec `docs/design/VIDEO_STUDIO_SPEC.md`. Next: an end-to-end run against a real local ComfyUI, then the founder's review. Founder also asked (2026-12-20) to try Wan 2.2 I2V A14B (GGUF Q5_K_M) at maximum quality on the laptop: it is the only local video model since 2026-12-22 (D-038), used by the lab scripts; the studio has no graph for it yet.
+- **Local test stand and QA (2026-12-20):** main + PR #2 on the founder's PC with 11 titles; 19 bugs found, K-030 to K-039.
 
 - **Integration of wave 2, first part (2026-12-19, cloud session, branch `wave2-integration`, draft PR #1):** the integrator leftovers of wave 1 are done (route check in CI, `analytics.rollup`, `rights.expire` and `rights.warn`, VERSION_CONFLICT with migration 0007, the contract fields of K-015, Arabic error texts). Backend 844, web 434, mobile 204 tests and every check of CI pass on Linux. Second part the same day: the integrator's WIP from the PC is merged, the change requests of W2-2 and W2-4 are applied; backend 852, web 437, mobile 208 tests pass. Third part the same evening: the change requests of the package reports are applied (except W2-3.2, U-01, `google_mobile_ads`, W1-X.9), and the deployment is prepared (Docker, staging compose, `bootstrap-owner`, `docs/DEPLOYMENT.md`); PR #1 merged into `main` on the founder's yes. Open: the walks in real Chrome, the Android walk, a real deployment (host, domain, secrets), the legal texts for production (K-018). Open defects: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 - **Series «РАНГ: ПЕПЕЛ»: PAUSED by the founder on 2026-12-18 about 21:00** ("work on the platform, stop the video generation, don't spend tokens on it"). Do not start any shoot, dub, reference or benchmark job until he says so. State at the pause: episode 1 cut 2 (Russian, the one to show) in `e01/cuts/cut2.mp4` and `cut2_720p.mp4`, sent to the founder; English version `e01/final/rang-pepel_e01_en.mp4` (its lip sync was being redone when the run was stopped, work in `e01/work/dub/en`); Spanish only a draft; episodes 2 and 3 have pre-production audio only (scripts and shots ready, continuity fixed, nothing filmed). Run `wf_96a4983f-c51` was stopped; no GPU process is left; the GPU lock was renamed to `GPU_LOCK.stale-2026-12-18.txt`.

@@ -404,6 +404,17 @@ export const StudioPipelineSchema = z.object({
   episode: StudioEpisodeSchema,
   stages: z.array(StudioStageRunSchema),
   gates: z.array(GateStatusSchema),
+  /** Real counts for the board's Stepper. */
+  counts: z
+    .object({
+      scenes: z.int(),
+      staleScenes: z.int(),
+      shots: z.int(),
+      shotsWithKey: z.int(),
+      shotsWithTakes: z.int(),
+      shotsSelected: z.int(),
+    })
+    .optional(),
 });
 export type StudioPipeline = z.infer<typeof StudioPipelineSchema>;
 export const StudioStageParamsSchema = z.object({ episodeId: IdSchema, stage: ProductionStageSchema });

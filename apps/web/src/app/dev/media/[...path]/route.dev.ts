@@ -8,6 +8,9 @@ const TYPES: Record<string, string> = {
   '.ts': 'video/mp2t',
   '.vtt': 'text/vtt; charset=utf-8',
   '.webp': 'image/webp',
+  // Takes and key frames of the video studio (dev kit and dev-mock results).
+  '.mp4': 'video/mp4',
+  '.png': 'image/png',
 };
 
 /**
