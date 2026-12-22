@@ -313,7 +313,11 @@ Errors (server rejects with INVALID_INPUT): width or height not a multiple of 32
 - `apps/backend/src/modules/studio/shots/`: StudioShotsModule (W4-4 slice).
 
 ### 9.2 Adapter interface
-Fixed here so packages can build in parallel. File `modules/ai/adapters/adapter.types.ts`, owned by WP-1:
+Fixed here so packages can build in parallel. File `modules/ai/adapters/adapter.types.ts`, owned by WP-1. The file is the truth; since D-045 it also has:
+- on the adapter: `runsModel(modelKey)`, `configured(modelKey)`, `cancel()` that can answer whether it was in time, an optional `findByJob`;
+- on the input: `cloud` (`CloudVideoAsk`: resolution, whole seconds, ratio, sound, region) and `endImage`;
+- on `ProviderError`: `mayBeCharged` (the seller may bill the failure) and `userText` (the text for the screen);
+- the interfaces `PaidSeller` (`priceRegion`, `sizeOf`) and `AiAdapterOutputReader` (`readOutput`), and `ForeignHostError`.
 
 ```ts
 export interface AiAdapter {
@@ -345,17 +349,18 @@ The gateway turns `settings.count = N` into N attempts' worth of graphs. MVP rul
 `apps/backend/prisma/seed/ai-registry.ts` exports `seedAiRegistry(prisma)`. It is idempotent (upsert by key) and reads `production/models/registry.json` (path resolved from the repository root).
 - Providers:
   - `local-oss` uses adapterKey `comfyui`. Its status is ACTIVE when `COMFYUI_URL` is set at seed time, otherwise AWAITING_CONFIGURATION. The runtime `configured()` is the truth.
-  - alibaba, bytedance, kling, google, pixverse, lightricks, anthropic: AWAITING_CONFIGURATION, adapterKey null.
+  - alibaba, bytedance, kling, google, pixverse, lightricks, anthropic: AWAITING_CONFIGURATION, adapterKey = the provider key. Only `alibaba` and `fal-ai` (new since D-045) have an adapter in this build; the others stay «нет адаптера».
 - Models:
   - pinned local video and image models: `isEnabled=true`, maxConcurrency 1, wallTimeoutSec 1800 (video) / 300 (image), commercialUseAllowed=true with a verification date (Apache-2.0);
   - LatentSync: commercialUseAllowed=null («проверить»);
   - candidates or models without files: `isEnabled=false` with reason «нет файлов модели»;
-  - paid models: `isEnabled=false`;
+  - paid models: `isEnabled=false`, except HappyWan, which the seed switches on once (D-045). If the owner switches it off later, it stays off;
   - rejected keys are skipped;
   - `capabilities` JSON holds modes, maxFrames, fps, vramGb, fitsThisMachine, licence, timings, recipe {steps, cfg, shift, loras, files[{name, sha256?}]}.
 - Prices:
   - **explicit $0 AiModelPrice rows** for the local models;
-  - registry list prices for paid models (unit per second, per image or per 1M tokens).
+  - registry list prices for paid models (unit per second, per image or per 1M tokens);
+  - HappyWan: one row per region and resolution with a start and an end, from its `studio` block (9.10).
 - AiConfiguration: VIDEO_GENERATION → wan 5B, IMAGE_GENERATION → flux2 klein. (2026-12-23: the 5B weights are deleted, D-038. The seed switches the model off and sets no VIDEO_GENERATION default.)
 - Budgets: none are created by the seed. The gateway lazily creates a per-user and per-project AiBudget with limit 0 and maxJobs from `ai.quota.user_daily_jobs`.
 
@@ -364,13 +369,14 @@ The gateway turns `settings.count = N` into N attempts' worth of graphs. MVP rul
   - «модель выключена»;
   - «провайдер ожидает настройки»;
   - «нет адаптера»;
-  - «нет разрешения владельца (D-032)» (price > 0);
+  - «нет разрешения владельца (D-032)» (price > 0; HappyWan has the grant D-045, see 9.10);
+  - «платная модель: запускает только владелец (D-045)»;
   - «нет цены» (a null price is never zero);
   - «коммерческое использование не подтверждено» (publishable project, BR-1337);
   - «нет файлов модели» (from cached adapter `configured()`).
 - **AiGatewayService**
   - `estimate(actor, cmd)` checks kill switch, quota, eligibility, lint and safety. It returns {costMicrosUsd, etaSec (seeded timings × takes + queue ahead), warnings, errors, estimateToken}.
-  - The token is an HMAC (key derived with HMAC-SHA256(CREDENTIALS_MASTER_KEY, 'ai-estimate-token:v1')) over the canonical body hash + actor id + expiry 10 min.
+  - The token is an HMAC (key derived with HMAC-SHA256(CREDENTIALS_MASTER_KEY, 'ai-estimate-token:v1')) over the canonical body hash + actor id + expiry 10 min. For a paid take it also holds a fingerprint of the prices, and it ends no later than the price does.
   - `submit(tx, actor, cmd)` creates GenerationJob rows QUEUED (or PENDING_APPROVAL if cost > threshold, BLOCKED_BUDGET if over budget), reserves on AiBudget with a conditional UPDATE in scope_key order, and enqueues `ai.dispatch` through the outbox in the same tx.
   - Also `cancel` and `retry`. Error codes as in the contract.
 - **PromptSafetyService.check(prompt)**: a rule list (real-name blocklist file, minors terms) → PROMPT_BLOCKED or REJECTED_SAFETY. Output safety stays PENDING.
@@ -416,7 +422,8 @@ The gateway turns `settings.count = N` into N attempts' worth of graphs. MVP rul
 ### 9.7 Routes bound in this build (all exist in contracts and are not UNBOUND)
 - **ai** (`modules/ai/ai.controller.ts`, `ai-admin.controller.ts`):
   - user: `ai.listModelOptions`, `ai.createEstimate`, `ai.createJobs`, `ai.listJobs`, `ai.getJob`, `ai.cancelJob` (audited), `ai.retryJob`;
-  - admin read: `ai.listProviders`, `ai.getProvider`, `ai.listModels`, `ai.getModel`, `ai.listModelPrices`, `ai.listRouting`, `ai.listAdapters`, `ai.testProvider`, `ai.getQueue`, `ai.listBudgets`.
+  - admin read: `ai.listProviders`, `ai.getProvider`, `ai.listModels`, `ai.getModel`, `ai.listModelPrices`, `ai.listRouting`, `ai.listAdapters`, `ai.testProvider`, `ai.getQueue`, `ai.listBudgets`;
+  - owner: `ai.setBudget` (the limits per day and month, D-045).
 - **studio story** (`modules/studio/story/`): `studio.createProject`, `studio.listProjects` (only if not already bound; check the publication controller), `studio.getProject`, `studio.createEpisodes`, `studio.listEpisodes`, `studio.getScript`, `studio.saveScriptDraft`, `studio.createScriptVersion`, `studio.listScenes`, `studio.createScene`, `studio.getScene`, `studio.updateScene`, `studio.deleteScene`, `studio.keepStaleScene`, `studio.decideGate` (G1 and G4 only in the MVP; others → GATE_NOT_PASSED «не поддерживается в этой сборке»), `studio.getPipeline`.
 - **studio shots** (`modules/studio/shots/`): `studio.listShots`, `studio.createShot`, `studio.getShot`, `studio.updateShot`, `studio.deleteShot`, `studio.setShotPrompt`, `studio.generateShot`, `studio.listTakes`, `studio.selectTake`, `studio.generateScene`.
 - Every studio route resolves its project with `ProjectsService.requireProject(actor, projectId, perm)`; another user's project returns 404.
@@ -436,6 +443,43 @@ All exist; **no schema or migration change in the MVP**.
 5. Presets as PromptTemplate rows.
 6. `quality.critic` queue for the critics (brightness drift, SFace, milky-streak detector through a lab-runner shim).
 
+### 9.10 HappyWan, the paid cloud model (D-045, 2026-12-23)
+One model, two sellers. The person picks the seller by picking the row in the model list; fal.ai stands first.
+
+| | fal.ai | Alibaba Cloud Model Studio |
+|---|---|---|
+| Registry key | `fal-ai.happywan@2026-12-07` | `alibaba.happywan@2026-12-07`, `alibaba.happywan@prime-2026-12-07` |
+| Integration (admin, A32) | `fal-ai`: `apiKey` | `alibaba-model-studio`: `region`, `workspaceId`, `apiKey` |
+| Address | `https://queue.fal.run/alibaba/happy-wan/…` | `https://{workspaceId}.{region}.maas.aliyuncs.com/api/v1/…`, regions `ap-southeast-1`, `ap-northeast-1`, `eu-central-1` |
+| Price, USD per second of output at 480p / 720p / 1080p | 0.025 / 0.05 / 0.10 until 2027-01-14 00:00 UTC, then 0.05 / 0.10 / 0.20, before tax | Singapore 0.05 / 0.10 / 0.20; Tokyo and Frankfurt 0.041256 / 0.082513 / 0.165025; Prime 0.068 / 0.14 / 0.28 and 0.0636 / 0.127199 / 0.254399. Plus 12 % VAT |
+| Failed takes | Code 500 and above: free. Code 422: may be billed, so booked in full | Free |
+| Result files | `v3b.fal.media`, `v3.fal.media`, `fal.media` | the documented `dashscope-result*` buckets, and the same name in the region of the account |
+
+- **Code:** `modules/ai/adapters/happywan/`. `happywan.adapter.ts` holds what is the same, `fal.adapter.ts` and `alibaba.adapter.ts` speak the two protocols, `seller-http.ts` makes the calls through `SafeHttpClient`, `pictures.ts` turns input pictures into small data URIs (our site is not on the internet).
+- **What can be asked for** (`happyWanProblems()` in the contracts): 2 to 45 whole seconds; 480p, 720p or 1080p; 9:16, 16:9, 1:1 or 3:4; 24 fps; sound on or off (`nativeAudio`); text only, a first frame, a first and a last frame, or up to 50 reference pictures. Frames and reference pictures cannot be mixed. No seed and no negative prompt. Nothing is rounded or replaced: a shot with the size of the local model gets an error that says what to choose.
+- **Prices** are rows of `ai_model_prices` with `conditions {region, resolution}`, `effective_from` and `effective_to`, written by the seed from the `studio` block of the registry, with the source address and the date of the check. `ai-prices.ts` counts whole micro-dollars and rounds the total up. No price for the region and resolution: the take is blocked.
+- **Order of a paid take:**
+  1. `estimate`: the exact price with tax, the seller, the end of the price, both limits. Blocked for everybody but the owner, without a key, without a limit, or over a limit.
+  2. `submit` with the signed token: the price is counted again and must be the same (GONE otherwise). In one transaction: the full price is reserved on `PLATFORM_DAILY` and `PLATFORM_MONTHLY` (conditional UPDATE, so two requests cannot both take the last money), the job is created with its price, and the audit log gets `ai.paid_job.start`.
+  3. `ai.dispatch` looks once more: generation is switched on, the confirmation is younger than 2 hours, the price is still in force, the reservation is there. Then it sends the take once.
+  4. `ai.poll` asks every 5 to 30 seconds for up to 24 hours; `ai.import` fetches the file at once and tries again for 23 hours if the line breaks. The signed address is never stored.
+  5. The seconds the seller reports replace the reservation (cost line `METERED`).
+- **Failures:**
+
+| What happened | Sent again by itself | Money |
+|---|---|---|
+| Wrong key, no credit, refused settings, no connection | No | Given back |
+| The seller is busy (429) | Yes, it was not accepted | Stays reserved |
+| Refused content | No | Alibaba: given back. fal.ai (422): booked in full |
+| No answer after sending | Never | Booked in full (`ANSWER_LOST`) |
+| The task is unknown after 15 minutes, or older than 24 hours | No | Booked in full (`TASK_EXPIRED`) |
+| The file is on a foreign host | No, and it is not fetched | The seconds that were made |
+| Cancelled before it ran / too late | - | Given back / the take still arrives and is paid |
+
+- **Connection test:** asks for a task that does not exist. A wrong key is told from a right one, and nothing is generated.
+- **Limits:** `PUT /admin/ai/budgets` (`ai.setBudget`, owner with a fresh sign-in, reason, version). Both start at 0.
+- **Sources, read on 2026-12-23:** https://fal.ai/models/alibaba/happy-wan/image-to-video, …/reference-to-video, …/text-to-video; https://fal.ai/docs/documentation/model-apis/inference/queue, …/errors, …/fal-cdn; https://www.alibabacloud.com/help/en/model-studio/happywan-video-generation-api-reference, https://www.alibabacloud.com/help/en/model-studio/model-pricing, https://www.alibabacloud.com/help/en/model-studio/error-code; VAT: https://www.alibabacloud.com/en/notice/notice_of_tax_rule_changes_in_kyrgyzstan_814.
+
 ## 10. MVP scope (this build)
 **In:**
 - the AI core with the comfyui and dev-mock adapters and the registry seed;
@@ -451,7 +495,7 @@ All exist; **no schema or migration change in the MVP**.
 |---|---|
 | P2 | rateResult persistence, SSE progress, shot reorder, «Прикрепить к шоту», upload clip as take, end frame for models that support it, «Последний кадр → следующий шот», @-mentions + the Character Library (W4-3), «Снять все шоты без дублей» (generateEpisodeShots) + «Ночная пачка», queue pause, preset preview loops, automatic critics, mobile «Проверка дублей», key management |
 | P3 | lab-runner shim (TTS, LatentSync, finish_1080), timeline and cut, render, G5 QC, publication flow from the board |
-| P4 | paid providers, only after a founder grant + key + server budget |
+| P4 | paid providers, only after a founder grant + key + server budget. HappyWan has its grant and its server part (D-045, 9.10) |
 
 ## 11. Tests (definition of done)
 
@@ -488,6 +532,11 @@ All exist; **no schema or migration change in the MVP**.
   - generateScene skips shots that already have a usable take;
   - 404 cross-owner.
 - `startup.spec` still passes (no bound route in UNBOUND).
+- HappyWan (D-045), always against a fake seller on 127.0.0.1:
+  - `happywan.adapters.spec`: both protocols, the mapping of errors, hosts, the connection test, and that no key appears in a message;
+  - `ai-prices.spec`: rounding, tax, the end of the sale;
+  - `test/ai/paid-sellers.spec`: limit 0, limit reached, two requests at once, wrong key, refused content, lost answer, expired task, foreign host, cancel, retry, price change;
+  - `shots.int.spec`: 45 seconds with sound for the owner and for nobody else.
 
 **Web**, Vitest, `renderApp` en and ru, network stub:
 - `promptLint` (via contracts);
