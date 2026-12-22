@@ -121,6 +121,36 @@ curl -fsS -o /dev/null -w '%{http_code}\n' https://<STAGING_DOMAIN>/en
 
 The compose shortcut used below: `alias dc='docker compose --env-file deploy/.env.staging -f docker-compose.staging.yml'`.
 
+## Behind a Cloudflare Tunnel (server without a public IP)
+
+For a server at home or in an office: no public IP, no open ports, no router setup. `deploy/docker-compose.tunnel.yml`
+takes the ports off Caddy, makes it speak plain HTTP inside the Docker network, and adds `cloudflared`. Cloudflare ends
+HTTPS. Caddy copies the visitor's address from `Cf-Connecting-Ip` into `X-Forwarded-For`, so the API's per-address limits
+see each visitor and not the tunnel (checked on 2026-12-22: two addresses gave two `ip_hash` values).
+
+```sh
+alias dc='docker compose --env-file deploy/.env.staging -f docker-compose.staging.yml -f deploy/docker-compose.tunnel.yml'
+```
+
+**Quick tunnel** (tests only, no account, no domain): the address is random and changes when the tunnel restarts; at most
+200 requests at once; no server-sent events, so the live progress of Studio renders and AI jobs does not update.
+
+```sh
+# 1. STAGING_DOMAIN=pending.invalid in deploy/.env.staging for now (compose needs a value), then:
+dc --profile tunnel-quick up -d tunnel-quick
+dc logs tunnel-quick | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+# 2. STAGING_DOMAIN=<that host, without https://>, then build and start everything:
+dc --profile tunnel-quick up -d --build
+```
+
+After a restart of `tunnel-quick` the address is new: set `STAGING_DOMAIN` again and run `dc --profile tunnel-quick up -d
+--build` (the web image takes `MEDIA_ORIGINS` at build time).
+
+**Named tunnel** (stable address): a domain on Cloudflare; in Zero Trust > Networks > Tunnels create a tunnel, give its
+public hostname (`STAGING_DOMAIN`) the service `http://caddy:80`, and put its token into `CLOUDFLARE_TUNNEL_TOKEN`. Then
+`dc --profile tunnel up -d --build`. Behind Cloudflare `TRUSTED_COUNTRY_HEADER=cf-ipcountry` can replace
+`DEV_COUNTRY_CODE`, when the zone sends that header.
+
 ## Create the first owner (super admin)
 
 A fresh deployment has no staff. Two ways, both refuse when an owner exists already; later owners are appointed by an
