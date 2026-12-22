@@ -257,7 +257,7 @@ export function TakesGrid({
             const note = take.result ? readReject(take.result.id) : null;
             const tag = note?.tags[0] ? REJECT_TAGS.find((entry) => entry.id === note.tags[0]) : undefined;
             return (
-              <li key={take.job.id}>
+              <li key={take.job.id} className="min-w-0">
                 <TakeCard
                   job={take.job}
                   result={take.result}

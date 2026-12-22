@@ -250,7 +250,7 @@
   "takes.filter.selected": "Выбранный",
   "takes.filter.rejected": "Брак",
   "takes.empty": "Дублей пока нет",
-  "takes.emptyBody": "Напишите промпт и нажмите «Снять».",
+  "takes.emptyBody": "Напишите промпт и запустите съёмку.",
   "takes.emptyFiltered": "Нет дублей под фильтр",
   "takes.emptyFilteredBody": "Выберите «Все», чтобы увидеть все дубли.",
   "takes.takeNo": "Дубль {n}",

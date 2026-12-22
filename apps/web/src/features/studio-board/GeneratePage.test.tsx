@@ -68,11 +68,11 @@ describe('GeneratePage', () => {
     const panes = await screen.findByTestId('studio-panes');
     expect(screen.queryByTestId('studio-narrow')).toBeNull();
     const part = (name: string) => screen.getByRole('region', { name });
-    expect(part('Композер')).not.toHaveClass('max-md:hidden');
+    expect(part('Съёмка')).not.toHaveClass('max-md:hidden');
     expect(part('Дубли')).toHaveClass('max-md:hidden');
     fireEvent.click(within(panes).getByRole('tab', { name: 'Дубли · 0' }));
     expect(part('Дубли')).not.toHaveClass('max-md:hidden');
-    expect(part('Композер')).toHaveClass('max-md:hidden');
+    expect(part('Съёмка')).toHaveClass('max-md:hidden');
   });
 
   it('says why there is no sandbox when the person may not create projects', async () => {

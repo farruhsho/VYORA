@@ -250,7 +250,7 @@
   "takes.filter.selected": "Selected",
   "takes.filter.rejected": "Rejected",
   "takes.empty": "No takes yet",
-  "takes.emptyBody": "Write a prompt and press Generate.",
+  "takes.emptyBody": "Write a prompt and start a take.",
   "takes.emptyFiltered": "No takes match",
   "takes.emptyFilteredBody": "Choose «All» to see every take.",
   "takes.takeNo": "Take {n}",

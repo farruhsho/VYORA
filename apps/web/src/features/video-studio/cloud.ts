@@ -40,6 +40,14 @@ export function sellerOf(modelKey: string | null | undefined): SellerId | null {
   return null;
 }
 export const SELLER_NAME: Record<SellerId, string> = { fal: 'fal.ai', alibaba: 'Alibaba Model Studio' };
+/** The registry key ends with the version, which is what tells Prime apart: `alibaba.happywan@prime-2026-12-07`. */
+export const cloudNameOf = (modelKey: string | null | undefined): string =>
+  /@prime/i.test(modelKey ?? '') ? 'HappyWan Prime' : 'HappyWan';
+/** «HappyWan Prime · Alibaba Model Studio», or null for a model that no seller runs. */
+export function cloudLabelOf(modelKey: string | null | undefined): string | null {
+  const seller = sellerOf(modelKey);
+  return seller && `${cloudNameOf(modelKey)} · ${SELLER_NAME[seller]}`;
+}
 export const isCloudJob = (job: Pick<AiJobSummary, 'modelKey'>): boolean => sellerOf(job.modelKey) !== null;
 
 // ---- values of the composer ----------------------------------------------------------------------------

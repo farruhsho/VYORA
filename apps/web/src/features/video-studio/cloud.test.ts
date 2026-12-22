@@ -3,6 +3,7 @@ import {
   CLOUD_DEFAULTS,
   cloudBlockers,
   cloudFailureOf,
+  cloudLabelOf,
   cloudProblems,
   cloudReferencesOf,
   cloudSettingsOf,
@@ -208,13 +209,19 @@ describe('cloudBlockers', () => {
 
 describe('a paid take after the start', () => {
   it('knows the sellers by the key of the model', () => {
-    expect([sellerOf('fal-ai.happywan'), sellerOf('alibaba.happywan'), sellerOf('wan22.ti2v5b')]).toEqual([
-      'fal',
-      'alibaba',
-      null,
-    ]);
+    expect([
+      sellerOf('fal-ai.happywan@2026-12-07'),
+      sellerOf('alibaba.happywan'),
+      sellerOf('wan22.ti2v5b'),
+    ]).toEqual(['fal', 'alibaba', null]);
     expect(hasCyrillic('A woman turns. Она молчит.')).toBe(true);
     expect(hasCyrillic('一个女人转身')).toBe(false);
+  });
+
+  it('names Prime by the version at the end of its key', () => {
+    expect(cloudLabelOf('fal-ai.happywan@2026-12-07')).toBe('HappyWan · fal.ai');
+    expect(cloudLabelOf('alibaba.happywan@prime-2026-12-07')).toBe('HappyWan Prime · Alibaba Model Studio');
+    expect(cloudLabelOf('comfyui.wan22@prime')).toBeNull();
   });
 
   it('offers a repeat only where it makes sense, and a way out where it does not', () => {
@@ -230,7 +237,7 @@ describe('a paid take after the start', () => {
   });
 
   it('says what happened to the money', () => {
-    const paid = { modelKey: 'fal-ai.happywan', estimateMicrosUsd: 125_000 };
+    const paid = { modelKey: 'fal-ai.happywan@2026-12-07', estimateMicrosUsd: 125_000 };
     expect(moneyOf(job({ ...paid, status: 'RUNNING', reservedMicrosUsd: 125_000 }))).toEqual({
       key: 'job.cloud.held',
       micros: 125_000,

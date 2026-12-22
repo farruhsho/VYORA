@@ -98,7 +98,7 @@ describe('Composer with HappyWan', () => {
     const calls = api(({ route, body }) => {
       if (route !== 'POST /api/v1/ai/jobs') return undefined;
       return (body as { estimateToken?: string }).estimateToken
-        ? json({ outcome: 'STARTED', jobs: [job({ modelKey: 'fal-ai.happywan' })], result: null })
+        ? json({ outcome: 'STARTED', jobs: [job({ modelKey: 'fal-ai.happywan@2026-12-07' })], result: null })
         : json({ outcome: 'ESTIMATE', estimate: paidEstimate({ estimateToken: 'token-of-the-price-0001' }) });
     });
     const onSubmitted = vi.fn();

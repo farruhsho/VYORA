@@ -155,7 +155,7 @@ export const alibabaPricing: AiSellerPricing = {
 export const falOption = (change: Partial<AiModelOption> = {}): AiModelOption =>
   option({
     modelId: FAL_ID,
-    key: 'fal-ai.happywan',
+    key: 'fal-ai.happywan@2026-12-07',
     providerName: 'fal.ai',
     modelFamily: 'happywan',
     version: '2026-12-07',
@@ -169,7 +169,7 @@ export const falOption = (change: Partial<AiModelOption> = {}): AiModelOption =>
 export const alibabaOption = (change: Partial<AiModelOption> = {}): AiModelOption =>
   falOption({
     modelId: ALIBABA_ID,
-    key: 'alibaba.happywan',
+    key: 'alibaba.happywan@2026-12-07',
     providerName: 'Alibaba Cloud Model Studio',
     eligible: false,
     exclusionReasons: ['PROVIDER_NOT_CONFIGURED'],
@@ -178,7 +178,12 @@ export const alibabaOption = (change: Partial<AiModelOption> = {}): AiModelOptio
   });
 
 export const primeOption = (change: Partial<AiModelOption> = {}): AiModelOption =>
-  alibabaOption({ modelId: PRIME_ID, version: 'prime-2026-12-07', ...change });
+  alibabaOption({
+    modelId: PRIME_ID,
+    key: 'alibaba.happywan@prime-2026-12-07',
+    version: 'prime-2026-12-07',
+    ...change,
+  });
 
 /** What the server answers for a paid take: 5 seconds at 480p from fal.ai unless told otherwise. */
 export const paidEstimate = (
@@ -198,7 +203,7 @@ export const paidEstimate = (
         characterId: null,
         languageCode: null,
         modelId: FAL_ID,
-        modelKey: 'fal-ai.happywan',
+        modelKey: 'fal-ai.happywan@2026-12-07',
         priceVersion: 1,
         units: [],
         estimateMicrosUsd: 125_000,

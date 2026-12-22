@@ -98,11 +98,15 @@ export function ShotWorkspace({ context, page = false }: { context: WorkspaceCon
   const paneClass = (own: Pane, wide: string) =>
     page ? clsx('min-w-0', wide, pane !== own && 'max-md:hidden') : 'min-h-0 overflow-y-auto';
   // Below the line with the environment, and never higher than the screen.
-  const beside = 'md:sticky md:top-9 md:max-h-[calc(100dvh-3rem)] md:self-start md:overflow-y-auto';
+  const beside = 'lg:sticky lg:top-9 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto';
 
   return (
     <div
-      className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)_minmax(16rem,22rem)] md:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]"
+      className={clsx(
+        'grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)_minmax(16rem,22rem)] md:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]',
+        // On a tablet the takes stand under the viewer, not below the whole form.
+        page && 'md:grid-rows-[auto_1fr] lg:grid-rows-none',
+      )}
       data-testid="studio-workspace"
     >
       {page && (
@@ -120,7 +124,10 @@ export function ShotWorkspace({ context, page = false }: { context: WorkspaceCon
           />
         </div>
       )}
-      <section aria-label={x('workspace.composer')} className={paneClass('composer', 'max-md:-mx-4')}>
+      <section
+        aria-label={x('workspace.composer')}
+        className={paneClass('composer', 'max-md:-mx-4 md:row-span-2 lg:row-span-1')}
+      >
         <Composer
           key={context.kind === 'shot' ? context.shot.id : context.projectId}
           context={context}
@@ -143,13 +150,7 @@ export function ShotWorkspace({ context, page = false }: { context: WorkspaceCon
       </section>
       <section
         aria-label={x('workspace.takes')}
-        className={clsx(
-          'md:col-span-2 lg:col-span-1',
-          paneClass(
-            'takes',
-            'lg:sticky lg:top-9 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto',
-          ),
-        )}
+        className={clsx(!page && 'md:col-span-2 lg:col-span-1', paneClass('takes', beside))}
       >
         <TakesGrid
           source={source}

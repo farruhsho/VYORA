@@ -27,6 +27,7 @@ import {
   CLOUD_DEFAULTS,
   SELLER_NAME,
   cloudFailureOf,
+  cloudNameOf,
   cloudReferencesOf,
   cloudSettingsOf,
   cloudValuesOf,
@@ -88,8 +89,6 @@ export interface ModelView {
 const isLocalProvider = (providerName: string, selfHosted: boolean | null | undefined): boolean =>
   selfHosted === true || /local|comfy/i.test(providerName);
 
-const PRIME = /prime/i;
-
 /** HappyWan at one seller: its own group, its seller and price, and the reasons that the owner can remove himself. */
 function cloudView(view: ModelView, option: AiModelOption | null, reasons: readonly string[]): ModelView {
   const pricing = option?.pricing ?? null;
@@ -103,7 +102,7 @@ function cloudView(view: ModelView, option: AiModelOption | null, reasons: reado
   const known = sellerOf(view.key);
   return {
     ...view,
-    name: PRIME.test(view.version) ? 'HappyWan Prime' : 'HappyWan',
+    name: cloudNameOf(view.key),
     group: 'cloud',
     available: Boolean(option?.eligible),
     paid: true,
@@ -211,7 +210,7 @@ export const GROUP_ORDER: readonly ModelGroup[] = [
 
 /** fal.ai first, then Alibaba, Prime last. The API lists models by key. */
 const sellerRank = (view: ModelView): number =>
-  sellerOf(view.key) === 'fal' ? 0 : PRIME.test(view.version) ? 2 : 1;
+  sellerOf(view.key) === 'fal' ? 0 : view.name === 'HappyWan Prime' ? 2 : 1;
 
 export function groupModels(views: readonly ModelView[]): { group: ModelGroup; items: ModelView[] }[] {
   return GROUP_ORDER.map((group) => {

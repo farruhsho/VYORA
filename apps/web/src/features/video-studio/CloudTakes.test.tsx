@@ -24,7 +24,7 @@ import {
 const paid = (change: Partial<AiJobSummary> = {}) =>
   job({
     selectedModelId: FAL_ID,
-    modelKey: 'fal-ai.happywan',
+    modelKey: 'fal-ai.happywan@2026-12-07',
     shotId: null,
     sceneId: null,
     estimateMicrosUsd: 125_000,

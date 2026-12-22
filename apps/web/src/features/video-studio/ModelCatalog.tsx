@@ -156,10 +156,13 @@ function ModelCard({
           <span className="block type-title-sm" dir="auto">
             {view.name}
           </span>
-          <span className="block font-mono text-caption text-fg-subtle">
-            {view.key}
-            {view.version ? `@${view.version}` : ''}
-          </span>
+          {!(view.cloud && mode === 'picker') && (
+            <span className="block font-mono text-caption break-all text-fg-subtle">
+              {view.key}
+              {/* The keys of the registry already end with the version. */}
+              {view.version && !view.key.endsWith(`@${view.version}`) ? `@${view.version}` : ''}
+            </span>
+          )}
         </span>
         {selected && <Check size={18} aria-label={s('model.selected')} className="shrink-0 text-accent" />}
       </span>

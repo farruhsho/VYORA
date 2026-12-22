@@ -15,6 +15,7 @@ import { JobStatus, type JobState } from '@/components/ui/JobStatus';
 import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
+import { cloudLabelOf } from './cloud';
 import { useCancelQuestion, useCostQuestion } from './CostDialog';
 import { POLL_MS, cardStateOf, clock, isUnfinished, queuePositions } from './logic';
 import { useStudioI18n, type StudioKey } from './messages';
@@ -152,7 +153,12 @@ export function QueueTable({
         </span>
       ),
     },
-    { id: 'model', header: s('queue.col.model'), mono: true, cell: (job) => job.modelKey ?? '—' },
+    {
+      id: 'model',
+      header: s('queue.col.model'),
+      mono: true,
+      cell: (job) => cloudLabelOf(job.modelKey) ?? job.modelKey ?? '—',
+    },
     {
       id: 'status',
       header: s('queue.col.status'),

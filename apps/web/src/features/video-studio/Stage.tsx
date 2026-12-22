@@ -20,7 +20,7 @@ import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
-import { SELLER_NAME, moneyOf, sellerOf } from './cloud';
+import { cloudLabelOf, moneyOf, sellerOf } from './cloud';
 import { clock, valuesFromJobInput, type ComposerValues } from './logic';
 import { useStudioI18n } from './messages';
 import { readReject, useRejectVersion, writeReject } from './rejects';
@@ -181,7 +181,7 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
   const seller = sellerOf(take.job.modelKey);
   const money = seller ? moneyOf(take.job) : null;
   const metaValues = {
-    model: seller ? `HappyWan · ${SELLER_NAME[seller]}` : (take.job.modelKey ?? '—'),
+    model: cloudLabelOf(take.job.modelKey) ?? take.job.modelKey ?? '—',
     seed: result.seed ?? '—',
     size: result.width && result.height ? `${result.width}×${result.height}` : '—',
     duration: result.durationMs ? clock(result.durationMs / 1000) : '—',
