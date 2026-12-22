@@ -1,7 +1,8 @@
 /**
- * The interface every AI provider adapter implements (video studio spec, section 9.2). It is fixed, so the gateway (WP-1)
- * and the adapters (comfyui WP-2, dev-mock) are built in parallel. Adapters are free and local in this build: a paid
- * provider has no adapter at all, so it can never be called.
+ * The interface every AI provider adapter implements (video studio spec, section 9.2). ComfyUI and dev-mock are free and
+ * local. The two sellers of HappyWan (fal.ai and Alibaba, D-045) cost money: they implement `PaidSeller` as well, and the
+ * gateway starts them only for the owner, with a confirmed price and inside the spending limits. Any other paid provider
+ * has no adapter, so it can never be called.
  */
 import type { AiTaskType } from '@prisma/client';
 
@@ -11,6 +12,8 @@ export interface LintFinding {
   severity: 'warn' | 'error';
   messageKey: string;
   fixPresetId?: string;
+  /** Text for a person, when the rule has no translation key of its own. */
+  message?: string;
 }
 
 /** `capabilities.recipe` of a registry model: the measured defaults of its graph. Unknown keys are kept. */
@@ -34,6 +37,23 @@ export interface AdapterImageInput {
   assetId: string;
   bytes: () => Promise<Buffer>;
   sha256: string;
+  width?: number | null;
+  height?: number | null;
+}
+
+/** What a cloud video model is asked for: whole seconds and a named resolution instead of frames and pixels. */
+export interface CloudVideoAsk {
+  /** As chosen; the adapter refuses what it does not know, it never picks another value. */
+  resolution: string | null;
+  durationSec: number | null;
+  /** Null: the default of the model for a vertical film (9:16). */
+  aspectRatio: string | null;
+  fps: number | null;
+  audio: boolean;
+  /** A person typed a seed. The model takes none, so the estimate says so. */
+  seedAsked?: boolean;
+  /** Price region the confirmed price belongs to. Null while a price is only being asked for. */
+  region: string | null;
 }
 
 export interface AdapterJobInput {
@@ -43,7 +63,11 @@ export interface AdapterJobInput {
   prompt: string;
   negativePrompt: string | null;
   startImage: AdapterImageInput | null;
+  /** The last frame. Only a model whose adapter says so uses it. */
+  endImage?: AdapterImageInput | null;
   refs: AdapterImageInput[];
+  /** Always there for a video; the local graphs use `width`, `height` and `frames`. */
+  cloud?: CloudVideoAsk;
   width: number;
   height: number;
   /** Null for a still. Video frame counts are 4k+1. */
@@ -63,17 +87,39 @@ export class ProviderError extends Error {
   readonly code: ProviderErrorCode;
   readonly mayHaveBeenAccepted: boolean;
   readonly retryAfterMs?: number;
+  /** The seller may take money for this failure (fal.ai and code 422): the job is then settled at its full price. */
+  readonly mayBeCharged: boolean;
+  /** Text for a person. Without it the gateway uses the general text of the code. */
+  readonly userText?: string;
 
   constructor(
     code: ProviderErrorCode,
     message: string,
-    opts: { mayHaveBeenAccepted?: boolean; retryAfterMs?: number } = {},
+    opts: {
+      mayHaveBeenAccepted?: boolean;
+      retryAfterMs?: number;
+      mayBeCharged?: boolean;
+      userText?: string;
+    } = {},
   ) {
     super(message);
     this.name = 'ProviderError';
     this.code = code;
     this.mayHaveBeenAccepted = opts.mayHaveBeenAccepted ?? false;
+    this.mayBeCharged = opts.mayBeCharged ?? false;
+    if (opts.userText !== undefined) this.userText = opts.userText;
     if (opts.retryAfterMs !== undefined) this.retryAfterMs = opts.retryAfterMs;
+  }
+}
+
+/**
+ * A finished result lies on a host that is not one of the documented hosts of its provider, so it is not fetched. Nothing
+ * that a retry could change.
+ */
+export class ForeignHostError extends Error {
+  constructor(readonly host: string) {
+    super(`The result is on a host that is not on the list: ${host}`);
+    this.name = 'ForeignHostError';
   }
 }
 
@@ -82,7 +128,10 @@ export const isProviderError = (error: unknown): error is ProviderError => error
 export type SubmitResult = { kind: 'ACCEPTED'; providerRequestId: string; pollAfterMs: number };
 
 export interface ProviderFile {
-  /** Where the gateway downloads it from. Only hosts of the provider are allowed. */
+  /**
+   * Where the gateway downloads it from. Only hosts of the provider are allowed. An adapter with `readOutput` may put its
+   * own reference here: the addresses of a paid seller are signed, so they are never stored.
+   */
   url: string;
   kind: 'VIDEO' | 'IMAGE';
   seed: number | null;
@@ -96,7 +145,12 @@ export type PollResult =
   | { state: 'RUNNING'; progress: { stage: string; step?: number; steps?: number } | null }
   | { state: 'DONE'; files: ProviderFile[]; meta: Record<string, unknown> }
   | { state: 'FAILED'; error: ProviderError }
+  /** Stopped at the provider before it ran. */
+  | { state: 'CANCELLED' }
   | { state: 'NOT_FOUND' };
+
+/** STOPPED: it will not run and costs nothing. TOO_LATE: it runs or has ended, so its result still comes. */
+export type CancelOutcome = 'STOPPED' | 'TOO_LATE';
 
 export interface ProviderTestResult {
   ok: boolean;
@@ -129,14 +183,30 @@ export interface AiAdapterOutputReader {
   readOutput(file: ProviderFile): Promise<Buffer>;
 }
 
+/**
+ * Beside `AiAdapter`: a seller that takes money. The gateway counts the price itself from `ai_model_prices`; the adapter
+ * only says which price list applies. `poll()` puts the billed milliseconds into `meta.billedMs` when the seller tells them.
+ */
+export interface PaidSeller {
+  /** Region of the price list of the connected account, for example `ap-southeast-1` or `global`. Null: not connected. */
+  priceRegion(): Promise<string | null>;
+  /** Pixels a take will have without an input frame. */
+  sizeOf(ask: CloudVideoAsk): { width: number; height: number };
+}
+
+export const isPaidSeller = <T extends object>(adapter: T | null): adapter is T & PaidSeller =>
+  adapter !== null && typeof (adapter as Partial<PaidSeller>).priceRegion === 'function';
+
 export const readsOutputs = (adapter: object): adapter is AiAdapterOutputReader =>
   typeof (adapter as Partial<AiAdapterOutputReader>).readOutput === 'function';
 
 export interface AiAdapter {
-  /** 'comfyui' | 'dev-mock'. Equals `ai_providers.adapter_key`. */
+  /** 'comfyui' | 'dev-mock' | 'fal-ai' | 'alibaba'. Equals `ai_providers.adapter_key`. */
   key: string;
   taskTypes: AiTaskType[];
-  /** comfyui: false. When false a lost answer is never resent: the job is reconciled with `findByJob`. */
+  /** Without it the adapter takes every model of its provider that has a fitting task. */
+  runsModel?(modelKey: string): boolean;
+  /** False for all of them. When false a lost answer is never resent: the job is reconciled with `findByJob`. */
   idempotentSubmit: boolean;
   /**
    * 'set COMFYUI_URL' | 'awaiting files: …'. With a registry model key it answers for that model alone, so one model
@@ -147,8 +217,12 @@ export interface AiAdapter {
   estimate(input: AdapterJobInput): AdapterEstimate;
   submit(input: AdapterJobInput, ctx: { attemptKey: string; jobId: string }): Promise<SubmitResult>;
   poll(providerRequestId: string): Promise<PollResult>;
-  cancel(providerRequestId: string): Promise<void>;
-  /** Reconcile: finds what was sent for this job. Never resubmits. */
-  findByJob(jobId: string): Promise<{ providerRequestId: string } | null>;
+  /** Nothing (or STOPPED) means the provider stopped it. */
+  cancel(providerRequestId: string): Promise<CancelOutcome | void>;
+  /**
+   * Reconcile: finds what was sent for this job. Never resubmits. A provider that cannot search by our id has no such
+   * method: a request whose answer was lost then counts as sent and paid.
+   */
+  findByJob?(jobId: string): Promise<{ providerRequestId: string } | null>;
   cleanup?(outputs: ProviderFile[]): Promise<void>;
 }

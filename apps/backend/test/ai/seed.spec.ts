@@ -10,6 +10,13 @@ import {
 import { createDatabase, dropDatabase } from '../harness/database';
 import { databaseName } from '../harness/test-app';
 
+/** The paid models the owner allowed (D-045): on, but without a key and a limit they cannot start. */
+const GRANTED = [
+  'alibaba.happywan@2026-12-07',
+  'alibaba.happywan@prime-2026-12-07',
+  'fal-ai.happywan@2026-12-07',
+];
+
 describe('seedAiRegistry', () => {
   let prisma: PrismaClient;
   const registry = JSON.parse(readFileSync(defaultRegistryPath(), 'utf8')) as {
@@ -48,7 +55,10 @@ describe('seedAiRegistry', () => {
 
     const models = await prisma.aiModel.findMany({ include: { provider: true, prices: true } });
     for (const model of models.filter(({ provider }) => provider.key !== 'local-oss')) {
-      expect({ key: model.key, isEnabled: model.isEnabled }).toEqual({ key: model.key, isEnabled: false });
+      expect({ key: model.key, isEnabled: model.isEnabled }).toEqual({
+        key: model.key,
+        isEnabled: GRANTED.includes(model.key),
+      });
     }
     for (const model of models.filter(({ provider }) => provider.key === 'local-oss')) {
       expect(model.prices).toHaveLength(1);
@@ -66,7 +76,7 @@ describe('seedAiRegistry', () => {
       .map(({ key }) => key)
       .sort();
     // The weights of Wan 2.2 5B were deleted (D-038): it stays in the registry with its measurements, switched off.
-    expect(enabled).toEqual([KLEIN_KEY]);
+    expect(enabled).toEqual([...GRANTED, KLEIN_KEY]);
     const wan = models.find(({ key }) => key === WAN_5B_KEY)!;
     expect(wan).toMatchObject({
       isEnabled: false,
@@ -102,6 +112,60 @@ describe('seedAiRegistry', () => {
     expect(await prisma.aiBudget.count()).toBe(0);
   });
 
+  it('gives the HappyWan rows of both sellers their prices by region, with a start and an end', async () => {
+    const rows = await prisma.aiModel.findMany({
+      where: { key: { in: GRANTED } },
+      include: { provider: true, prices: { orderBy: [{ conditionsKey: 'asc' }, { priceVersion: 'asc' }] } },
+      orderBy: { key: 'asc' },
+    });
+    const [ali, prime, fal] = rows;
+    expect(rows.map(({ provider }) => provider.adapterKey)).toEqual(['alibaba', 'alibaba', 'fal-ai']);
+    for (const row of rows) {
+      expect(row).toMatchObject({ commercialUseAllowed: true, wallTimeoutSec: 86_400, maxConcurrency: 2 });
+      expect(row.capabilities).toMatchObject({ billing: { grant: 'D-045', seller: expect.any(String) } });
+      expect(row.prices.every(({ sourceUrl }) => sourceUrl?.startsWith('https://'))).toBe(true);
+    }
+    expect([ali!.prices.length, prime!.prices.length, fal!.prices.length]).toEqual([9, 9, 6]);
+    const sale = new Date('2027-01-14T00:00:00Z');
+    expect(
+      fal!.prices
+        .filter(({ conditionsKey }) => conditionsKey === 'region=global;resolution=480p')
+        .map((price) => [price.priceVersion, price.amountMicrosUsd, price.effectiveTo, price.effectiveFrom]),
+    ).toEqual([
+      [1, 25_000n, sale, new Date('2026-12-22T00:00:00Z')],
+      [2, 50_000n, null, sale],
+    ]);
+    expect(fal!.capabilities).toMatchObject({ billing: { order: 1, tax: null } });
+    expect(ali!.capabilities).toMatchObject({ billing: { order: 2, tax: { percent: 12 } } });
+  });
+
+  it('ends the old list prices of a database that was seeded before the sellers were connected', async () => {
+    const model = await prisma.aiModel.findUniqueOrThrow({ where: { key: GRANTED[0]! } });
+    const { billing: _billing, ...old } = model.capabilities as Record<string, unknown>;
+    await prisma.aiModel.update({
+      where: { id: model.id },
+      data: { isEnabled: false, capabilities: old as never },
+    });
+    const listed = await prisma.aiModelPrice.create({
+      data: {
+        modelId: model.id,
+        priceVersion: 1,
+        unit: 'PER_OUTPUT_SECOND',
+        amountMicrosUsd: 50_000n,
+        conditions: { tier: '480P' },
+        conditionsKey: 'tier=480P',
+        effectiveFrom: new Date('2026-12-17T00:00:00Z'),
+        sourceUrl: 'https://example.test/old',
+      },
+    });
+    const result = await seedAiRegistry(prisma, { comfyuiUrl: null, devMock: false });
+    expect(result.pricesInserted).toBe(0);
+    const ended = await prisma.aiModelPrice.findUniqueOrThrow({ where: { id: listed.id } });
+    expect(ended.effectiveTo).not.toBeNull();
+    // The grant is new for this database, so the row is switched on once.
+    expect((await prisma.aiModel.findUniqueOrThrow({ where: { id: model.id } })).isEnabled).toBe(true);
+  });
+
   it('takes a local model without weights out of a database that was seeded while it still worked', async () => {
     const wan = await prisma.aiModel.update({ where: { key: WAN_5B_KEY }, data: { isEnabled: true } });
     const old = await prisma.aiConfiguration.create({
@@ -132,6 +196,7 @@ describe('seedAiRegistry', () => {
     await prisma.aiModel.update({ where: { key: KLEIN_KEY }, data: { isEnabled: false } });
     const paid = await prisma.aiModel.findFirstOrThrow({ where: { provider: { key: 'kling' } } });
     await prisma.aiModel.update({ where: { id: paid.id }, data: { isEnabled: true } });
+    await prisma.aiModel.update({ where: { key: GRANTED[2]! }, data: { isEnabled: false } });
 
     const result = await seedAiRegistry(prisma, { comfyuiUrl: 'http://127.0.0.1:8188', devMock: false });
     expect(result.pricesInserted).toBe(0);
@@ -144,6 +209,8 @@ describe('seedAiRegistry', () => {
     expect((await prisma.aiModel.findUniqueOrThrow({ where: { key: KLEIN_KEY } })).isEnabled).toBe(false);
     // A paid model is switched off again: only the owner's grant may start one (D-032).
     expect((await prisma.aiModel.findUniqueOrThrow({ where: { id: paid.id } })).isEnabled).toBe(false);
+    // The owner switched a seller off: it stays off.
+    expect((await prisma.aiModel.findUniqueOrThrow({ where: { key: GRANTED[2]! } })).isEnabled).toBe(false);
     expect((await prisma.aiProvider.findUniqueOrThrow({ where: { key: 'local-oss' } })).status).toBe(
       'ACTIVE',
     );

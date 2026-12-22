@@ -58,4 +58,25 @@ describe('EstimateTokens', () => {
     at.now = new Date(at.now.getTime() + ESTIMATE_TOKEN_TTL_MS + 1);
     expect(() => subject.verify(token, 'user-1', body)).toThrow(expect.objectContaining({ code: 'GONE' }));
   });
+
+  it('ends a paid confirmation when its price ends, and refuses it once the price is another one', () => {
+    const end = new Date('2027-01-14T00:00:00Z');
+    const at = { now: new Date('2027-01-13T23:57:00Z') };
+    const subject = tokens(at);
+    const sale = { fingerprint: 'sale', validUntil: end };
+    const { token, expiresAt } = subject.issue('user-1', body, sale);
+    expect(expiresAt).toEqual(end);
+    const confirmed = subject.verify(token, 'user-1', body);
+    expect(() => EstimateTokens.samePrice(confirmed, sale)).not.toThrow();
+    const gone = expect.objectContaining({ code: 'GONE' });
+    expect(() => EstimateTokens.samePrice(confirmed, { fingerprint: 'list', validUntil: null })).toThrow(
+      gone,
+    );
+    expect(() => EstimateTokens.samePrice(confirmed, null)).toThrow(gone);
+    // A free estimate cannot start a paid job either.
+    const free = subject.verify(subject.issue('user-1', body).token, 'user-1', body);
+    expect(() => EstimateTokens.samePrice(free, sale)).toThrow(gone);
+    at.now = end;
+    expect(() => subject.verify(token, 'user-1', body)).toThrow(gone);
+  });
 });

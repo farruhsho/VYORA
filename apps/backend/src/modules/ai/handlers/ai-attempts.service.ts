@@ -6,7 +6,9 @@ import { PrismaService, type Tx } from '../../../prisma/prisma.service';
 import type { AiAdapter } from '../adapters/adapter.types';
 import { AiAdapterRegistry } from '../ai-adapter.registry';
 import { AiBudgetsService } from '../ai-budgets.service';
+import { STAGE_TEXT } from '../ai-errors';
 import { AiGatewayService } from '../ai-gateway.service';
+import { chargeOf, priceOfInput } from '../ai-prices';
 import { isFinal } from '../ai.views';
 
 export type AttemptRow = GenerationAttempt & {
@@ -26,6 +28,12 @@ const ATTEMPT_INCLUDE = {
   model: { select: { id: true, key: true, capabilities: true, wallTimeoutSec: true, maxConcurrency: true } },
   provider: { select: { id: true, key: true, adapterKey: true, baseUrl: true, isMock: true } },
 } satisfies Prisma.GenerationAttemptInclude;
+
+/**
+ * What a job of a paid seller cost although it brought no result: `FULL` when nobody can say whether the seller took the
+ * money (a lost answer, a refusal that may be billed), or the milliseconds it really made.
+ */
+export type Charge = 'FULL' | { billedMs: number };
 
 /** How long until the next status check: 5 s, growing to 30 s (spec 9.5). */
 export const pollDelayMs = (poll: number): number => Math.min(30_000, 5_000 * Math.max(1, poll));
@@ -63,14 +71,18 @@ export class AiAttemptsService {
     return this.adapters.forTask(attempt.provider.adapterKey, attempt.job.taskType);
   }
 
-  /** Ends a job that cannot go on: FAILED_NEEDS_REVIEW, with the reservation released. */
+  /**
+   * Ends a job that cannot go on: FAILED_NEEDS_REVIEW. The reservation is released, or turned into spend when the seller
+   * took or may have taken the money (`charge`).
+   */
   async fail(
     tx: Tx,
     job: GenerationJob,
     attemptId: string | null,
-    error: { errorClass: AiErrorClass; code: string; message: string; stageText: string },
+    error: { errorClass: AiErrorClass; code: string; message: string; stageText: string; charge?: Charge },
   ): Promise<void> {
     const now = this.clock.now();
+    const charged = attemptId && error.charge ? await this.charge(tx, job, attemptId, error.charge) : 0n;
     if (attemptId) {
       await tx.generationAttempt.update({
         where: { id: attemptId },
@@ -92,6 +104,8 @@ export class AiAttemptsService {
         errorClass: error.errorClass,
         errorCode: error.code.slice(0, 64),
         errorMessage: error.stageText.slice(0, 2000),
+        reservedMicrosUsd: 0n,
+        actualCostMicrosUsd: { increment: charged },
         updatedAt: now,
       },
     });
@@ -100,9 +114,44 @@ export class AiAttemptsService {
     await this.gateway.finished(tx, updated);
   }
 
-  /** Ends a job whose cancellation was asked for. */
-  async cancelled(tx: Tx, job: GenerationJob, attemptId: string | null): Promise<void> {
+  /**
+   * Books the money of a paid job: a cost line and the reservation as spend. Nothing for a free job. Returns the amount.
+   * Without an exact number from the seller the line says so (ESTIMATE_FALLBACK).
+   */
+  async charge(tx: Tx, job: GenerationJob, attemptId: string, charge: Charge): Promise<bigint> {
+    const price = priceOfInput(job.input);
+    if (!price) return 0n;
+    const attempt = await tx.generationAttempt.findUniqueOrThrow({ where: { id: attemptId } });
+    const measured = charge !== 'FULL';
+    const actual = measured ? chargeOf(price, charge.billedMs) : BigInt(price.totalMicrosUsd);
+    await tx.generationCostLine.create({
+      data: {
+        jobId: job.id,
+        attemptId,
+        attemptNo: attempt.attemptNo,
+        providerId: attempt.providerId,
+        modelId: attempt.modelId,
+        priceVersion: price.priceVersion,
+        unit: 'PER_OUTPUT_SECOND',
+        units: measured ? charge.billedMs / 1000 : price.seconds,
+        estimatedMicrosUsd: BigInt(price.totalMicrosUsd),
+        actualMicrosUsd: actual,
+        source: measured ? 'METERED' : 'ESTIMATE_FALLBACK',
+        projectId: job.projectId,
+        episodeId: job.episodeId,
+        sceneId: job.sceneId,
+        isTest: job.isTest,
+        createdAt: this.clock.now(),
+      },
+    });
+    await this.budgets.settle(tx, job.id, actual);
+    return actual;
+  }
+
+  /** Ends a job whose cancellation was asked for. `charge`: the seller had already begun and its bill is unknown. */
+  async cancelled(tx: Tx, job: GenerationJob, attemptId: string | null, charge?: Charge): Promise<void> {
     const now = this.clock.now();
+    const charged = attemptId && charge ? await this.charge(tx, job, attemptId, charge) : 0n;
     if (attemptId) {
       await tx.generationAttempt.update({
         where: { id: attemptId },
@@ -115,7 +164,9 @@ export class AiAttemptsService {
         status: 'CANCELLED',
         finishedAt: now,
         errorClass: 'CANCELLED',
-        errorMessage: 'Отменено',
+        errorMessage: charged > 0n ? STAGE_TEXT.cancelledLate : STAGE_TEXT.cancelled,
+        reservedMicrosUsd: 0n,
+        actualCostMicrosUsd: { increment: charged },
         cancelRequestedAt: job.cancelRequestedAt ?? now,
         updatedAt: now,
       },
@@ -191,7 +242,7 @@ export class AiAttemptsService {
         status: 'UNKNOWN_NEEDS_RECONCILE',
         errorClass: 'UNKNOWN_STATE',
         errorCode: 'UNKNOWN_STATE',
-        errorMessage: 'Статус неизвестен — сверяем с ComfyUI, повторно не отправляем',
+        errorMessage: priceOfInput(job.input) ? STAGE_TEXT.answerPending : STAGE_TEXT.unknownState,
         updatedAt: now,
       },
     });

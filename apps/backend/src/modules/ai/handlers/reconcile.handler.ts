@@ -5,6 +5,7 @@ import type { QueuePayloads } from '../../../kernel/jobs/jobs.registry';
 import { JobsService } from '../../../kernel/jobs/jobs.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { STAGE_TEXT } from '../ai-errors';
+import { priceOfInput } from '../ai-prices';
 import { NOT_FOUND_AT_PROVIDER, isFinal } from '../ai.views';
 import { AiAttemptsService } from './ai-attempts.service';
 
@@ -12,6 +13,9 @@ import { AiAttemptsService } from './ai-attempts.service';
  * `ai.reconcile {attemptId}` (spec 9.5): asks the provider what it has for this job and goes on polling when it has it.
  * It NEVER sends the job again: a request that was lost after sending is not resubmitted (BR-1226), the job waits for
  * a person instead («не найдено в ComfyUI»), who may then retry it: the provider confirmed that nothing runs.
+ *
+ * A paid seller cannot search by our id. When its own id is known, polling goes on; when the answer was lost before the
+ * id arrived, the task may be running, so the job ends and its full price counts as spent (D-045).
  */
 @Injectable()
 @JobHandler('ai.reconcile')
@@ -30,11 +34,25 @@ export class AiReconcileHandler implements JobHandlerOf<'ai.reconcile'> {
     const adapter = this.attempts.adapterOf(attempt);
     if (!adapter) return;
     // Throws when the provider cannot be asked now: the queue tries again later.
-    const found = await adapter.findByJob(attempt.jobId);
+    const found = adapter.findByJob
+      ? await adapter.findByJob(attempt.jobId)
+      : attempt.providerRequestId
+        ? { providerRequestId: attempt.providerRequestId }
+        : null;
     await this.prisma.inTransaction(async (tx) => {
       const locked = await this.attempts.lock(tx, attemptId);
       if (!locked || isFinal(locked.job.status)) return;
       const now = this.clock.now();
+      if (!found && !adapter.findByJob) {
+        await this.attempts.fail(tx, locked.job, attemptId, {
+          errorClass: 'UNKNOWN_STATE',
+          code: 'ANSWER_LOST',
+          message: 'The answer to the submission was lost; the seller cannot search by our id',
+          stageText: priceOfInput(locked.job.input) ? STAGE_TEXT.answerLost : STAGE_TEXT.answerPending,
+          charge: 'FULL',
+        });
+        return;
+      }
       if (!found) {
         await this.attempts.fail(tx, locked.job, attemptId, {
           errorClass: 'UNKNOWN_STATE',

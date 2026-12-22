@@ -17,6 +17,14 @@ interface Payload {
   h: string;
   /** Expiry, epoch ms. */
   e: number;
+  /** Fingerprint of the paid prices that were shown. Only on an action that costs money. */
+  p?: string;
+}
+
+/** What an estimate promised about money: the prices it used, and until when they hold. */
+export interface PricedUntil {
+  fingerprint: string;
+  validUntil: Date | null;
 }
 
 /**
@@ -40,13 +48,16 @@ export class EstimateTokens {
     return contentHash(body);
   }
 
-  issue(actorId: string, body: unknown): { token: string; expiresAt: Date } {
-    const expiresAt = new Date(this.clock.now().getTime() + ESTIMATE_TOKEN_TTL_MS);
+  /** A token of a paid action ends at the latest when its price ends. */
+  issue(actorId: string, body: unknown, priced?: PricedUntil | null): { token: string; expiresAt: Date } {
+    const latest = this.clock.now().getTime() + ESTIMATE_TOKEN_TTL_MS;
+    const expiresAt = new Date(Math.min(latest, priced?.validUntil?.getTime() ?? latest));
     const payload: Payload = {
       v: VERSION,
       a: actorId,
       h: EstimateTokens.bodyHash(body),
       e: expiresAt.getTime(),
+      ...(priced ? { p: priced.fingerprint } : {}),
     };
     const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
     return { token: `${encoded}.${this.sign(encoded)}`, expiresAt };
@@ -54,9 +65,10 @@ export class EstimateTokens {
 
   /**
    * VALIDATION_FAILED when the token is not ours or belongs to another body or person; GONE when it expired, so the
-   * screen asks for a new price.
+   * screen asks for a new price. The answer holds the fingerprint of the paid prices: the caller counts the price again
+   * and compares it with `samePrice`.
    */
-  verify(token: string, actorId: string, body: unknown): void {
+  verify(token: string, actorId: string, body: unknown): { fingerprint: string | null } {
     const [encoded, signature, ...rest] = token.split('.');
     if (!encoded || !signature || rest.length > 0 || !safeEqual(signature, this.sign(encoded)))
       throw refused();
@@ -70,6 +82,12 @@ export class EstimateTokens {
       throw refused();
     }
     if (!(payload.e > this.clock.now().getTime())) throw new AppError('GONE');
+    return { fingerprint: payload.p ?? null };
+  }
+
+  /** GONE when the price is not the one that was confirmed. */
+  static samePrice(confirmed: { fingerprint: string | null }, now: PricedUntil | null): void {
+    if (confirmed.fingerprint !== (now?.fingerprint ?? null)) throw new AppError('GONE');
   }
 
   private sign(encoded: string): string {

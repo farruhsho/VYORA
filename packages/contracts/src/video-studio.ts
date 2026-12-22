@@ -4,8 +4,8 @@
  * Pure TypeScript, no zod and no I/O: the web composer and the backend ComfyUI adapter (`problems.ts`) both use it, so a
  * prompt is linted the same way in the browser and on the server. Import it as `@platform/contracts/dist/video-studio`.
  *
- * Everything here is advice except `recipeErrors()`: lint findings are warnings and never block a take (spec 3.1(6));
- * recipe errors are what the server rejects with INVALID_INPUT.
+ * Everything here is advice except `recipeErrors()` and the errors of `happyWanProblems()`: lint findings are warnings
+ * and never block a take (spec 3.1(6)); those errors are what the server refuses.
  */
 
 // ---- the measured recipe ------------------------------------------------------------------------
@@ -519,6 +519,131 @@ export function recipeErrors(input: RecipeLimitsInput): LintFinding[] {
     if (input.frames > RECIPE.maxFrames) out.push(err('frames-max', String(input.frames)));
   }
   if (input.refCount > RECIPE.maxRefs) out.push(err('refs-max', String(input.refCount)));
+  return out;
+}
+
+// ---- HappyWan, the paid cloud video model (D-045) --------------------------------------------------
+
+/**
+ * Limits of HappyWan as its two sellers document them (Alibaba Cloud Model Studio and fal.ai, read on 2026-12-23). The
+ * local recipe above does not apply to it: it takes whole seconds and a named resolution, not frames and pixels.
+ */
+export const HAPPYWAN = {
+  family: 'happywan',
+  fps: 24,
+  durationSec: { min: 2, max: 45, default: 5 },
+  resolutions: ['480p', '720p', '1080p'],
+  /** The cheapest one, so an unchanged form never costs more than it must. */
+  defaultResolution: '480p',
+  /** The ratios of `GenerationSettings` that the model can make. */
+  aspectRatios: ['9:16', '16:9', '1:1', '3:4'],
+  defaultAspectRatio: '9:16',
+  /** Pictures of a person, a place or a thing, without a first or last frame. */
+  maxReferenceImages: 50,
+  /** Shorter side of an input picture. */
+  minImageSide: 240,
+  maxPromptChars: 25_000,
+} as const;
+export type HappyWanResolution = (typeof HAPPYWAN.resolutions)[number];
+export type HappyWanAspectRatio = (typeof HAPPYWAN.aspectRatios)[number];
+
+/** Pixels of the result without an input frame (table of the API reference). With a frame its own ratio is kept. */
+export const HAPPYWAN_SIZES: Record<
+  HappyWanResolution,
+  Record<HappyWanAspectRatio, readonly [number, number]>
+> = {
+  '480p': { '9:16': [480, 854], '16:9': [854, 480], '1:1': [640, 640], '3:4': [560, 752] },
+  '720p': { '9:16': [720, 1280], '16:9': [1280, 720], '1:1': [960, 960], '3:4': [834, 1112] },
+  '1080p': { '9:16': [1080, 1920], '16:9': [1920, 1080], '1:1': [1440, 1440], '3:4': [1248, 1664] },
+};
+
+export type HappyWanRuleId =
+  | 'cloud-resolution'
+  | 'cloud-duration'
+  | 'cloud-ratio'
+  | 'cloud-fps'
+  | 'cloud-prompt'
+  | 'cloud-prompt-empty'
+  | 'cloud-frames-and-refs'
+  | 'cloud-refs-max'
+  | 'cloud-image-size'
+  | 'cloud-negative'
+  | 'cloud-seed'
+  | 'cloud-frame-ratio';
+
+export interface HappyWanFinding {
+  ruleId: HappyWanRuleId;
+  severity: 'warn' | 'error';
+  /** i18n key, e.g. `studio.lint.cloud-duration`. */
+  messageKey: string;
+}
+
+/** ru messages, for the server and for surfaces without the i18n bundle. */
+export const HAPPYWAN_MESSAGES_RU: Record<HappyWanRuleId, string> = {
+  'cloud-resolution': 'Выберите разрешение 480p, 720p или 1080p',
+  'cloud-duration': 'Длительность — целое число секунд, от 2 до 45',
+  'cloud-ratio': 'HappyWan снимает в формате 9:16, 16:9, 1:1 или 3:4',
+  'cloud-fps': 'HappyWan снимает только 24 кадра в секунду',
+  'cloud-prompt-empty': 'Напишите промпт: пустой не отправляется',
+  'cloud-prompt': 'Промпт длиннее 25 000 знаков',
+  'cloud-frames-and-refs': 'Первый и последний кадр нельзя смешивать с другими картинками-образцами',
+  'cloud-refs-max': 'Не больше 50 картинок-образцов',
+  'cloud-image-size': 'Картинка меньше 240 точек по короткой стороне',
+  'cloud-negative': 'Негативный промпт не отправляется: у HappyWan его нет',
+  'cloud-seed': 'Seed не отправляется: у HappyWan его нет, каждый дубль получится новым',
+  'cloud-frame-ratio': 'Формат видео возьмётся из кадра, а не из настройки',
+};
+
+export interface HappyWanAsk {
+  prompt?: string | null;
+  negativePrompt?: string | null;
+  /** A person typed a seed. */
+  seedAsked?: boolean;
+  /** As stored in the settings of the shot; undefined or null means nothing was chosen. */
+  resolution?: string | null;
+  durationSec?: number | null;
+  aspectRatio?: string | null;
+  fps?: number | null;
+  firstFrame?: boolean;
+  lastFrame?: boolean;
+  referenceImages?: number;
+  /** Shorter sides of the input pictures that are known. */
+  imageSides?: readonly number[];
+}
+
+export const isHappyWanResolution = (value: unknown): value is HappyWanResolution =>
+  (HAPPYWAN.resolutions as readonly unknown[]).includes(value);
+export const isHappyWanAspectRatio = (value: unknown): value is HappyWanAspectRatio =>
+  (HAPPYWAN.aspectRatios as readonly unknown[]).includes(value);
+
+/**
+ * What stops a HappyWan take before it is priced (errors) and what its author should know (warnings). Nothing is changed
+ * silently: a shot that still has the local size or 3.04 seconds is an error, not a rounded value.
+ */
+export function happyWanProblems(ask: HappyWanAsk): HappyWanFinding[] {
+  const out: HappyWanFinding[] = [];
+  const add = (ruleId: HappyWanRuleId, severity: 'warn' | 'error' = 'error') =>
+    out.push({ ruleId, severity, messageKey: `studio.lint.${ruleId}` });
+  const { min, max } = HAPPYWAN.durationSec;
+  const frames = Boolean(ask.firstFrame || ask.lastFrame);
+  const refs = ask.referenceImages ?? 0;
+  if (!isHappyWanResolution(ask.resolution)) add('cloud-resolution');
+  const seconds = ask.durationSec;
+  if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < min || seconds > max) {
+    add('cloud-duration');
+  }
+  if (ask.aspectRatio != null && !isHappyWanAspectRatio(ask.aspectRatio)) add('cloud-ratio');
+  if (ask.fps != null && ask.fps !== HAPPYWAN.fps) add('cloud-fps');
+  if (typeof ask.prompt === 'string' && ask.prompt.trim() === '') add('cloud-prompt-empty');
+  if ((ask.prompt ?? '').length > HAPPYWAN.maxPromptChars) add('cloud-prompt');
+  if (frames && refs > 0) add('cloud-frames-and-refs');
+  if (refs > HAPPYWAN.maxReferenceImages) add('cloud-refs-max');
+  if ((ask.imageSides ?? []).some((side) => side < HAPPYWAN.minImageSide)) add('cloud-image-size');
+  if (ask.negativePrompt?.trim()) add('cloud-negative', 'warn');
+  if (ask.seedAsked) add('cloud-seed', 'warn');
+  if (frames && ask.aspectRatio != null && ask.aspectRatio !== HAPPYWAN.defaultAspectRatio) {
+    add('cloud-frame-ratio', 'warn');
+  }
   return out;
 }
 

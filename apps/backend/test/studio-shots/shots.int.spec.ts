@@ -3,8 +3,11 @@ import { applyPreset, findPreset } from '@platform/contracts/dist/video-studio';
 import { randomUUID } from 'node:crypto';
 import { DEV_MOCK_VIDEO_KEY, seedAiRegistry } from '../../prisma/seed/ai-registry';
 import { AppConfig } from '../../src/config/app-config.service';
+import { IntegrationVault } from '../../src/kernel/integrations/integration-vault';
 import { ProviderError, type AdapterJobInput } from '../../src/modules/ai/adapters/adapter.types';
 import type { DevMockAdapter } from '../../src/modules/ai/adapters/dev-mock/dev-mock.adapter';
+import { FAKE_FAL_KEY } from '../../src/modules/ai/adapters/happywan/fake-sellers.fixture-spec';
+import { FAL_HAPPYWAN_KEY } from '../../src/modules/ai/adapters/happywan/fal.adapter';
 import { AiAdapterRegistry } from '../../src/modules/ai/ai-adapter.registry';
 import { StudioShotsModule } from '../../src/modules/studio/shots/studio-shots.module';
 import { TestApp, type SignedIn } from '../harness';
@@ -659,6 +662,70 @@ describe('studio shots (W4-4, dev-mock)', () => {
       await client.fail(api.selectTake, { params: { shotId: shotA, resultId: take.result.id } }),
     ).toMatchObject(notFound);
     expect(await client.fail(api.deleteShot, { params: { shotId: shotA } })).toMatchObject(notFound);
+  });
+
+  it('[D-045] prices a HappyWan shot of 45 seconds with sound for the owner, and for nobody else', async () => {
+    const { id: paidId } = await app.prisma.aiModel.findUniqueOrThrow({ where: { key: FAL_HAPPYWAN_KEY } });
+    await app.asSystem(() =>
+      app.prisma.inTransaction((tx) =>
+        app.get(IntegrationVault).set(
+          tx,
+          'fal-ai',
+          { api_key: FAKE_FAL_KEY },
+          {
+            reasonCode: 'TEST',
+            reasonText: 'A key made up for this test',
+          },
+        ),
+      ),
+    );
+    app.get(AiAdapterRegistry).forget();
+    const owner = await app.make.signIn(director.user, {}, true);
+    const face = { assetId: await picture(), kind: 'FACE_FRONT' } as const;
+    const shot = await writer.client.call(api.createShot, {
+      params: { sceneId: sceneA },
+      body: { durationMs: 45_000 },
+    });
+    const params = { shotId: shot.id };
+    const write = (references: { assetId: string; kind: 'FACE_FRONT' | 'FIRST_FRAME' }[]) =>
+      writer.client.call(api.setShotPrompt, {
+        params,
+        body: {
+          prompt: 'An adult woman crosses a hall and says goodbye.',
+          settings: { aspectRatio: '9:16', resolution: '480p', durationSec: 45, nativeAudio: true },
+          references,
+        },
+      });
+    await write([face]);
+    const choice = { params, body: { selectedModelId: paidId } };
+    expect(await writer.client.fail(api.updateShot, choice)).toMatchObject({ code: 'MODEL_NOT_ELIGIBLE' });
+    await owner.client.call(api.updateShot, choice);
+
+    const priced = async (who: SignedIn) => {
+      const run = await who.client.call(api.generateShot, { params, body: { takes: 1 } });
+      if (run.outcome !== 'ESTIMATE') throw new Error('expected an estimate');
+      return run.estimate;
+    };
+    const forWriter = await priced(writer);
+    expect(forWriter.estimateToken).toBeNull();
+    expect(forWriter.blockers.map(({ code }) => code)).toEqual(['MODEL_NOT_ELIGIBLE']);
+    const forOwner = await priced(owner);
+    // Only the limits of the owner are missing: the length, the sound and the picture are fine for this model.
+    expect(forOwner.blockers.map(({ code }) => code)).toEqual(['BUDGET_NOT_SET', 'BUDGET_NOT_SET']);
+    const { pricing } = forOwner.items[0]!;
+    expect(pricing).toMatchObject({ seller: 'fal.ai', seconds: 45, resolution: '480p' });
+    expect(forOwner.totalMicrosUsd).toBe(45 * pricing!.perSecondMicrosUsd);
+    // The other pictures of the shot reach this model: it says that they do not go with a first frame.
+    await write([face, { assetId: keyAssetId, kind: 'FIRST_FRAME' }]);
+    const mixed = await priced(owner);
+    // The limits are still missing, so all three reasons are named, and the picture problem comes first.
+    expect(mixed.blockers.map(({ code }) => code)).toEqual([
+      'MODEL_NOT_ELIGIBLE',
+      'BUDGET_NOT_SET',
+      'BUDGET_NOT_SET',
+    ]);
+    expect(mixed.blockers[0]!.message).toContain('нельзя смешивать');
+    expect(await app.prisma.generationJob.count({ where: { shotId: shot.id } })).toBe(0);
   });
 
   it('refuses G1 once the script version of the scene is no longer the approved one', async () => {

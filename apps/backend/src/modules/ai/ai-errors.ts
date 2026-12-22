@@ -1,5 +1,5 @@
 import type { AiErrorClass } from '@prisma/client';
-import type { ProviderErrorCode } from './adapters/adapter.types';
+import type { ProviderError, ProviderErrorCode } from './adapters/adapter.types';
 
 export const ERROR_CLASS: Readonly<Record<ProviderErrorCode, AiErrorClass>> = {
   INVALID_INPUT: 'INVALID_INPUT',
@@ -22,7 +22,42 @@ export const STAGE_TEXT = {
   timedOut: 'Превышено время генерации',
   importFailed: 'Файл результата не прошёл проверку',
   cancelled: 'Отменено',
+  // Paid sellers (D-045). Every text says what happened to the money.
+  answerPending: 'Ответ продавца не пришёл. Повторно не отправляем, чтобы не заплатить дважды',
+  answerLost:
+    'Ответ продавца потерян: задание могло выполниться. Повторно не отправляли, деньги учтены как потраченные полностью',
+  taskExpired:
+    'Продавец больше не хранит это задание (срок 24 часа). Деньги учтены как потраченные полностью',
+  resultLost: 'Видео снято и оплачено, но файл результата получить не удалось',
+  foreignHost: 'Видео снято и оплачено, но файл лежит не на адресах продавца, поэтому не скачан',
+  sellerRefused: 'Продавец не принял настройки задания. Деньги не списаны',
+  chargedRefusal: 'Продавец отклонил задание и мог взять за него деньги: учтена полная цена',
+  cancelledLate: 'Отменено, но продавец уже начал работу: учтена полная цена',
+  priceChanged: 'Цена изменилась после подтверждения. Ничего не отправлено, деньги не списаны',
+  confirmationOld: 'Подтверждение цены устарело, пока задание ждало очереди. Деньги не списаны',
+  notReserved: 'Для задания нет резерва в лимите. Ничего не отправлено',
+  switchedOff: 'Генерация выключена владельцем. Ничего не отправлено, деньги не списаны',
 } as const;
+
+/** The text for a job of a paid seller. `userText` of the error wins: the seller's adapter knows the reason best. */
+export function sellerTextFor(error: ProviderError): string {
+  if (error.mayBeCharged) return error.userText ?? STAGE_TEXT.chargedRefusal;
+  if (error.userText) return error.userText;
+  switch (error.code) {
+    case 'INVALID_INPUT':
+      return STAGE_TEXT.sellerRefused;
+    case 'CONTENT_REJECTED':
+      return 'Продавец отклонил содержимое. Деньги не списаны';
+    case 'AUTH':
+      return 'Продавец не принял ключ или на счёте нет денег. Проверьте раздел «Интеграции». Деньги не списаны';
+    case 'PROVIDER_CAPACITY':
+      return 'Продавец перегружен. Деньги не списаны';
+    case 'TRANSIENT':
+      return 'Сбой у продавца. Деньги не списаны, задание можно запустить снова';
+    case 'UNKNOWN_STATE':
+      return STAGE_TEXT.answerPending;
+  }
+}
 
 /** The text for a job that ended with this provider error. */
 export function stageTextFor(code: ProviderErrorCode, message: string): string {

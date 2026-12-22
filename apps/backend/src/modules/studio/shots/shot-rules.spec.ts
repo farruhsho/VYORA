@@ -71,6 +71,15 @@ describe('shot rules', () => {
     expect(key.modelId).toBeUndefined();
   });
 
+  it('adds the other pictures of the shot to a video item only', () => {
+    const withFaces = { ...shot, frames: [], pictures: [{ assetId: 'face', kind: 'FACE_FRONT' as const }] };
+    expect(shotItem(target, withFaces, { takes: 1 }).input.references).toEqual([
+      { assetId: 'face', kind: 'FACE_FRONT' },
+    ]);
+    const key = shotItem(target, { ...withFaces, settings: { resolution: '1088x1920' } }, { takes: 1 });
+    expect(key.input.references).toBeUndefined();
+  });
+
   it('refuses a shot without a prompt', () => {
     const error = (() => {
       try {

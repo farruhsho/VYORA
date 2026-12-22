@@ -137,6 +137,7 @@ describe('AI gateway (dev-mock, embedded Postgres)', () => {
         'ai.cancelJob',
         'ai.retryJob',
         'ai.listBudgets',
+        'ai.setBudget',
         'ai.listAdapters',
         'ai.listProviders',
         'ai.getProvider',
@@ -373,7 +374,7 @@ describe('AI gateway (dev-mock, embedded Postgres)', () => {
   it('shows the registry, the queue and the budgets to staff', async () => {
     const tech = await app.make.staff('tech_admin');
     const adapters = await tech.client.call(ai.listAdapters);
-    expect(adapters.items.map(({ key }) => key).sort()).toEqual(['comfyui', 'dev-mock']);
+    expect(adapters.items.map(({ key }) => key).sort()).toEqual(['alibaba', 'comfyui', 'dev-mock', 'fal-ai']);
     const providers = await tech.client.call(ai.listProviders, { query: { limit: 50 } });
     const local = providers.items.find(({ key }) => key === 'local-oss');
     expect(local).toMatchObject({ adapterKey: 'comfyui', status: 'AWAITING_CONFIGURATION' });

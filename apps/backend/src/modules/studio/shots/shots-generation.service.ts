@@ -1,4 +1,5 @@
 import type { AiJobItem, AiRun, RouteBody, routes } from '@platform/contracts';
+import { HAPPYWAN } from '@platform/contracts/dist/video-studio';
 import { Injectable } from '@nestjs/common';
 import type { ProductionProject, Scene, Shot as ShotRow } from '@prisma/client';
 import { AppError, notFound } from '../../../common/errors/app-error';
@@ -48,7 +49,7 @@ export class ShotsGenerationService {
       requirePrompt(shot);
       return {
         items: [
-          shotItem(targetOf(at), await this.facts(db, shot), {
+          shotItem(targetOf(at), await this.facts(db, shot, body.modelId), {
             takes: body.takes,
             instruction: body.instruction,
             modelId: body.modelId,
@@ -111,7 +112,7 @@ export class ShotsGenerationService {
       for (const shot of shots) {
         requirePrompt(shot);
         items.push(
-          shotItem(targetOf(at), await this.facts(db, shot), {
+          shotItem(targetOf(at), await this.facts(db, shot, body.modelId), {
             takes: sceneTakesOf(shot.settings),
             modelId: body.modelId,
           }),
@@ -232,19 +233,33 @@ export class ShotsGenerationService {
     throw new AppError('INVALID_STATE', { currentState: 'NOTHING_TO_GENERATE' });
   }
 
-  private async facts(db: Tx | PrismaService, shot: ShotRow): Promise<ShotFacts> {
-    const frames = await db.shotReference.findMany({
-      where: { shotId: shot.id, kind: { in: ['FIRST_FRAME', 'LAST_FRAME'] } },
+  /** `modelId`: asked for this action. Without it the model of the shot decides which pictures go along. */
+  private async facts(
+    db: Tx | PrismaService,
+    shot: ShotRow,
+    modelId: string | undefined,
+  ): Promise<ShotFacts> {
+    const references = await db.shotReference.findMany({
+      where: { shotId: shot.id, kind: { not: 'VOICE_SAMPLE' } },
       select: { assetId: true, kind: true },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     });
+    const isFrame = ({ kind }: { kind: string }) => kind === 'FIRST_FRAME' || kind === 'LAST_FRAME';
+    const pictures = references.filter((reference) => !isFrame(reference));
+    const chosen = modelId ?? shot.selectedModelId;
+    const model =
+      chosen && pictures.length > 0
+        ? await db.aiModel.findUnique({ where: { id: chosen }, select: { modelFamily: true } })
+        : null;
     return {
       id: shot.id,
       prompt: shot.prompt,
       negativePrompt: shot.negativePrompt,
       settings: shot.settings,
       selectedModelId: shot.selectedModelId,
-      frames,
+      frames: references.filter(isFrame),
+      // The local video model takes a first frame only, so other pictures are not sent to it.
+      ...(model?.modelFamily === HAPPYWAN.family ? { pictures } : {}),
     };
   }
 

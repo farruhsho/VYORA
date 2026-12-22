@@ -1,12 +1,13 @@
 import {
   permissionScope,
   type AiEstimate,
+  type AiEstimatePricing,
   type AiJobItem,
   type AiRun,
   type PermissionName,
 } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
-import type { AiCostClass, GenerationJob, MediaAsset, PriceUnit, Prisma } from '@prisma/client';
+import type { AiCostClass, BudgetScope, GenerationJob, MediaAsset, PriceUnit, Prisma } from '@prisma/client';
 import { AppError, notFound } from '../../common/errors/app-error';
 import { AuditService } from '../../kernel/audit/audit.service';
 import { Clock } from '../../kernel/clock/clock';
@@ -19,22 +20,39 @@ import { StorageService } from '../../kernel/storage/storage.service';
 import { contentHash } from '../../kernel/util/canonical-json';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { objectOf } from '../media/upload/intake.service';
-import type { AdapterImageInput, AdapterJobInput, ModelRecipe } from './adapters/adapter.types';
+import {
+  isPaidSeller,
+  type AdapterImageInput,
+  type AdapterJobInput,
+  type CloudVideoAsk,
+  type ModelRecipe,
+  type PaidSeller,
+} from './adapters/adapter.types';
 import { AiAdapterRegistry } from './ai-adapter.registry';
-import { AiBudgetsService } from './ai-budgets.service';
+import { AiBudgetsService, isPlatformScope } from './ai-budgets.service';
 import { STAGE_TEXT } from './ai-errors';
-import { AiRegistryService } from './ai-registry.service';
+import {
+  amountOf,
+  billingOf,
+  priceOfInput,
+  rowFor,
+  snapshotOf,
+  type ModelBilling,
+  type PriceSnapshot,
+} from './ai-prices';
+import { AiRegistryService, isOwner } from './ai-registry.service';
 import {
   EXCLUSIONS,
   etaFromTimings,
   framesFor,
+  isPaid,
   parseResolution,
   type Candidate,
   type GatewayCommand,
   type StoredCapabilities,
 } from './ai.types';
 import { JOB_INCLUDE, failureIsRetryable, isFinal, jobSummaryOf, type JobRow } from './ai.views';
-import { EstimateTokens } from './estimate-token';
+import { EstimateTokens, type PricedUntil } from './estimate-token';
 import { PromptSafetyService } from './prompt-safety.service';
 
 /** Who may start jobs (contract `JOB_STARTERS`). */
@@ -74,6 +92,10 @@ interface PlannedJob {
   estimateMicros: bigint | null;
   units: { unit: PriceUnit; quantity: number; amountMicrosUsd: number }[];
   etaSec: number | null;
+  /** The exact price of a take of a paid cloud model (D-045). Null on every other job. */
+  price: PriceSnapshot | null;
+  /** End of that price, when one is announced. */
+  priceEnds: Date | null;
 }
 
 interface Plan {
@@ -142,10 +164,11 @@ export class AiGatewayService {
     const replay = await this.replay(tx, actor, cmd, requestKey);
     if (replay) return replay;
 
-    this.tokens.verify(cmd.estimateToken, actor.userId, tokenBody(cmd));
+    const confirmed = this.tokens.verify(cmd.estimateToken, actor.userId, tokenBody(cmd));
     await this.requireSwitchOn(tx);
     const plan = await this.plan(tx, actor, cmd);
     if (plan.blockers.length > 0) throw plan.blockers[0]!.error;
+    EstimateTokens.samePrice(confirmed, pricedUntil(plan.jobs));
 
     const now = this.clock.now();
     const factor = await this.settings.get('ai.reservation_factor');
@@ -155,10 +178,13 @@ export class AiGatewayService {
       CHEAP: await this.settings.get('ai.retries.cheap'),
       EXPENSIVE: await this.settings.get('ai.retries.expensive'),
     } satisfies Record<AiCostClass, number>;
-    const scopes = this.budgets.scopesFor(actor.userId, plan.projectId);
-    // `plan()` blocks an unknown price; this keeps an unknown one from ever counting as $0 here.
-    const toStart = plan.jobs.filter((job) => job.estimateMicros !== null && job.estimateMicros <= threshold);
-    const reservePerJob = (job: PlannedJob) => BigInt(Math.ceil(Number(job.estimateMicros ?? 0n) * factor));
+    const scopes = this.budgets.scopesFor(actor.userId, plan.projectId, hasPaid(plan.jobs));
+    // `plan()` blocks an unknown price; this keeps an unknown one from ever counting as $0 here. A paid cloud take has an
+    // exact price that the owner has just confirmed: that confirmation is the approval (BR-1204).
+    const toStart = plan.jobs.filter(
+      (job) => job.price !== null || (job.estimateMicros !== null && job.estimateMicros <= threshold),
+    );
+    const reservePerJob = (job: PlannedJob) => reservationOf(job, factor);
     const budgets = await this.budgets.reserve(
       tx,
       scopes,
@@ -169,7 +195,10 @@ export class AiGatewayService {
     const created: JobRow[] = [];
     for (const [index, planned] of plan.jobs.entries()) {
       const { item, candidate } = planned;
-      const input = storedInput(planned, baseSeed(item, requestKey, planned.itemIndex), requestHash(cmd));
+      const unpriced = storedInput(planned, baseSeed(item, requestKey, planned.itemIndex), requestHash(cmd));
+      const input: StoredInput = planned.price
+        ? { ...unpriced, price: { ...planned.price, confirmedAt: now.toISOString() } }
+        : unpriced;
       const needsApproval = !toStart.includes(planned);
       const estimate = planned.estimateMicros ?? 0n;
       const configurationId = await this.configurationId(tx, item, plan.projectId);
@@ -189,14 +218,17 @@ export class AiGatewayService {
           routingMode: item.routingMode ?? 'QUALITY',
           selectedModelId: candidate.model.id,
           input: input as unknown as Prisma.InputJsonValue,
-          inputHash: contentHash(input),
+          // Without the price: the same take asked for on another day has the same input.
+          inputHash: contentHash(unpriced),
           forPublication: cmd.forPublication,
           qualityStage: item.qualityStage ?? 'DRAFT',
-          maxAttempts: Math.min(5, retries[candidate.model.costClass]),
+          // A paid take is never sent a second time by itself: every generation needs its own confirmation (D-045).
+          maxAttempts: planned.price ? 1 : Math.min(5, retries[candidate.model.costClass]),
           maxFallbacks: 0,
           estimateMicrosUsd: estimate,
           costCapMicrosUsd: BigInt(Math.floor(Number(estimate) * capFactor)),
           reservedMicrosUsd: needsApproval ? 0n : reservePerJob(planned),
+          ...(planned.price ? { budgetApprovalById: actor.userId, budgetApprovedAt: now } : {}),
           requestedById: actor.userId,
           isTest: candidate.model.provider.isMock,
           queuedAt: now,
@@ -217,6 +249,7 @@ export class AiGatewayService {
         }
         await this.enqueueDispatch(tx, job);
       }
+      if (planned.price) this.recordPaidStart(tx, 'ai.paid_job.start', job.id, planned);
       created.push(job);
     }
     const people = await this.people([actor.userId]);
@@ -252,6 +285,7 @@ export class AiGatewayService {
             ? {
                 status: 'CANCELLED',
                 finishedAt: now,
+                reservedMicrosUsd: 0n,
                 errorClass: 'CANCELLED',
                 errorMessage: STAGE_TEXT.cancelled,
               }
@@ -280,7 +314,9 @@ export class AiGatewayService {
         include: { provider: true },
       });
       const adapter = model ? this.adapters.get(model.provider.adapterKey) : null;
-      await adapter?.cancel(cancelled.currentProviderRequestId).catch(() => undefined);
+      // A paid seller answers whether it was still in time, and the money depends on it: only the poll asks, once.
+      if (!isPaidSeller(adapter))
+        await adapter?.cancel(cancelled.currentProviderRequestId).catch(() => undefined);
     }
     return cancelled;
   }
@@ -324,26 +360,40 @@ export class AiGatewayService {
         return { outcome: 'STARTED', jobs: [await this.summary(tx, locked.id)], result: null };
       }
       this.requireRetryable(locked);
-      this.tokens.verify(body.estimateToken!, actor.userId, tokenBody(cmd));
+      const confirmed = this.tokens.verify(body.estimateToken!, actor.userId, tokenBody(cmd));
       await this.requireSwitchOn(tx);
       const plan = await this.plan(tx, actor, cmd);
       if (plan.blockers.length > 0) throw plan.blockers[0]!.error;
+      EstimateTokens.samePrice(confirmed, pricedUntil(plan.jobs));
       const planned = plan.jobs[0]!;
       const now = this.clock.now();
+      const amount = planned.estimateMicros ?? 0n;
       const budgets = await this.budgets.reserve(
         tx,
-        this.budgets.scopesFor(actor.userId, locked.projectId),
-        planned.estimateMicros ?? 0n,
+        this.budgets.scopesFor(actor.userId, locked.projectId, planned.price !== null),
+        amount,
         1,
       );
+      const { price: _earlier, ...input } = locked.input as unknown as StoredInput;
       const updated = await tx.generationJob.update({
         where: { id: locked.id },
         data: {
           status: 'QUEUED',
           manualRetryCount: { increment: 1 },
-          // The attempt this retry starts at, so dispatch marks it and the ones after it as manual.
-          input: { ...(locked.input as object), manualRetryFrom: locked.attemptCount + 1 },
+          input: {
+            ...input,
+            // Another model can mean another size, and the price is the one that was just confirmed.
+            shape: planned.shape,
+            ...(planned.price ? { price: { ...planned.price, confirmedAt: now.toISOString() } } : {}),
+            // The attempt this retry starts at, so dispatch marks it and the ones after it as manual.
+            manualRetryFrom: locked.attemptCount + 1,
+          } as unknown as Prisma.InputJsonValue,
           selectedModelId: planned.candidate.model.id,
+          estimateMicrosUsd: amount,
+          costCapMicrosUsd: amount,
+          reservedMicrosUsd: amount,
+          budgetApprovalById: planned.price ? actor.userId : null,
+          budgetApprovedAt: planned.price ? now : null,
           errorClass: null,
           errorCode: null,
           errorMessage: null,
@@ -366,11 +416,12 @@ export class AiGatewayService {
             budgetId: budget.id,
             jobId: locked.id,
             attemptNo,
-            amountMicrosUsd: planned.estimateMicros ?? 0n,
+            amountMicrosUsd: amount,
           },
         });
       }
       await this.enqueueDispatch(tx, updated);
+      if (planned.price) this.recordPaidStart(tx, 'ai.paid_job.retry', locked.id, planned);
       this.audit.record(tx, {
         action: 'ai.job.retry',
         entityType: 'generation_job',
@@ -437,10 +488,14 @@ export class AiGatewayService {
   }
 
   /** Lazy bytes of an input picture, from our own storage. */
-  imageInput(asset: Pick<MediaAsset, 'id' | 'bucket' | 'objectKey' | 'contentSha256'>): AdapterImageInput {
+  imageInput(
+    asset: Pick<MediaAsset, 'id' | 'bucket' | 'objectKey' | 'contentSha256' | 'width' | 'height'>,
+  ): AdapterImageInput {
     return {
       assetId: asset.id,
       sha256: asset.contentSha256 ?? '',
+      width: asset.width,
+      height: asset.height,
       bytes: async () => {
         const { body } = await this.storage.get(objectOf(asset));
         const chunks: Buffer[] = [];
@@ -464,6 +519,7 @@ export class AiGatewayService {
     });
     const byId = new Map(assets.map((asset) => [asset.id, asset]));
     const first = refs.find(({ kind }) => kind === 'FIRST_FRAME');
+    const last = refs.find(({ kind }) => kind === 'LAST_FRAME');
     const others = refs.filter((ref) => ref !== first && ref.kind !== 'LAST_FRAME');
     const image = (assetId: string) => {
       const asset = byId.get(assetId);
@@ -477,7 +533,11 @@ export class AiGatewayService {
       prompt: input.prompt ?? '',
       negativePrompt: input.negativePrompt ?? null,
       startImage: first ? image(first.assetId) : null,
+      endImage: last ? image(last.assetId) : null,
       refs: others.map(({ assetId }) => image(assetId)),
+      ...(job.taskType === 'VIDEO_GENERATION'
+        ? { cloud: cloudAskOf(input.settings, input.price?.region ?? null) }
+        : {}),
       width: input.shape.width,
       height: input.shape.height,
       frames: input.shape.frames,
@@ -574,18 +634,26 @@ export class AiGatewayService {
       const preferred = route.modelId;
       const list = await this.registry.candidates(
         item.taskType,
-        { projectId, publishable: cmd.forPublication, ...(item.modelId ? { modelId: item.modelId } : {}) },
+        {
+          projectId,
+          publishable: cmd.forPublication,
+          ownerAsks: isOwner(actor),
+          ...(item.modelId ? { modelId: item.modelId } : {}),
+        },
         tx,
       );
-      const candidate = this.registry.pick(list, preferred, route.routingMode);
+      const candidate = this.registry.pick(list, preferred, route.routingMode, item.modelId !== undefined);
       const count = item.input.settings?.count ?? 1;
       if (!candidate) {
         // The model that should have taken the work explains why nothing does: the asked or the default one.
         const wanted = preferred ? list.excluded.filter(({ modelId }) => modelId === preferred) : [];
         const explained = wanted.length > 0 ? wanted : list.excluded;
-        const reasons = explained.flatMap(({ modelKey, reasons }) =>
-          reasons.map((reason) => `${modelKey}: ${EXCLUSIONS[reason].label}`),
-        );
+        const onlyPaid = wanted.length === 0 && list.eligible.some(isPaid);
+        const reasons = onlyPaid
+          ? ['Бесплатной модели для этой задачи сейчас нет. Платную модель выбирают в списке сами']
+          : explained.flatMap(({ modelKey, reasons }) =>
+              reasons.map((reason) => `${modelKey}: ${EXCLUSIONS[reason].label}`),
+            );
         if (item.modelId && list.excluded.length === 0) throw notFound('model');
         const awaiting =
           wanted.length > 0 &&
@@ -602,7 +670,7 @@ export class AiGatewayService {
           block(
             'INTEGRATION_AWAITING_CONFIGURATION',
             reasons.join('; '),
-            new AppError('INTEGRATION_AWAITING_CONFIGURATION', { integration: key.split('.')[0] ?? key }),
+            new AppError('INTEGRATION_AWAITING_CONFIGURATION', { integration: integrationOf(key) }),
           );
         } else {
           block(
@@ -614,8 +682,14 @@ export class AiGatewayService {
         items.push(estimateItem(item, null, null, [], null));
         continue;
       }
-      const shape = shapeOf(item, candidate);
-      const adapter = this.adapters.forTask(candidate.model.provider.adapterKey, item.taskType);
+      const adapter = this.adapters.forTask(
+        candidate.model.provider.adapterKey,
+        item.taskType,
+        candidate.model.key,
+      );
+      const seller: PaidSeller | null = isPaidSeller(adapter) ? adapter : null;
+      const cloud = cloudAskOf(item.input.settings ?? {}, seller ? await seller.priceRegion() : null);
+      const shape = seller ? cloudShapeOf(seller, cloud) : shapeOf(item, candidate);
       const recipe = recipeOf(candidate);
       const probe: AdapterJobInput = {
         taskType: item.taskType,
@@ -624,23 +698,31 @@ export class AiGatewayService {
         prompt: prompt ?? '',
         negativePrompt: item.input.negativePrompt ?? null,
         startImage: refs.first ? this.imageInput(refs.first) : null,
+        endImage: refs.last ? this.imageInput(refs.last) : null,
         refs: refs.others.map((asset) => this.imageInput(asset)),
+        ...(item.taskType === 'VIDEO_GENERATION' ? { cloud } : {}),
         width: shape.width,
         height: shape.height,
         frames: shape.frames,
         seed: item.input.settings?.seed ?? 0,
       };
       const adapterEstimate = adapter?.estimate(probe) ?? null;
-      for (const finding of adapterEstimate?.warnings ?? []) warnings.push(finding.messageKey);
+      for (const finding of adapterEstimate?.warnings ?? []) {
+        warnings.push(finding.message ?? finding.messageKey);
+      }
       for (const finding of adapterEstimate?.errors ?? []) {
         block(
           'MODEL_NOT_ELIGIBLE',
-          finding.messageKey,
-          new AppError('MODEL_NOT_ELIGIBLE', { reasons: [`${finding.ruleId}: ${finding.messageKey}`] }),
+          finding.message ?? finding.messageKey,
+          new AppError('MODEL_NOT_ELIGIBLE', {
+            reasons: [`${finding.ruleId}: ${finding.message ?? finding.messageKey}`],
+          }),
         );
       }
-      const price = priceOf(candidate, shape);
-      if (price.estimate === null) {
+      const price = seller ? sellerPriceOf(candidate, cloud) : priceOf(candidate, shape);
+      // What the adapter refused has no price yet: its own message says what to change.
+      const refused = (adapterEstimate?.errors.length ?? 0) > 0;
+      if (price.estimate === null && !(seller && refused)) {
         // A price the gateway cannot count (per token, per character) is never zero (BR-1202): nothing can be
         // reserved for it, so it cannot start.
         block(
@@ -659,7 +741,7 @@ export class AiGatewayService {
           frames: shape.frames,
           refs: refs.others.length,
         });
-      items.push(estimateItem(item, candidate, price.estimate, price.units, count));
+      items.push(estimateItem(item, candidate, price.estimate, price.units, count, price));
       for (let take = 0; take < count; take++) {
         jobs.push({
           itemIndex,
@@ -671,19 +753,21 @@ export class AiGatewayService {
           estimateMicros: price.estimate,
           units: price.units,
           etaSec: perTakeEta,
+          price: price.snapshot ?? null,
+          priceEnds: price.ends ?? null,
         });
       }
     }
 
     // Quota: the jobs of today plus these (brief 3 section 2).
-    const scopes = this.budgets.scopesFor(actor.userId, projectId);
+    const scopes = this.budgets.scopesFor(actor.userId, projectId, hasPaid(jobs));
     const current = await this.budgets.peek(tx, scopes);
     for (const ref of scopes) {
       const row = current.get(ref.scopeKey)!;
       if (row.maxJobs !== null && row.jobCount + jobs.length > row.maxJobs) {
         blockers.push({
           code: 'GENERATION_LIMIT_REACHED',
-          message: `Daily limit of ${row.maxJobs} jobs`,
+          message: `Лимит заданий: ${row.maxJobs}`,
           itemIndex: null,
           error: new AppError('GENERATION_LIMIT_REACHED', { limit: row.maxJobs }),
         });
@@ -693,18 +777,14 @@ export class AiGatewayService {
       ? null
       : jobs.reduce((sum, job) => sum + (job.estimateMicros ?? 0n), 0n);
     if (total !== null && total > 0n) {
-      // Paid work needs a budget the owner set (BR-1201). Every budget starts at 0, so this always blocks today.
-      for (const ref of scopes) {
-        const row = current.get(ref.scopeKey)!;
-        if (row.reservedMicrosUsd + row.spentMicrosUsd + total > row.limitMicrosUsd) {
-          const code = row.limitMicrosUsd === 0n ? 'BUDGET_NOT_SET' : 'BUDGET_EXCEEDED';
-          blockers.push({
-            code,
-            message: code,
-            itemIndex: null,
-            error: new AppError(code, { scope: row.scope }),
-          });
-        }
+      // Paid work needs the limits the owner set (BR-1201). Both start at 0, so nothing paid starts before that.
+      for (const { scope, code } of this.budgets.shortOf(current, total)) {
+        blockers.push({
+          code,
+          message: `${SCOPE_LABEL[scope] ?? scope}: ${code === 'BUDGET_NOT_SET' ? 'владелец ещё не задал' : 'не хватает'}`,
+          itemIndex: null,
+          error: new AppError(code, { scope }),
+        });
       }
     }
     const etaSec = await this.etaWithQueue(tx, jobs);
@@ -721,15 +801,19 @@ export class AiGatewayService {
     const thresholdMicros = microsOfUsd(await this.settings.get('ai.job_approval_threshold_usd'));
     const unknown = plan.jobs.some(({ estimateMicros }) => estimateMicros === null) || plan.jobs.length === 0;
     const total = unknown ? null : plan.jobs.reduce((sum, job) => sum + (job.estimateMicros ?? 0n), 0n);
-    const overThreshold = plan.jobs.some((job) => (job.estimateMicros ?? 0n) > thresholdMicros);
+    // The owner confirms an exact price himself, so there is nobody left to ask.
+    const overThreshold = plan.jobs.some(
+      (job) => job.price === null && (job.estimateMicros ?? 0n) > thresholdMicros,
+    );
     const blocked = plan.blockers.length > 0;
-    const issued = blocked ? null : this.tokens.issue(actor.userId, tokenBody(cmd));
+    const issued = blocked ? null : this.tokens.issue(actor.userId, tokenBody(cmd), pricedUntil(plan.jobs));
     return {
       estimateToken: issued?.token ?? null,
       expiresAt: (issued?.expiresAt ?? this.clock.now()).toISOString(),
       items: plan.items,
       totalMicrosUsd: total === null ? null : Number(total),
-      reserveMicrosUsd: total === null ? null : Math.ceil(Number(total) * factor),
+      reserveMicrosUsd:
+        total === null ? null : Number(plan.jobs.reduce((sum, job) => sum + reservationOf(job, factor), 0n)),
       budgets,
       approval: {
         required: overThreshold || unknown,
@@ -746,19 +830,43 @@ export class AiGatewayService {
   }
 
   private async budgetImpact(actor: UserActor, plan: Plan): Promise<AiEstimate['budgets']> {
-    const scopes = this.budgets.scopesFor(actor.userId, plan.projectId);
+    const paid = hasPaid(plan.jobs);
     const total = plan.jobs.reduce((sum, job) => sum + (job.estimateMicros ?? 0n), 0n);
-    const rows = await this.prisma.inTransaction((tx) => this.budgets.peek(tx, scopes));
+    const all = this.budgets.scopesFor(actor.userId, plan.projectId, paid);
+    const rows = await this.prisma.inTransaction((tx) => this.budgets.peek(tx, all));
+    // For money only the limits somebody set, and always the two of the owner.
+    const scopes = all.filter(
+      ({ scope, scopeKey }) => !paid || isPlatformScope(scope) || rows.get(scopeKey)!.limitMicrosUsd > 0n,
+    );
     return scopes.map((ref) => {
       const row = rows.get(ref.scopeKey)!;
       const remaining = row.limitMicrosUsd - row.reservedMicrosUsd - row.spentMicrosUsd;
       return {
         scope: ref.scope,
-        label: ref.scope === 'USER_DAILY' ? 'Мои задания за день' : 'Бюджет проекта',
+        label: SCOPE_LABEL[ref.scope] ?? ref.scope,
         limitMicrosUsd: Number(row.limitMicrosUsd),
         remainingMicrosUsd: Number(remaining),
         remainingAfterMicrosUsd: Number(remaining - total),
       };
+    });
+  }
+
+  /** Money is about to leave: who confirmed what, at which price, belongs into the audit log. */
+  private recordPaidStart(tx: Tx, action: string, jobId: string, { price, candidate }: PlannedJob): void {
+    this.audit.record(tx, {
+      action,
+      entityType: 'generation_job',
+      entityId: jobId,
+      after: {
+        seller: price!.seller,
+        model: candidate.model.key,
+        region: price!.region,
+        resolution: price!.resolution,
+        seconds: price!.seconds,
+        priceVersion: price!.priceVersion,
+        taxPercent: price!.taxPercent,
+        reservedMicrosUsd: price!.totalMicrosUsd,
+      },
     });
   }
 
@@ -835,9 +943,9 @@ export class AiGatewayService {
     actor: UserActor,
     item: AiJobItem,
     projectId: string | null,
-  ): Promise<{ first: MediaAsset | null; others: MediaAsset[] }> {
+  ): Promise<{ first: MediaAsset | null; last: MediaAsset | null; others: MediaAsset[] }> {
     const refs = item.input.references ?? [];
-    if (refs.length === 0) return { first: null, others: [] };
+    if (refs.length === 0) return { first: null, last: null, others: [] };
     const reachesAll = JOB_STARTERS.some((name) => permissionScope(actor.permissions, name) === 'any');
     const assets = await tx.mediaAsset.findMany({
       where: {
@@ -860,8 +968,10 @@ export class AiGatewayService {
       }
     }
     const firstRef = refs.find(({ kind }) => kind === 'FIRST_FRAME');
+    const lastRef = refs.find(({ kind }) => kind === 'LAST_FRAME');
     return {
       first: firstRef ? byId.get(firstRef.assetId)! : null,
+      last: lastRef ? byId.get(lastRef.assetId)! : null,
       others: refs
         .filter((ref) => ref !== firstRef && ref.kind !== 'LAST_FRAME')
         .map(({ assetId }) => byId.get(assetId)!),
@@ -898,6 +1008,9 @@ export class AiGatewayService {
     body: { modelId?: string | undefined; estimateToken?: string | undefined },
   ): GatewayCommand {
     const input = job.input as unknown as StoredInput;
+    // Every take gets a seed of our own. A paid model knows none, so the price must not warn about a seed nobody typed.
+    const { seed, ...chosen } = input.settings;
+    const settings = priceOfInput(input) ? chosen : { ...chosen, seed };
     const item: AiJobItem = {
       taskType: job.taskType,
       target: compact({
@@ -912,7 +1025,7 @@ export class AiGatewayService {
         prompt: input.prompt,
         negativePrompt: input.negativePrompt,
         references: input.references,
-        settings: { ...input.settings, count: 1 },
+        settings: { ...settings, count: 1 },
       }) as AiJobItem['input'],
       ...((body.modelId ?? job.selectedModelId) ? { modelId: (body.modelId ?? job.selectedModelId)! } : {}),
     };
@@ -980,7 +1093,62 @@ export interface StoredInput {
   request: string;
   /** Set by a manual retry: the number of its first attempt. */
   manualRetryFrom?: number;
+  /** The confirmed price of a paid take (D-045). A job without it is free. */
+  price?: PriceSnapshot;
 }
+
+/** The words of the screen for the scopes that this build enforces. */
+export const SCOPE_LABEL: Partial<Record<BudgetScope, string>> = {
+  PLATFORM_DAILY: 'Лимит расходов на платные модели за день',
+  PLATFORM_MONTHLY: 'Лимит расходов на платные модели за месяц',
+  USER_DAILY: 'Мои задания за день',
+  PROJECT: 'Бюджет проекта',
+};
+
+const hasPaid = (jobs: readonly PlannedJob[]): boolean => jobs.some(({ price }) => price !== null);
+
+/** What the budgets hold for a job: the exact price of a paid take, or the estimate with the reserve of BR-1203. */
+const reservationOf = (job: PlannedJob, factor: number): bigint =>
+  job.price ? job.estimateMicros! : BigInt(Math.ceil(Number(job.estimateMicros ?? 0n) * factor));
+
+/** The paid prices of an action, for its token. Null when the action costs nothing. */
+function pricedUntil(jobs: readonly PlannedJob[]): PricedUntil | null {
+  const paid = jobs.filter(({ price }) => price !== null);
+  if (paid.length === 0) return null;
+  const ends = paid.flatMap(({ priceEnds }) => (priceEnds ? [priceEnds.getTime()] : []));
+  return {
+    fingerprint: contentHash(paid.map(({ price }) => price)).slice(0, 32),
+    validUntil: ends.length > 0 ? new Date(Math.min(...ends)) : null,
+  };
+}
+
+/** The key of A32 where the owner connects the provider of a model. */
+const integrationOf = (modelKey: string): string => {
+  const provider = modelKey.split('.')[0] ?? modelKey;
+  return provider === 'alibaba' ? 'alibaba-model-studio' : provider;
+};
+
+/** What the settings ask of a cloud model, as it was chosen: nothing is rounded or replaced here. */
+function cloudAskOf(settings: Record<string, unknown>, region: string | null): CloudVideoAsk {
+  const text = (value: unknown) => (typeof value === 'string' ? value : null);
+  const number = (value: unknown) => (typeof value === 'number' ? value : null);
+  return {
+    resolution: text(settings.resolution),
+    durationSec: number(settings.durationSec),
+    aspectRatio: text(settings.aspectRatio),
+    fps: number(settings.fps),
+    audio: settings.nativeAudio === true,
+    seedAsked: typeof settings.seed === 'number',
+    region,
+  };
+}
+
+const CLOUD_FPS = 24;
+const cloudShapeOf = (seller: PaidSeller, ask: CloudVideoAsk): Shape => ({
+  ...seller.sizeOf(ask),
+  frames: ask.durationSec === null ? null : Math.round(ask.durationSec * CLOUD_FPS),
+  fps: CLOUD_FPS,
+});
 
 const tokenBody = (cmd: GatewayCommand) => ({
   action: cmd.action,
@@ -1038,11 +1206,37 @@ function shapeOf(item: AiJobItem, candidate: Candidate): Shape {
 const recipeOf = (candidate: Candidate): ModelRecipe =>
   ((candidate.model.capabilities as StoredCapabilities | null)?.recipe ?? {}) as ModelRecipe;
 
+interface TakePrice {
+  estimate: bigint | null;
+  units: PlannedJob['units'];
+  snapshot?: PriceSnapshot;
+  billing?: ModelBilling;
+  ends?: Date | null;
+}
+
+/** Price of one take at a paid seller: seconds x the row of its region and resolution, with tax. Unclear = unknown. */
+function sellerPriceOf(candidate: Candidate, ask: CloudVideoAsk): TakePrice {
+  const billing = billingOf(candidate.model.capabilities);
+  const row = rowFor(candidate.prices, ask.region, ask.resolution);
+  if (!billing || !row || !ask.durationSec || !(ask.durationSec > 0)) return { estimate: null, units: [] };
+  const snapshot = snapshotOf(row, billing, {
+    region: ask.region!,
+    resolution: ask.resolution!,
+    seconds: ask.durationSec,
+  });
+  return {
+    estimate: BigInt(snapshot.totalMicrosUsd),
+    units: [
+      { unit: 'PER_OUTPUT_SECOND', quantity: snapshot.seconds, amountMicrosUsd: snapshot.totalMicrosUsd },
+    ],
+    snapshot,
+    billing,
+    ends: row.effectiveTo,
+  };
+}
+
 /** Price of one take from the open price rows. Null when a unit cannot be counted before the job runs. */
-function priceOf(
-  candidate: Candidate,
-  shape: Shape,
-): { estimate: bigint | null; units: PlannedJob['units'] } {
+function priceOf(candidate: Candidate, shape: Shape): TakePrice {
   if (candidate.prices.length === 0) return { estimate: null, units: [] };
   const units: PlannedJob['units'] = [];
   let total = 0n;
@@ -1077,6 +1271,7 @@ function estimateItem(
   estimate: bigint | null,
   units: PlannedJob['units'],
   count: number | null,
+  price: TakePrice | null = null,
 ): AiEstimate['items'][number] {
   const takes = count ?? item.input.settings?.count ?? 1;
   return {
@@ -1095,6 +1290,30 @@ function estimateItem(
       amountMicrosUsd: unit.amountMicrosUsd * takes,
     })),
     estimateMicrosUsd: estimate === null ? null : Number(estimate) * takes,
+    ...(price?.snapshot && price.billing
+      ? { pricing: pricingOf(price.snapshot, price.billing, price.ends ?? null, takes) }
+      : {}),
+  };
+}
+
+function pricingOf(
+  price: PriceSnapshot,
+  billing: ModelBilling,
+  ends: Date | null,
+  takes: number,
+): AiEstimatePricing {
+  const net = Number(amountOf(BigInt(price.perSecondMicrosUsd), price.seconds * 1000)) * takes;
+  return {
+    seller: price.seller,
+    region: price.region,
+    resolution: price.resolution,
+    seconds: price.seconds,
+    perSecondMicrosUsd: price.perSecondMicrosUsd,
+    netMicrosUsd: net,
+    taxMicrosUsd: price.totalMicrosUsd * takes - net,
+    tax: billing.tax,
+    validUntil: ends?.toISOString() ?? null,
+    note: billing.note,
   };
 }
 

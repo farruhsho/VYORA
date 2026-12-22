@@ -6,17 +6,23 @@ import type { QueuePayloads } from '../../../kernel/jobs/jobs.registry';
 import { JobsService } from '../../../kernel/jobs/jobs.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { ProviderError, type PollResult } from '../adapters/adapter.types';
-import { ERROR_CLASS, STAGE_TEXT, stageTextFor } from '../ai-errors';
+import { ERROR_CLASS, STAGE_TEXT, sellerTextFor, stageTextFor } from '../ai-errors';
+import { priceOfInput } from '../ai-prices';
 import { isFinal } from '../ai.views';
 import { AiAttemptsService, pollDelayMs } from './ai-attempts.service';
 
 /** Default wall time of a video take when the model row has none (BR-1229). */
 const DEFAULT_WALL_TIMEOUT_SEC = 1800;
+/** A paid seller may need a moment to know its own new task. After this time the task is gone. */
+const YOUNG_TASK_MS = 15 * 60_000;
 
 /**
  * `ai.poll {attemptId, poll}` (spec 9.5): RUNNING asks again with a backoff of 5 to 30 s and enforces the wall time;
  * DONE hands the files to `ai.import`; FAILED retries a transient error while attempts remain, otherwise the job waits
  * for a person (FAILED_NEEDS_REVIEW). A cancelled job is stopped at the provider here.
+ *
+ * A paid take is different where money is involved (D-045): a cancellation that comes too late still brings the take that
+ * was paid for, a failure is never sent again, and a task the seller no longer knows is booked at its full price.
  */
 @Injectable()
 @JobHandler('ai.poll')
@@ -35,18 +41,23 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
     const adapter = this.attempts.adapterOf(attempt);
     if (!adapter) return;
     const requestId = attempt.providerRequestId;
+    const paid = priceOfInput(attempt.job.input) !== null;
+    const cancelAsked = attempt.job.cancelRequestedAt !== null;
+    let tooLate = (attempt.responseMeta as { cancel?: string } | null)?.cancel === 'TOO_LATE';
 
-    if (attempt.job.cancelRequestedAt) {
-      await adapter
-        .cancel(requestId)
-        .catch((error: unknown) =>
-          context.logger.warn({ err: error, attemptId }, 'The provider did not confirm the cancellation'),
-        );
-      await this.prisma.inTransaction(async (tx) => {
-        const locked = await this.attempts.lock(tx, attemptId);
-        if (locked && !isFinal(locked.job.status)) await this.attempts.cancelled(tx, locked.job, attemptId);
+    if (cancelAsked && !tooLate) {
+      const outcome = await adapter.cancel(requestId).catch((error: unknown) => {
+        context.logger.warn({ err: error, attemptId }, 'The provider did not confirm the cancellation');
+        return paid ? ('UNKNOWN' as const) : undefined;
       });
-      return;
+      if (!paid || outcome === 'STOPPED') {
+        await this.prisma.inTransaction(async (tx) => {
+          const locked = await this.attempts.lock(tx, attemptId);
+          if (locked && !isFinal(locked.job.status)) await this.attempts.cancelled(tx, locked.job, attemptId);
+        });
+        return;
+      }
+      tooLate = outcome === 'TOO_LATE';
     }
 
     let result: PollResult;
@@ -69,6 +80,10 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
       const checks = { statusChecks: { increment: 1 }, lastStatusCheckAt: now, updatedAt: now };
       switch (result.state) {
         case 'RUNNING': {
+          if (overtime && paid) {
+            await this.expired(tx, job, attemptId, `No result after ${wallSec} s`);
+            return;
+          }
           if (overtime) {
             await adapter.cancel(requestId).catch(() => undefined);
             await this.attempts.fail(tx, job, attemptId, {
@@ -84,7 +99,10 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
             data: {
               ...checks,
               status: 'RUNNING',
-              responseMeta: { progress: result.progress } as Prisma.InputJsonValue,
+              responseMeta: {
+                progress: result.progress,
+                ...(tooLate ? { cancel: 'TOO_LATE' } : {}),
+              } as Prisma.InputJsonValue,
             },
           });
           await this.attempts.schedulePoll(tx, attemptId, poll + 1, pollDelayMs(poll));
@@ -99,16 +117,52 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
               responseMeta: { files: result.files, meta: result.meta } as unknown as Prisma.InputJsonValue,
             },
           });
-          await this.jobs.enqueue('ai.import', { attemptId }, { tx, dedupeKey: `import:${attemptId}` });
+          // Asked again after an import that never ended (a stopped process): that one needs a job of its own.
+          const again = (locked.responseMeta as { files?: unknown } | null)?.files !== undefined;
+          await this.jobs.enqueue(
+            'ai.import',
+            { attemptId },
+            { tx, ...(again ? {} : { dedupeKey: `import:${attemptId}` }) },
+          );
           return;
         }
+        case 'CANCELLED':
+          await this.attempts.cancelled(tx, job, attemptId);
+          return;
         case 'NOT_FOUND':
+          if (paid) {
+            if (now.getTime() - startedAt.getTime() < YOUNG_TASK_MS) {
+              await tx.generationAttempt.update({ where: { id: attemptId }, data: checks });
+              await this.attempts.schedulePoll(tx, attemptId, poll + 1, pollDelayMs(poll));
+            } else if (job.cancelRequestedAt) {
+              await this.attempts.cancelled(tx, job, attemptId, 'FULL');
+            } else {
+              await this.expired(tx, job, attemptId, 'The seller does not know this task any more');
+            }
+            return;
+          }
           await this.attempts.unknown(tx, job, attemptId, 'The provider does not know this request');
           return;
         case 'FAILED':
           await this.failed(tx, job, attemptId, result.error);
           return;
       }
+    });
+  }
+
+  /** The task is gone at the seller. Whether it ran is unknown, so its full price counts as spent. */
+  private expired(
+    tx: Prisma.TransactionClient,
+    job: Parameters<AiAttemptsService['fail']>[1],
+    attemptId: string,
+    message: string,
+  ): Promise<void> {
+    return this.attempts.fail(tx, job, attemptId, {
+      errorClass: 'UNKNOWN_STATE',
+      code: 'TASK_EXPIRED',
+      message,
+      stageText: STAGE_TEXT.taskExpired,
+      charge: 'FULL',
     });
   }
 
@@ -119,6 +173,19 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
     error: ProviderError,
   ): Promise<void> {
     const reason = { errorClass: ERROR_CLASS[error.code], code: error.code, message: error.message };
+    if (priceOfInput(job.input)) {
+      if (job.cancelRequestedAt) {
+        await this.attempts.cancelled(tx, job, attemptId, error.mayBeCharged ? 'FULL' : undefined);
+        return;
+      }
+      // Another try costs money, so it needs another confirmation.
+      await this.attempts.fail(tx, job, attemptId, {
+        ...reason,
+        stageText: sellerTextFor(error),
+        ...(error.mayBeCharged ? { charge: 'FULL' as const } : {}),
+      });
+      return;
+    }
     const retryable = error.code === 'TRANSIENT' || error.code === 'PROVIDER_CAPACITY';
     if (retryable && this.attempts.attemptsLeft(job) > 0) {
       await this.attempts.requeue(tx, job, {

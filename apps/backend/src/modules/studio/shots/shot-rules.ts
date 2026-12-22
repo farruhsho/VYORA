@@ -65,6 +65,8 @@ export function promptWith(prompt: string, instruction: string | undefined): str
   return instruction ? `${prompt.trim()} ${instruction.trim()}` : prompt;
 }
 
+type Reference = NonNullable<AiJobItem['input']['references']>[number];
+
 export interface ShotFacts {
   id: string;
   prompt: string | null;
@@ -73,6 +75,8 @@ export interface ShotFacts {
   selectedModelId: string | null;
   /** FIRST_FRAME and LAST_FRAME references of the shot, in order. */
   frames: readonly { assetId: string; kind: string }[];
+  /** Other pictures of the shot (faces, costumes, places), for a model that takes them. The local ones do not. */
+  pictures?: readonly { assetId: string; kind: Reference['kind'] }[];
 }
 
 export interface ItemTarget {
@@ -97,7 +101,8 @@ export function shotItem(
     opts.modelId ?? (taskType === 'VIDEO_GENERATION' ? (shot.selectedModelId ?? undefined) : undefined);
   const references = shot.frames
     .filter(({ kind }) => kind === 'FIRST_FRAME' || kind === 'LAST_FRAME')
-    .map(({ assetId, kind }) => ({ assetId, kind: kind as 'FIRST_FRAME' | 'LAST_FRAME' }));
+    .map(({ assetId, kind }): Reference => ({ assetId, kind: kind as 'FIRST_FRAME' | 'LAST_FRAME' }))
+    .concat(taskType === 'VIDEO_GENERATION' ? (shot.pictures ?? []) : []);
   return {
     taskType,
     target: { ...target, shotId: shot.id },

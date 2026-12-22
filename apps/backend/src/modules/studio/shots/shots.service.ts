@@ -7,7 +7,7 @@ import { Clock } from '../../../kernel/clock/clock';
 import type { UserActor } from '../../../kernel/context/actor';
 import { CryptoService } from '../../../kernel/crypto/crypto.service';
 import { PrismaService, type Tx } from '../../../prisma/prisma.service';
-import { AiRegistryService } from '../../ai/ai-registry.service';
+import { AiRegistryService, isOwner } from '../../ai/ai-registry.service';
 import { EXCLUSIONS } from '../../ai/ai.types';
 import { PromptSafetyService } from '../../ai/prompt-safety.service';
 import { MediaAssetsService } from '../../media/media-assets.service';
@@ -118,7 +118,7 @@ export class ShotsService {
     const { project } = await this.access.shot(actor, shotId, 'studio.project.edit');
     await this.prisma.inTransaction(async (tx) => {
       await lockShot(tx, shotId);
-      if (body.selectedModelId) await this.requireEligible(tx, project, body.selectedModelId);
+      if (body.selectedModelId) await this.requireEligible(tx, actor, project, body.selectedModelId);
       await tx.shot.update({
         where: { id: shotId },
         data: {
@@ -226,11 +226,16 @@ export class ShotsService {
     }
   }
 
-  /** A model chosen for a shot must be able to make its takes now (BR-1241, BR-1337). */
-  private async requireEligible(tx: Tx, project: ProductionProject, modelId: string): Promise<void> {
+  /** A model chosen for a shot must be able to make its takes now (BR-1241, BR-1337). A paid one: only the owner (D-045). */
+  private async requireEligible(
+    tx: Tx,
+    actor: UserActor,
+    project: ProductionProject,
+    modelId: string,
+  ): Promise<void> {
     const list = await this.registry.candidates(
       'VIDEO_GENERATION',
-      { projectId: project.id, publishable: project.publishable, modelId },
+      { projectId: project.id, publishable: project.publishable, modelId, ownerAsks: isOwner(actor) },
       tx,
     );
     if (list.eligible.some(({ model }) => model.id === modelId)) return;

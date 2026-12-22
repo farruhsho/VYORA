@@ -5,6 +5,9 @@
  * `require` so the contracts build needs no @types/node.
  */
 import {
+  HAPPYWAN,
+  HAPPYWAN_MESSAGES_RU,
+  HAPPYWAN_SIZES,
   PRESETS,
   PROMPT_SUFFIX,
   RECIPE,
@@ -16,6 +19,7 @@ import {
   durationFromFrames,
   findPreset,
   framesFromDuration,
+  happyWanProblems,
   isValidFrameCount,
   lintPrompt,
   recipeErrors,
@@ -340,4 +344,44 @@ test('rejectTagToInstruction gives positive English text, in order, without repe
     assert.ok(!/\b(no|not|never|don't|without)\b/i.test(text), `${t.id} is positive`);
   }
   assert.equal(REJECT_TAGS.length, 9);
+});
+
+test('HappyWan takes whole seconds from 2 to 45 and a named resolution, and nothing is rounded for the user', () => {
+  const ok = { resolution: '720p', durationSec: 5, aspectRatio: '9:16', fps: 24 };
+  const ids = (ask: Parameters<typeof happyWanProblems>[0]) => happyWanProblems(ask).map((f) => f.ruleId);
+  assert.deepEqual(ids(ok), []);
+  assert.deepEqual(ids({ ...ok, durationSec: 2 }), []);
+  assert.deepEqual(ids({ ...ok, durationSec: 45 }), []);
+  for (const durationSec of [1, 46, 3.04, null, undefined]) {
+    assert.deepEqual(ids({ ...ok, durationSec }), ['cloud-duration']);
+  }
+  // The local size of a shot is an error, not a silent 1080p at double the price.
+  for (const resolution of ['704x1280', '720P', '4K', null, undefined]) {
+    assert.deepEqual(ids({ ...ok, resolution }), ['cloud-resolution']);
+  }
+  assert.deepEqual(ids({ ...ok, aspectRatio: '4:5' }), ['cloud-ratio']);
+  assert.deepEqual(ids({ ...ok, fps: 30 }), ['cloud-fps']);
+});
+
+test('HappyWan never mixes frames with reference pictures', () => {
+  const ok = { resolution: '480p', durationSec: 5 };
+  const ids = (ask: Parameters<typeof happyWanProblems>[0]) => happyWanProblems(ask).map((f) => f.ruleId);
+  assert.deepEqual(ids({ ...ok, firstFrame: true, lastFrame: true }), []);
+  assert.deepEqual(ids({ ...ok, lastFrame: true }), []);
+  assert.deepEqual(ids({ ...ok, referenceImages: 50 }), []);
+  assert.deepEqual(ids({ ...ok, referenceImages: 51 }), ['cloud-refs-max']);
+  assert.deepEqual(ids({ ...ok, firstFrame: true, referenceImages: 1 }), ['cloud-frames-and-refs']);
+  assert.deepEqual(ids({ ...ok, imageSides: [1080, 200] }), ['cloud-image-size']);
+  const warned = happyWanProblems({ ...ok, negativePrompt: 'blur', firstFrame: true, aspectRatio: '16:9' });
+  assert.deepEqual(
+    warned.map((f) => [f.ruleId, f.severity]),
+    [
+      ['cloud-negative', 'warn'],
+      ['cloud-frame-ratio', 'warn'],
+    ],
+  );
+  for (const finding of warned) assert.ok(HAPPYWAN_MESSAGES_RU[finding.ruleId].length > 5);
+  for (const resolution of HAPPYWAN.resolutions) {
+    assert.deepEqual(Object.keys(HAPPYWAN_SIZES[resolution]).sort(), [...HAPPYWAN.aspectRatios].sort());
+  }
 });

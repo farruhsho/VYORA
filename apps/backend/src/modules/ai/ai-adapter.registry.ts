@@ -53,10 +53,12 @@ export class AiAdapterRegistry implements OnApplicationBootstrap {
     return this.adapters.get(key) ?? null;
   }
 
-  /** The adapter that can run this task for a provider, or null. */
-  forTask(key: string, taskType: AiTaskType): AiAdapter | null {
+  /** The adapter that can run this task for a provider, or null. With a model key: that can run this model. */
+  forTask(key: string, taskType: AiTaskType, modelKey?: string): AiAdapter | null {
     const adapter = this.get(key);
-    return adapter && adapter.taskTypes.includes(taskType) ? adapter : null;
+    if (!adapter || !adapter.taskTypes.includes(taskType)) return null;
+    if (modelKey !== undefined && adapter.runsModel && !adapter.runsModel(modelKey)) return null;
+    return adapter;
   }
 
   list(): AiAdapter[] {

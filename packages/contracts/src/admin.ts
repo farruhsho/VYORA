@@ -2326,7 +2326,7 @@ export const AdminPublishLegalVersionResultSchema = z.object({
 
 // ---- integrations (A32) ------------------------------------------------------------------------
 
-/** Everything outside the AI gateway that needs credentials (D-007), with the permission that may touch it. */
+/** Services that need credentials (D-007), with the permission that may touch them. */
 export const ADMIN_INTEGRATIONS = {
   stripe: 'platform.payment_provider.manage',
   'apple-app-store': 'platform.payment_provider.manage',
@@ -2349,6 +2349,9 @@ export const ADMIN_INTEGRATIONS = {
   'google-search-console': 'platform.integration.manage',
   'bing-webmaster': 'platform.integration.manage',
   'google-analytics': 'platform.integration.manage',
+  // The two sellers of the paid model HappyWan (D-045). Owner only, like every provider key of the AI gateway.
+  'fal-ai': 'ai.credential.manage',
+  'alibaba-model-studio': 'ai.credential.manage',
 } as const satisfies Record<string, PermissionName>;
 
 /** A key of ADMIN_INTEGRATIONS, or `gateway-{key}` for the bank gateway with that key in payment_providers. */

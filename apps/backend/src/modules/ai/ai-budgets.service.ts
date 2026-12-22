@@ -16,13 +16,29 @@ export interface ScopeRef {
   maxJobs: number | null;
 }
 
+/** The two limits of the owner. They hold money back for every paid job, also when they are 0. */
+export const PLATFORM_SCOPES = ['PLATFORM_DAILY', 'PLATFORM_MONTHLY'] as const;
+export type PlatformScope = (typeof PLATFORM_SCOPES)[number];
+export const isPlatformScope = (scope: BudgetScope): scope is PlatformScope =>
+  (PLATFORM_SCOPES as readonly BudgetScope[]).includes(scope);
+
+/** A scope without room for a job, and the code that says why. */
+export interface ShortScope {
+  scope: BudgetScope;
+  code: 'BUDGET_NOT_SET' | 'BUDGET_EXCEEDED';
+}
+
 /** The day of a quota, in UTC. */
 export const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
 
 /**
- * `ai_budgets` rows of the AI module (`ai.quota.*` live there, so the settings service refuses them). Rows are created
- * on first use with limit 0: a free job passes, a paid one meets BUDGET_NOT_SET (BR-1201). A reservation is one
- * conditional UPDATE per scope, in scope_key order, so two transactions cannot deadlock or overspend.
+ * `ai_budgets` rows of the AI module (`ai.quota.*` live there, so the settings service refuses them).
+ *
+ * Money: a paid job must fit the platform limit of the day and of the month. Both start at 0, so nothing paid can start
+ * until the owner sets them (BR-1201, D-045); a new day or month takes over the last limit. The budgets of a person and
+ * of a project count the money too, and stop a job only when somebody gave them a limit above 0.
+ *
+ * A reservation is one conditional UPDATE per scope, in scope_key order, so two transactions cannot deadlock or overspend.
  */
 @Injectable()
 export class AiBudgetsService {
@@ -31,9 +47,11 @@ export class AiBudgetsService {
   /** Daily job quota of a person: the contract default until an owner route can change it (P2). */
   static readonly userDailyJobs = SETTINGS['ai.quota.user_daily_jobs'].default as number;
 
-  scopesFor(userId: string, projectId: string | null): ScopeRef[] {
+  /** With `paid` the two platform limits are part of the reservation. */
+  scopesFor(userId: string, projectId: string | null, paid = false): ScopeRef[] {
     const day = dayOf(this.clock.now());
     const scopes: ScopeRef[] = [
+      ...(paid ? this.platformScopes() : []),
       {
         scope: 'USER_DAILY',
         scopeKey: `user:${userId}:${day}`,
@@ -45,6 +63,49 @@ export class AiBudgetsService {
     if (projectId)
       scopes.push({ scope: 'PROJECT', scopeKey: `project:${projectId}`, projectId, maxJobs: null });
     return scopes.sort((a, b) => a.scopeKey.localeCompare(b.scopeKey));
+  }
+
+  /** The platform limits of today and of this month, in UTC. */
+  platformScopes(): ScopeRef[] {
+    const day = dayOf(this.clock.now());
+    const month = day.slice(0, 7);
+    return [
+      {
+        scope: 'PLATFORM_MONTHLY',
+        scopeKey: `platform:${month}`,
+        periodStart: new Date(`${month}-01T00:00:00.000Z`),
+        maxJobs: null,
+      },
+      {
+        scope: 'PLATFORM_DAILY',
+        scopeKey: `platform:${day}`,
+        periodStart: new Date(`${day}T00:00:00.000Z`),
+        maxJobs: null,
+      },
+    ];
+  }
+
+  /**
+   * Which scopes have no room for `amount`, with the code the start would answer. A platform limit of 0 is «not set»; a
+   * limit of 0 on a person or a project means that nobody limited it.
+   */
+  shortOf(
+    rows: ReadonlyMap<
+      string,
+      Pick<AiBudget, 'scope' | 'limitMicrosUsd' | 'reservedMicrosUsd' | 'spentMicrosUsd'>
+    >,
+    amount: bigint,
+  ): ShortScope[] {
+    if (amount === 0n) return [];
+    return [...rows.values()].flatMap<ShortScope>(
+      ({ scope, limitMicrosUsd, reservedMicrosUsd, spentMicrosUsd }) => {
+        if (limitMicrosUsd === 0n)
+          return isPlatformScope(scope) ? [{ scope, code: 'BUDGET_NOT_SET' as const }] : [];
+        return reservedMicrosUsd + spentMicrosUsd + amount > limitMicrosUsd
+          ? [{ scope, code: 'BUDGET_EXCEEDED' as const }]
+          : [];
+      },
+    );
   }
 
   /** Rows as they are now, without creating them. A missing row reads as a new one. */
@@ -64,34 +125,60 @@ export class AiBudgetsService {
       where: { scopeKey: { in: scopes.map(({ scopeKey }) => scopeKey) } },
     });
     const found = new Map(rows.map((row) => [row.scopeKey, row]));
-    return new Map(
-      scopes.map((ref) => [
-        ref.scopeKey,
-        found.get(ref.scopeKey) ?? {
-          scope: ref.scope,
-          limitMicrosUsd: 0n,
-          reservedMicrosUsd: 0n,
-          spentMicrosUsd: 0n,
-          maxJobs: ref.maxJobs,
-          jobCount: 0,
-        },
-      ]),
-    );
+    const result = new Map<string, (typeof rows)[number] | ReturnType<typeof emptyRow>>();
+    for (const ref of scopes) {
+      result.set(ref.scopeKey, found.get(ref.scopeKey) ?? emptyRow(ref, await this.carriedOver(tx, ref)));
+    }
+    return result;
+  }
+
+  /** The limits a new period starts with: those of the last period before it. Only for the platform limits. */
+  private async carriedOver(
+    tx: Tx,
+    ref: ScopeRef,
+  ): Promise<{ limitMicrosUsd: bigint; maxJobs: number | null }> {
+    const last =
+      isPlatformScope(ref.scope) && ref.periodStart
+        ? await tx.aiBudget.findFirst({
+            where: { scope: ref.scope, periodStart: { lt: ref.periodStart } },
+            orderBy: { periodStart: 'desc' },
+            select: { limitMicrosUsd: true, maxJobs: true },
+          })
+        : null;
+    return last ?? { limitMicrosUsd: 0n, maxJobs: ref.maxJobs };
+  }
+
+  /** One writer at a time decides the limit of a period: `setBudget`, or the first job of a new day. */
+  async lockScope(tx: Tx, scope: BudgetScope): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-budget:${scope}`}, 0))`;
   }
 
   async ensure(tx: Tx, scopes: readonly ScopeRef[]): Promise<AiBudget[]> {
-    await tx.aiBudget.createMany({
-      data: scopes.map((ref) => ({
-        scope: ref.scope,
-        scopeKey: ref.scopeKey,
-        userId: ref.userId ?? null,
-        projectId: ref.projectId ?? null,
-        periodStart: ref.periodStart ?? null,
-        limitMicrosUsd: 0n,
-        maxJobs: ref.maxJobs,
-      })),
-      skipDuplicates: true,
-    });
+    const existing = new Set(
+      (
+        await tx.aiBudget.findMany({
+          where: { scopeKey: { in: scopes.map(({ scopeKey }) => scopeKey) } },
+          select: { scopeKey: true },
+        })
+      ).map(({ scopeKey }) => scopeKey),
+    );
+    for (const ref of scopes) {
+      if (existing.has(ref.scopeKey)) continue;
+      if (isPlatformScope(ref.scope)) await this.lockScope(tx, ref.scope);
+      const { limitMicrosUsd, maxJobs } = await this.carriedOver(tx, ref);
+      await tx.aiBudget.createMany({
+        data: {
+          scope: ref.scope,
+          scopeKey: ref.scopeKey,
+          userId: ref.userId ?? null,
+          projectId: ref.projectId ?? null,
+          periodStart: ref.periodStart ?? null,
+          limitMicrosUsd,
+          maxJobs,
+        },
+        skipDuplicates: true,
+      });
+    }
     const rows = await tx.aiBudget.findMany({
       where: { scopeKey: { in: scopes.map(({ scopeKey }) => scopeKey) } },
     });
@@ -105,6 +192,8 @@ export class AiBudgetsService {
   async reserve(tx: Tx, scopes: readonly ScopeRef[], amount: bigint, jobs: number): Promise<AiBudget[]> {
     const budgets = await this.ensure(tx, scopes);
     for (const budget of budgets) {
+      // Without a limit of its own a person or a project does not stop money; the platform limits always do.
+      const optional = !isPlatformScope(budget.scope);
       const updated = await tx.$executeRaw`
         UPDATE ai_budgets
            SET reserved_micros_usd = reserved_micros_usd + ${amount},
@@ -113,7 +202,9 @@ export class AiBudgetsService {
                updated_at = ${this.clock.now()}
          WHERE id = ${budget.id}::uuid
            AND (max_jobs IS NULL OR job_count + ${jobs} <= max_jobs)
-           AND (${amount} = 0 OR reserved_micros_usd + spent_micros_usd + ${amount} <= limit_micros_usd)`;
+           AND (${amount} = 0
+                OR (${optional} AND limit_micros_usd = 0)
+                OR reserved_micros_usd + spent_micros_usd + ${amount} <= limit_micros_usd)`;
       if (updated === 1) continue;
       const row = await tx.aiBudget.findUniqueOrThrow({ where: { id: budget.id } });
       if (row.maxJobs !== null && row.jobCount + jobs > row.maxJobs) {
@@ -160,3 +251,11 @@ export class AiBudgetsService {
     }
   }
 }
+
+const emptyRow = (ref: ScopeRef, limits: { limitMicrosUsd: bigint; maxJobs: number | null }) => ({
+  scope: ref.scope,
+  ...limits,
+  reservedMicrosUsd: 0n,
+  spentMicrosUsd: 0n,
+  jobCount: 0,
+});

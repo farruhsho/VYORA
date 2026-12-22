@@ -3,16 +3,23 @@ import { Prisma, type GenerationJob } from '@prisma/client';
 import { Clock } from '../../../kernel/clock/clock';
 import { JobHandler, type JobContext, type JobHandlerOf } from '../../../kernel/jobs/job-handler';
 import type { QueuePayloads } from '../../../kernel/jobs/jobs.registry';
+import { SettingsService } from '../../../kernel/settings/settings.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { ProviderError, isProviderError, type ModelRecipe } from '../adapters/adapter.types';
 import { AiAdapterRegistry } from '../ai-adapter.registry';
-import { ERROR_CLASS, stageTextFor } from '../ai-errors';
+import { ERROR_CLASS, STAGE_TEXT, sellerTextFor, stageTextFor } from '../ai-errors';
 import { AiGatewayService } from '../ai-gateway.service';
+import { inForce, priceOfInput } from '../ai-prices';
 import type { StoredCapabilities } from '../ai.types';
+import { isFinal } from '../ai.views';
 import { AiAttemptsService } from './ai-attempts.service';
 
 /** How long to wait for a free model slot or GPU before asking again. */
 const SLOT_WAIT_MS = 15_000;
+/** A confirmed price is spent within this time or not at all: nobody should be billed for a click of yesterday. */
+export const CONFIRMATION_TTL_MS = 2 * 60 * 60_000;
+/** The id of a paid task is written down again when the database did not take it: without it the money is lost. */
+const RECORD_RETRIES_MS = [200, 1_000, 3_000];
 
 interface Claimed {
   job: GenerationJob;
@@ -36,13 +43,14 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
     private readonly gateway: AiGatewayService,
     private readonly attempts: AiAttemptsService,
     private readonly adapters: AiAdapterRegistry,
+    private readonly settings: SettingsService,
   ) {}
 
   async handle({ generationJobId }: QueuePayloads['ai.dispatch'], context: JobContext): Promise<void> {
     const claimed = await this.claim(generationJobId);
     if (!claimed) return;
     const { job, attemptId, model, adapterKey } = claimed;
-    const adapter = this.adapters.forTask(adapterKey, job.taskType);
+    const adapter = this.adapters.forTask(adapterKey, job.taskType, model.key);
     if (!adapter) {
       await this.prisma.inTransaction((tx) =>
         this.attempts.fail(tx, job, attemptId, {
@@ -57,7 +65,12 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
     const recipe = ((model.capabilities as StoredCapabilities | null)?.recipe ?? {}) as ModelRecipe;
     let accepted: { providerRequestId: string; pollAfterMs: number };
     try {
-      const input = await this.gateway.adapterInput(job, model.key, recipe);
+      const input = await this.gateway.adapterInput(job, model.key, recipe).catch((error: unknown) => {
+        // Our own side failed before anything left, so it is never a lost answer.
+        throw new ProviderError('TRANSIENT', errorText(error), {
+          userText: 'Не удалось прочитать данные задания. Ничего не отправлено',
+        });
+      });
       const result = await adapter.submit(input, {
         attemptKey: `${job.id}:${claimed.attemptNo}`,
         jobId: job.id,
@@ -67,6 +80,18 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
       await this.failedSubmit(job.id, attemptId, error, adapter.idempotentSubmit);
       context.logger.warn({ jobId: job.id, err: error }, 'An AI job was not accepted');
       return;
+    }
+    if (!priceOfInput(job.input)) return this.recordSubmitted(job.id, attemptId, accepted);
+    for (const wait of RECORD_RETRIES_MS) {
+      try {
+        return await this.recordSubmitted(job.id, attemptId, accepted);
+      } catch (error) {
+        context.logger.error(
+          { jobId: job.id, providerRequestId: accepted.providerRequestId, err: error },
+          'The id of a paid task was not stored yet',
+        );
+        await new Promise((done) => setTimeout(done, wait));
+      }
     }
     await this.recordSubmitted(job.id, attemptId, accepted);
   }
@@ -79,6 +104,19 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
   ): Promise<void> {
     await this.prisma.inTransaction(async (tx) => {
       const now = this.clock.now();
+      await tx.$queryRaw`SELECT id FROM generation_jobs WHERE id = ${jobId}::uuid FOR UPDATE`;
+      const { status } = await tx.generationJob.findUniqueOrThrow({
+        where: { id: jobId },
+        select: { status: true },
+      });
+      if (isFinal(status)) {
+        // The answer came after the job was closed as lost, and its money is booked: keep the id for a person.
+        await tx.generationAttempt.update({
+          where: { id: attemptId },
+          data: { providerRequestId: accepted.providerRequestId, updatedAt: now },
+        });
+        return;
+      }
       await tx.generationAttempt.update({
         where: { id: attemptId },
         data: {
@@ -127,11 +165,21 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
         });
         return null;
       }
+      const refusal = await this.paidRefusal(tx, job);
+      if (refusal) {
+        await this.attempts.fail(tx, job, null, {
+          errorClass: refusal.errorClass,
+          code: refusal.code,
+          message: refusal.stageText,
+          stageText: refusal.stageText,
+        });
+        return null;
+      }
       const model = await tx.aiModel.findUniqueOrThrow({
         where: { id: job.selectedModelId },
         include: {
           provider: true,
-          prices: { where: { effectiveTo: null }, orderBy: { priceVersion: 'desc' }, take: 1 },
+          prices: { where: inForce(this.clock.now()), orderBy: { priceVersion: 'desc' }, take: 1 },
         },
       });
       // The model slot: at most maxConcurrency attempts of this model at a provider at once.
@@ -160,7 +208,7 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
             isManualRetry: attemptNo >= (manualRetryFrom(job.input) ?? Number.POSITIVE_INFINITY),
             status: 'SUBMITTING',
             providerIdempotencyKey: `${job.id}:${attemptNo}`,
-            priceVersion: model.prices[0]?.priceVersion ?? null,
+            priceVersion: priceOfInput(job.input)?.priceVersion ?? model.prices[0]?.priceVersion ?? null,
             estimateMicrosUsd: job.estimateMicrosUsd,
             createdAt: now,
           },
@@ -187,6 +235,42 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
     });
   }
 
+  /**
+   * The last look before money is spent (D-045): the price that was confirmed still applies, the confirmation is not old,
+   * the limits hold the full amount, and the owner has not switched generation off. Null: send it.
+   */
+  private async paidRefusal(
+    tx: Prisma.TransactionClient,
+    job: GenerationJob,
+  ): Promise<{ errorClass: 'INVALID_INPUT' | 'AUTH_OR_QUOTA'; code: string; stageText: string } | null> {
+    const price = priceOfInput(job.input);
+    if (!price) return null;
+    const now = this.clock.now();
+    if (!(await this.settings.flagInTx(tx, 'ai_generation'))) {
+      return { errorClass: 'AUTH_OR_QUOTA', code: 'SWITCHED_OFF', stageText: STAGE_TEXT.switchedOff };
+    }
+    const confirmedAt = Date.parse(price.confirmedAt ?? '');
+    if (!(now.getTime() - confirmedAt < CONFIRMATION_TTL_MS)) {
+      return { errorClass: 'INVALID_INPUT', code: 'CONFIRMATION_OLD', stageText: STAGE_TEXT.confirmationOld };
+    }
+    const row = await tx.aiModelPrice.findFirst({
+      where: { id: price.priceId, modelId: job.selectedModelId!, ...inForce(now) },
+    });
+    if (!row || row.amountMicrosUsd !== BigInt(price.perSecondMicrosUsd)) {
+      return { errorClass: 'INVALID_INPUT', code: 'PRICE_CHANGED', stageText: STAGE_TEXT.priceChanged };
+    }
+    const held = await tx.aiBudgetReservation.findMany({
+      where: { jobId: job.id, status: 'RESERVED' },
+      select: { amountMicrosUsd: true, budget: { select: { scope: true } } },
+    });
+    const holds = (scope: string) =>
+      held.some((row) => row.budget.scope === scope && row.amountMicrosUsd >= BigInt(price.totalMicrosUsd));
+    if (!holds('PLATFORM_DAILY') || !holds('PLATFORM_MONTHLY')) {
+      return { errorClass: 'AUTH_OR_QUOTA', code: 'NOT_RESERVED', stageText: STAGE_TEXT.notReserved };
+    }
+    return null;
+  }
+
   private async failedSubmit(
     jobId: string,
     attemptId: string,
@@ -201,6 +285,10 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
         });
     await this.prisma.inTransaction(async (tx) => {
       const job = await tx.generationJob.findUniqueOrThrow({ where: { id: jobId } });
+      const paid = priceOfInput(job.input) !== null;
+      const stageText = paid
+        ? sellerTextFor(providerError)
+        : stageTextFor(providerError.code, providerError.message);
       const reason = {
         errorClass: ERROR_CLASS[providerError.code],
         code: providerError.code,
@@ -215,11 +303,12 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
           attemptId,
           consumed: false,
           delayMs: providerError.retryAfterMs ?? SLOT_WAIT_MS,
-          reason: { ...reason, message: stageTextFor('PROVIDER_CAPACITY', providerError.message) },
+          reason: { ...reason, message: stageText },
         });
         return;
       }
-      if (providerError.code === 'TRANSIENT' && this.attempts.attemptsLeft(job) > 0) {
+      // A paid take is sent once per confirmation, also when the first try did not reach the seller.
+      if (!paid && providerError.code === 'TRANSIENT' && this.attempts.attemptsLeft(job) > 0) {
         await this.attempts.requeue(tx, job, {
           attemptId,
           consumed: true,
@@ -230,7 +319,8 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
       }
       await this.attempts.fail(tx, job, attemptId, {
         ...reason,
-        stageText: stageTextFor(providerError.code, providerError.message),
+        stageText,
+        ...(providerError.mayBeCharged ? { charge: 'FULL' as const } : {}),
       });
     });
   }

@@ -3,8 +3,13 @@
  * only inserted, and what the owner may change in the panel (provider status, a model switched off, routing) is only
  * set when the row is created.
  *
- * Nothing here can spend money: every paid model is switched off and its provider waits for configuration. The local
+ * Nothing here can spend money. Every paid model is switched off and its provider waits for configuration, except the
+ * rows with a `studio` block (HappyWan at two sellers, D-045): those are switched on once, when the grant is new, because
+ * the founder asked for them. They still need his key, and his spending limits, which are 0 until he sets them. The local
  * models have explicit $0 prices, because a missing price is never zero (BR-1202).
+ *
+ * Prices in a `studio` block are rows with a start and an end. A price that is in the database is never changed; the
+ * registry can only end it and add a later one.
  *
  * A local model whose weights are gone (`runtime.local.installed: false`, e.g. Wan 2.2 TI2V-5B since D-038) is switched
  * off on every run and is no default: a platform default that still points at it is made inactive.
@@ -22,6 +27,7 @@ import type {
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { conditionsKeyOf, isGranted, type ModelBilling } from '../../src/modules/ai/ai-prices';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -82,6 +88,28 @@ interface RegistryModel {
   sources?: string[];
   lastVerified?: string;
   notes?: string;
+  studio?: StudioOffer;
+}
+
+/** A paid model that the owner may start in the Video Studio (D-045). */
+interface StudioOffer {
+  grant: string;
+  seller: string;
+  /** Position in the model list. */
+  order: number;
+  checkedAt: string;
+  tax: { percent: number; note: string; source: string } | null;
+  note: string | null;
+  commercialUse: { allowed: boolean; basis: string; source: string; checkedAt: string };
+  prices: {
+    region: string;
+    resolution: string;
+    /** Per second of output, before tax. */
+    usd: number;
+    from: string;
+    to: string | null;
+    source: string;
+  }[];
 }
 
 const LOCAL_PROVIDER = 'local-oss';
@@ -93,6 +121,7 @@ export const DEV_MOCK_IMAGE_KEY = 'dev-mock.testsrc@image';
 const PROVIDERS: Record<string, { displayName: string; authScheme: AiAuthScheme }> = {
   'local-oss': { displayName: 'Локальные модели (ComfyUI)', authScheme: 'NONE' },
   alibaba: { displayName: 'Alibaba Cloud Model Studio', authScheme: 'BEARER_API_KEY' },
+  'fal-ai': { displayName: 'fal.ai', authScheme: 'HEADER_API_KEY' },
   bytedance: { displayName: 'ByteDance (Volcengine)', authScheme: 'JWT_AK_SK' },
   kling: { displayName: 'Kling AI', authScheme: 'JWT_AK_SK' },
   google: { displayName: 'Google Vertex AI', authScheme: 'GCP_SERVICE_ACCOUNT' },
@@ -196,7 +225,7 @@ export async function seedAiRegistry(
       create: {
         key,
         displayName: spec.displayName,
-        // A paid provider has no adapter in this build: the registry shows «нет адаптера» until one exists.
+        // Most paid providers have no adapter in this build: the registry shows «нет адаптера» until one exists.
         adapterKey: local ? 'comfyui' : key,
         status: local && comfyuiUrl ? 'ACTIVE' : 'AWAITING_CONFIGURATION',
         authScheme: spec.authScheme,
@@ -229,7 +258,8 @@ export async function seedAiRegistry(
     const generator = taskTypes.includes('VIDEO_GENERATION') || taskTypes.includes('IMAGE_GENERATION');
     const installed = model.runtime.local?.installed !== false;
     const enabledOnCreate = local && comfy && generator && installed && model.status === 'pinned';
-    const commercial = model.license.commercialUse === 'yes';
+    const offer = model.studio;
+    const commercial = model.license.commercialUse === 'yes' || offer?.commercialUse.allowed === true;
     const video = taskTypes.includes('VIDEO_GENERATION');
     const data = {
       providerId: providerIds.get(model.provider)!,
@@ -243,26 +273,41 @@ export async function seedAiRegistry(
       capabilities: capabilitiesOf(model) as Prisma.InputJsonValue,
       supportedLanguages: model.capabilities.languages ?? [],
       commercialUseAllowed: commercial,
-      termsCheckedAt: commercial ? dateOf(model.lastVerified) : null,
-      maxConcurrency: local ? 1 : null,
-      wallTimeoutSec: video ? 1800 : taskTypes.includes('IMAGE_GENERATION') ? 300 : null,
+      termsCheckedAt: commercial ? dateOf(offer?.commercialUse.checkedAt ?? model.lastVerified) : null,
+      // fal.ai runs 2 requests of a new account at once.
+      maxConcurrency: local ? 1 : offer ? 2 : null,
+      // A paid task stays known to its seller for 24 hours, and giving up earlier would throw the paid video away.
+      wallTimeoutSec: offer ? 86_400 : video ? 1800 : taskTypes.includes('IMAGE_GENERATION') ? 300 : null,
       sourceUrls: (model.sources ?? [])
         .filter((url) => /^https?:\/\//.test(url))
         .map((url) => url.slice(0, 512)),
       verifiedAt: dateOf(model.lastVerified),
       adminNotes: model.notes ? model.notes.slice(0, 2000) : null,
     };
+    const granted =
+      offer !== undefined &&
+      isGranted({ modelFamily: data.modelFamily, provider: { adapterKey: model.provider } });
+    const before = granted
+      ? await db.aiModel.findUnique({ where: { key: model.key }, select: { capabilities: true } })
+      : null;
+    // The grant is new when the row had no seller yet. Afterwards the owner's own switch stays as he left it.
+    const newGrant = granted && !(before?.capabilities as { billing?: unknown } | null)?.billing;
     const row = await db.aiModel.upsert({
       where: { key: model.key },
-      create: { key: model.key, ...data, isEnabled: enabledOnCreate },
-      // A paid model is always off: switching it on is the owner's decision (D-032), never a seed's. So is a local one
-      // without its weights.
-      update: { ...data, ...(local && installed ? {} : { isEnabled: false }) },
+      create: { key: model.key, ...data, isEnabled: enabledOnCreate || granted },
+      // Any other paid model is always off: switching it on is the owner's decision (D-032), never a seed's. So is a
+      // local one without its weights.
+      update: {
+        ...data,
+        ...(newGrant ? { isEnabled: true } : granted || (local && installed) ? {} : { isEnabled: false }),
+      },
     });
     modelIds.set(model.key, row.id);
     if (!installed) removedIds.push(row.id);
     result.models++;
-    result.pricesInserted += await seedPrices(db, row.id, model, local, video, now);
+    result.pricesInserted += offer
+      ? await seedOfferPrices(db, row.id, offer, now)
+      : await seedPrices(db, row.id, model, local, video, now);
   }
 
   if (devMock) {
@@ -324,8 +369,8 @@ export async function seedAiRegistry(
             priceVersion: 1,
             unit: modality === 'VIDEO' ? 'PER_VIDEO' : 'PER_IMAGE',
             amountMicrosUsd: 0n,
-            effectiveFrom: dateOf(registry.updated) ?? now,
-            verifiedAt: dateOf(registry.updated) ?? now,
+            effectiveFrom: startedBy(registry.updated, now),
+            verifiedAt: startedBy(registry.updated, now),
           },
         });
         result.pricesInserted++;
@@ -377,7 +422,7 @@ async function seedPrices(
 ): Promise<number> {
   const existing = await db.aiModelPrice.count({ where: { modelId } });
   if (existing > 0) return 0;
-  const effectiveFrom = dateOf(model.lastVerified) ?? now;
+  const effectiveFrom = startedBy(model.lastVerified, now);
   if (local) {
     const unit: PriceUnit = video ? 'PER_VIDEO' : model.modality === 'image' ? 'PER_IMAGE' : 'PER_REQUEST';
     await db.aiModelPrice.create({
@@ -411,6 +456,69 @@ async function seedPrices(
   }
   return inserted;
 }
+
+/**
+ * Prices per second by region and resolution, each with its start and end. The rows of the general price list that an
+ * earlier seed made have no region, so they are ended.
+ */
+async function seedOfferPrices(db: Db, modelId: string, offer: StudioOffer, now: Date): Promise<number> {
+  for (const old of await db.aiModelPrice.findMany({
+    where: { modelId, effectiveTo: null, NOT: { conditionsKey: { startsWith: 'region=' } } },
+  })) {
+    const effectiveTo = new Date(Math.max(now.getTime(), old.effectiveFrom.getTime() + 1));
+    await db.aiModelPrice.update({ where: { id: old.id }, data: { effectiveTo } });
+  }
+  let inserted = 0;
+  const prices = [...offer.prices].sort((a, b) => a.from.localeCompare(b.from));
+  for (const { region, resolution, usd, from, to, source } of prices) {
+    if (!(usd > 0)) throw new Error(`The price of ${region} ${resolution} is not a price`);
+    const conditions = { region, resolution };
+    const conditionsKey = conditionsKeyOf(conditions);
+    const effectiveFrom = new Date(from);
+    const effectiveTo = to === null ? null : new Date(to);
+    const last = await db.aiModelPrice.findFirst({
+      where: { modelId, unit: 'PER_OUTPUT_SECOND', conditionsKey },
+      orderBy: { effectiveFrom: 'desc' },
+    });
+    if (last && last.effectiveFrom >= effectiveFrom) {
+      // Known. Only an end that was announced later is added.
+      const known = last.effectiveFrom.getTime() === effectiveFrom.getTime();
+      if (known && effectiveTo && last.effectiveTo === null) {
+        await db.aiModelPrice.update({ where: { id: last.id }, data: { effectiveTo } });
+      }
+      continue;
+    }
+    if (last && (last.effectiveTo === null || last.effectiveTo > effectiveFrom)) {
+      await db.aiModelPrice.update({ where: { id: last.id }, data: { effectiveTo: effectiveFrom } });
+    }
+    await db.aiModelPrice.create({
+      data: {
+        modelId,
+        priceVersion: (last?.priceVersion ?? 0) + 1,
+        unit: 'PER_OUTPUT_SECOND',
+        amountMicrosUsd: BigInt(Math.round(usd * 1_000_000)),
+        conditions,
+        conditionsKey,
+        effectiveFrom,
+        effectiveTo,
+        sourceUrl: source,
+        verifiedAt: dateOf(offer.checkedAt),
+      },
+    });
+    inserted++;
+  }
+  return inserted;
+}
+
+const billingOfOffer = (offer: StudioOffer): ModelBilling & { grant: string; commercialUse: unknown } => ({
+  seller: offer.seller,
+  order: offer.order,
+  tax: offer.tax ? { percent: offer.tax.percent, note: offer.tax.note, sourceUrl: offer.tax.source } : null,
+  note: offer.note,
+  checkedAt: dateOf(offer.checkedAt)!.toISOString(),
+  grant: offer.grant,
+  commercialUse: offer.commercialUse,
+});
 
 function modalityOf(model: RegistryModel): AiModality {
   switch (model.modality) {
@@ -469,6 +577,26 @@ function capabilitiesOf(model: RegistryModel): Record<string, unknown> {
           nativeAudio: caps.nativeAudio ?? null,
         }
       : {}),
+    ...(model.studio
+      ? {
+          // What our adapter offers, not everything the model could do.
+          resolutions: ['480p', '720p', '1080p'],
+          aspectRatios: ['9:16', '16:9', '1:1', '3:4'],
+          supports9x16: true,
+          references: {
+            imagesMax: caps.refImagesMax ?? null,
+            videosMax: 0,
+            audioMax: 0,
+            firstFrame: true,
+            lastFrame: true,
+          },
+          negativePrompt: false,
+          seed: false,
+          edit: false,
+          extend: false,
+          billing: billingOfOffer(model.studio),
+        }
+      : {}),
     selfHosted: model.provider === LOCAL_PROVIDER,
     license: model.license.name ? model.license.name.slice(0, 120) : null,
     // Server-side only (the contract has no fields for these yet).
@@ -480,12 +608,19 @@ function capabilitiesOf(model: RegistryModel): Record<string, unknown> {
     vramGb: model.hardware?.minVramGb ?? null,
     fitsThisMachine: model.hardware?.fitsThisMachine ?? null,
     licence: { name: model.license.name ?? null, conditions: model.license.conditions ?? null },
-    commercialUse: model.license.commercialUse === 'yes' ? 'yes' : 'check',
+    commercialUse:
+      model.license.commercialUse === 'yes' || model.studio?.commercialUse.allowed ? 'yes' : 'check',
     ...(timings ? { timings } : {}),
     ...(recipe || files.length > 0
       ? { recipe: { ...(recipe ?? {}), files, ...(timings ? { timings } : {}) } }
       : {}),
   };
+}
+
+/** The day a price was read, but never later than today in UTC: a date written in Bishkek is ahead of it at night. */
+function startedBy(value: string | undefined, now: Date): Date {
+  const date = dateOf(value);
+  return date && date <= now ? date : dateOf(now.toISOString().slice(0, 10))!;
 }
 
 function dateOf(value: string | undefined): Date | null {

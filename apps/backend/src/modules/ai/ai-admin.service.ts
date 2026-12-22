@@ -18,6 +18,7 @@ import { decodeCursor, toPage } from '../../kernel/util/pagination';
 import type { RouteInput } from '../../kernel/http/route.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AiAdapterRegistry } from './ai-adapter.registry';
+import { inForce } from './ai-prices';
 import { AiRegistryService } from './ai-registry.service';
 import { EXCLUSIONS, type ModelRow } from './ai.types';
 import { contractCapabilities, iso, isoDate, isoOrNull, micros } from './ai.views';
@@ -28,16 +29,22 @@ const MODALITY_OF: Partial<Record<AiTaskType, AiModality>> = {
   VIDEO_GENERATION: 'VIDEO',
   IMAGE_GENERATION: 'IMAGE',
 };
+const ADAPTER_NAMES: Readonly<Record<string, string>> = {
+  'dev-mock': 'Dev mock (FFmpeg test pattern)',
+  'fal-ai': 'fal.ai (HappyWan)',
+  alibaba: 'Alibaba Model Studio (HappyWan)',
+};
 const CIRCUIT_RANK: Record<CircuitState, number> = { CLOSED: 0, HALF_OPEN: 1, OPEN: 2 };
 
-const MODEL_INCLUDE = {
-  provider: true,
-  prices: { where: { effectiveTo: null } },
-  circuit: true,
-  defaultFor: { where: { scope: 'PLATFORM', isActive: true }, select: { taskType: true } },
-  fallbackFor: { select: { position: true, configuration: { select: { taskType: true, scope: true } } } },
-} satisfies Prisma.AiModelInclude;
-type ModelAdminRow = Prisma.AiModelGetPayload<{ include: typeof MODEL_INCLUDE }>;
+const modelInclude = (at: Date) =>
+  ({
+    provider: true,
+    prices: { where: inForce(at) },
+    circuit: true,
+    defaultFor: { where: { scope: 'PLATFORM', isActive: true }, select: { taskType: true } },
+    fallbackFor: { select: { position: true, configuration: { select: { taskType: true, scope: true } } } },
+  }) satisfies Prisma.AiModelInclude;
+type ModelAdminRow = Prisma.AiModelGetPayload<{ include: ReturnType<typeof modelInclude> }>;
 
 /** Super Admin read views of the registry (A09, A10, A12, A14) and the free connection test. */
 @Injectable()
@@ -55,7 +62,7 @@ export class AiAdminService {
     return {
       items: this.adapters.list().map((adapter) => ({
         key: adapter.key,
-        displayName: adapter.key === 'dev-mock' ? 'Dev mock (FFmpeg test pattern)' : adapter.key,
+        displayName: ADAPTER_NAMES[adapter.key] ?? adapter.key,
         modalities: [
           ...new Set(adapter.taskTypes.map((task) => MODALITY_OF[task]).filter((m): m is AiModality => !!m)),
         ],
@@ -176,7 +183,7 @@ export class AiAdminService {
     const offset = cursor && typeof cursor[0] === 'number' ? cursor[0] : 0;
     const rows = await this.prisma.aiModel.findMany({
       where,
-      include: MODEL_INCLUDE,
+      include: modelInclude(this.clock.now()),
       orderBy: field === 'createdAt' ? [{ createdAt: direction }, { id: direction }] : [{ key: direction }],
       skip: offset,
       take: query.limit + 1,
@@ -191,7 +198,10 @@ export class AiAdminService {
   }
 
   async getModel(modelId: string): Promise<AiModelView> {
-    const row = await this.prisma.aiModel.findUnique({ where: { id: modelId }, include: MODEL_INCLUDE });
+    const row = await this.prisma.aiModel.findUnique({
+      where: { id: modelId },
+      include: modelInclude(this.clock.now()),
+    });
     if (!row) throw notFound('model');
     return this.modelView(row);
   }
@@ -354,6 +364,8 @@ export class AiAdminService {
     const blockers = await this.registry.reasonsFor(
       row as unknown as ModelRow,
       row.taskTypes[0] ?? 'VIDEO_GENERATION',
+      true,
+      // The question here is whether the model can be used at all, not who asks.
       true,
     );
     return {

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AUDIT_CHAIN_CHECK, OWNER_ALERTS } from '../../kernel/ports/ports';
+import { AiModule } from '../ai/ai.module';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { AuthModule } from '../auth/auth.module';
 import { BillingModule } from '../billing/billing.module';
@@ -22,7 +23,7 @@ import { AdminSettingsService } from './settings/admin-settings.service';
  * nothing.
  */
 @Module({
-  imports: [ApprovalsModule, AuthModule, BillingModule, PeopleModule],
+  imports: [AiModule, ApprovalsModule, AuthModule, BillingModule, PeopleModule],
   controllers: [
     AdminSettingsController,
     AuditLogController,

@@ -10,12 +10,17 @@ import {
 import { Injectable } from '@nestjs/common';
 import type { AiBudget as AiBudgetRow, Prisma } from '@prisma/client';
 import { AppError, notFound } from '../../common/errors/app-error';
+import { Clock } from '../../kernel/clock/clock';
 import type { UserActor } from '../../kernel/context/actor';
 import { decodeDateCursor, keysetWhere, toPage } from '../../kernel/util/pagination';
 import type { RouteInput } from '../../kernel/http/route.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AiGatewayService, JOB_STARTERS } from './ai-gateway.service';
-import { AiRegistryService } from './ai-registry.service';
+import { isPaidSeller } from './adapters/adapter.types';
+import { AiAdapterRegistry } from './ai-adapter.registry';
+import { AiBudgetsService, dayOf } from './ai-budgets.service';
+import { AiGatewayService, JOB_STARTERS, SCOPE_LABEL } from './ai-gateway.service';
+import { billingOf, isGranted, sellerPricing } from './ai-prices';
+import { AiRegistryService, isOwner } from './ai-registry.service';
 import { EXCLUSIONS } from './ai.types';
 import {
   JOB_DETAIL_INCLUDE,
@@ -45,9 +50,15 @@ export class AiQueriesService {
     private readonly prisma: PrismaService,
     private readonly gateway: AiGatewayService,
     private readonly registry: AiRegistryService,
+    private readonly adapters: AiAdapterRegistry,
+    private readonly budgets: AiBudgetsService,
+    private readonly clock: Clock,
   ) {}
 
-  /** Every model of a task with its eligibility and the reasons of the others (BR-1241). */
+  /**
+   * Every model of a task with its eligibility and the reasons of the others (BR-1241). The row of a paid model names its
+   * seller and what a second costs there today; the free models come first, then the sellers in the owner's order.
+   */
   async modelOptions(
     actor: UserActor,
     query: RouteInput<Ai['listModelOptions']>['query'],
@@ -69,7 +80,9 @@ export class AiQueriesService {
     const list = await this.registry.candidates(query.taskType, {
       projectId: query.projectId ?? null,
       publishable,
+      ownerAsks: isOwner(actor),
     });
+    const now = this.clock.now();
     const route = await this.registry.defaultRoute(query.taskType, query.projectId ?? null);
     const recommended = this.registry.pick(list, route.modelId, route.routingMode);
     const config = await this.prisma.aiConfiguration.findFirst({
@@ -90,14 +103,33 @@ export class AiQueriesService {
           in: [...list.eligible.map(({ model }) => model.id), ...list.excluded.map(({ modelId }) => modelId)],
         },
       },
-      include: { provider: { select: { displayName: true } }, circuit: { select: { state: true } } },
+      include: {
+        provider: { select: { displayName: true, adapterKey: true } },
+        circuit: { select: { state: true } },
+        // Also the prices that are announced: the row says when today's price ends and what follows.
+        prices: { where: { OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] } },
+      },
     });
+    const regions = new Map<string, string | null>();
+    for (const adapter of this.adapters.list()) {
+      if (isPaidSeller(adapter)) regions.set(adapter.key, await adapter.priceRegion().catch(() => null));
+    }
     const byId = new Map(models.map((model) => [model.id, model]));
     const eligible = new Set(list.eligible.map(({ model }) => model.id));
     const reasons = new Map(list.excluded.map((row) => [row.modelId, row.reasons]));
+    const billings = new Map(
+      models.filter(isGranted).map((model) => [model.id, billingOf(model.capabilities)] as const),
+    );
+    const orderOf = (id: string) => billings.get(id)?.order ?? 0;
     const items = [...byId.values()]
-      .sort((a, b) => Number(eligible.has(b.id)) - Number(eligible.has(a.id)) || a.key.localeCompare(b.key))
+      .sort(
+        (a, b) =>
+          Number(eligible.has(b.id)) - Number(eligible.has(a.id)) ||
+          orderOf(a.id) - orderOf(b.id) ||
+          a.key.localeCompare(b.key),
+      )
       .map((model) => {
+        const billing = billings.get(model.id);
         const candidate = list.eligible.find((row) => row.model.id === model.id);
         const zero = candidate?.prices.every((price) => price.amountMicrosUsd === 0n) ?? false;
         return {
@@ -113,6 +145,16 @@ export class AiQueriesService {
           isRecommended: recommended?.model.id === model.id,
           routingScore: null,
           estimateMicrosUsd: zero ? 0 : null,
+          ...(billing
+            ? {
+                pricing: sellerPricing(
+                  model.prices,
+                  billing,
+                  regions.get(model.provider.adapterKey) ?? null,
+                  now,
+                ),
+              }
+            : {}),
           qualityRatingAvg: model.qualityRatingAvg === null ? null : Number(model.qualityRatingAvg),
           qualityRatingCount: model.qualityRatingCount,
           p50LatencyMs: model.p50LatencyMs,
@@ -188,7 +230,10 @@ export class AiQueriesService {
     return jobDetailOf(job, await this.gateway.people([job.requestedById, job.budgetApprovalById]));
   }
 
-  /** Budgets with what is reserved and spent. Own scope: the actor's own and his projects' budgets. */
+  /**
+   * Budgets with what is reserved and spent. Own scope: the actor's own and his projects' budgets. Without `periodStart`:
+   * the current day and month. Who may see every budget always sees the two limits of the owner, also when they are 0.
+   */
   async listBudgets(
     actor: UserActor,
     query: RouteInput<Ai['listBudgets']>['query'],
@@ -196,6 +241,16 @@ export class AiQueriesService {
     const scope = permissionScope(actor.permissions, 'ai.budget.read');
     if (!scope) throw new AppError('FORBIDDEN', { permission: 'ai.budget.read' });
     const cursor = decodeDateCursor(query.cursor);
+    const platform = this.budgets
+      .platformScopes()
+      .filter((ref) => !query.scope || query.scope.includes(ref.scope));
+    if (scope === 'any' && !cursor && !query.periodStart && platform.length > 0) {
+      await this.prisma.inTransaction((tx) => this.budgets.ensure(tx, platform));
+    }
+    const today = dayOf(this.clock.now());
+    const current = [...new Set([today, `${today.slice(0, 7)}-01`])].map(
+      (day) => new Date(`${day}T00:00:00.000Z`),
+    );
     const own: Prisma.AiBudgetWhereInput =
       scope === 'any'
         ? {}
@@ -216,7 +271,9 @@ export class AiQueriesService {
             ...(query.projectId ? { projectId: query.projectId } : {}),
             ...(query.episodeId ? { episodeId: query.episodeId } : {}),
             ...(query.providerId ? { providerId: query.providerId } : {}),
-            ...(query.periodStart ? { periodStart: new Date(`${query.periodStart}T00:00:00.000Z`) } : {}),
+            ...(query.periodStart
+              ? { periodStart: new Date(`${query.periodStart}T00:00:00.000Z`) }
+              : { AND: [{ OR: [{ periodStart: null }, { periodStart: { in: current } }] }] }),
           },
           keysetWhere('updatedAt', cursor, 'desc') as Prisma.AiBudgetWhereInput,
         ],
@@ -269,9 +326,7 @@ function budgetLabel(row: AiBudgetRow): string {
   switch (row.scope) {
     case 'USER_DAILY':
       return `Задания за день ${isoDate(row.periodStart) ?? ''}`.trim();
-    case 'PROJECT':
-      return 'Бюджет проекта';
     default:
-      return row.scope;
+      return SCOPE_LABEL[row.scope] ?? row.scope;
   }
 }

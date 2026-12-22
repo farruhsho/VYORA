@@ -15,6 +15,7 @@ export const EXCLUSIONS = {
   PROVIDER_NOT_CONFIGURED: { label: 'провайдер ожидает настройки', code: 'PROVIDER_NOT_CONFIGURED' },
   NO_ADAPTER: { label: 'нет адаптера', code: 'PROVIDER_NOT_CONFIGURED' },
   NO_OWNER_GRANT: { label: 'нет разрешения владельца (D-032)', code: 'BUDGET_NOT_RESERVABLE' },
+  OWNER_ONLY: { label: 'платная модель: запускает только владелец (D-045)', code: 'BUDGET_NOT_RESERVABLE' },
   NO_PRICE: { label: 'нет цены', code: 'BUDGET_NOT_RESERVABLE' },
   NO_COMMERCIAL_USE: { label: 'коммерческое использование не подтверждено', code: 'NO_COMMERCIAL_USE' },
   NO_MODEL_FILES: { label: 'нет файлов модели', code: 'PROVIDER_NOT_CONFIGURED' },
@@ -25,11 +26,15 @@ export type ModelRow = AiModel & { provider: AiProvider; prices: AiModelPrice[] 
 
 export interface Candidate {
   model: ModelRow;
-  /** The open $0 (or list) price rows of the model. */
+  /** The price rows of the model that apply now. */
   prices: AiModelPrice[];
-  /** Highest open price version. */
+  /** Highest price version that applies now. */
   priceVersion: number | null;
 }
+
+/** A model that takes money. Null-price models never get this far. */
+export const isPaid = (candidate: Pick<Candidate, 'prices'>): boolean =>
+  candidate.prices.some((price) => price.amountMicrosUsd > 0n);
 
 export interface Excluded {
   modelId: string;
@@ -74,6 +79,8 @@ export interface ModelTimings {
 export interface StoredCapabilities extends Record<string, unknown> {
   recipe?: ModelRecipe;
   timings?: ModelTimings;
+  /** Seller and tax of a paid cloud model (`billingOf` in ai-prices.ts). */
+  billing?: unknown;
 }
 
 /** Seconds one take of this model needs, from the measured timings. Null when nothing was measured. */

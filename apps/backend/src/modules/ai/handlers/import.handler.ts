@@ -5,12 +5,14 @@ import { AppConfig } from '../../../config/app-config.service';
 import { Clock } from '../../../kernel/clock/clock';
 import { JobHandler, type JobContext, type JobHandlerOf } from '../../../kernel/jobs/job-handler';
 import type { QueuePayloads } from '../../../kernel/jobs/jobs.registry';
+import { JobsService } from '../../../kernel/jobs/jobs.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { MediaAssetsService } from '../../media/media-assets.service';
-import { readsOutputs, type AiAdapter, type ProviderFile } from '../adapters/adapter.types';
+import { ForeignHostError, readsOutputs, type AiAdapter, type ProviderFile } from '../adapters/adapter.types';
 import { AiBudgetsService } from '../ai-budgets.service';
 import { STAGE_TEXT } from '../ai-errors';
 import { AiGatewayService, type StoredInput } from '../ai-gateway.service';
+import { inForce, priceOfInput } from '../ai-prices';
 import type { StoredCapabilities } from '../ai.types';
 import { isFinal } from '../ai.views';
 import { AiAttemptsService, type AttemptRow } from './ai-attempts.service';
@@ -18,6 +20,9 @@ import { AiAttemptsService, type AttemptRow } from './ai-attempts.service';
 /** A generated file is never larger than this (media accepts 5 GB, a local take is a few MB). */
 const MAX_OUTPUT_BYTES = 512 * 1024 ** 2;
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
+/** A paid result is fetched again while the seller still keeps it (24 hours), because it cannot be made again for free. */
+const PAID_RETRY_FOR_MS = 23 * 60 * 60_000;
+const PAID_RETRY_MS = 5 * 60_000;
 
 /**
  * `ai.import {attemptId}` (spec 9.5): copies every output into our storage through `MediaAssetsService.importGenerated`
@@ -35,6 +40,7 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
     private readonly gateway: AiGatewayService,
     private readonly budgets: AiBudgetsService,
     private readonly attempts: AiAttemptsService,
+    private readonly jobs: JobsService,
   ) {}
 
   async handle({ attemptId }: QueuePayloads['ai.import'], context: JobContext): Promise<void> {
@@ -72,21 +78,46 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
           file,
           assetId: view.id,
           sha256: view.sha256,
-          width: view.width ?? file.width,
-          height: view.height ?? file.height,
+          // 0 means that the provider did not tell the size.
+          width: view.width ?? (file.width || null),
+          height: view.height ?? (file.height || null),
           durationMs: view.durationMs ?? file.durationMs,
         });
       }
     } catch (error) {
-      if (!context.isLastAttempt && !isAppError(error, 'UPLOAD_REJECTED')) throw error;
+      const foreign = error instanceof ForeignHostError;
+      const final = isAppError(error, 'UPLOAD_REJECTED') || foreign;
+      if (!context.isLastAttempt && !final) throw error;
+      const paid = priceOfInput(attempt.job.input) !== null;
+      const now = this.clock.now();
       await this.prisma.inTransaction(async (tx) => {
         const locked = await this.attempts.lock(tx, attemptId);
         if (!locked || isFinal(locked.job.status)) return;
+        const age = now.getTime() - (locked.submittedAt ?? locked.createdAt).getTime();
+        if (paid && !final && age < PAID_RETRY_FOR_MS) {
+          context.logger.warn({ err: error, attemptId }, 'A paid result could not be fetched yet');
+          await tx.generationAttempt.update({
+            where: { id: attemptId },
+            data: { lastStatusCheckAt: now, updatedAt: now },
+          });
+          await this.jobs.enqueue(
+            'ai.import',
+            { attemptId },
+            { tx, startAfter: new Date(now.getTime() + PAID_RETRY_MS) },
+          );
+          return;
+        }
         await this.attempts.fail(tx, locked.job, attemptId, {
           errorClass: 'INVALID_INPUT',
-          code: isAppError(error) ? error.code : 'IMPORT_FAILED',
+          code: isAppError(error) ? error.code : foreign ? 'FOREIGN_HOST' : 'IMPORT_FAILED',
           message: error instanceof Error ? error.message : String(error),
-          stageText: STAGE_TEXT.importFailed,
+          stageText: paid
+            ? foreign
+              ? `${STAGE_TEXT.foreignHost} (${error.host})`
+              : STAGE_TEXT.resultLost
+            : STAGE_TEXT.importFailed,
+          // The seller made the video, so its seconds are spent although we have no file.
+          ...(paid ? { charge: billedMsOf(meta) ?? 'FULL' } : {}),
         });
       });
       return;
@@ -131,7 +162,8 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
           width: item.width,
           height: item.height,
           durationMs: item.durationMs,
-          seed: String(item.file.seed ?? input.settings?.seed ?? ''),
+          // A paid seller takes no seed, so the one that was asked for made nothing and is not claimed here.
+          seed: String(item.file.seed ?? (priceOfInput(job.input) ? '' : (input.settings?.seed ?? ''))),
           contentHash: item.sha256,
           json: {
             graphHash: meta.graphHash ?? null,
@@ -147,32 +179,9 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
         },
       });
     }
-    const price = await tx.aiModelPrice.findFirst({
-      where: { modelId: attempt.modelId, effectiveTo: null },
-      orderBy: { priceVersion: 'desc' },
-    });
-    const actual = job.estimateMicrosUsd ?? 0n;
-    await tx.generationCostLine.create({
-      data: {
-        jobId: job.id,
-        attemptId: attempt.id,
-        attemptNo: attempt.attemptNo,
-        providerId: attempt.providerId,
-        modelId: attempt.modelId,
-        priceVersion: price?.priceVersion ?? attempt.priceVersion,
-        unit: price?.unit ?? (job.taskType === 'VIDEO_GENERATION' ? 'PER_VIDEO' : 'PER_IMAGE'),
-        units: imported.length,
-        estimatedMicrosUsd: job.estimateMicrosUsd ?? 0n,
-        actualMicrosUsd: actual,
-        source: 'METERED',
-        projectId: job.projectId,
-        episodeId: job.episodeId,
-        sceneId: job.sceneId,
-        isTest: job.isTest,
-        createdAt: now,
-      },
-    });
-    await this.budgets.settle(tx, job.id, actual);
+    const actual = priceOfInput(job.input)
+      ? await this.attempts.charge(tx, job, attempt.id, billedMsOf(meta) ?? 'FULL')
+      : await this.freeCostLine(tx, attempt, imported.length);
     await tx.generationAttempt.update({
       where: { id: attempt.id },
       data: {
@@ -187,7 +196,8 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
       data: {
         status: 'SUCCEEDED',
         finishedAt: now,
-        actualCostMicrosUsd: actual,
+        // A job that a person started again after a failure the seller billed has cost both.
+        actualCostMicrosUsd: { increment: actual },
         reservedMicrosUsd: 0n,
         errorClass: null,
         errorCode: null,
@@ -197,6 +207,43 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
     });
     await this.attempts.circuit(tx, attempt.modelId, true, null);
     await this.gateway.finished(tx, updated);
+  }
+
+  /** The cost line of a job without a price per second, and its settled reservation. */
+  private async freeCostLine(
+    tx: Prisma.TransactionClient,
+    attempt: AttemptRow,
+    files: number,
+  ): Promise<bigint> {
+    const job = attempt.job;
+    const now = this.clock.now();
+    const price = await tx.aiModelPrice.findFirst({
+      where: { modelId: attempt.modelId, ...inForce(now) },
+      orderBy: { priceVersion: 'desc' },
+    });
+    const actual = job.estimateMicrosUsd ?? 0n;
+    await tx.generationCostLine.create({
+      data: {
+        jobId: job.id,
+        attemptId: attempt.id,
+        attemptNo: attempt.attemptNo,
+        providerId: attempt.providerId,
+        modelId: attempt.modelId,
+        priceVersion: price?.priceVersion ?? attempt.priceVersion,
+        unit: price?.unit ?? (job.taskType === 'VIDEO_GENERATION' ? 'PER_VIDEO' : 'PER_IMAGE'),
+        units: files,
+        estimatedMicrosUsd: job.estimateMicrosUsd ?? 0n,
+        actualMicrosUsd: actual,
+        source: 'METERED',
+        projectId: job.projectId,
+        episodeId: job.episodeId,
+        sceneId: job.sceneId,
+        isTest: job.isTest,
+        createdAt: now,
+      },
+    });
+    await this.budgets.settle(tx, job.id, actual);
+    return actual;
   }
 
   /** The bytes of one output: from the adapter itself, or downloaded from the provider's own host only. */
@@ -247,4 +294,10 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
       return [];
     }
   }
+}
+
+/** The seconds the seller bills, as it told them with the result. Null when it told none. */
+function billedMsOf(meta: Record<string, unknown>): { billedMs: number } | null {
+  const { billedMs } = meta;
+  return typeof billedMs === 'number' && Number.isFinite(billedMs) && billedMs > 0 ? { billedMs } : null;
 }

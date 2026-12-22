@@ -228,6 +228,63 @@ export const AI_SPEND_SHAPE = {
   approvalNote: text(1, 1000).optional(),
 } as const;
 
+/** VAT or a similar tax the seller adds to the listed price. The estimate, the reservation and the limits include it. */
+export const AiPriceTaxSchema = z.object({
+  percent: z.number().min(0).max(100),
+  /** For the screen, for example "НДС 12 % для клиентов из Кыргызстана". */
+  note: z.string(),
+  sourceUrl: z.string().nullable(),
+});
+
+/** How the price of a paid cloud model was counted (D-045). Absent on models that cost nothing. */
+export const AiEstimatePricingSchema = z.object({
+  /** Who sells the model: the same model can have two sellers with different prices. */
+  seller: z.string(),
+  /** Price region of the account of the seller. "global" when the seller has one price list. */
+  region: z.string(),
+  resolution: z.string(),
+  /** Output seconds of one take. */
+  seconds: z.number(),
+  /** Listed price of one output second at this moment, before tax. */
+  perSecondMicrosUsd: UsdMicrosSchema,
+  /** All takes, before tax. */
+  netMicrosUsd: UsdMicrosSchema,
+  taxMicrosUsd: UsdMicrosSchema,
+  tax: AiPriceTaxSchema.nullable(),
+  /** The price ends by itself at this moment; a confirmation signed before it is refused after it. */
+  validUntil: IsoDateTimeSchema.nullable(),
+  /** What else the owner should know, for example that the credit of the seller is prepaid. */
+  note: z.string().nullable(),
+});
+export type AiEstimatePricing = z.infer<typeof AiEstimatePricingSchema>;
+
+/** Prices of a paid cloud model today, for the row of its seller in the model list. */
+export const AiSellerPricingSchema = z.object({
+  seller: z.string(),
+  /** Region of the connected account. Null while the seller is not connected: then `rates` holds every region. */
+  region: z.string().nullable(),
+  rates: z.array(
+    z.object({
+      region: z.string(),
+      resolution: z.string(),
+      /** One output second now, before tax. */
+      netPerSecondMicrosUsd: UsdMicrosSchema,
+      /** The same with tax, rounded up to a whole micro-dollar for display. */
+      perSecondMicrosUsd: UsdMicrosSchema,
+      /** End of this price. Null: no end is announced. */
+      validUntil: IsoDateTimeSchema.nullable(),
+      /** The price that follows by itself, with tax. Null when nothing is announced. */
+      nextPerSecondMicrosUsd: UsdMicrosSchema.nullable(),
+    }),
+  ),
+  tax: AiPriceTaxSchema.nullable(),
+  note: z.string().nullable(),
+  sourceUrl: z.string().nullable(),
+  /** When a person last compared the price with the page of the seller. */
+  checkedAt: IsoDateTimeSchema.nullable(),
+});
+export type AiSellerPricing = z.infer<typeof AiSellerPricingSchema>;
+
 export const AiEstimateItemSchema = z.object({
   taskType: AiTaskTypeSchema,
   /** What it is for, for example "Shot 4.2". */
@@ -243,6 +300,8 @@ export const AiEstimateItemSchema = z.object({
   units: z.array(z.object({ unit: PriceUnitSchema, quantity: z.number(), amountMicrosUsd: UsdMicrosSchema })),
   /** Null when the price is not verified. */
   estimateMicrosUsd: UsdMicrosSchema.nullable(),
+  /** Only on a paid cloud model: seller, region, tax and the end of the price. */
+  pricing: AiEstimatePricingSchema.nullable().optional(),
 });
 
 export const AiBudgetImpactSchema = z.object({
@@ -278,7 +337,10 @@ export const AiEstimateSchema = z.object({
   items: z.array(AiEstimateItemSchema),
   /** Null when one of the prices is unknown. */
   totalMicrosUsd: UsdMicrosSchema.nullable(),
-  /** Total x `ai.reservation_factor` (BR-1203). */
+  /**
+   * What the budgets hold until the result is there: total x `ai.reservation_factor` (BR-1203). A paid cloud model with an
+   * exact price per second reserves exactly its total, tax included.
+   */
   reserveMicrosUsd: UsdMicrosSchema.nullable(),
   budgets: z.array(AiBudgetImpactSchema),
   /** Seconds until all takes are ready, from measured timings and the queue ahead. Null when unknown. */
@@ -345,7 +407,10 @@ export const AiModelOptionSchema = z.object({
   errorRate24h: z.number().nullable(),
   circuit: CircuitStateSchema,
   capabilities: ModelCapabilitiesSchema,
+  /** Seller and prices of today. Only on a paid cloud model the owner allowed (D-045). */
+  pricing: AiSellerPricingSchema.nullable().optional(),
 });
+export type AiModelOption = z.infer<typeof AiModelOptionSchema>;
 export const AiModelOptionsSchema = z.object({
   routingMode: RoutingModeSchema,
   items: z.array(AiModelOptionSchema),

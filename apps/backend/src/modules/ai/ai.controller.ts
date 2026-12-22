@@ -6,6 +6,7 @@ import { Input, Route, type RouteInput } from '../../kernel/http/route.decorator
 import { AiAdminService } from './ai-admin.service';
 import { AiGatewayService } from './ai-gateway.service';
 import { AiQueriesService } from './ai-queries.service';
+import { AiSpendLimitsService } from './ai-spend-limits.service';
 
 const { ai } = routes;
 
@@ -73,10 +74,19 @@ export class AiController {
   }
 }
 
-/** Super Admin read views of the registry and the queue, and the free connection test. */
+/** Super Admin read views of the registry and the queue, the free connection test, and the owner's spending limits. */
 @Controller()
 export class AiAdminController {
-  constructor(private readonly admin: AiAdminService) {}
+  constructor(
+    private readonly admin: AiAdminService,
+    private readonly limits: AiSpendLimitsService,
+  ) {}
+
+  /** Owner only (`ai.budget.edit`): what paid models may cost per day and per month. */
+  @Route(ai.setBudget, { keyStore: 'staff_operations' })
+  setBudget(@CurrentUser() user: UserActor, @Input() { body }: RouteInput<typeof ai.setBudget>) {
+    return this.limits.set(user, body);
+  }
 
   @Route(ai.listAdapters)
   listAdapters() {
