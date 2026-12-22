@@ -19,10 +19,12 @@ import '../common/page_states.dart';
 import '../common/paged.dart';
 import '../settings/settings_screens.dart';
 import '../unlock/unlock_data.dart';
+import 'store_purchases.dart';
 import 'wallet_data.dart';
 
-/// V12. The balance as the server counts it and where coins came from and went (WAL-001, WAL-002). The app sells
-/// nothing (BR-400, ARCHITECTURE 23): no "Get coins" and no link to another shop.
+/// V12. The balance as the server counts it and where coins came from and went (WAL-001, WAL-002). The app sells only
+/// through the store of the phone and only while the server allows it ([StoreCoinPacks]); there is never a link to another
+/// shop (BR-400, ARCHITECTURE 23).
 class WalletScreen extends ConsumerWidget {
   const WalletScreen({super.key});
 
@@ -70,6 +72,8 @@ class WalletScreen extends ConsumerWidget {
                 data: (context, wallet) =>
                     wallet == null ? const SizedBox.shrink() : _Balance(wallet: wallet),
               ),
+            // Only while the server sells through the store of this phone; otherwise nothing is shown.
+            const StoreCoinPacks(),
             const SizedBox(height: AppSpacing.s8),
             // With large text "See all" goes below the heading instead of pushing it off the screen.
             Wrap(

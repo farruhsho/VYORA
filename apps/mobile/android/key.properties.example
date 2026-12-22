@@ -1,0 +1,10 @@
+# Copy of android/key.properties without values. The real file is made by tools/create-upload-key.ps1, which the founder
+# runs himself; it is git-ignored and must never be committed or shared. Keep the keystore and its passwords in a password
+# manager and a second safe place: with Play App Signing a lost upload key can be reset through Play Console support, but
+# it takes days.
+#
+# storeFile: absolute path of the upload keystore (outside the repository), with forward slashes.
+storeFile=C:/Users/<you>/.dastovia/upload-keystore.jks
+storePassword=
+keyAlias=upload
+keyPassword=

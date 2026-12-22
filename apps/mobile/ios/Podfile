@@ -1,4 +1,5 @@
-platform :ios, '13.0'
+# iOS 15: StoreKit 2, which the server's purchase check needs (signed transactions).
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,6 +23,7 @@ import '../../ui/app_layout.dart';
 import '../../ui/app_navigation.dart';
 import '../../ui/app_options.dart';
 import '../../ui/pressable.dart';
+import '../auth/oauth_buttons.dart';
 import '../auth/reauth.dart';
 import '../auth/sign_in_flow.dart';
 import '../common/device_data.dart';
@@ -373,8 +375,27 @@ class AccountSettingsScreen extends ConsumerWidget {
   }
 }
 
-/// V24, delete account: says what happens, asks for the password again and plans the deletion on the server, which keeps
-/// the account for a grace period in which signing in restores it.
+/// How the person proves it is them before a deletion: the password, or a new sign-in with Google or Apple for an account
+/// that has no password (App Review 5.1.1(v): an account made with Sign in with Apple must be deletable in the app too).
+final _deletionSecurityProvider = FutureProvider.autoDispose<SecurityOverview>(
+  (ref) => ref.watch(apiProvider).users.getSecurity(),
+);
+
+/// The id of the app in Google Play (android/app/build.gradle.kts applicationId). It can never change after the first upload.
+const storeApplicationId = 'com.dastovia.app';
+
+/// Where the stores let a person cancel a subscription. Apple and Google ask apps to point there before a deletion, because
+/// deleting the account does not stop a store subscription.
+Uri? storeSubscriptionsUrl(TargetPlatform platform, {required String packageName}) => switch (platform) {
+  TargetPlatform.iOS => Uri.parse('https://apps.apple.com/account/subscriptions'),
+  TargetPlatform.android => Uri.https('play.google.com', '/store/account/subscriptions', {
+    'package': packageName,
+  }),
+  _ => null,
+};
+
+/// V24, delete account: says what happens, asks for the password (or Google or Apple) again and plans the deletion on the
+/// server, which keeps the account for a grace period in which signing in restores it.
 class DeleteAccountScreen extends ConsumerStatefulWidget {
   const DeleteAccountScreen({super.key});
 
@@ -396,21 +417,46 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     super.dispose();
   }
 
+  /// With the password: the confirmation and the deletion in one tap.
   Future<void> _delete() async {
     final l10n = context.l10n;
     if (_password.text.isEmpty || _code.code == '') return setState(() => _error = l10n.fieldRequired);
+    await _confirmThenDelete(
+      () =>
+          confirmIdentity(ref, password: _password.text, code: _code.code, isRecoveryCode: _code.isRecovery),
+    );
+  }
+
+  /// Without a password: a new sign-in with the provider the account is linked to.
+  void _deleteWith(OAuthProviderParam provider, OAuthCredential credential) {
+    final l10n = context.l10n;
+    if (_code.code == '') return setState(() => _error = l10n.fieldRequired);
+    final factor = switch (_code.code) {
+      null => null,
+      final code when _code.isRecovery => SecondFactorRecoveryCode(code: code),
+      final code => SecondFactorTotp(code: code),
+    };
+    unawaited(
+      _confirmThenDelete(
+        () => ref
+            .read(apiProvider)
+            .auth
+            .reauth(
+              body: ReauthRequestOauth(provider: provider, credential: credential, factor: factor),
+            ),
+      ),
+    );
+  }
+
+  Future<void> _confirmThenDelete(Future<Object?> Function() confirm) async {
+    final l10n = context.l10n;
     setState(() {
       _isBusy = true;
       _error = null;
     });
     final api = ref.read(apiProvider);
     try {
-      await confirmIdentity(
-        ref,
-        password: _password.text,
-        code: _code.code,
-        isRecoveryCode: _code.isRecovery,
-      );
+      await confirm();
       final scheduled = await api.users.requestDeletion(body: const RequestDeletionRequest());
       if (!mounted) return;
       final date = AppFormat.of(context).date(scheduled.deletionScheduledFor);
@@ -433,18 +479,67 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     final l10n = context.l10n;
     final t = context.tokens;
     if (ref.watch(meProvider).value?.mfa.enabled ?? false) _code.isNeeded = true;
+    final security = ref.watch(_deletionSecurityProvider);
+    final store = storeSubscriptionsUrl(defaultTargetPlatform, packageName: storeApplicationId);
+    final site = ref.watch(environmentProvider).webBaseUrl;
     return _SettingsPage(
       title: l10n.deleteTitle,
       children: [
         Text(l10n.deleteBody, style: context.text.bodyMd.copyWith(color: t.textPrimary)),
+        if (store != null) ...[
+          const SizedBox(height: AppSpacing.s4),
+          AppBanner(
+            variant: AppBannerVariant.info,
+            body: l10n.deleteStoreSubscription(
+              defaultTargetPlatform == TargetPlatform.iOS ? 'App Store' : 'Google Play',
+            ),
+            actionLabel: l10n.deleteManageSubscriptions,
+            onAction: () => unawaited(launchUrl(store, mode: LaunchMode.externalApplication)),
+          ),
+        ],
         const SizedBox(height: AppSpacing.s5),
-        AppInput(
-          label: l10n.authPassword,
-          controller: _password,
-          type: AppInputType.password,
-          error: _code.isNeeded ? null : _error,
-          enabled: !_isBusy,
+        // How the person confirms depends on the account: no guess while the answer loads or after it failed, because a
+        // password form for an account without a password would leave no way to delete it.
+        AsyncBody(
+          value: security,
+          onRetry: () => retryPage(ref, () => ref.invalidate(_deletionSecurityProvider)),
+          loading: const AppSkeleton(shape: AppSkeletonShape.row, width: double.infinity),
+          data: (context, security) => _confirmation(security),
         ),
+        // Always there: the deletion page of the site does the same, also when no provider of the account can be shown
+        // in this build or the security answer does not come.
+        if (site != null)
+          AppButton(
+            label: l10n.deleteOnWeb,
+            variant: AppButtonVariant.link,
+            onPressed: () => unawaited(
+              launchUrl(
+                site.replace(path: '/${l10n.localeName == 'ru' ? 'ru' : 'en'}/account-deletion'),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _confirmation(SecurityOverview security) {
+    final l10n = context.l10n;
+    final t = context.tokens;
+    final hasPassword = security.hasPassword;
+    final linked = {for (final account in security.linkedAccounts) account.provider};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasPassword)
+          AppInput(
+            label: l10n.authPassword,
+            controller: _password,
+            type: AppInputType.password,
+            error: _code.isNeeded ? null : _error,
+            enabled: !_isBusy,
+          ),
         if (_code.isNeeded) ...[
           const SizedBox(height: AppSpacing.s3),
           SecondFactorInput(
@@ -462,13 +557,29 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           onChanged: _isBusy ? null : (value) => setState(() => _isUnderstood = value),
         ),
         const SizedBox(height: AppSpacing.s5),
-        AppButton(
-          label: l10n.deleteConfirm,
-          variant: AppButtonVariant.danger,
-          fullWidth: true,
-          loading: _isBusy,
-          onPressed: _isUnderstood && !_isBusy ? () => unawaited(_delete()) : null,
-        ),
+        if (hasPassword)
+          AppButton(
+            label: l10n.deleteConfirm,
+            variant: AppButtonVariant.danger,
+            fullWidth: true,
+            loading: _isBusy,
+            onPressed: _isUnderstood && !_isBusy ? () => unawaited(_delete()) : null,
+          )
+        else ...[
+          Text(l10n.deleteReauthProvider, style: context.text.bodyMd.copyWith(color: t.textSecondary)),
+          const SizedBox(height: AppSpacing.s3),
+          if (!_code.isNeeded && _error != null) ...[
+            AppBanner(variant: AppBannerVariant.danger, body: _error!),
+            const SizedBox(height: AppSpacing.s3),
+          ],
+          OAuthButtons(
+            enabled: _isUnderstood && !_isBusy,
+            only: linked,
+            showDivider: false,
+            onCredential: _deleteWith,
+            onError: (text) => setState(() => _error = text),
+          ),
+        ],
       ],
     );
   }

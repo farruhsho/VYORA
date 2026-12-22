@@ -15,8 +15,20 @@ fun properties(file: String) = Properties().apply {
 /** Generated from packages/contracts by tool/generate.mjs. */
 val brandName: String = properties("brand.properties").getProperty("name")
 
-/** The upload key: storeFile, storePassword, keyAlias, keyPassword. Never in git. */
+/**
+ * The upload key: storeFile, storePassword, keyAlias, keyPassword. Never in git (android/.gitignore). The founder makes it
+ * once with tools/create-upload-key.ps1; key.properties.example lists the fields.
+ */
 val uploadKey = properties("key.properties")
+val hasUploadKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all {
+    !uploadKey.getProperty(it).isNullOrBlank()
+}
+
+/**
+ * Google Play: since 31 Aug 2026 new apps and updates must target Android 16 (API 36). Never below that, whatever the
+ * Flutter default is. Raise it when Google announces the next level (about every August).
+ */
+val playTargetSdk = 36
 
 /**
  * Host whose https links open the app. Without one it is a name that can never exist, so no link is claimed.
@@ -28,7 +40,7 @@ val appLinkHost: String = providers.gradleProperty("APP_LINK_HOST")
 
 android {
     namespace = "com.dastovia.app"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(flutter.compileSdkVersion, playTargetSdk)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -43,14 +55,15 @@ android {
     defaultConfig {
         applicationId = "com.dastovia.app"
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = maxOf(flutter.targetSdkVersion, playTargetSdk)
+        // From pubspec.yaml "version: <name>+<code>". The code must grow with every upload and can never go back.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["appLinkHost"] = appLinkHost
     }
 
     signingConfigs {
-        if (!uploadKey.isEmpty) {
+        if (hasUploadKey) {
             create("upload") {
                 storeFile = rootProject.file(uploadKey.getProperty("storeFile"))
                 storePassword = uploadKey.getProperty("storePassword")
@@ -71,8 +84,35 @@ android {
         create("prod") {
             dimension = "environment"
             manifestPlaceholders["appLabel"] = brandName
-            // Without the upload key a production release stays unsigned: it cannot be installed or published by mistake.
-            signingConfig = signingConfigs.findByName("upload")
+            // Without the upload key the build is signed with this computer's debug key, only to check that it builds. It is
+            // then marked debuggable, which Google Play always refuses, and its version says so; the build warns (below).
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
+            if (!hasUploadKey) versionNameSuffix = "-not-for-upload"
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            // R8: shrink, optimise and obfuscate the Kotlin and Java side. The plugins bring their own keep rules; the few
+            // the app needs on top are in proguard-rules.pro.
+            // A bundle without the upload key must never reach Play by mistake: Play refuses debuggable bundles.
+            isDebuggable = !hasUploadKey
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+}
+
+if (!hasUploadKey) {
+    gradle.taskGraph.whenReady {
+        if (allTasks.any { it.name.contains("ProdRelease") }) {
+            val line = "=".repeat(78)
+            logger.warn(
+                "\n$line\nNOT SIGNED FOR UPLOAD: android/key.properties is missing, so this production release is signed\n" +
+                    "with this computer's DEBUG key, marked debuggable and versioned '-not-for-upload'. Google Play\n" +
+                    "refuses it. Make the upload key with tools/create-upload-key.ps1, then build again.\n$line",
+            )
         }
     }
 }

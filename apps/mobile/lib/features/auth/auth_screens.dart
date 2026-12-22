@@ -18,6 +18,7 @@ import '../../ui/app_icons.dart';
 import '../../ui/app_navigation.dart';
 import '../../ui/app_options.dart';
 import '../common/page_states.dart';
+import 'oauth_buttons.dart';
 import 'sign_in_flow.dart';
 
 class _AuthPage extends StatelessWidget {
@@ -121,9 +122,9 @@ mixin _SignInSteps<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         case SignInResultAuthenticated(:final session):
           final target = await finishSignIn(ref, session, next: next);
           if (mounted) context.go(target);
-        case SignInResultMfaRequired() || SignInResultDeviceLimit():
+        case SignInResultMfaRequired() || SignInResultDeviceLimit() || SignInResultProfileRequired():
           setState(() => pending = result);
-        case SignInResultProfileRequired() || SignInResultUnknown():
+        case SignInResultUnknown():
           setState(() => error = context.l10n.errServer);
       }
     } on ApiException catch (e) {
@@ -133,7 +134,16 @@ mixin _SignInSteps<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     }
   }
 
-  /// MFA step and device limit, or null while the password step is shown.
+  /// Signs in with the ID token of Google or Apple; the server checks it and may ask for the profile of a new account.
+  void signInWith(OAuthProviderParam provider, OAuthCredential credential) {
+    final auth = ref.read(apiProvider).auth;
+    unawaited(run(() => auth.oauthSignIn(provider: provider, body: credential)));
+  }
+
+  /// A text from the provider buttons (failed or not set up).
+  void showError(String text) => setState(() => error = text);
+
+  /// MFA step, device limit and the profile of a new account from Google or Apple, or null while the first step is shown.
   Widget? pendingStep(BuildContext context) {
     final l10n = context.l10n;
     final auth = ref.read(apiProvider).auth;
@@ -166,6 +176,13 @@ mixin _SignInSteps<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                 ),
               ),
             ),
+          SignInResultProfileRequired(:final ticket, :final suggestedDisplayName) => _OAuthProfileStep(
+            ticket: ticket,
+            suggestedName: suggestedDisplayName,
+            isBusy: isBusy,
+            error: error,
+            onSubmit: (body) => unawaited(run(() => auth.completeOAuth(body: body))),
+          ),
           _ => null,
         } ??
         (pending == null ? null : Text(l10n.errServer));
@@ -224,6 +241,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with _SignInSteps<Log
       children: step != null
           ? [step]
           : [
+              OAuthButtons(
+                enabled: !isBusy,
+                onCredential: signInWith,
+                onError: showError,
+                gapBelow: AppSpacing.s4,
+              ),
               AppInput(
                 label: l10n.authEmail,
                 controller: _email,
@@ -397,11 +420,140 @@ class _DeviceLimitStepState extends State<_DeviceLimitStep> {
   }
 }
 
-final _authConfigProvider = FutureProvider.autoDispose<AuthConfig>(
-  (ref) => ref.watch(apiProvider).auth.config(),
-);
-
 enum _RegisterStep { account, birth, consent }
+
+String _legalName(BuildContext context, LegalDocType type) {
+  final l10n = context.l10n;
+  return switch (type) {
+    LegalDocType.terms => l10n.legalTerms,
+    LegalDocType.privacy => l10n.legalPrivacy,
+    LegalDocType.communityGuidelines => l10n.legalGuidelines,
+    _ => l10n.legalOther,
+  };
+}
+
+String? _legalPath(LegalDocType type) => switch (type) {
+  LegalDocType.terms => '/legal/terms',
+  LegalDocType.privacy => '/legal/privacy',
+  LegalDocType.communityGuidelines => '/legal/guidelines',
+  _ => null,
+};
+
+/// The first sign-in with Google or Apple makes a new account: the same age gate and documents as the e-mail registration
+/// (BR-1406), then `POST /auth/oauth-registration` with the ticket of the server.
+class _OAuthProfileStep extends ConsumerStatefulWidget {
+  const _OAuthProfileStep({
+    required this.ticket,
+    required this.suggestedName,
+    required this.isBusy,
+    required this.error,
+    required this.onSubmit,
+  });
+
+  final String ticket;
+  final String? suggestedName;
+  final bool isBusy;
+  final String? error;
+  final ValueChanged<CompleteOAuthRequest> onSubmit;
+
+  @override
+  ConsumerState<_OAuthProfileStep> createState() => _OAuthProfileStepState();
+}
+
+class _OAuthProfileStepState extends ConsumerState<_OAuthProfileStep> {
+  late final _name = TextEditingController(text: widget.suggestedName ?? '');
+  int? _month;
+  int? _year;
+  final Set<LegalDocType> _accepted = {};
+  bool _marketing = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final t = context.tokens;
+    return AsyncBody(
+      value: ref.watch(authConfigProvider),
+      onRetry: () => retryPage(ref, () => ref.invalidate(authConfigProvider)),
+      data: (context, config) {
+        final month = _month;
+        final year = _year;
+        final ready =
+            month != null &&
+            year != null &&
+            config.requiredDocuments.every((document) => _accepted.contains(document.docType));
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.s4,
+          children: [
+            Text(l10n.authBirthTitle, style: context.text.headlineMd.copyWith(color: t.textPrimary)),
+            Text(l10n.authBirthBody, style: context.text.bodyMd.copyWith(color: t.textSecondary)),
+            AppInput(label: l10n.oauthDisplayName, controller: _name, enabled: !widget.isBusy),
+            AppBirthDateFields(
+              month: _month,
+              year: _year,
+              onChanged: (month, year) => setState(() {
+                _month = month;
+                _year = year;
+              }),
+            ),
+            for (final document in config.requiredDocuments)
+              AppConsentCheckbox(
+                label: l10n.authAccept(_legalName(context, document.docType)),
+                value: _accepted.contains(document.docType),
+                onChanged: widget.isBusy
+                    ? null
+                    : (on) => setState(
+                        () => on ? _accepted.add(document.docType) : _accepted.remove(document.docType),
+                      ),
+                links: [
+                  if (_legalPath(document.docType) case final path?)
+                    (_legalName(context, document.docType), () => context.push(path)),
+                ],
+              ),
+            AppToggle.checkbox(
+              label: l10n.authMarketing,
+              value: _marketing,
+              onChanged: widget.isBusy ? null : (on) => setState(() => _marketing = on),
+            ),
+            if (widget.error case final error?) AppBanner(variant: AppBannerVariant.danger, body: error),
+            AppButton.primary(
+              label: l10n.accountCreate,
+              size: AppButtonSize.lg,
+              fullWidth: true,
+              loading: widget.isBusy,
+              onPressed: widget.isBusy || !ready
+                  ? null
+                  : () {
+                      final name = _name.text.trim();
+                      widget.onSubmit(
+                        CompleteOAuthRequest(
+                          ticket: widget.ticket,
+                          displayName: name.isEmpty
+                              ? null
+                              : (name.length > 50 ? name.substring(0, 50) : name),
+                          birthMonth: '$year-${'$month'.padLeft(2, '0')}',
+                          acceptedDocuments: [
+                            for (final document in config.requiredDocuments)
+                              if (_accepted.contains(document.docType)) document,
+                          ],
+                          marketingEmailOptIn: _marketing,
+                          uiLocale: l10n.localeName,
+                        ),
+                      );
+                    },
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
 
 /// V26 in three steps: email and password, month and year of birth (the server decides on the age, BR-1401), then the
 /// documents to accept and an unticked marketing choice.
@@ -414,7 +566,7 @@ class RegisterScreen extends ConsumerStatefulWidget {
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterScreenState extends ConsumerState<RegisterScreen> {
+class _RegisterScreenState extends ConsumerState<RegisterScreen> with _SignInSteps<RegisterScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   _RegisterStep _step = _RegisterStep.account;
@@ -429,6 +581,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   String? _passwordError;
 
   String get _next => safeNext(widget.from);
+
+  @override
+  String get next => _next;
 
   @override
   void dispose() {
@@ -492,29 +647,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
   }
 
-  String _documentName(LegalDocType type) {
-    final l10n = context.l10n;
-    return switch (type) {
-      LegalDocType.terms => l10n.legalTerms,
-      LegalDocType.privacy => l10n.legalPrivacy,
-      LegalDocType.communityGuidelines => l10n.legalGuidelines,
-      _ => l10n.legalOther,
-    };
-  }
+  String _documentName(LegalDocType type) => _legalName(context, type);
 
-  String? _documentPath(LegalDocType type) => switch (type) {
-    LegalDocType.terms => '/legal/terms',
-    LegalDocType.privacy => '/legal/privacy',
-    LegalDocType.communityGuidelines => '/legal/guidelines',
-    _ => null,
-  };
+  String? _documentPath(LegalDocType type) => _legalPath(type);
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final t = context.tokens;
-    final config = ref.watch(_authConfigProvider);
+    final config = ref.watch(authConfigProvider);
     final steps = _RegisterStep.values.length;
+    // Google or Apple answered: its next step (profile of the new account, second factor, device limit).
+    if (pendingStep(context) case final step?) {
+      return _AuthPage(title: l10n.accountCreate, children: [step]);
+    }
     return PopScope(
       canPop: _step == _RegisterStep.account || _isSent,
       onPopInvokedWithResult: (didPop, _) {
@@ -525,7 +671,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         children: [
           AsyncBody(
             value: config,
-            onRetry: () => retryPage(ref, () => ref.invalidate(_authConfigProvider)),
+            onRetry: () => retryPage(ref, () => ref.invalidate(authConfigProvider)),
             data: (context, config) {
               if (!config.registrationOpen) {
                 return AppEmptyState(
@@ -551,6 +697,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   ),
                   ...switch (_step) {
                     _RegisterStep.account => [
+                      OAuthButtons(enabled: !isBusy, onCredential: signInWith, onError: showError),
+                      if (error case final error?) AppBanner(variant: AppBannerVariant.danger, body: error),
                       AppInput(
                         label: l10n.authEmail,
                         controller: _email,

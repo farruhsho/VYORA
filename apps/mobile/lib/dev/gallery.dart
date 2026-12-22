@@ -655,7 +655,7 @@ class _LockedState extends State<_Locked> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    const ad = AppAdOffer(left: 14, limit: 15, hours: 48);
+    const ad = AppAdOffer(left: 9, limit: 10, hours: 48);
     final variants = <String, AppLockedEpisodePanel>{
       'coins': _panel(
         const AppLockedView(
@@ -759,7 +759,7 @@ class _Rewards extends StatelessWidget {
         coins: 5,
         state: AppTaskState.claimed,
       ),
-      AppAdRewardButton(label: l10n.unlockWatchAd, note: l10n.unlockAdLeft('14', '15'), onPressed: _nothing),
+      AppAdRewardButton(label: l10n.unlockWatchAd, note: l10n.unlockAdLeft('9', '10'), onPressed: _nothing),
       AppAdRewardButton(
         label: l10n.unlockWatchAd,
         blockedReason: l10n.adBlockedMinutes(12),
