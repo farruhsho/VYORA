@@ -1,8 +1,18 @@
 # DASTOVIA — Project status
 
-_Last updated: 2026-12-19 evening (wave 2 integrated, deployment prepared)._
+_Last updated: 2026-12-22 (viewer, admin and store work of 20 to 22 December; draft PR of `feature/player-reels-ads`)._
 
-## Current milestone
+## Now (2026-12-22)
+
+Branch `feature/player-reels-ads` (from `origin/main` plus the fixes of PR #2), not merged; `main` changes only when the founder says so.
+
+- **Viewer:** player in the manner of Reels (hidden controls, gestures, 2x hold, «⋯» menu, quality and downloads for VIP), genres and the weekly top, watching and ad unlocks without an account, 10 ad unlocks a day (D-036), search with typing errors, profile, loading screen, sign-up on one screen, clip links `/s/…` with source tracking.
+- **Admin:** owner money panel, finance, users and guests, roles, moderation, support, refunds, security centre, languages, legal texts, reports, funnel.
+- **Stores:** listing pack and the founder's steps in `docs/store/`. **Launch:** [docs/LAUNCH_PLAN_RU.md](docs/LAUNCH_PLAN_RU.md).
+- **Film:** «Шестая башня» is written (40 episodes, branch `content/new-series-40`, PR #6), nothing is filmed. Video is made with Wan 2.2 14B only (D-038); memory of the laptop is the blocker (K-027).
+- **Waits for the founder:** FreedomPay contract, lawyer, domain and server, guest ads in production (D-035), first button after the sign-up (K-028).
+
+## Current milestone (text of 2026-12-19)
 
 **Wave 1, the viewer journey (P1), is integrated.** In real Chrome against the built API and a seeded database a stranger finds a photoreal demo title, watches it from the protected HLS stream, sees why a locked episode is locked, registers, keeps what he watched and continues on a second device. Short version: [docs/PROGRESS.md](docs/PROGRESS.md); every check: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md); screens: `docs/progress/wave-1/`. Next: the leftovers of the integrator, then wave 2 (money). The plan is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 

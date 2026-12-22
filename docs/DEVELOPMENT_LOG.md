@@ -100,3 +100,69 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **K-021 fixed:** `/ru/series/<latin slug>` answered 500 (Cyrillic slug unencoded in the Location header). **K-022 open:** search and the home screen disagree about titles in another original language.
 - **Payments on the stand:** FreedomPay, Finik and KICB have web routes for KG, all switched off and without credentials, so the store answers `NOT_IN_REGION`. Without an edge that sets a country header no country is known at all; for a test stand in Kyrgyzstan `DEV_COUNTRY_CODE=KG` makes the region rules apply.
 - **Files:** `apps/web/src/lib/seo/catalogPage.ts`, `apps/web/src/lib/seo/seo.test.ts`, `apps/web/src/app/[locale]/(viewer)/series/[slug]/episodes/page.tsx`, `docs/KNOWN_ISSUES.md`, `docs/DEVELOPMENT_LOG.md`.
+
+## 2026-12-20: watching without an account, rewarded ads for guests behind an owner switch (D-035)
+
+- Founder: «чтобы можно было смотреть без регистрации». Guests already browse, play free episodes, like, keep «Мой список» and progress on the server (guest session), and these move into the account at the merge (BR-752).
+- New: a guest may open a locked episode or film with one verified rewarded ad, only while `guest.rewarded_unlocks_enabled` is on (default off, BR-757). Table `guest_ad_unlocks` (migration `0011_guest_ad_unlocks`), service `ads/guest-rewarded-unlocks.service.ts`; the four rewarded-ad routes take guests; the offer of the locked sheet has a real quota for such a guest; grants read live guest unlocks, and an account reads those of its merged guest session; the AdMob callback routes a guest session id to the guest service; the device cap counts accounts and guests together.
+- Web: the locked sheet shows «Посмотреть рекламу и открыть серию» first for such a guest, then the optional account, and «Для покупок нужен аккаунт» when coins or plans are offered.
+- Stand: the switch was turned on through SettingsService (audited, reason TEST). Production keeps it off until the founder decides (D-035).
+- Tests: backend `guest-rewarded-unlocks.spec.ts` 6/6, related ads/access specs 50/50, rewarded-unlocks spec green; web `media.test.tsx` and `features/access` 45/45. `users.spec.ts` data export (zip parsing) fails independently of this change.
+
+## 2026-12-21: store listing pack (track LISTING, D-037)
+
+- `docs/store/`: README.md (every field and file, ru then en), GOOGLE_PLAY.md, APP_STORE.md, STORE_RELEASE_CHECKLIST.md (owner steps: accounts, D-U-N-S, agreements, where each key goes). Graphics in `docs/store/assets/` made by `docs/store/tools/*.mjs` from the stand as a guest on phone viewports: Play icon 512, feature graphic 1024x500 ru/en from real frames of «РАНГ: ПЕПЕЛ», 7 phone shots 1080x1920 per language, Apple icon 1024 without alpha, 7 shots per language at 1206x2622, 1320x2868 and 1284x2778, captions in Playfair Display and Inter.
+- Listing texts now hold whatever the guest-unlock switch says (D-035); App Store keywords no longer repeat words of the name and subtitle; file names in the docs match the JPG assets; the required Apple screenshot class is the 6.3" "Dynamic Island, medium" set.
+- Web: new public support page `/[locale]/support` (ru, en; `src/features/legal/support.ts`), the App Store support URL; added to the sitemap and the robots allow list. Contact address from `PUBLIC_SUPPORT_EMAIL`, an honest note while it is unset. ESLint clean, `tsc` clean for these files, 200 on ru and en.
+- Legal: privacy and terms still show the development placeholder; the drafts are seeded unpublished for the lawyer (R-019). Risks R-020 (12 testers for 14 days on a personal Play account) and R-021 (screenshots from the web show coin wording; retake 06 from the native build).
+- **Review fixes (same day):** the descriptions no longer promise playback speed or a quality picker (the app has neither; autoplay of the next episode stays); the App Review note and D-037 now say Google and Apple sign-in appear once the owner enables them, Google on iOS only together with Apple (4.8); App Privacy marks the install ID and country as linked to the user (`DeviceAccountLink`, `countryCode`); upload both `ios-6.9` and `ios-6.3` screenshot sets, since Apple's pages read two ways; R-021 covers the Play screenshots too (retake both stores' sets from the native builds); Russian subtitle «Мини-сериалы, созданные ИИ» (the suggested «снятые с помощью ИИ» is 33 characters, over the 30 limit).
+
+## 2026-12-22: a picture for every episode, taken from its video (BR-114)
+
+- **Why:** no episode of the local stand had a picture, so the grid of a series, the list in the player and the end cards showed grey tiles with a number.
+- **Media worker:** the `THUMBNAILS` job (pipeline version 2) also takes one frame when the episode has no picture. `ffmpeg/frame-choice.ts` measures several frames for brightness, contrast, sharpness, skin tones and movement, and refuses black frames and title cards. `render/episode-pictures.service.ts` stores the frame as a normal asset with the rights of the video. It never replaces a picture that a person chose, follows the cut when an earlier one comes back, and goes with the video at a takedown. No migration.
+- **Closed episodes:** the frame comes from the first third of the episode only, behind the first seconds, for free and closed episodes alike. The rules said nothing about these pictures before; BR-114 is new and waits for the founder's word.
+- **Command:** `node apps/backend/dist/cli/content/pictures.js [--series <slug>] [--dry-run]` for episodes from before this step. On the local stand it made 39 of 39 pictures; a second run changed nothing.
+- **Checks:** 21 new tests; the existing tests of media, rights, catalogue, import and publication pass. Seen on a phone viewport: grid, closed tiles, locked sheet, list in the player, card of the next episode.
+
+## 2026-12-22: sign-up on one screen
+
+- **Form:** `features/auth/RegisterForm.tsx` has one screen instead of three steps: email, password, month and year of birth, the two required documents, the optional news. The optional name is gone (the profile has it). The age gate, one box per document and the unticked news choice are unchanged (BR-1401, BR-1410, J-04).
+- **After it:** the page goes straight back to `next`, for example the closed episode with its sheet open. The "account ready" page with a Continue button is gone; the question about the progress of this device (BR-750) still comes first when there is something to keep. The server already merges progress, history, list, likes and the live ad unlocks of the guest.
+- **Phone:** the month is the list of the phone, the year is typed on digits, both can be filled in by the browser. Enter goes to the next field while something is missing. Text of a field is 16 px on phones, so an iPhone no longer zooms the page. An error of the server stands above the button and is scrolled into view.
+- **Also:** new terms published while the form is open are asked for again instead of a dead end; a failed background refresh of the configuration no longer throws the filled form away. `SignUpTerms.tsx` is shared with the first sign-in with Google or Apple.
+- **Closed episode, guest:** order ad, account, sign in. «Для покупок нужен аккаунт» now stands under the account button, before the price, so the price does not read like the price of the account.
+- **Checks:** web unit tests of these parts, the server tests of the guest merge and of guest ad unlocks, and a walk on a phone viewport with a stubbed sign-up answer (no account was created on the stand). `e2e/account.spec.ts` and `e2e/monetization.spec.ts` follow the new form but were not run: they need a test API of their own.
+
+## 2026-12-22: review fixes for the funnel, the sign-up and the episode pictures
+
+- **Consent belongs to a version:** a tick for the Terms or the Privacy Policy now remembers the version that was on the page (`features/legal/DocumentConsents.tsx`). When a newer one arrives while the form is open, that box empties at once and the form says why. The same holds for the first sign-in with Google or Apple, which was a dead end before, and for the page that asks existing accounts for new terms.
+- **Funnel, one person once:** a guest and the account that is used in the same browser are one person, known from `device_account_links`, also without a merge and without consent to statistics. An old account in a new browser is nobody new. The link that led here is still tied to a person only with consent; without it the source is «Неизвестно». On the local stand the new people of the last 7 days went from 501 to 438.
+- **Visits without consent** are visits, not more people, and the page says so now. A visit whose person allows statistics later is no longer counted twice: the web sends a random `visitId` (memory of the page only), and the append-only table gets a copy that names the person (`linkedCopyId`).
+- **Not an audience:** robots are recognised where consent is required too, visits of the team without consent are not stored, visits from the browser of a tester are marked as test. Phones of the make CUBOT are no robots.
+- **New part «по подписке»** of «Открыли закрытую серию»: views of closed episodes with a plan.
+- **Pictures (BR-114):** when another video takes the place of the current one, the picture taken from the old one goes at that moment, also when the new video gives no good frame or FFmpeg fails. The command clears such a picture as well.
+- **Checks:** new tests for every point (sign-up, funnel over real HTTP, pictures), the related suites one file at a time, `tsc` of web and backend, `nest build`, the funnel over the real data of the stand read-only, and the change of terms in a browser with stubbed answers. The API of the stand needs a restart: until then it refuses landings with a `visitId`, so the sources of new visits are not recorded there.
+
+## 2026-12-22: the way of a new viewer walked on the stand
+
+- **Walked (Edge as a Pixel 7, raw touches, sound refused before the first tap):** clip link, episode 1 to its end, closed episode 2, test ad, episode 2, closed episode 3, real sign-up, merge question, back to episode 3, second test ad. 13 taps, about 2 minutes, of which 76 s are film and 25 s ads. The five accounts `qa-walk-*@dastovia.test` were marked as test accounts with `AccountsService.markAsTest`.
+- **Fixed:** the sheet of the next closed episode is loaded ahead and kept the count from before the ad ("10 of 10" next to a toast that says 9). `UnlockProvider` now asks again for the other access answers after every unlock; new test in `features/access/test-ad.test.tsx`.
+- **Open, for the founder:** for an account with 0 coins BR-204 puts "Buy coins" first, and on the stand that page says payment is not connected. The daily count of ads starts again at 10 after the sign-up (D-035 counts per account), while D-036 says 10 per person.
+- **New API build:** a copy of `dist` on another port took the same walk without an error and stored the landing (204). The running API still refuses `visitId` (400) until it is restarted.
+
+## 2026-12-22: the second admin wave is wired; the stand follows the network address; video moves to 14B
+
+- **Wiring (orchestrator):** `FinanceModule`, `ModerationModule` and `RefundRequestsModule` in `app.module.ts`; menu entry «Воронка» (`/admin/funnel`); the viewer's `/support` page is linked. Migration `0014_people_directory_indexes`, `jobs:ensure` and `db:seed` ran on the stand and the API was restarted.
+- **Walked** as the test admin on a desktop and a Pixel 7 viewport: expenses, reconciliation, tax rates, users, moderation, support, copyright, refund requests and security answer without an API error. Revenue and the funnel are for the owner only and correctly refuse this account; nobody has opened them as the owner yet.
+- **Stand (local files, not in git):** `.dev/stand.mjs` runs the API and the web server and moves both to a new home address when the router gives one.
+- **Launch:** `docs/LAUNCH_PLAN_RU.md`, plan with checked prices. TikTok is blocked in Kyrgyzstan, so the first clips go to Instagram Reels and YouTube Shorts.
+- **Video:** D-038. First complete 14B clip on this laptop; quality and memory are open (K-027). `production/` still describes the 5B recipe; it changes once a 14B recipe is chosen.
+
+## 2026-12-22 (midday): owner's way into the admin area, calm player, new cast
+
+- **Admin sign-in:** staff without a second factor used to be told to sign out and in again, which led back to the same page without end. Now the codes are set up right there (`SecondFactorNeeded`, `Enrolment`) and the page opens. On a phone the setup opens the app with codes by a link instead of a QR code, and "copy" also works on plain http (`lib/clipboard.ts`). Walked on a Pixel 7 screen with a test staff account.
+- **Player:** one shared "bars wanted" state for the whole strip (`VerticalVideoPlayer`): after they hide, the next episodes start without them, until a tap (D-040).
+- **Account optional:** `LockedEpisodeSheet`, guest card of `Profile` (D-040).
+- **Casting v2** in the lab, `episodes/rang-pepel/cast_v2` (D-039): 22 portraits, two looks per hero, FLUX.2 klein. `gpu.py` holds the lock and guards memory and disk. With `--fast-disk --reserve-vram 6 --disable-all-custom-nodes` ComfyUI needs about 5.5 GB of commit instead of 13, but the disk dips by about 8 GB while it runs.
+- Tests: backend 97 suites, 1095 tests; web 80 files, 691 tests; tsc and eslint clean.

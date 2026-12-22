@@ -34,3 +34,8 @@ test-results/
 # python
 __pycache__/
 *.pyc
+
+# Store and cloud signing secrets: never commit
+*.p8
+*.p12
+*service-account*.json

@@ -1,8 +1,21 @@
 # DASTOVIA — Next steps (exact, in order)
 
-_Last updated: 2026-12-19 (wave 2 integration, cloud session)._
+_Last updated: 2026-12-22._
 
-**Video generation is paused by the founder (2026-12-18 about 21:00): platform work only.** No shoot, dub, reference or benchmark job until he says so (PROJECT_STATUS, In flight).
+## Next, in this order (2026-12-22)
+
+0. **New cast of «РАНГ: ПЕПЕЛ» (D-039):** choose from `cast_v2/sheet1.jpg` in the lab, make the reference set of each hero (front, three-quarter, profile, full length, emotions), new keys for the 26 clips of episode 1, then the clips on 14B, voices RU and EN, lip sync, sound, cut. Needs memory and about 12 GB of free disk.
+1. **14B recipe:** finish `wan14b_v2/render_v2.py` in the lab when about 11 GB of commit are free (K-027), compare it with the first 14B clip and the old take, choose resolution, prompt style and LoRA strength.
+2. **Rewrite the shoot of «Шестая башня» for 14B:** `episodes/the-sixth-tower/PLAN.md` in the lab and the shoot workflow still assign every shot to the deleted 5B model. Then cast portraits for the founder's approval, then episode 1.
+3. **Covers** of the series on the stand: art direction is done; images for «РАНГ: ПЕПЕЛ» and «Ночной экзамен» exist and wait for a redo; the GPU is shared with the shoot.
+4. **Owner checks:** open `/admin/finance/revenue` and `/admin/funnel` as the owner; turn on the second factor of the owner account.
+5. **Before the first clip is posted:** domain, server, real legal texts, FreedomPay (docs/LAUNCH_PLAN_RU.md).
+6. Merge W2-6 (rewarded ads through `google_mobile_ads`) from `wave2-extras`.
+
+## Older list (2026-12-19)
+
+
+~~Video generation is paused (2026-12-18)~~: the founder ordered a new series on 2026-12-20 and the 14B shoot on 2026-12-22 (D-038).
 
 1. ~~Free the dev database port~~: done 2026-12-18 05:20, PostgreSQL runs on 54329 again.
 2. **Wave 2 is integrated** (2026-12-19, PR #1 merged into `main`). The change requests of the package reports (`wave2-assets/reports/` on branch `wave2-assets-from-pc`) are applied, except: W2-3.2 (columns for the upgrade credit instead of the JSON in `verification_facts`), W2-5.3 (store SKUs, backlog U-01), W2-6.6 (`google_mobile_ads`, waits for the founder), W1-X.9 (optional mail template `rights.licence-ending`). Still to do:

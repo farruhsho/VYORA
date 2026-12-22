@@ -203,8 +203,9 @@ dc up -d
 
 ## Not ready on this staging
 
-- **Payments**: FreedomPay, Stripe, Google Play and Apple adapters exist but have no credentials: "awaiting
-  configuration", sandbox only outside production. No real money moves.
+- **Payments**: only the Freedom Pay adapter exists, and it has no merchant ID or secret key: "awaiting
+  configuration", test mode only outside production. Finik, KICB, Stripe, Google Play and Apple have database rows
+  but no code (U-01); the admin page marks them "Not built in this version". No real money moves.
 - **Ads**: no AdMob units and no verified callbacks configured, so no rewarded unlocks are credited.
 - **Cloudflare R2 / Stream**: not configured; media is on the local `storage` volume of one server.
 - **Mail provider**: no SMTP; `dev-outbox` keeps mails in the database. Registration of testers cannot confirm e-mail
