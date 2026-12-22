@@ -478,6 +478,15 @@ One model, two sellers. The person picks the seller by picking the row in the mo
 
 - **Connection test:** asks for a task that does not exist. A wrong key is told from a right one, and nothing is generated.
 - **Limits:** `PUT /admin/ai/budgets` (`ai.setBudget`, owner with a fresh sign-in, reason, version). Both start at 0.
+- **Screens** (web, 2026-12-23):
+  - **Keys:** `/admin/settings?tab=integrations`, section «Платное видео: HappyWan» (`features/integrations/VideoSellers.tsx`), fal.ai first. Short lines on each card say where each value is, with links to the official pages. The region starts at Singapore. A key is never shown again, only its mask. Over plain http on any address but this computer a warning asks to enter the key at `http://localhost:3000/admin`.
+  - **Limits:** `/admin/ai/settings` (`features/spend-limits/`): per day and per month, spent, on hold, left. Both start at 0, and the page says that nothing paid starts before both are set.
+  - **Composer:** a paid row is marked «Платно» with its seller and today's prices. Choosing one replaces the local controls: seconds 2 to 45, 480p/720p/1080p with the price of a second, sound, and either frames or numbered pictures ("Image 1"). It starts with 5 seconds, 480p, one take. The button names the price («Создать, 0,125 $»); a dialog shows seller, seconds, quality, tax and total, and only its button spends.
+  - **Never chosen for the person:** a paid row is no default, and a stored shot gets its seconds and quality back but not the paid model.
+  - **States:** no key, limit 0, limit too small, no price, refused key, refused picture. Each has a link to the screen that solves it (in a new tab, so the text stays) or the button «Изменить и снять снова». A lost answer has no repeat button.
+  - **Prompt:** the seller documents English and Chinese only. The field says so and warns about Russian text without stopping it.
+  - **Phone:** the generator works on a narrow screen with three tabs («Съёмка», «Просмотр», «Дубли»). On a tablet the takes stand under the viewer.
+  - **Our own answer lost** (the browser does not hear from our server): the start is asked once more with the same token and idempotency key, so it cannot buy twice. After that the page says to look at the takes first.
 - **Sources, read on 2026-12-23:** https://fal.ai/models/alibaba/happy-wan/image-to-video, …/reference-to-video, …/text-to-video; https://fal.ai/docs/documentation/model-apis/inference/queue, …/errors, …/fal-cdn; https://www.alibabacloud.com/help/en/model-studio/happywan-video-generation-api-reference, https://www.alibabacloud.com/help/en/model-studio/model-pricing, https://www.alibabacloud.com/help/en/model-studio/error-code; VAT: https://www.alibabacloud.com/en/notice/notice_of_tax_rule_changes_in_kyrgyzstan_814.
 
 ## 10. MVP scope (this build)
@@ -495,7 +504,7 @@ One model, two sellers. The person picks the seller by picking the row in the mo
 |---|---|
 | P2 | rateResult persistence, SSE progress, shot reorder, «Прикрепить к шоту», upload clip as take, end frame for models that support it, «Последний кадр → следующий шот», @-mentions + the Character Library (W4-3), «Снять все шоты без дублей» (generateEpisodeShots) + «Ночная пачка», queue pause, preset preview loops, automatic critics, mobile «Проверка дублей», key management |
 | P3 | lab-runner shim (TTS, LatentSync, finish_1080), timeline and cut, render, G5 QC, publication flow from the board |
-| P4 | paid providers, only after a founder grant + key + server budget. HappyWan has its grant and its server part (D-045, 9.10) |
+| P4 | paid providers, only after a founder grant + key + server budget. HappyWan has its grant, its server part and its screens (D-045, 9.10) |
 
 ## 11. Tests (definition of done)
 
@@ -550,6 +559,7 @@ One model, two sellers. The person picks the seller by picking the row in the mo
 - two-step generate sends the token and a new idempotency key, with no dialog at $0;
 - TakeCard covers all statuses, and UNKNOWN_NEEDS_RECONCILE has no retry;
 - selectTake shows the G4 confirm;
+- HappyWan (D-045, 9.10): `cloud.test`, `Composer.cloud.test`, `CloudTakes.test`, `spend.test`, `integrations/sellers.test`, `integrations/unencrypted.test`, `spend-limits/SpendLimits.test`;
 - ShotCard status mapping;
 - the board's empty and G1 banners;
 - ModelCatalog badges;
