@@ -103,10 +103,16 @@ void main() {
         expect(
           offeredProviders(notRevoked, google, isIos: true),
           isEmpty,
-          reason: 'App Review 5.1.1(v): no new Apple sign-in while the server cannot revoke the Apple token at deletion',
+          reason:
+              'App Review 5.1.1(v): no new Apple sign-in while the server cannot revoke the Apple token at deletion',
         );
         expect(
-          offeredProviders(notRevoked, google, isIos: true, pairAppleWithGoogle: false).map((p) => p.provider),
+          offeredProviders(
+            notRevoked,
+            google,
+            isIos: true,
+            pairAppleWithGoogle: false,
+          ).map((p) => p.provider),
           [OAuthProviderParam.apple, OAuthProviderParam.google],
           reason: 'confirming an existing Apple account before its deletion still works',
         );
@@ -273,39 +279,44 @@ void main() {
       await app.stop();
     });
 
-    testWidgets('while the account cannot be read: no password guess, a retry, and the website stays reachable', (
-      tester,
-    ) async {
-      app = AppHarness(tester);
-      serve(hasPassword: false);
-      final security = app.answers.remove('GET /me/security');
-      app.answers['GET /me/security'] = 503;
-      await app.start(
-        size: const Size(390, 1400),
-        overrides: [
-          oauthClientProvider.overrideWithValue(FakeOAuthClient()),
-          environmentProvider.overrideWithValue(
-            Environment(
-              flavor: AppFlavor.dev,
-              apiBaseUrl: Uri.parse('http://localhost:4000'),
-              webBaseUrl: Uri.parse('https://dastovia.test'),
+    testWidgets(
+      'while the account cannot be read: no password guess, a retry, and the website stays reachable',
+      (tester) async {
+        app = AppHarness(tester);
+        serve(hasPassword: false);
+        final security = app.answers.remove('GET /me/security');
+        app.answers['GET /me/security'] = 503;
+        await app.start(
+          size: const Size(390, 1400),
+          overrides: [
+            oauthClientProvider.overrideWithValue(FakeOAuthClient()),
+            environmentProvider.overrideWithValue(
+              Environment(
+                flavor: AppFlavor.dev,
+                apiBaseUrl: Uri.parse('http://localhost:4000'),
+                webBaseUrl: Uri.parse('https://dastovia.test'),
+              ),
             ),
-          ),
-        ],
-      );
-      await app.go('/settings/delete-account');
-      expect(find.text('Password'), findsNothing, reason: 'an account without a password could not fill it in');
-      expect(find.text('Delete my account'), findsNothing);
-      expect(find.text('Delete on the website instead'), findsOneWidget);
-      expect(find.text('Try again'), findsOneWidget);
+          ],
+        );
+        await app.go('/settings/delete-account');
+        expect(
+          find.text('Password'),
+          findsNothing,
+          reason: 'an account without a password could not fill it in',
+        );
+        expect(find.text('Delete my account'), findsNothing);
+        expect(find.text('Delete on the website instead'), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
 
-      app.answers['GET /me/security'] = security!;
-      await tester.tap(find.text('Try again'));
-      await app.settle();
-      expect(find.text('Continue with Google'), findsOneWidget);
-      expect(find.text('Delete on the website instead'), findsOneWidget);
-      await app.stop();
-    });
+        app.answers['GET /me/security'] = security!;
+        await tester.tap(find.text('Try again'));
+        await app.settle();
+        expect(find.text('Continue with Google'), findsOneWidget);
+        expect(find.text('Delete on the website instead'), findsOneWidget);
+        await app.stop();
+      },
+    );
 
     testWidgets('an account with a password keeps the password form', (tester) async {
       app = AppHarness(tester);
