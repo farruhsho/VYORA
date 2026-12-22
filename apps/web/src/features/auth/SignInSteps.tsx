@@ -15,6 +15,7 @@ import { apiFor } from '@/lib/api/client';
 import { describeError } from '@/lib/api/errors';
 import { AfterSignIn } from './AfterSignIn';
 import { isCode } from './fields';
+import { OAuthProfileStep } from './OAuthProfileStep';
 import { StepError, StepTitle } from './parts';
 
 const api = apiFor({ auth: authRoutes });
@@ -35,13 +36,15 @@ export function SignInSteps({
   next,
   summary,
   first,
+  nameHint = null,
 }: {
   next: string;
+  /** A name the provider sent outside of the token (Apple, first sign-in only). */
+  nameHint?: string | null;
   /** Says what happened and waits for a tap, instead of going on at once. */
   summary?: { title: string; body: string };
   first: (props: StepProps & { notice: string | undefined }) => ReactNode;
 }) {
-  const { t } = useI18n();
   const [step, setStep] = useState<Step | null>(null);
   const [notice, setNotice] = useState<string>();
   const [signedIn, setSignedIn] = useState(false);
@@ -64,11 +67,10 @@ export function SignInSteps({
         <CodeStep key={step.ticket} {...props} ticket={step.ticket} onRestart={restart} />
       ) : step?.status === 'DEVICE_LIMIT' ? (
         <DeviceStep {...props} step={step} onRestart={restart} />
+      ) : step?.status === 'PROFILE_REQUIRED' ? (
+        <OAuthProfileStep {...props} step={step} nameHint={nameHint} onRestart={restart} />
       ) : (
-        first({
-          ...props,
-          notice: step?.status === 'PROFILE_REQUIRED' ? t('auth.finishElsewhere') : notice,
-        })
+        first({ ...props, notice })
       )}
       {signedIn && <AfterSignIn next={next} />}
     </>

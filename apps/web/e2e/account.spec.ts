@@ -94,21 +94,13 @@ const openFeature = (key: string, enabled: boolean) =>
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { name });
 
-async function choose(page: Page, testId: string, option: string) {
-  await page.getByTestId(testId).click();
-  await page.getByRole('option', { name: option, exact: true }).click();
-}
-
-/** The form on one page (desktop) or in three steps (phone). */
+/** The whole form is one screen, on a phone too. After it the page goes on to `next` by itself. */
 async function register(page: Page, person: Person, { year = '1990', next = '/en/profile' } = {}) {
   await page.goto(`/en/register?next=${encodeURIComponent(next)}`);
-  const isPhone = page.viewportSize()!.width < 840;
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill(person.email);
   await page.getByLabel('Password', { exact: true }).fill(person.password);
-  if (isPhone) await button(page, 'Next').click();
-  await choose(page, 'app-birth-month', 'March');
-  await choose(page, 'app-birth-year', year);
-  if (isPhone) await button(page, 'Next').click();
+  await page.getByTestId('app-birth-month').selectOption({ label: 'March' });
+  await page.getByTestId('app-birth-year').fill(year);
   for (const box of await page.getByRole('checkbox', { name: /^I (accept|have read)/ }).all())
     await box.check();
   await button(page, 'Create account').click();
@@ -140,8 +132,6 @@ async function signOut(page: Page) {
 async function join(page: Page): Promise<Person> {
   const person = newPerson();
   await register(page, person);
-  await expect(heading(page, 'Your account is ready')).toBeVisible();
-  await button(page, 'Continue').click();
   await expect(page).toHaveURL(/\/en\/profile$/);
   return person;
 }
@@ -195,21 +185,19 @@ test.describe('from the first episode to a second device', () => {
     const card = firstEpisode(page);
     await expect(card).toBeVisible();
 
-    // A slow connection: the question arrives after the person already pressed Continue. It is asked all the same, and
-    // the page stays until it is answered (BR-750).
+    // A slow connection: the question arrives late. It is asked all the same, and the page stays until it is answered
+    // (BR-750).
     await page.route('**/api/v1/me/guest-merge/preview', async (route) => {
       await new Promise((done) => setTimeout(done, 3000));
       await route.continue();
     });
     const since = now();
     await register(page, person, { next: '/en/my-list' });
-    await button(page, 'Continue').click();
     const question = page.getByTestId('app-merge');
     await expect(question).toContainText('1 episode in progress');
     await expect(page).toHaveURL(/\/en\/register/);
     await page.screenshot({ path: `${SHOTS}/merge-phone.png` });
     await question.getByRole('button', { name: 'Add to my account' }).click();
-    await button(page, 'Continue').click();
     await expect(page).toHaveURL(/\/en\/my-list$/);
     await expect(card).toBeVisible();
 
@@ -276,17 +264,12 @@ test('only the keyboard: register, change a setting, sign out', async ({ page })
   await page.keyboard.type(person.email);
   await tabTo(page.getByLabel('Password', { exact: true }));
   await page.keyboard.type(person.password);
-  for (const [testId, text] of [
-    ['app-birth-month', 'March'],
-    ['app-birth-year', '1990'],
-  ] as const) {
-    await tabTo(page.getByTestId(testId));
-    await page.keyboard.press('Enter');
-    await page.keyboard.type(text);
-    await expect(page.getByRole('option', { name: text, exact: true })).toBeVisible();
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('listbox')).toHaveCount(0);
-  }
+  // The list of the browser itself: letters choose the month without opening it.
+  await tabTo(page.getByTestId('app-birth-month'));
+  await page.keyboard.type('March');
+  await expect(page.getByTestId('app-birth-month')).toHaveValue('03');
+  await tabTo(page.getByTestId('app-birth-year'));
+  await page.keyboard.type('1990');
   for (const box of await page.getByRole('checkbox', { name: /^I (accept|have read)/ }).all()) {
     await tabTo(box);
     await page.keyboard.press('Space');
@@ -295,9 +278,7 @@ test('only the keyboard: register, change a setting, sign out', async ({ page })
   await tabTo(button(page, 'Create account'));
   expect(await ring()).toBe(true);
   await page.keyboard.press('Enter');
-  await expect(heading(page, 'Your account is ready')).toBeVisible();
-  await tabTo(button(page, 'Continue'));
-  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/en\/settings\/playback$/);
 
   const autoplay = page.getByRole('switch', { name: 'Play the next episode automatically' });
   await expect(autoplay).toBeChecked();
@@ -677,7 +658,6 @@ test('every screen of an account in three languages', async ({ page }) => {
   const person = newPerson();
   await register(page, person);
   await page.getByTestId('app-merge').getByRole('button', { name: 'Add to my account' }).click();
-  await button(page, 'Continue').click();
   await expect(page).toHaveURL(/\/en\/profile$/);
   await press(page, 'app-series-follow', '/me/follows/');
   await page.goto('/en/my-list/following');

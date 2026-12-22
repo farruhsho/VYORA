@@ -19,6 +19,10 @@ export interface InputProps {
   placeholder?: string;
   /** Always set it for sign-in fields. Password managers and paste are never blocked. */
   autoComplete?: HTMLInputAutoCompleteAttribute;
+  /** Keyboard of a phone, when the type alone does not choose it. */
+  inputMode?: 'numeric' | 'decimal' | 'tel';
+  /** What the Enter key of a phone keyboard says. */
+  enterKeyHint?: 'next' | 'done' | 'go' | 'send' | 'search';
   maxLength?: number;
   prefix?: ReactNode;
   suffix?: ReactNode;
@@ -55,6 +59,8 @@ export function Input({
   multiline,
   placeholder,
   autoComplete,
+  inputMode,
+  enterKeyHint,
   maxLength,
   prefix,
   suffix,
@@ -111,13 +117,16 @@ export function Input({
         ref={ref}
         type={type === 'code' || (type === 'password' && revealed) ? 'text' : type}
         dir={isLatin ? 'ltr' : shared.dir}
-        inputMode={type === 'code' ? 'numeric' : type === 'number' ? 'decimal' : undefined}
+        inputMode={type === 'code' ? 'numeric' : type === 'number' ? 'decimal' : inputMode}
+        enterKeyHint={enterKeyHint}
         autoComplete={type === 'code' ? 'one-time-code' : autoComplete}
         autoCapitalize={isLatin ? 'none' : undefined}
         spellCheck={isLatin ? false : undefined}
         className={clsx(
           CONTROL,
           'h-full py-2 [&::-webkit-search-cancel-button]:hidden',
+          // An iPhone zooms the whole page into a field whose text is smaller than 16 px.
+          type !== 'code' && 'max-md:text-[1rem]',
           isLatin && '[[dir=rtl]_&]:text-right',
           type === 'code' && 'type-numeric-md tracking-[0.3em]',
           type === 'number' && 'tabular-nums',

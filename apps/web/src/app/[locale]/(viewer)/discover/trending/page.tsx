@@ -3,7 +3,7 @@ import { routes } from '@/config/routes';
 import { isPlain, readFilters } from '@/features/browse/filters';
 import { catalog, from, loadGenres, loadLanguages } from '@/features/browse/load';
 import { TrendingScreen } from '@/features/browse/TrendingScreen';
-import { DiscoverTabs } from '@/features/discover/DiscoverTabs';
+import { DiscoverCrumbs } from '@/features/discover/DiscoverCrumbs';
 import { pageI18n } from '@/i18n/page';
 import { cached } from '@/lib/api/server';
 import { pageMetadata } from '@/lib/seo/metadata';
@@ -31,7 +31,7 @@ export default async function TrendingPage({ params, searchParams }: Props) {
   ]);
   return (
     <>
-      <DiscoverTabs current="trending" />
+      <DiscoverCrumbs current="trending" />
       <TrendingScreen published={published} genres={genres} languages={languages} />
     </>
   );

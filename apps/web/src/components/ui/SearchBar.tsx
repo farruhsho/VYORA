@@ -65,6 +65,8 @@ export function SearchBar({
         event.preventDefault();
         commit(text);
         onSubmit?.(text);
+        // On a phone the keyboard closes, so the results under it can be seen.
+        input.current?.blur();
       }}
     >
       <Search
@@ -84,7 +86,8 @@ export function SearchBar({
         placeholder={placeholder}
         className={clsx(
           'h-full w-full min-w-0 bg-transparent outline-none placeholder:text-fg-subtle [&::-webkit-search-cancel-button]:hidden',
-          variant === 'page' ? 'text-body-md' : 'text-body-sm',
+          // 16 px on a phone: iOS Safari zooms the page into a smaller field.
+          variant === 'page' ? 'text-[1rem] md:text-body-md' : 'text-body-sm',
         )}
         value={text}
         onChange={(event) => {

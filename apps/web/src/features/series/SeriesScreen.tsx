@@ -10,9 +10,12 @@ import { Rating } from '@/components/media/Rating';
 import { SeriesPoster } from '@/components/media/SeriesPoster';
 import { Breadcrumbs } from '@/components/shell/Breadcrumbs';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Sheet } from '@/components/ui/Sheet';
 import { Tabs } from '@/components/ui/Tabs';
 import { routes } from '@/config/routes';
+import { authPaths } from '@/features/auth/addresses';
 import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
 import { ApiError } from '@/lib/api/errors';
@@ -45,7 +48,9 @@ export function SeriesScreen({ series, related }: { series: SeriesDetails; relat
   useEffect(() => track('series_view', { seriesId: id, source: 'page' }), [id]);
 
   const favorite = useFavorite(series.id, state.data?.isFavorite);
-  const follow = useFollow(series.id, state.data?.isFollowing);
+  // A guest's tap on «Follow» says why an account is needed and keeps them on the page.
+  const [signInToFollow, setSignInToFollow] = useState(false);
+  const follow = useFollow(series.id, state.data?.isFollowing, () => setSignInToFollow(true));
   const share = useShare();
 
   const facts = [
@@ -91,7 +96,12 @@ export function SeriesScreen({ series, related }: { series: SeriesDetails; relat
                 className="hit-area inline-flex items-center gap-1.5 text-fg underline-offset-4 hover:underline"
                 onClick={() => {
                   setTab('details');
-                  document.getElementById('languages')?.scrollIntoView({ block: 'center' });
+                  // The panel is hidden until the tab has changed: scroll once it is drawn.
+                  requestAnimationFrame(() =>
+                    document
+                      .getElementById('languages')
+                      ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+                  );
                 }}
                 data-testid="app-series-languages"
               >
@@ -146,6 +156,31 @@ export function SeriesScreen({ series, related }: { series: SeriesDetails; relat
           </div>
         </KeyArt>
       </header>
+      <Sheet
+        open={signInToFollow}
+        onClose={() => setSignInToFollow(false)}
+        title={t('viewer.followSignInTitle')}
+        variant="bottom"
+        testId="app-series-follow-sign-in"
+        footer={
+          <div className="grid gap-2">
+            <Button
+              variant="primary"
+              fullWidth
+              label={t('nav.signIn')}
+              href={path(authPaths.login(path(routes.series(series)), 'follow'))}
+            />
+            <Button
+              variant="ghost"
+              fullWidth
+              label={t('access.notNow')}
+              onClick={() => setSignInToFollow(false)}
+            />
+          </div>
+        }
+      >
+        <p className="text-body-md text-fg-muted">{t('viewer.followSignInBody')}</p>
+      </Sheet>
 
       <div className="lg:mt-6">
         <Tabs

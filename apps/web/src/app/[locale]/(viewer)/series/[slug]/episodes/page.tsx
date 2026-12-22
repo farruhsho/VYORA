@@ -22,11 +22,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
 }
 
-export default async function EpisodesPage({ params }: Props) {
+export default async function EpisodesPage({ params, searchParams }: Props) {
   const { locale } = await pageI18n(params);
   const { slug } = await params;
   const series = await loadSeries(decodeURIComponent(slug), locale.code);
-  requireSlug(slug, series.slug, locale, routes.episodes(series));
+  requireSlug(slug, series.slug, locale, routes.episodes(series), await searchParams);
   if (series.contentType === 'FILM') redirect(locationOf(localizePath(routes.series(series), locale)));
   return <EpisodesScreen key={series.id} series={series} />;
 }

@@ -13,6 +13,7 @@ vi.mock('@/lib/player/engine', async (original) => ({
   createEngine: vi.fn(async () => ({
     setActive: vi.fn(),
     setAudio: vi.fn(),
+    setMaxHeight: vi.fn(),
     resume: vi.fn(),
     renew: vi.fn(),
     destroy: vi.fn(),
@@ -20,6 +21,9 @@ vi.mock('@/lib/player/engine', async (original) => ({
 }));
 
 const SERIES = TITLES[0]!;
+/** The sheet of the episode on screen: the next one is ready below it, inert. */
+const lockedSheet = async () =>
+  (await screen.findAllByTestId('app-locked-sheet')).find((sheet) => !sheet.closest('[inert]'))!;
 const open = (number: number) => {
   window.history.replaceState(null, '', `/en/series/${SERIES.slug}/ep/${number}`);
   return renderAs(null, <WatchScreen page={episodePage(SERIES, number, 'en-US')} />);
@@ -78,7 +82,7 @@ describe('WatchScreen', () => {
   it('asks why a closed episode is closed and never asks for a token', async () => {
     const calls = server({ status: 'LOCKED', requiresAccount: false, offers: [] });
     open(11);
-    const sheet = await screen.findByTestId('app-locked-sheet');
+    const sheet = await lockedSheet();
     expect(sheet).toHaveTextContent("This episode can't be opened yet. Episodes 1–10: free to watch.");
     expect(screen.queryAllByTestId(/^app-unlock-/)).toEqual([]);
     expect(tokens(calls)).toEqual([]);
@@ -87,7 +91,7 @@ describe('WatchScreen', () => {
   it('knows the reason from the resolver when the list of episodes does not load', async () => {
     const calls = server({ status: 'DENY', reason: 'GEO_BLOCKED' }, 'fails');
     open(11);
-    const sheet = await screen.findByTestId('app-locked-sheet');
+    const sheet = await lockedSheet();
     await waitFor(() => expect(sheet).toHaveTextContent('Not available in your current region.'));
     expect(within(sheet).getByRole('button', { name: 'Close' })).toBeVisible();
     expect(tokens(calls)).toEqual([]);
@@ -190,5 +194,109 @@ describe('WatchScreen', () => {
     await waitFor(() => expect(like).toHaveAttribute('aria-pressed', 'true'));
     expect(likes).toHaveLength(1);
     expect(likes[0]).toMatch(new RegExp(`^PUT .*/episodes/${episodeId(SERIES, 1)}/like$`));
+  });
+
+  it('likes on a double tap on the picture and never takes a like back that way', async () => {
+    const likes: string[] = [];
+    stubApi(({ route }) => {
+      if (route.includes('/like')) {
+        likes.push(route);
+        return json({ isLiked: true, likeCount: 421 });
+      }
+      return apiError('NOT_FOUND', 404);
+    });
+    open(1);
+    const [surface] = screen.getAllByTestId('app-player-surface');
+    const tap = () => {
+      fireEvent.pointerDown(surface!, { pointerId: 1, pointerType: 'touch', button: 0 });
+      fireEvent.pointerUp(surface!, { pointerId: 1, pointerType: 'touch', button: 0 });
+    };
+    tap();
+    tap();
+    const like = screen.getAllByTestId('app-like')[0]!;
+    await waitFor(() => expect(like).toHaveAttribute('aria-pressed', 'true'));
+    tap();
+    tap();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(likes.filter((route) => route.startsWith('PUT'))).toHaveLength(1);
+    expect(likes.some((route) => route.startsWith('DELETE'))).toBe(false);
+  });
+
+  it('opens the list of episodes from the action column of the player', async () => {
+    server({ status: 'ALLOW', source: 'FREE', until: null });
+    open(1);
+    fireEvent.click((await screen.findAllByTestId('app-rail-episodes'))[0]!);
+    expect(await screen.findByTestId('app-episodes-sheet')).toBeVisible();
+  });
+
+  describe('at the end of an episode', () => {
+    function strip() {
+      return stubApi(({ route }) => {
+        if (route.includes('/playback-token'))
+          return json(grantOf(route.split('/episodes/')[1]!.split('/')[0]!));
+        if (route.includes('/access')) {
+          return json({
+            episodeId: episodeId(SERIES, 11),
+            seriesId: id(100),
+            number: 11,
+            decision: { status: 'LOCKED', requiresAccount: false, offers: [] },
+            spendableCoins: null,
+            isWalletFrozen: false,
+          } satisfies AccessResult);
+        }
+        if (route.includes('/episodes?') || route.endsWith('/episodes')) {
+          return json({
+            items: Array.from({ length: 12 }, (_, n) => listItem(SERIES, n + 1, 'en-US', undefined)),
+            nextCursor: null,
+            totalCount: 12,
+            freeEpisodeCount: 10,
+          });
+        }
+        return apiError('NOT_FOUND', 404);
+      });
+    }
+    const end = async () => {
+      // The list says which episodes are open.
+      await waitFor(() => expect(screen.getByTestId('app-pager').children).toHaveLength(12));
+      const player = await waitFor(() => {
+        const active = screen.getAllByTestId('app-player').find((item) => item.dataset.active === 'true');
+        expect(active).toBeDefined();
+        return active!;
+      });
+      fireEvent.ended(player.querySelector('video')!);
+    };
+
+    it('counts down 3 s and goes on to the next episode by itself', async () => {
+      window.localStorage.removeItem('app_player_autoplay');
+      strip();
+      open(8);
+      await end();
+      expect(await screen.findByText('Next episode in 3')).toBeInTheDocument();
+      await waitFor(() => expect(window.location.pathname).toBe(`/en/series/${SERIES.slug}/ep/9`), {
+        timeout: 4500,
+      });
+    });
+
+    it('stops with "Watch on" when autoplay is off in the menu', async () => {
+      window.localStorage.setItem('app_player_autoplay', '0');
+      strip();
+      open(8);
+      await end();
+      const watchOn = await screen.findByRole('button', { name: 'Watch on' });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 3500)));
+      expect(window.location.pathname).toBe(`/en/series/${SERIES.slug}/ep/8`);
+      fireEvent.click(watchOn);
+      expect(window.location.pathname).toBe(`/en/series/${SERIES.slug}/ep/9`);
+      window.localStorage.removeItem('app_player_autoplay');
+    });
+
+    it('shows the sheet of a locked next episode instead of skipping it', async () => {
+      strip();
+      open(10);
+      await end();
+      await waitFor(() => expect(window.location.pathname).toBe(`/en/series/${SERIES.slug}/ep/11`));
+      const sheet = await lockedSheet();
+      expect(sheet).toHaveTextContent('Episode 11');
+    });
   });
 });

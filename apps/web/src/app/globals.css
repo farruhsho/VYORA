@@ -10,6 +10,12 @@
   --animate-like: app-like 240ms var(--ease-cinematic) both;
   --animate-ken-burns: app-ken-burns 24s var(--ease-cinematic) both;
   --animate-page-picture: app-page-picture var(--vy-duration-slow) var(--ease-cinematic) both;
+  /* The heart of a double tap: it lands, holds a moment and floats away (feed of short videos). */
+  --animate-heart-burst: app-heart-burst 820ms var(--ease-cinematic) both;
+  /* The sign of a tap on the picture: there and gone, so it never covers the film for long. */
+  --animate-tap-sign: app-tap-sign 600ms var(--ease-standard) both;
+  /* With less motion both only appear and fade, in place. */
+  --animate-fade-out-late: app-fade-out-late 820ms linear both;
 
   @keyframes app-sheet-up {
     from {
@@ -24,6 +30,52 @@
   @keyframes app-like {
     50% {
       transform: scale(1.15);
+    }
+  }
+  @keyframes app-heart-burst {
+    0% {
+      opacity: 0;
+      transform: scale(0.3) rotate(var(--app-heart-tilt, 0deg));
+    }
+    18% {
+      opacity: 1;
+      transform: scale(1.15) rotate(var(--app-heart-tilt, 0deg));
+    }
+    30% {
+      transform: scale(0.95) rotate(var(--app-heart-tilt, 0deg));
+    }
+    42%,
+    62% {
+      opacity: 1;
+      transform: scale(1) rotate(var(--app-heart-tilt, 0deg));
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(-3rem) scale(1.25) rotate(var(--app-heart-tilt, 0deg));
+    }
+  }
+  @keyframes app-tap-sign {
+    0% {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+    25%,
+    55% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.15);
+    }
+  }
+  @keyframes app-fade-out-late {
+    0%,
+    60% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
     }
   }
   @keyframes app-page-picture {
@@ -187,4 +239,25 @@
 }
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/*
+ * Text over a film on a phone, as small as a feed of short videos sets it (founder, 2026-12-20): the type scale steps
+ * down inside of the player, its bars and its sheets. Nothing goes under 12 px, and the targets keep their 44 px.
+ */
+@media (width < 52.5rem) {
+  /* Outside of a layer and with the scope in front: the tokens set the scale again on each [data-theme] and [lang]. */
+  .media-compact,
+  .media-compact [data-theme],
+  .media-compact [lang] {
+    --vy-type-title-lg-size: 1rem;
+    --vy-type-title-md-size: 0.9375rem;
+    --vy-type-title-sm-size: 0.875rem;
+    --vy-type-body-lg-size: 0.9375rem;
+    --vy-type-body-md-size: 0.8125rem;
+    --vy-type-body-sm-size: 0.75rem;
+    --vy-type-label-lg-size: 0.8125rem;
+    --vy-type-label-md-size: 0.75rem;
+    --vy-type-subtitle-size: 1rem;
+  }
 }

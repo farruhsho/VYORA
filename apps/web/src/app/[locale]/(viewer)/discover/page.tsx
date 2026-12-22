@@ -1,8 +1,9 @@
 import type { CatalogLanding } from '@platform/contracts';
 import { catalogRoutes } from '@platform/contracts/dist/routes/catalog.routes';
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { BrandSplash } from '@/components/brand/BrandLoader';
 import { Discover } from '@/features/discover/Discover';
-import { DiscoverTabs } from '@/features/discover/DiscoverTabs';
 import { pageI18n } from '@/i18n/page';
 import { ApiError } from '@/lib/api/errors';
 import { cached, publicApi } from '@/lib/api/server';
@@ -39,8 +40,14 @@ export default async function DiscoverPage({ params }: Props) {
     <>
       <JsonLd data={organization()} />
       <h1 className="sr-only">{t('viewer.discoverTitle')}</h1>
-      <DiscoverTabs current="home" />
-      <Discover published={await loadPublished(locale.code)} />
+      {/* The catalog streams in behind the brand loader (no status to lose: always 200). */}
+      <Suspense fallback={<BrandSplash label={t('common.loading')} />}>
+        <Landing locale={locale.code} />
+      </Suspense>
     </>
   );
+}
+
+async function Landing({ locale }: { locale: string }) {
+  return <Discover published={await loadPublished(locale)} />;
 }

@@ -7,7 +7,9 @@ import type {
   AdminAdProvider,
   AdminAdRule,
   AdminUpdateAdProviderRequest,
+  AdNetwork,
   AdRuleType,
+  ClientPlatform,
 } from '@platform/contracts';
 import { adProofLevel } from '@platform/contracts/dist/admin';
 import { AdFormatSchema, AdRuleTypeSchema } from '@platform/contracts/dist/generated/enums';
@@ -29,11 +31,49 @@ import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { FlagList } from '@/features/settings/platform/Flags';
 import { SettingsList, managedHere } from '@/features/settings/platform/SettingsList';
 import { useI18n } from '@/i18n/provider';
+import { useSession } from '@/lib/session/provider';
 import { api, keys } from './api';
 import { Failure, Section, StatusBadge, useOwnerChange } from './parts';
 import { servingRule, useRewardPolicies } from './RewardPolicies';
 import type { EconomyText } from './text';
 import { useEconomyText } from './useEconomyText';
+
+/**
+ * What this build can do with each network, as in AD_NETWORKS of the server (ad-providers.service.ts): the public ids a
+ * network needs before it can go live, and whether its callbacks are built at all.
+ */
+const NETWORK_CONFIG: Readonly<Record<AdNetwork, { isBuilt: boolean; requiredConfig: readonly string[] }>> = {
+  ADMOB: { isBuilt: true, requiredConfig: ['appId'] },
+  GAM_APP: { isBuilt: false, requiredConfig: ['networkCode'] },
+  GAM_WEB: { isBuilt: false, requiredConfig: ['networkCode'] },
+  APPLIXIR_WEB: { isBuilt: false, requiredConfig: ['zoneId'] },
+  YANDEX_WEB: { isBuilt: true, requiredConfig: [] },
+  TEST_WEB: { isBuilt: true, requiredConfig: [] },
+};
+const isBuilt = (network: AdNetwork) => NETWORK_CONFIG[network]?.isBuilt ?? true;
+
+/**
+ * The rules the server reads (RewardedUnlocksService.adRule): these two types, and only for the REWARDED format.
+ * The other rows of the table change nothing.
+ */
+const WIRED_RULES: readonly AdRuleType[] = ['SESSION_TTL_MINUTES', 'DEVICE_DAILY'];
+const WIRED_FORMAT: AdFormat = 'REWARDED';
+const isWiredRule = (rule: Pick<AdminAdRule, 'format' | 'ruleType'>) =>
+  rule.format === WIRED_FORMAT && WIRED_RULES.includes(rule.ruleType);
+
+/** Setting keys with no reader in this build: they stay off the page until one exists. */
+export const UNWIRED_SETTINGS: readonly string[] = ['ads.web_rewarded.enabled', 'ads.coin_rewards.enabled'];
+
+/** A known placement by its name, any other by its key. */
+const placementName = (e: EconomyText, key: string) => {
+  const own = `placement_${key}`;
+  return e.has(own) ? e(own) : key;
+};
+/** The label of a public id of a network, or its name when none is written. */
+const configText = (e: EconomyText, prefix: 'providerConfig_' | 'providerConfigHelp_', name: string) => {
+  const own = `${prefix}${name}`;
+  return e.has(own) ? e(own) : undefined;
+};
 
 /** "AdMob on Android". */
 const networkLabel = (e: EconomyText, provider: Pick<AdminAdProvider, 'network' | 'platform'>) =>
@@ -42,6 +82,7 @@ const networkLabel = (e: EconomyText, provider: Pick<AdminAdProvider, 'network' 
 /** A20: ad networks per platform with their proof, placements, caps per country, consent and the stop switch. */
 export function AdsScreen({ environment }: { environment: Environment }) {
   const e = useEconomyText();
+  const { can } = useSession();
   const query = useQuery({
     queryKey: keys.ads,
     queryFn: ({ signal }) => api.admin.getAdConfig(undefined, { signal }),
@@ -51,9 +92,12 @@ export function AdsScreen({ environment }: { environment: Environment }) {
     <>
       <PageHeader title={e('adsTitle')} body={e('adsBody')} />
       <div className="grid grid-cols-1 gap-10">
-        <Section id="ads-stop" title={e('adsStopTitle')} body={e('adsStopBody')}>
-          <FlagList killSwitches only={['ads', 'rewarded_unlocks']} />
-        </Section>
+        <DailyUnlockLimit />
+        {can('platform.flags.edit') && (
+          <Section id="ads-stop" title={e('adsStopTitle')} body={e('adsStopBody')}>
+            <FlagList killSwitches only={['ads', 'rewarded_unlocks']} />
+          </Section>
+        )}
         {query.isError && !config ? (
           <ErrorState error={query.error} onRetry={() => void query.refetch()} />
         ) : !config ? (
@@ -65,8 +109,8 @@ export function AdsScreen({ environment }: { environment: Environment }) {
         ) : (
           <>
             <Providers providers={config.providers} production={environment === 'PRODUCTION'} />
-            <Placements placements={config.placements} />
-            <Rules rules={config.rules} />
+            <Placements placements={config.placements} providers={config.providers} />
+            <Rules rules={config.rules.filter(isWiredRule)} />
             <Consent consent={config.consent} />
           </>
         )}
@@ -74,11 +118,49 @@ export function AdsScreen({ environment }: { environment: Environment }) {
           testId="app-ad-settings"
           title={e('adSettingsTitle')}
           include={(key) =>
-            key.startsWith('ads.') && !key.startsWith('ads.coin_rewards.') && !managedHere(key)
+            (key === 'guest.rewarded_unlocks_enabled' ||
+              (key.startsWith('ads.') && !key.startsWith('ads.coin_rewards.') && !managedHere(key))) &&
+            !UNWIRED_SETTINGS.includes(key)
           }
         />
       </div>
     </>
+  );
+}
+
+/**
+ * The founder's limit of episodes opened for an ad per person and day lives in the reward policy (A19). It is shown here,
+ * read-only, because the owner looks for it on the ads page.
+ */
+function DailyUnlockLimit() {
+  const e = useEconomyText();
+  const { can } = useSession();
+  const policies = useRewardPolicies();
+  if (!(can('economy.config.read') || can('economy.config.edit'))) return null;
+  const rule = policies.data ? servingRule(policies.data.items, null, null) : undefined;
+  return (
+    <Section
+      id="ads-daily-limit"
+      title={e('adsDailyLimitTitle')}
+      body={e('adsDailyLimitBody')}
+      action={<Button variant="secondary" href="/admin/rewards" label={e('adsDailyLimitEdit')} />}
+    >
+      {policies.isError && !policies.data ? (
+        <ErrorState error={policies.error} compact onRetry={() => void policies.refetch()} />
+      ) : !policies.data ? (
+        <LoadingRegion className="grid gap-2">
+          <Skeleton shape="row" />
+        </LoadingRegion>
+      ) : (
+        <p className="text-body-md" data-testid="app-ads-daily-limit">
+          {rule && !rule.isEnabled
+            ? e('adsDailyLimitOff')
+            : rule?.dailyLimit === undefined || rule.dailyLimit === null
+            ? e('adsDailyLimitNone')
+            : e('adsDailyLimitValue', { n: rule.dailyLimit })}
+        </p>
+      )}
+    </Section>
   );
 }
 
@@ -103,11 +185,17 @@ function Providers({ providers, production }: { providers: AdminAdProvider[]; pr
                 <div className="min-w-0 flex-[1_1_16rem]">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-body-md">{networkLabel(e, provider)}</p>
-                    <StatusBadge status={provider.status} />
-                    <Badge
-                      variant={proof === 'SERVER_VERIFIED' ? 'success' : 'warning'}
-                      label={e(`proof_${proof}`)}
-                    />
+                    {isBuilt(provider.network) ? (
+                      <>
+                        <StatusBadge status={provider.status} />
+                        <Badge
+                          variant={proof === 'SERVER_VERIFIED' ? 'success' : 'warning'}
+                          label={e(`proof_${proof}`)}
+                        />
+                      </>
+                    ) : (
+                      <Badge variant="neutral" label={e('notBuilt')} />
+                    )}
                   </div>
                   <p className="text-caption text-fg-muted">
                     {[
@@ -121,15 +209,17 @@ function Providers({ providers, production }: { providers: AdminAdProvider[]; pr
                   </p>
                   {provider.lastError && <p className="text-caption text-danger">{provider.lastError}</p>}
                 </div>
-                <Button
-                  variant="secondary"
-                  iconStart={Pencil}
-                  label={e('edit')}
-                  ariaLabel={e('editNamed', {
-                    name: networkLabel(e, provider),
-                  })}
-                  onClick={() => setEditing(provider)}
-                />
+                {isBuilt(provider.network) && (
+                  <Button
+                    variant="secondary"
+                    iconStart={Pencil}
+                    label={e('edit')}
+                    ariaLabel={e('editNamed', {
+                      name: networkLabel(e, provider),
+                    })}
+                    onClick={() => setEditing(provider)}
+                  />
+                )}
               </li>
             );
           })}
@@ -143,6 +233,16 @@ function Providers({ providers, production }: { providers: AdminAdProvider[]; pr
 }
 
 type ProviderStatus = NonNullable<AdminUpdateAdProviderRequest['status']>;
+
+/** The server replaces the whole map: the other public ids stay, an emptied field is removed. */
+function configOf(current: Readonly<Record<string, string>>, ids: Readonly<Record<string, string>>) {
+  const next: Record<string, string> = { ...current };
+  for (const [name, value] of Object.entries(ids)) {
+    if (value.trim()) next[name] = value.trim();
+    else delete next[name];
+  }
+  return next;
+}
 
 /** The state is sent only when the owner picks a new one, so a network awaiting its keys can still get its policy. */
 function ProviderDialog({
@@ -164,6 +264,12 @@ function ProviderDialog({
   const [source, setSource] = useState(provider.policySourceUrl ?? '');
   const [notes, setNotes] = useState(provider.policyNotes ?? '');
   const [priority, setPriority] = useState(String(provider.priority));
+  const required = NETWORK_CONFIG[provider.network]?.requiredConfig ?? [];
+  const [ids, setIds] = useState<Record<string, string>>(() =>
+    Object.fromEntries(required.map((name) => [name, provider.config[name] ?? ''])),
+  );
+  const idsChanged = required.some((name) => (ids[name] ?? '').trim() !== (provider.config[name] ?? ''));
+  const idsOk = required.every((name) => (ids[name] ?? '').trim().length <= 512);
   const [typed, setTyped] = useState('');
   const [checked, setChecked] = useState(false);
   const sourceOk = !approved || /^https:\/\/\S+$/.test(source.trim());
@@ -187,6 +293,7 @@ function ProviderDialog({
           policySourceUrl: source.trim() || null,
           policyNotes: notes.trim() || null,
           priority: priorityN,
+          ...(idsChanged ? { config: configOf(provider.config, ids) } : {}),
         },
       }),
     invalidate: keys.ads,
@@ -210,7 +317,7 @@ function ProviderDialog({
           loading: mutation.isPending,
           onClick: () => {
             setChecked(true);
-            if (sourceOk && priorityOk && attestOk) mutation.mutate(undefined);
+            if (sourceOk && priorityOk && attestOk && idsOk) mutation.mutate(undefined);
           },
         }}
       >
@@ -226,6 +333,20 @@ function ProviderDialog({
               ]}
             />
           </FormField>
+          {required.map((name) => (
+            <FormField
+              key={name}
+              label={configText(e, 'providerConfig_', name) ?? name}
+              helper={configText(e, 'providerConfigHelp_', name)}
+            >
+              <Input
+                value={ids[name] ?? ''}
+                onChange={(value) => setIds((current) => ({ ...current, [name]: value }))}
+                maxLength={512}
+                autoComplete="off"
+              />
+            </FormField>
+          ))}
           <Switch
             checked={approved}
             onChange={setApproved}
@@ -278,12 +399,29 @@ function ProviderDialog({
   );
 }
 
-function Placements({ placements }: { placements: AdminAdPlacement[] }) {
+function Placements({
+  placements,
+  providers,
+}: {
+  placements: AdminAdPlacement[];
+  providers: AdminAdProvider[];
+}) {
   const e = useEconomyText();
   const [editing, setEditing] = useState<AdminAdPlacement | null>(null);
   const [stopping, setStopping] = useState<AdminAdPlacement | null>(null);
+  const [adding, setAdding] = useState(false);
+  const networks = providers.filter((provider) => isBuilt(provider.network));
   return (
-    <Section id="ad-placements" title={e('placementsTitle')} body={e('placementsBody')}>
+    <Section
+      id="ad-placements"
+      title={e('placementsTitle')}
+      body={e('placementsBody')}
+      action={
+        networks.length > 0 && (
+          <Button variant="secondary" iconStart={Plus} label={e('addPlacement')} onClick={() => setAdding(true)} />
+        )
+      }
+    >
       {placements.length === 0 ? (
         <EmptyState compact title={e('placementsEmptyTitle')} body={e('placementsEmptyBody')} />
       ) : (
@@ -296,7 +434,9 @@ function Placements({ placements }: { placements: AdminAdPlacement[] }) {
             >
               <div className="min-w-0 flex-[1_1_16rem]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="type-mono-md text-body-md">{placement.key}</p>
+                  <p className="text-body-md" title={placement.key}>
+                    {placementName(e, placement.key)}
+                  </p>
                   {placement.isTestUnit && <Badge variant="info" label={e('testUnit')} />}
                   {!placement.enabled && <Badge variant="danger" label={e('stopped')} />}
                 </div>
@@ -330,6 +470,7 @@ function Placements({ placements }: { placements: AdminAdPlacement[] }) {
         </ul>
       )}
       {editing && <PlacementDialog placement={editing} onClose={() => setEditing(null)} />}
+      {adding && <NewPlacementDialog providers={networks} onClose={() => setAdding(false)} />}
       {stopping && <TogglePlacement placement={stopping} onClose={() => setStopping(null)} />}
     </Section>
   );
@@ -376,6 +517,122 @@ function PlacementDialog({ placement, onClose }: { placement: AdminAdPlacement; 
       >
         <div className="grid gap-4">
           <Failure error={failure} />
+          <FormField label={e('adUnitId')} error={checked && !unitOk ? e('required') : undefined}>
+            <Input value={unit} onChange={setUnit} maxLength={200} autoComplete="off" />
+          </FormField>
+          <Checkbox
+            checked={isTestUnit}
+            onChange={setIsTestUnit}
+            label={e('testUnit')}
+            description={e('testUnitHelper')}
+          />
+          <FormField
+            label={e('rewardAmount')}
+            helper={e('rewardAmountHelper')}
+            error={checked && !rewardOk ? e('numberBetween', { min: 1, max: 1000 }) : undefined}
+          >
+            <Input type="number" value={reward} onChange={setReward} />
+          </FormField>
+        </div>
+      </Dialog>
+      {dialog}
+    </>
+  );
+}
+
+/**
+ * A new ad unit for a network of one platform. It starts switched off: switching it on checks that the network has its
+ * public ids, the same way as for every other placement.
+ */
+function NewPlacementDialog({ providers, onClose }: { providers: AdminAdProvider[]; onClose: () => void }) {
+  const e = useEconomyText();
+  const { t } = useI18n();
+  const platforms = [...new Set(providers.map((provider) => provider.platform))];
+  const [platform, setPlatform] = useState<ClientPlatform>(platforms[0]!);
+  const networks = providers.filter((provider) => provider.platform === platform).map(({ network }) => network);
+  const [network, setNetwork] = useState<AdNetwork>(networks[0]!);
+  const [formatValue, setFormat] = useState<AdFormat>('REWARDED');
+  const [key, setKey] = useState('episode_unlock');
+  const [unit, setUnit] = useState('');
+  const [isTestUnit, setIsTestUnit] = useState(false);
+  const [reward, setReward] = useState('');
+  const [checked, setChecked] = useState(false);
+  const keyOk = /^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(key.trim()) && key.trim().length <= 64;
+  const unitOk = unit.trim().length > 0 && unit.length <= 200;
+  const rewardN = reward.trim() === '' ? null : Number(reward);
+  const rewardOk = rewardN === null || (Number.isInteger(rewardN) && rewardN >= 1 && rewardN <= 1000);
+  const chosen = networks.includes(network) ? network : networks[0]!;
+  const { mutation, dialog, failure } = useOwnerChange({
+    run: () =>
+      api.admin.createAdPlacement({
+        body: {
+          key: key.trim(),
+          format: formatValue,
+          platform,
+          network: chosen,
+          adUnitId: unit.trim(),
+          isTestUnit,
+          enabled: false,
+          rewardAmount: rewardN,
+        },
+      }),
+    invalidate: keys.ads,
+    done: (saved) => {
+      onClose();
+      return e('placementAdded', { key: saved.key });
+    },
+  });
+  return (
+    <>
+      <Dialog
+        open
+        onClose={onClose}
+        dismissible={!mutation.isPending}
+        title={e('addPlacement')}
+        description={e('addPlacementBody')}
+        secondaryAction={{ label: t('common.cancel'), onClick: onClose }}
+        primaryAction={{
+          label: t('common.save'),
+          loading: mutation.isPending,
+          onClick: () => {
+            setChecked(true);
+            if (keyOk && unitOk && rewardOk) mutation.mutate(undefined);
+          },
+        }}
+      >
+        <div className="grid gap-4">
+          <Failure error={failure} />
+          <FormField label={e('platform')}>
+            <Select
+              value={platform}
+              onChange={(next) => setPlatform(next as ClientPlatform)}
+              options={platforms.map((value) => ({ value, label: e(`platform_${value}`) }))}
+            />
+          </FormField>
+          <FormField label={e('adNetwork')}>
+            <Select
+              value={chosen}
+              onChange={(next) => setNetwork(next as AdNetwork)}
+              options={networks.map((value) => ({ value, label: e(`network_${value}`) }))}
+            />
+          </FormField>
+          <FormField label={e('adFormat')}>
+            <Select
+              value={formatValue}
+              onChange={(next) => setFormat(next as AdFormat)}
+              options={AdFormatSchema.options.map((option: AdFormat) => ({
+                value: option,
+                label: e(`format_${option}`),
+              }))}
+            />
+          </FormField>
+          <FormField
+            label={e('placementKey')}
+            helper={e('placementKeyHelper')}
+            error={checked && !keyOk ? e('placementKeyError') : undefined}
+          >
+            <Input value={key} onChange={setKey} maxLength={64} autoComplete="off" />
+          </FormField>
           <FormField label={e('adUnitId')} error={checked && !unitOk ? e('required') : undefined}>
             <Input value={unit} onChange={setUnit} maxLength={200} autoComplete="off" />
           </FormField>
@@ -518,8 +775,9 @@ const ruleLabel = (e: EconomyText, type: AdRuleType): string => e(`rule_${type}`
 function RuleDialog({ rule, onClose }: { rule: AdminAdRule | undefined; onClose: () => void }) {
   const e = useEconomyText();
   const { t } = useI18n();
-  const [formatValue, setFormat] = useState<AdFormat>(rule?.format ?? 'REWARDED');
-  const [type, setType] = useState<AdRuleType>(rule?.ruleType ?? 'USER_DAILY');
+  // The server reads these rules only for rewarded ads, so a new rule is always of that format.
+  const formatValue: AdFormat = rule?.format ?? WIRED_FORMAT;
+  const [type, setType] = useState<AdRuleType>(rule?.ruleType ?? 'DEVICE_DAILY');
   const [country, setCountry] = useState(rule?.countryCode ?? '');
   const [value, setValue] = useState(rule ? String(rule.value) : '');
   const [checked, setChecked] = useState(false);
@@ -574,21 +832,16 @@ function RuleDialog({ rule, onClose }: { rule: AdminAdRule | undefined; onClose:
           <Failure error={failure} />
           {!rule && (
             <>
-              <FormField label={e('adFormat')}>
-                <Select
-                  value={formatValue}
-                  onChange={(next) => setFormat(next as AdFormat)}
-                  options={AdFormatSchema.options.map((option: AdFormat) => ({
-                    value: option,
-                    label: e(`format_${option}`),
-                  }))}
-                />
+              <FormField label={e('adFormat')} helper={e('adRuleFormatFixed')}>
+                <Input value={e(`format_${WIRED_FORMAT}`)} onChange={() => undefined} readOnly />
               </FormField>
               <FormField label={e('ruleType')}>
                 <Select
                   value={type}
                   onChange={(next) => setType(next as AdRuleType)}
-                  options={AdRuleTypeSchema.options.map((option: AdRuleType) => ({
+                  options={AdRuleTypeSchema.options
+                    .filter((option: AdRuleType) => WIRED_RULES.includes(option))
+                    .map((option: AdRuleType) => ({
                     value: option,
                     label: ruleLabel(e, option),
                   }))}
@@ -657,7 +910,7 @@ function Consent({ consent }: { consent: AdminAdConfig['consent'] }) {
           <li key={region}>
             <Badge
               variant={isReady ? 'success' : 'warning'}
-              label={e(isReady ? 'consentReady' : 'consentMissing', { region })}
+              label={e(isReady ? 'consentReady' : 'consentMissing', { region: e(`consentRegion_${region}`) })}
             />
           </li>
         ))}

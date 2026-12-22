@@ -138,7 +138,7 @@ function Packs({
     return list.availability === 'AVAILABLE' ? (
       <EmptyState title={t('access.storeRegionTitle')} body={t('access.storeRegionBody')} />
     ) : (
-      <StoreNotice availability={list.availability} />
+      <StoreNotice availability={list.availability} returnTo={returnTo} />
     );
   }
 
@@ -161,8 +161,12 @@ function Packs({
 
   return (
     <div className="grid gap-6">
-      {!canPay && list.availability !== 'AVAILABLE' && <StoreNotice availability={list.availability} />}
-      {!canPay && list.availability === 'AVAILABLE' && <StoreNotice availability="AWAITING_CONFIGURATION" />}
+      {!canPay && list.availability !== 'AVAILABLE' && (
+        <StoreNotice availability={list.availability} returnTo={returnTo} />
+      )}
+      {!canPay && list.availability === 'AVAILABLE' && (
+        <StoreNotice availability="AWAITING_CONFIGURATION" returnTo={returnTo} />
+      )}
       <RadioCards
         legend={t('access.choosePack')}
         hideLegend

@@ -26,7 +26,11 @@ import { useSession } from '@/lib/session/provider';
 const GATEWAY_PREFIX = 'gateway-';
 
 export function integrationName(e: EconomyText, key: string): string {
-  if (key.startsWith(GATEWAY_PREFIX)) return e('gatewayNamed', { name: key.slice(GATEWAY_PREFIX.length) });
+  if (key.startsWith(GATEWAY_PREFIX)) {
+    const provider = key.slice(GATEWAY_PREFIX.length);
+    const known = `gateway_${provider.replaceAll('-', '_')}`;
+    return e('gatewayNamed', { name: e.has(known) ? e(known) : provider });
+  }
   const own = `integration_${key.replaceAll('-', '_')}`;
   return e.has(own) ? e(own) : key;
 }

@@ -3,10 +3,7 @@
 import type { CatalogCollection, CatalogGenre, CatalogLanguageCount, SeriesList } from '@platform/contracts';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import Link from 'next/link';
 import { useEffect, useEffectEvent, type ReactNode } from 'react';
-import { LinkPending } from '@/components/media/LinkPending';
-import { MediaImage } from '@/components/media/MediaImage';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadMore } from '@/components/ui/Pagination';
@@ -14,13 +11,17 @@ import { routes } from '@/config/routes';
 import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
 import { useSession } from '@/lib/session/provider';
+import { CategoryStrip, genreCategories, type Category } from '../discover/CategoryStrip';
 import { FilterBar } from './FilterBar';
 import { EXPLORE_PAGE } from './filters';
-import { CollectionList, LanguageLinks } from './links';
+import { CollectionList } from './links';
 import { SeriesGrid } from './SeriesGrid';
 import { browseApi, useBrowseFilters } from './useBrowse';
 
-/** V05: the whole catalog by genre, language and collection, and as one list with filters. */
+/**
+ * V05: the whole catalog as one list with filters. The coloured strip above it holds the genres; the languages are in
+ * the filters. Collections come after the list.
+ */
 export function ExploreScreen({
   published,
   genres,
@@ -61,51 +62,23 @@ export function ExploreScreen({
     if (applied) onApplied(applied);
   }, [applied]);
 
+  // A genre is listed only while it has a published title, so with genres there is a top and something new.
+  const categories: Category[] =
+    genres.length > 0
+      ? [
+          { key: 'top', label: t('viewer.categoryTop'), href: path(routes.trending) },
+          { key: 'new', label: t('viewer.categoryNew'), href: path(`${routes.explore}?sort=-publishedAt`) },
+          ...genreCategories(genres, path),
+        ]
+      : [];
+
   return (
     <div className="grid grid-cols-1 gap-11 px-4 pt-5 pb-10 md:px-8">
-      {genres.length > 0 && (
-        <Part title={t('viewer.genres')}>
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:grid-cols-4 md:gap-x-5 lg:grid-cols-6">
-            {genres.map((genre) => (
-              <li key={genre.id} className="min-w-0">
-                <Link
-                  href={path(routes.genre(genre.slug))}
-                  className="group block rounded-frame outline-offset-4"
-                >
-                  <span className="relative block aspect-landscape overflow-hidden rounded-frame bg-surface-2 transition-[filter] group-hover:brightness-110">
-                    <LinkPending />
-                    <MediaImage
-                      image={genre.cover}
-                      alt=""
-                      sizes="(min-width: 1200px) 16vw, (min-width: 840px) 24vw, 50vw"
-                      className="*:object-[50%_25%]"
-                    />
-                  </span>
-                  <span className="mt-2 block type-title-sm" dir="auto">
-                    {genre.name}
-                  </span>
-                  <span className="block text-caption text-fg-muted">
-                    {t('viewer.titleCount', { n: genre.seriesCount })}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Part>
+      {categories.length > 0 && (
+        <div className="-mx-4 -mb-4 md:-mx-8">
+          <CategoryStrip categories={categories} />
+        </div>
       )}
-
-      {collections.length > 0 && (
-        <Part title={t('viewer.collections')}>
-          <CollectionList collections={collections} />
-        </Part>
-      )}
-
-      {languages.length > 1 && (
-        <Part title={t('viewer.languages')}>
-          <LanguageLinks languages={languages} />
-        </Part>
-      )}
-
       <Part title={t('viewer.allTitles')}>
         <FilterBar
           kinds={['sort', 'type', 'audio', 'subtitles', 'status']}
@@ -142,6 +115,12 @@ export function ExploreScreen({
           auto={false}
         />
       </Part>
+
+      {collections.length > 0 && (
+        <Part title={t('viewer.collections')}>
+          <CollectionList collections={collections} />
+        </Part>
+      )}
     </div>
   );
 }

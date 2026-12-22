@@ -61,7 +61,13 @@ export function EmptyState({
       {reference && <p className="mt-3 type-mono-md text-fg-subtle select-all">{reference}</p>}
       {(action || secondaryAction) && (
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          {action && <Button {...action} />}
+          {/* The only way on from an empty page must not look switched off. An error or a refusal says so instead. */}
+          {action && (
+            <Button
+              variant={variant === 'error' || variant === 'permission' ? undefined : 'primary'}
+              {...action}
+            />
+          )}
           {secondaryAction && <Button variant="ghost" {...secondaryAction} />}
         </div>
       )}

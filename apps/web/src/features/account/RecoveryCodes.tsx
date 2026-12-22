@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
 import { useI18n } from '@/i18n/provider';
+import { copyText } from '@/lib/clipboard';
 
 /** Shown once (AUTH-010). Each code replaces the app one time. */
 export function RecoveryCodes({
@@ -44,7 +45,7 @@ export function RecoveryCodes({
           iconStart={Copy}
           label={t('common.copy')}
           onClick={() => {
-            navigator.clipboard.writeText(codes.join('\n')).then(
+            copyText(codes.join('\n')).then(
               () => toast.show({ variant: 'success', message: t('common.copied') }),
               () => toast.show({ variant: 'error', message: t('account.copyFailed') }),
             );

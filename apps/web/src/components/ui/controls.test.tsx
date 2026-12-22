@@ -5,6 +5,7 @@ import { LOCALES } from '@/i18n/locales';
 import { renderApp } from '../../../test/render';
 import { Checkbox, Switch } from './Choice';
 import { DataTable, RESTRICTED, type Column } from './DataTable';
+import { EmptyState, type EmptyStateVariant } from './EmptyState';
 import { focusFirstError, FormField } from './FormField';
 import { Input } from './Input';
 import { LanguagePicker } from './LanguagePicker';
@@ -225,6 +226,43 @@ describe('DataTable', () => {
     expect(compact).toHaveClass('min-h-11', '-my-2');
     expect(compact.closest('th')).toHaveClass('h-9', 'py-1');
   });
+  it('names a phone card by what it shows, so a screen reader hears its badges too', () => {
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+          dispatchEvent: () => false,
+        }) as MediaQueryList,
+    );
+    try {
+      const onRowOpen = vi.fn();
+      renderApp(
+        <DataTable
+          {...props}
+          rows={ROWS}
+          onRowOpen={onRowOpen}
+          renderCard={(row) => (
+            <span>
+              {row.name} <span>Overdue</span>
+            </span>
+          )}
+        />,
+      );
+      expect(screen.queryByRole('table')).toBeNull();
+      const card = screen.getByRole('button', { name: 'Ash Overdue' });
+      expect(card).not.toHaveAttribute('aria-label');
+      fireEvent.click(card);
+      expect(onRowOpen).toHaveBeenCalledWith(ROWS[0]);
+    } finally {
+      matchMedia.mockRestore();
+    }
+  });
 });
 
 describe('fields', () => {
@@ -354,4 +392,29 @@ it('StatCard says in words what colours and arrows mean, and marks test data', (
   for (const text of ['Needs attention', 'up', 'compared with last week', 'Includes test data']) {
     expect(screen.getByText(text)).toBeInTheDocument();
   }
+});
+
+describe('EmptyState', () => {
+  it.each<[EmptyStateVariant, boolean]>([
+    ['first-use', true],
+    ['no-results', true],
+    ['cleared', true],
+    ['offline', true],
+    ['error', false],
+    ['permission', false],
+  ])('%s: the only way on is primary: %s', (variant, primary) => {
+    renderApp(
+      <EmptyState
+        variant={variant}
+        title="Nothing here"
+        body="Try another filter."
+        action={{ label: 'Show all', onClick: () => {} }}
+        secondaryAction={{ label: 'Back', onClick: () => {} }}
+      />,
+    );
+    const isPrimary = (name: string) =>
+      screen.getByRole('button', { name }).className.includes('--vy-button-primary-bg');
+    expect(isPrimary('Show all')).toBe(primary);
+    expect(isPrimary('Back')).toBe(false);
+  });
 });

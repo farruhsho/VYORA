@@ -9,7 +9,8 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   return {
     rules: {
       userAgent: '*',
-      allow: '/',
+      // The account-deletion page is linked from the store listings and must stay reachable.
+      allow: ['/', '/*/account-deletion', '/*/support'],
       disallow: [
         '/studio',
         '/admin',

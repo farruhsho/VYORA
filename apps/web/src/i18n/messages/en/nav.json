@@ -66,6 +66,8 @@
   "revenue": "Revenue",
   "expenses": "Expenses",
   "profitability": "Profitability",
+  "reconciliation": "Reconciliation",
+  "taxRates": "Tax and exchange rates",
   "storage": "Storage",
   "cdn": "CDN",
   "marketing": "Marketing",
@@ -78,7 +80,9 @@
   "brandKits": "Brand kits",
   "notificationCampaigns": "Notifications",
   "reports": "Reports",
+  "funnel": "Funnel",
   "audit": "Audit log",
+  "legalDocuments": "Legal documents",
   "platformSettings": "Platform settings",
   "securityCenter": "Security center",
   "systemHealth": "System health",
@@ -90,5 +94,8 @@
   "costs": "Costs",
   "voices": "Voices",
   "templates": "Templates",
-  "support": "Help"
+  "support": "Help",
+  "privacyRequests": "Privacy requests",
+  "supportTickets": "Support tickets",
+  "refundRequests": "Refund requests"
 }

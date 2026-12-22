@@ -3,6 +3,8 @@ import { clsx } from 'clsx';
 import type { ReactNode } from 'react';
 import { MediaImage } from './MediaImage';
 
+const MIN_COVER_WIDTH = 640;
+
 /**
  * Head of a screen about one title. Where the faces stand in a picture is not known, so no text lies on it: the text
  * comes below on a phone and beside on a desktop (QUALITY_BAR 4).
@@ -22,18 +24,24 @@ export function KeyArt({
   /** Small control at the lower end of the picture. */
   corner?: ReactNode;
 }) {
-  const wide = cover ?? poster;
+  // A cover smaller than this was made by padding the poster with a blurred copy of itself: the poster is sharper.
+  const wide =
+    cover && (poster === null || (cover.width ?? MIN_COVER_WIDTH) >= MIN_COVER_WIDTH) ? cover : poster;
+  // On a phone a series page shows the poster cut to 16:9 at the faces. It crops off the title printed at the bottom of
+  // the poster, which the side fill of a padded cover shows as a smeared grey box.
+  const split = poster !== null && wide !== poster;
   return (
     <div className="lg:relative lg:isolate lg:flex lg:min-h-[min(72vh,40rem)] lg:items-end">
       <div
         className={clsx(
           'relative w-full overflow-hidden lg:absolute lg:inset-y-0 lg:end-0 lg:-z-10 lg:aspect-auto lg:h-full lg:max-h-none lg:w-[64%]',
-          // The wide still of a series page is 16:9 on a phone too, so the first row of episodes is on the first screen.
-          tall ? 'aspect-[4/5] max-h-[56svh] sm:aspect-video' : 'aspect-video max-h-[40svh]',
+          // The wide still of a series page is 16:9 on a phone too, so the first row of episodes is on the first screen. The
+          // start page keeps the picture short enough that its play button stands above the tab bar.
+          tall ? 'aspect-[4/5] max-h-[42svh] sm:aspect-video' : 'aspect-video max-h-[40svh]',
         )}
       >
         <div className="absolute inset-0 animate-page-picture">
-          {tall && poster ? (
+          {(tall || split) && poster ? (
             <>
               <span className="absolute inset-0 sm:hidden">
                 <MediaImage
@@ -59,7 +67,7 @@ export function KeyArt({
               image={wide}
               alt=""
               sizes="(min-width: 1200px) 64vw, 100vw"
-              className="*:object-[50%_25%]"
+              className={wide === poster ? '*:object-[50%_18%]' : '*:object-[50%_25%]'}
               priority
             />
           )}

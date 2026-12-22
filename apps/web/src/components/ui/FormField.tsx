@@ -20,8 +20,8 @@ export function useField(): Partial<FieldState> {
 
 export interface FormFieldProps {
   label: string;
-  /** Says "Required" in words. */
-  required?: boolean;
+  /** Says "Required" in words. `silent` says it to screen readers only: for a form where nothing can be left out. */
+  required?: boolean | 'silent';
   helper?: ReactNode;
   /** Starts with the name of the field: "Email: enter an address like name@example.com." */
   error?: string;
@@ -40,7 +40,7 @@ export function FormField({ label, required = false, helper, error, counter, chi
       describedBy:
         [hasHelper && `${id}-helper`, error && `${id}-error`].filter(Boolean).join(' ') || undefined,
       invalid: Boolean(error),
-      required,
+      required: Boolean(required),
     }),
     [id, hasHelper, error, required],
   );
@@ -51,7 +51,7 @@ export function FormField({ label, required = false, helper, error, counter, chi
           <label htmlFor={id} id={`${id}-label`} className="text-title-sm text-(--vy-input-label)">
             {label}
           </label>
-          {required && (
+          {required === true && (
             <span className="text-caption text-fg-subtle" aria-hidden>
               {t('common.required')}
             </span>

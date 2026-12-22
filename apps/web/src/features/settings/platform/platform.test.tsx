@@ -176,10 +176,62 @@ describe('SettingsList', () => {
     ]);
   });
 
+  it('shows a seeded first version in the history instead of saying there are none', async () => {
+    stubApi(({ route }) => {
+      if (route.includes('/versions')) return json({ items: [], nextCursor: null });
+      if (route.startsWith('GET') && route.includes('/admin/settings'))
+        return json({ items: [setting({ version: 1, updatedBy: null })] });
+      return apiError('NOT_FOUND', 404);
+    });
+    renderAs(owner(), <SettingsList title="Prices" include={listOnly('access.')} />);
+    const row = (await screen.findAllByTestId('app-setting'))[0]!;
+    press('History of Episode price, coins', row);
+    const first = await screen.findByTestId('app-setting-version-initial');
+    expect(first).toHaveTextContent('Version 1');
+    expect(first).toHaveTextContent('40');
+    expect(first).toHaveTextContent('System');
+    expect(screen.queryByText('No versions yet')).toBeNull();
+  });
+
   it('says so when the role reads none of the keys', async () => {
     stubApi(() => json({ items: [] }));
     renderAs(owner(), <SettingsList title="Prices" include={listOnly('access.')} />);
     expect(await screen.findByText('Nothing here for your role')).toBeInTheDocument();
+  });
+});
+
+describe('SettingsList, a long list', () => {
+  it('puts the rows under subheadings and filters them by name', async () => {
+    stubApi(({ route }) =>
+      route.includes('/admin/settings')
+        ? json({
+            items: [
+              setting({ key: 'platform.time_zone', value: 'Asia/Bishkek', description: 'Time zone' }),
+              setting({ key: 'guest.session_ttl_days', value: 30, description: 'Guest session' }),
+            ],
+          })
+        : apiError('NOT_FOUND', 404),
+    );
+    renderAs(
+      owner(),
+      <SettingsList
+        title="General"
+        include={listOnly('')}
+        searchable
+        groups={[{ id: 'platform', title: 'Platform', match: listOnly('platform.') }]}
+      />,
+    );
+    const groups = await screen.findAllByTestId('app-setting-group');
+    expect(groups.map((group) => within(group).getByRole('heading').textContent)).toEqual([
+      'Platform',
+      'Other',
+    ]);
+    type('Find a setting', 'guest');
+    expect(screen.getAllByTestId('app-setting').map((row) => row.dataset.key)).toEqual([
+      'guest.session_ttl_days',
+    ]);
+    type('Find a setting', 'nothing like it');
+    expect(screen.getByText('No setting matches')).toBeInTheDocument();
   });
 });
 
@@ -235,6 +287,14 @@ describe('FlagList', () => {
         { enabled: false, reasonCode: 'SUPPORT_COMPENSATION', reasonText: 'Fraud ring on rewarded ads' },
       ],
     ]);
+  });
+
+  it('says that a switch the server does not read changes nothing, and does not let it be flipped', async () => {
+    stubApi(() => json({ items: [flag({ key: 'ai_generation', description: 'New AI generation jobs' })] }));
+    renderAs(owner(), <FlagList killSwitches />);
+    const row = await screen.findByTestId('app-flag');
+    expect(row).toHaveTextContent('Has no effect yet');
+    expect(within(row).getByRole('switch')).toBeDisabled();
   });
 
   it('leaves the switch read-only without the permission to change flags', async () => {

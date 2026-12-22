@@ -90,6 +90,30 @@ describe('PaymentProviders', () => {
     expect(options).toEqual(['Keep: Connected', 'Connected', 'Off']);
   });
 
+  it('says that a provider without code cannot take payments and offers only to switch it off', async () => {
+    stubApi(() =>
+      json(
+        list([
+          provider(),
+          provider({ id: FINIK, key: 'finik', adapterKey: 'finik', displayName: 'Finik', methods: ['BANK_QR'] }),
+        ]),
+      ),
+    );
+    renderAs(owner(), <PaymentProviders environment="DEV" />);
+    const cards = await screen.findAllByTestId('app-payment-provider');
+    const freedom = cards.find((card) => card.dataset.key === 'freedom-pay')!;
+    const finik = cards.find((card) => card.dataset.key === 'finik')!;
+    expect(within(freedom).queryByTestId('app-provider-not-built')).toBeNull();
+    expect(within(finik).getByTestId('app-provider-not-built')).toHaveTextContent('Not built in this version');
+    fireEvent.click(within(finik).getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByTestId('app-edit-provider');
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Status' }));
+    const options = within(dialog)
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    expect(options).toEqual(['Keep: Awaiting configuration', 'Off']);
+  });
+
   it('refuses a route whose priority was emptied instead of putting it first', async () => {
     const calls = stubApi(({ route }) =>
       route.startsWith('GET')

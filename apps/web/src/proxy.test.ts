@@ -39,8 +39,17 @@ describe('proxy', () => {
   });
   it('runs for documents only', () => {
     const pattern = new RegExp(`^${config.matcher[0]}$`);
-    for (const path of ['/', '/ru', '/admin/audit', '/apiary']) expect(pattern.test(path)).toBe(true);
-    for (const path of ['/api/v1/me', '/_next/static/x.js', '/icons/icon-192.png', '/go/abc']) {
+    for (const path of ['/', '/ru', '/admin/audit', '/apiary', '/series/x-4bf3rz', '/ru/search'])
+      expect(pattern.test(path)).toBe(true);
+    for (const path of [
+      '/api/v1/me',
+      '/_next/static/x.js',
+      '/icons/icon-192.png',
+      '/go/abc',
+      '/s/4bf3rz/1',
+      '/.well-known/apple-app-site-association',
+      '/app-ads.txt',
+    ]) {
       expect(pattern.test(path)).toBe(false);
     }
   });

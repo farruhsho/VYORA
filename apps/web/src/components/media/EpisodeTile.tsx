@@ -119,6 +119,10 @@ export function EpisodeTile({
           'transition-[scale] duration-(--vy-duration-base) ease-enter active:scale-[0.98] active:duration-(--vy-duration-instant)',
           'outline-offset-[-2px]! focus-visible:z-1',
           isCurrent && 'z-1 ring-2 ring-accent ring-inset',
+          // Without a still (none, or one that did not load) the frame is the colour of a sheet: an edge keeps it a tile.
+          // Drawn over the picture layer, which would cover a ring of the frame itself.
+          !isCurrent &&
+            'after:pointer-events-none after:absolute after:inset-0 after:ring-1 after:ring-line after:ring-inset',
         )}
       >
         <span className={clsx('absolute inset-0', watched && 'opacity-(--vy-opacity-muted)')} aria-hidden>

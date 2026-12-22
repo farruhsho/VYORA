@@ -84,7 +84,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <CircleAlert size={20} strokeWidth={1.75} className="shrink-0 text-danger" aria-hidden />
               )}
               {current.variant === 'reward' && <CoinIcon className="shrink-0 text-coin" />}
-              <p className={clsx('py-2.5 text-body-sm', current.variant === 'reward' && 'tabular-nums')}>
+              <p className={clsx('min-w-0 py-2.5 text-body-sm [overflow-wrap:anywhere]', current.variant === 'reward' && 'tabular-nums')}>
                 {current.message}
               </p>
               {current.action && (

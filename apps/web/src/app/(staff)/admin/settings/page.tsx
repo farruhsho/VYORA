@@ -14,6 +14,8 @@ const SETTINGS_READERS = [
   'platform.payment_provider.manage',
   'platform.ads.edit',
   'platform.integration.manage',
+  'testing.account.read',
+  'testing.account.manage',
 ] as const;
 
 export async function generateMetadata(): Promise<Metadata> {

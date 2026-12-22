@@ -70,7 +70,11 @@ export function IconButton({
     'relative inline-flex shrink-0 flex-col items-center justify-center rounded-full',
     'transition-colors duration-(--vy-duration-fast) ease-standard',
     media ? 'text-media-icon' : 'text-fg',
-    variant === 'rail' ? 'min-w-12' : variant === 'standard' || variant === 'tonal' ? 'size-11' : 'size-12',
+    variant === 'rail'
+      ? 'group/rail min-w-12'
+      : variant === 'standard' || variant === 'tonal'
+        ? 'size-11'
+        : 'size-12',
     variant === 'media' && 'bg-black/32 hover:bg-black/48',
     // Six of them fit the smallest phone.
     variant === 'player' && 'hover:bg-black/32 active:bg-black/48 max-[22em]:w-11',
@@ -82,7 +86,7 @@ export function IconButton({
     <Spinner size={ICON[size]} />
   ) : (
     <Icon
-      size={variant === 'rail' ? 28 : ICON[size]}
+      size={variant === 'rail' ? 26 : ICON[size]}
       strokeWidth={1.75}
       aria-hidden
       className={clsx(
@@ -97,12 +101,18 @@ export function IconButton({
   const content = (
     <>
       {variant === 'rail' ? (
-        <span className="grid size-12 place-items-center rounded-full hover:bg-black/32">{icon}</span>
+        // A bare glyph over the film, as in a feed of short videos: no disc behind it, only a shadow to read it on light.
+        <span className="grid size-12 place-items-center rounded-full transition-transform duration-(--vy-duration-fast) group-active/rail:scale-90">
+          {icon}
+        </span>
       ) : (
         icon
       )}
       {variant === 'rail' && text && (
-        <span className="-mt-1 text-caption tabular-nums drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)]" aria-hidden>
+        <span
+          className="-mt-1.5 text-caption font-semibold tabular-nums drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)]"
+          aria-hidden
+        >
           {text}
         </span>
       )}

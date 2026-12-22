@@ -231,6 +231,82 @@ describe('PlansScreen, the sale of a plan (B-10)', () => {
     expect(calls.filter(({ route }) => route.startsWith('PATCH'))).toHaveLength(0);
   });
 
+  it('names a plan without a typed name by its tier and period, and sums up what is off sale once', async () => {
+    stubApi(({ route }) =>
+      route === 'GET /api/v1/admin/plans'
+        ? json({ items: [plan({ translations: [], products: [product()] })] })
+        : apiError('NOT_FOUND', 404),
+    );
+    renderAs(owner(['economy.config.read', 'economy.price.edit']), <PlansScreen />);
+    const row = await screen.findByTestId('app-plan-row');
+    expect(row).toHaveTextContent('Premium · Month');
+    expect(screen.getByTestId('app-off-sale-summary')).toHaveTextContent('Not on sale: 1 of 1');
+    expect(screen.getAllByTestId('app-off-sale-summary')).toHaveLength(1);
+  });
+
+  it('names the plan of a subscriber as the plans list does, never by its code', async () => {
+    stubApi(({ route }) => {
+      if (route === 'GET /api/v1/admin/plans') return json({ items: [plan({ translations: [] })] });
+      if (route.startsWith('GET /api/v1/admin/subscriptions'))
+        return json({
+          items: [
+            {
+              id: '0192f0c1-0000-7000-8000-0000000000b9',
+              user: {
+                id: '0192f0c1-0000-7000-8000-0000000000a2',
+                displayName: 'Bakyt',
+                isTestAccount: false,
+              },
+              plan: { id: PLAN, code: 'premium_monthly' },
+              provider: 'GOOGLE_PLAY',
+              providerKey: '',
+              storeProductId: 'premium_monthly',
+              nextChargeAt: null,
+              status: 'ACTIVE',
+              autoRenew: true,
+              currentPeriodStart: '2026-12-21T00:00:00.000Z',
+              currentPeriodEnd: '2027-01-21T00:00:00.000Z',
+              graceUntil: null,
+              holdUntil: null,
+              pausedUntil: null,
+              trialEndsAt: null,
+              isTrial: false,
+              cancelReason: null,
+              environment: 'PRODUCTION',
+              isTest: false,
+              lastSyncedAt: null,
+              createdAt: '2026-12-21T00:00:00.000Z',
+            },
+          ],
+          nextCursor: null,
+        });
+      return apiError('NOT_FOUND', 404);
+    });
+    renderAs(owner(['economy.config.read', 'finance.user_billing.read']), <PlansScreen />);
+    const user = await screen.findAllByText('Bakyt');
+    const section = user[0]!.closest('section')!;
+    expect(section).toHaveTextContent('Premium · Month');
+    expect(section).not.toHaveTextContent('premium_monthly');
+  });
+
+  it('counts plans, not their products, and counts a plan that has no product yet', async () => {
+    const active = (sku: string) => ({ ...product(), id: `${PLAN.slice(0, -2)}${sku}`, sku, isActive: true });
+    stubApi(({ route }) =>
+      route === 'GET /api/v1/admin/plans'
+        ? json({
+            items: [
+              plan({ isActive: true, products: [active('p1'), active('p2')] }),
+              plan({ id: `${PLAN.slice(0, -2)}f2`, code: 'premium_yearly', period: 'ANNUAL', products: [] }),
+            ],
+          })
+        : apiError('NOT_FOUND', 404),
+    );
+    renderAs(owner(['economy.config.read', 'economy.price.edit']), <PlansScreen />);
+    const summary = await screen.findByTestId('app-off-sale-summary');
+    expect(summary).toHaveTextContent('Not on sale: 1 of 2');
+    expect(summary).toHaveTextContent('1 plan has no product to sell yet.');
+  });
+
   it('starts a new plan off sale, without a switch that the API would refuse', async () => {
     stubApi(({ route }) =>
       route === 'GET /api/v1/admin/plans' ? json({ items: [plan()] }) : apiError('NOT_FOUND', 404),

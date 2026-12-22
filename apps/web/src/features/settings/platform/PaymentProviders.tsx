@@ -80,6 +80,7 @@ function ProviderCard({
   const { format } = useI18n();
   const [open, setOpen] = useState<'edit' | 'routes' | null>(null);
   const routes = list.routes.filter((route) => route.providerId === provider.id);
+  const built = hasAdapter(provider, list);
   return (
     <li
       className="rounded-card border border-(--vy-card-border) bg-(--vy-card-bg) p-(--vy-card-padding)"
@@ -105,6 +106,16 @@ function ProviderCard({
           />
         </div>
       </div>
+      {!built && (
+        <div className="mt-3" data-testid="app-provider-not-built">
+          <Banner
+            variant="info"
+            live={false}
+            title={e('providerNotBuiltTitle')}
+            body={e('providerNotBuiltBody')}
+          />
+        </div>
+      )}
       {provider.notes && <p className="mt-2 max-w-reading text-body-sm text-fg-muted">{provider.notes}</p>}
       <dl className="mt-3 grid gap-x-6 gap-y-1 text-body-sm sm:grid-cols-[minmax(10rem,auto)_1fr]">
         <dt className="text-fg-muted">{e('methods')}</dt>
@@ -148,6 +159,14 @@ function ProviderCard({
 type Status = 'SANDBOX' | 'ACTIVE' | 'DISABLED';
 
 /**
+ * Whether this build has code for the provider. A row without it (Finik, KICB, Stripe and the stores today) can never take
+ * money, whatever is entered, so the page says so instead of looking like a provider that only waits for its key.
+ */
+function hasAdapter(provider: AdminPaymentProvider, list: AdminPaymentProviderList): boolean {
+  return list.adapters.some((adapter) => adapter.key === provider.adapterKey);
+}
+
+/**
  * The state is sent only when the owner picks a new one: the page knows the state in effect, not the one stored, and a
  * merchant id must be savable before the secret key exists.
  */
@@ -166,7 +185,12 @@ function EditProvider({
   const { t } = useI18n();
   const fields = list.adapters.find((adapter) => adapter.key === provider.adapterKey)?.configFields ?? [];
   const [status, setStatus] = useState<Status | ''>('');
-  const choices: Status[] = production ? ['ACTIVE', 'DISABLED'] : ['SANDBOX', 'ACTIVE', 'DISABLED'];
+  // Without a code adapter the API refuses Test mode and Connected, so they are not offered (only Off).
+  const choices: Status[] = !hasAdapter(provider, list)
+    ? ['DISABLED']
+    : production
+      ? ['ACTIVE', 'DISABLED']
+      : ['SANDBOX', 'ACTIVE', 'DISABLED'];
   const [displayName, setDisplayName] = useState(provider.displayName);
   const [fee, setFee] = useState(provider.feeBps === null ? '' : String(provider.feeBps));
   const [config, setConfig] = useState<Record<string, string>>(() =>

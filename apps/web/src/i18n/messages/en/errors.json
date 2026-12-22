@@ -67,6 +67,8 @@
   "UNLOCK_METHOD_UNAVAILABLE": "This episode can't be unlocked this way.",
   "ALREADY_ENTITLED": "You already have access.",
   "SEQUENCE_LOCKED": "An episode can't be inserted before a published one.",
+  "DOWNLOADS_NOT_IN_PLAN": "Downloads come with the VIP (Premium) plan.",
+  "DOWNLOAD_LIMIT_REACHED": "You've reached today's download limit. Try again tomorrow.",
   "WALLET_FROZEN": "Your wallet is under review. You can keep watching what you unlocked.",
   "CLAIM_NOT_OPEN": "The next claim isn't open yet.",
   "DEVICE_ALREADY_CLAIMED": "This device already claimed today.",

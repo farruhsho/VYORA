@@ -2,13 +2,17 @@
 
 import type { AdminFieldChange } from '@platform/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { Copy } from 'lucide-react';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { IconButton } from '@/components/ui/IconButton';
 import { Sheet } from '@/components/ui/Sheet';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { useToast } from '@/components/ui/Toast';
 import { api } from '@/features/economy/api';
 import { useEconomyText } from '@/features/economy/useEconomyText';
 import { useI18n } from '@/i18n/provider';
-import { RESULT, reasonLine } from './labels';
+import { copyText } from '@/lib/clipboard';
+import { RESULT, actionLabel, entityLabel, reasonLine, roleLabel } from './labels';
 
 const shown = (value: unknown): string => (value === undefined ? '' : JSON.stringify(value));
 
@@ -43,6 +47,7 @@ export function DiffView({ changes }: { changes: readonly AdminFieldChange[] }) 
 export function AuditDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
   const e = useEconomyText();
   const { t, format } = useI18n();
+  const toast = useToast();
   const query = useQuery({
     queryKey: ['admin', 'audit', 'record', id],
     enabled: id !== null,
@@ -50,12 +55,17 @@ export function AuditDetail({ id, onClose }: { id: string | null; onClose: () =>
   });
   if (id === null) return null;
   const record = query.data;
+  const copy = (value: string) =>
+    copyText(value).then(
+      () => toast.show({ variant: 'success', message: t('common.copied') }),
+      () => toast.show({ variant: 'error', message: t('account.copyFailed') }),
+    );
   return (
     <Sheet
       open
       onClose={onClose}
       variant="side"
-      title={record ? record.action : e('auditRecord')}
+      title={record ? actionLabel(t, record.action) : e('auditRecord')}
       testId="app-audit-detail"
     >
       {query.isError && !record ? (
@@ -68,6 +78,10 @@ export function AuditDetail({ id, onClose }: { id: string | null; onClose: () =>
         </LoadingRegion>
       ) : (
         <div className="grid gap-6">
+          {/* The key for support and developers, under the words of the title. */}
+          <p className="type-mono-md -mt-4 text-caption text-fg-subtle">
+            {t('staff.rawKey', { key: record.action })}
+          </p>
           <dl className="grid gap-x-4 gap-y-1 text-body-sm sm:grid-cols-[minmax(7rem,auto)_1fr]">
             <dt className="text-fg-muted">{t('staff.time')}</dt>
             <dd>{format.date(record.occurredAt, 'dateTime')}</dd>
@@ -78,12 +92,23 @@ export function AuditDetail({ id, onClose }: { id: string | null; onClose: () =>
                   (record.actor.type === 'SYSTEM' ? t('staff.systemActor') : record.actor.type)}
               </bdi>
               {record.actor.roles.length > 0 && (
-                <span className="text-fg-muted">{` (${record.actor.roles.join(', ')})`}</span>
+                <span className="text-fg-muted">{` (${record.actor.roles.map((role) => roleLabel(t, role)).join(', ')})`}</span>
               )}
             </dd>
             <dt className="text-fg-muted">{t('staff.entity')}</dt>
-            <dd className="type-mono-md break-all">
-              {record.entityId ? `${record.entityType} ${record.entityId}` : record.entityType}
+            <dd>
+              {entityLabel(t, record.entityType)}
+              {record.entityId && (
+                <span className="flex items-center gap-1">
+                  <span className="type-mono-md text-caption break-all text-fg-muted">{record.entityId}</span>
+                  <IconButton
+                    icon={Copy}
+                    size="sm"
+                    label={t('staff.copyId', { id: record.entityId })}
+                    onClick={() => void copy(record.entityId!)}
+                  />
+                </span>
+              )}
             </dd>
             <dt className="text-fg-muted">{t('staff.result')}</dt>
             <dd>{t(RESULT[record.result].text)}</dd>

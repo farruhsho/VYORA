@@ -38,7 +38,8 @@ export interface PlayerPagerProps<Item> {
   embedded?: boolean;
 }
 
-const OWN_ARROWS = 'input, select, textarea, dialog, [contenteditable], [role="slider"], [role="listbox"], [role="menu"]';
+const OWN_ARROWS =
+  'input, select, textarea, dialog, [contenteditable], [role="slider"], [role="listbox"], [role="menu"]';
 
 /**
  * Vertical film strip of the feed and of a series. The browser does the scrolling and the snapping; an item becomes

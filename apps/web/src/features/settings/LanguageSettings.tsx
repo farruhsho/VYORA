@@ -33,7 +33,7 @@ export function LanguageSettings() {
     <SettingsPage current="language" title={t('account.languageTitle')}>
       <SettingsSection title={t('account.appLanguage')} body={t('account.appLanguageBody')}>
         <div className="flex items-center gap-3">
-          <div className="w-full max-w-80">
+          <div className="w-full md:max-w-80">
             <Select
               ariaLabel={t('account.appLanguage')}
               options={languages}
@@ -77,7 +77,7 @@ export function LanguageSettings() {
                   onChange={(subtitlesEnabled) => change({ subtitlesEnabled })}
                 />
                 {preferences.subtitlesEnabled && (
-                  <div className="max-w-80">
+                  <div className="w-full md:max-w-80">
                     <FormField label={t('account.subtitleLanguage')}>
                       <Select
                         options={[{ value: '', label: t('account.subtitleFirst') }, ...languages]}

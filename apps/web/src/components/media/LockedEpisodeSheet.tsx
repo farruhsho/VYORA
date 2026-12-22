@@ -152,6 +152,10 @@ export function LockedEpisodeSheet(given: LockedEpisodeSheetProps) {
     const show = () => {
       root.current?.setAttribute('data-state', open ? 'open' : 'closed');
       place(open ? 0 : 1);
+      // The sheet is `invisible` until this state lands, and an invisible heading cannot take the focus: a sheet that
+      // mounts already open (or a busy frame) gets it here, unless the person has moved into it already.
+      if (open && !sheet.current?.contains(document.activeElement))
+        heading.current?.focus({ preventScroll: true });
     };
     // The first frame shows the whole picture; then the sheet arrives and the picture makes room for it.
     let frame = requestAnimationFrame(() => {
@@ -297,7 +301,9 @@ export function LockedEpisodeSheet(given: LockedEpisodeSheetProps) {
         className={clsx(
           'invisible absolute inset-x-0 bottom-0 max-h-[calc(100%-3.5rem)] translate-y-full overflow-y-auto overscroll-contain rounded-t-sheet bg-surface-2 pb-safe shadow-e4 will-change-transform',
           'transition-[transform,visibility,opacity] duration-(--vy-duration-base) ease-standard',
-          'group-data-[state=open]/locked:visible group-data-[state=open]/locked:translate-y-0 group-data-[state=open]/locked:duration-(--vy-duration-moderate) group-data-[state=open]/locked:ease-enter',
+          // Opening shows the sheet at once (it slides in from below the frame), so its heading can take the focus in the
+          // same frame; closing keeps it visible until it has slid out.
+          'group-data-[state=open]/locked:visible group-data-[state=open]/locked:transition-[transform,opacity] group-data-[state=open]/locked:translate-y-0 group-data-[state=open]/locked:duration-(--vy-duration-moderate) group-data-[state=open]/locked:ease-enter',
           'motion-reduce:translate-y-0 motion-reduce:opacity-0 motion-reduce:duration-100! motion-reduce:group-data-[state=open]/locked:opacity-100',
         )}
       >
@@ -314,7 +320,7 @@ export function LockedEpisodeSheet(given: LockedEpisodeSheetProps) {
             id={`${id}-title`}
             tabIndex={-1}
             dir="auto"
-            className="mt-3 type-display-md text-balance hyphens-auto outline-none [overflow-wrap:break-word] max-h-[43em]:mt-2"
+            className="mt-3 type-headline-md text-balance hyphens-auto outline-none [overflow-wrap:break-word] max-h-[43em]:mt-2"
           >
             {title ?? state}
           </h2>
@@ -363,6 +369,7 @@ function useWiredActions(props: LockedEpisodeSheetProps): LockedEpisodeSheetProp
     ...actions.stateOf(access.episodeId),
     onUnlockCoins: (price) => actions.unlockCoins(access, price, here()),
     onGetCoins: (shortfall) => actions.getCoins(access, shortfall, here()),
+    onWatchAd: () => actions.watchAd(access, here()),
     onGetPremium: () => actions.getPremium(access, here()),
     onSignUp: () => actions.signUp(access, here()),
     onSignIn: () => actions.signIn(access, here()),
@@ -468,9 +475,25 @@ function Offers({
         ? t('access.lockedEarly', { date: format.date(decision.opensAt, 'dayLong') })
         : t('access.lockedPremiumOnly');
 
+  // A guest whom the owner lets watch rewarded ads (D-035) gets a real ad offer: its `quota` is set. Then the ad comes
+  // first and an account is only an option, for purchases.
+  const guestAd =
+    decision.requiresAccount && adOffer && adOffer.quota !== null && onWatchAd ? adOffer : undefined;
+  if (guestAd && onWatchAd) {
+    const blocked = adBlockText(guestAd, t, format);
+    choices.push({
+      id: 'REWARDED_AD',
+      icon: TvMinimalPlay,
+      label: t(episodeNumber === null ? 'access.watchAdFilm' : 'access.watchAd'),
+      notes: blocked ? [blocked] : adTerms(guestAd, t, format),
+      onClick: onWatchAd,
+      disabled: blocked !== undefined,
+    });
+  }
   if (decision.requiresAccount) {
-    // An account opens nothing by itself: without an offer behind it the sheet does not ask for one.
-    if (decision.offers.length > 0 && onSignUp && onSignIn) {
+    // An account opens nothing by itself: without an offer behind it the sheet does not ask for one. Next to an ad for
+    // guests it is only a quiet line below the offers: nobody has to register to watch (founder, 2026-12-22).
+    if (decision.offers.length > 0 && onSignUp && onSignIn && !guestAd) {
       choices.push(
         {
           id: 'SIGN_UP',
@@ -521,7 +544,7 @@ function Offers({
       choices.push({
         id: 'REWARDED_AD',
         icon: TvMinimalPlay,
-        label: t('access.watchAd'),
+        label: t(episodeNumber === null ? 'access.watchAdFilm' : 'access.watchAd'),
         notes: blocked ? [blocked] : adTerms(adOffer, t, format),
         onClick: onWatchAd,
         disabled: blocked !== undefined,
@@ -595,6 +618,27 @@ function Offers({
               testId={`app-unlock-${id.toLowerCase()}`}
             />
           ))}
+        </div>
+      )}
+      {guestAd && onSignUp && onSignIn && (
+        <div className="mt-3 text-center text-body-sm text-fg-muted">
+          <p>{t('access.accountOptional')}</p>
+          <div className="flex flex-wrap justify-center gap-x-6">
+            <Button
+              variant="link"
+              label={t('access.signIn')}
+              disabled={!online || pending !== undefined}
+              onClick={onSignIn}
+              testId="app-unlock-sign_in"
+            />
+            <Button
+              variant="link"
+              label={t('access.createAccountShort')}
+              disabled={!online || pending !== undefined}
+              onClick={onSignUp}
+              testId="app-unlock-sign_up"
+            />
+          </div>
         </div>
       )}
       {autoUnlock && coinOffer && !decision.requiresAccount && onUnlockCoins && (

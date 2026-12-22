@@ -1,5 +1,6 @@
 'use client';
 
+import { Search } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -27,11 +28,28 @@ export function AccountActions() {
   const { t, path } = useI18n();
   const { status, me } = useSession();
   const pathname = usePathname();
+  const here = splitLocale(pathname).path;
+  const onSearch = here === routes.search();
   return (
     <>
+      {/* The rail has search on a desktop. On a phone it was only inside of the feed. */}
+      {!onSearch && (
+        <Link
+          href={path(routes.search())}
+          aria-label={t('nav.search')}
+          className="grid size-11 place-items-center rounded-full text-fg-muted hover:text-fg md:hidden"
+          data-testid="app-header-search"
+        >
+          <Search size={22} strokeWidth={1.75} aria-hidden />
+        </Link>
+      )}
       <LanguageMenu />
       <CoinChip />
-      {status === 'guest' && <Button size="sm" label={t('nav.signIn')} href={path(routes.login(pathname))} />}
+      {/* The profile of a guest is the sign-in card itself: a second «Sign in» above it would be the same button. */}
+      {status === 'guest' && here !== '/profile' && (
+        // 44 px like every other control of the bar.
+        <Button size="md" label={t('nav.signIn')} href={path(routes.login(pathname))} />
+      )}
       {me && (
         <Link href={path('/profile')} className="grid size-11 place-items-center rounded-full">
           {/* The initials are decoration. A name in aria-label would not contain the letters people see (WCAG 2.5.3). */}
@@ -59,6 +77,9 @@ export function ViewerFrame({ children, offline = false }: { children: ReactNode
       footer={ready(VIEWER_FOOTER)}
       path={path}
       actions={<AccountActions />}
+      // On a phone the feed and the player fill the screen from the first paint, before the page sets its own mark: no
+      // top bar and no tabs, only the picture and its own transparent bars (founder, 2026-12-20).
+      immersive={isPlayer || path === '/feed'}
     >
       <ScreenViews />
       <LanguageSuggestion />

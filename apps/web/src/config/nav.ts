@@ -17,7 +17,9 @@ import {
   Cpu,
   CreditCard,
   FileClock,
+  FileLock,
   Film,
+  Filter,
   FlaskConical,
   Gauge,
   Gift,
@@ -26,8 +28,10 @@ import {
   History,
   House,
   Images,
+  HandCoins,
   KeyRound,
   Languages,
+  LifeBuoy,
   LayoutDashboard,
   ListVideo,
   Megaphone,
@@ -35,8 +39,11 @@ import {
   Mic,
   Network,
   Palette,
+  Percent,
   Plus,
   Receipt,
+  Scale,
+  ScrollText,
   Search,
   SearchCheck,
   Settings,
@@ -90,7 +97,7 @@ export const VIEWER_EXTRA: readonly NavItem[] = [
   { href: '/notifications', label: 'nav.notifications', icon: Bell, ready: false },
 ];
 export const VIEWER_FOOTER: readonly NavItem[] = [
-  { href: '/support', label: 'nav.support', icon: CircleHelp, ready: false },
+  { href: '/support', label: 'nav.support', icon: CircleHelp, ready: true },
 ];
 
 export const STUDIO_NAV: readonly NavGroup[] = [
@@ -156,6 +163,17 @@ export const STUDIO_NAV: readonly NavGroup[] = [
   },
 ];
 
+/** Whoever holds one of these finds at least one report on /admin/reports (its tabs ask for the same). */
+export const REPORT_PERMISSIONS: readonly PermissionName[] = [
+  'analytics.platform.read',
+  'analytics.content.read',
+  'platform.ads.edit',
+  'economy.reward_limit.edit',
+  'economy.config.read',
+  'economy.config.edit',
+  'finance.operations.read',
+];
+
 const admin = (
   path: string,
   label: NavItem['label'],
@@ -169,39 +187,54 @@ export const ADMIN_NAV: readonly NavGroup[] = [
   {
     label: 'nav.groupOverview',
     items: [
-      admin('', 'nav.dashboard', LayoutDashboard, ['analytics.platform.read']),
+      // The owner's money block, or the viewer block for staff who read the viewer reports (admin/page.tsx).
+      admin('', 'nav.dashboard', LayoutDashboard, ['finance.report.read', 'analytics.platform.read'], true),
       admin('/approvals', 'nav.approvals', ClipboardCheck, [
         'ai.spend.approve',
         'finance.refund.manage',
         'marketing.campaign.approve',
         'brand.corporate.approve',
-      ]),
+      ], true),
     ],
   },
   {
     label: 'nav.groupContent',
     items: [
-      admin('/series', 'nav.series', Film, ['content.edit', 'economy.config.read']),
-      admin('/episodes', 'nav.episodes', ListVideo, ['content.edit']),
-      admin('/publishing', 'nav.publishing', CalendarDays, ['content.publish', 'content.unpublish']),
-      admin('/categories', 'nav.categories', Tags, ['content.taxonomy.edit']),
-      admin('/languages', 'nav.languages', Languages, ['platform.languages.edit']),
-      admin('/assets', 'nav.assets', Boxes, ['content.edit']),
+      admin('/series', 'nav.series', Film, ['content.edit', 'content.publish', 'content.preview'], true),
+      admin(
+        '/episodes',
+        'nav.episodes',
+        ListVideo,
+        ['content.edit', 'content.publish', 'content.preview'],
+        true,
+      ),
+      admin('/publishing', 'nav.publishing', CalendarDays, ['content.publish'], true),
+      admin('/categories', 'nav.categories', Tags, ['content.taxonomy.edit'], true),
+      admin('/languages', 'nav.languages', Languages, ['platform.languages.edit'], true),
+      admin(
+        '/assets',
+        'nav.assets',
+        Boxes,
+        ['studio.project.read', 'content.edit', 'brand.production.manage'],
+        true,
+      ),
     ],
   },
   {
     label: 'nav.groupPeople',
     items: [
-      admin('/users', 'nav.users', UsersRound, ['users.read']),
-      admin('/guests', 'nav.guests', UserRound, ['users.read']),
-      admin('/roles', 'nav.roles', UserRoundCog, ['roles.manage']),
+      admin('/users', 'nav.users', UsersRound, ['users.read'], true),
+      admin('/guests', 'nav.guests', UserRound, ['users.read'], true),
+      admin('/roles', 'nav.roles', UserRoundCog, ['roles.manage'], true),
+      admin('/privacy', 'nav.privacyRequests', FileLock, ['users.privacy.manage'], true),
     ],
   },
   {
     label: 'nav.groupTrust',
     items: [
-      admin('/moderation', 'nav.moderation', ShieldAlert, ['moderation.case.manage']),
-      admin('/copyright', 'nav.copyright', Copyright, ['moderation.copyright.manage']),
+      admin('/moderation', 'nav.moderation', ShieldAlert, ['moderation.case.manage'], true),
+      admin('/copyright', 'nav.copyright', Copyright, ['moderation.copyright.manage'], true),
+      admin('/support', 'nav.supportTickets', LifeBuoy, ['users.support.manage'], true),
     ],
   },
   {
@@ -235,16 +268,25 @@ export const ADMIN_NAV: readonly NavGroup[] = [
   {
     label: 'nav.groupFinance',
     items: [
-      admin('/payments', 'nav.payments', CreditCard, [
-        'finance.user_billing.read',
-        'finance.operations.read',
-      ]),
-      admin('/refunds', 'nav.refunds', Undo2, ['finance.refund.manage']),
-      admin('/finance/revenue', 'nav.revenue', TrendingUp, ['finance.report.read']),
-      admin('/finance/expenses', 'nav.expenses', Receipt, [
-        'finance.operations.read',
-        'finance.expense.record',
-      ]),
+      admin('/payments', 'nav.payments', CreditCard, ['finance.user_billing.read'], true),
+      admin('/refunds', 'nav.refunds', Undo2, ['finance.user_billing.read'], true),
+      admin('/refund-requests', 'nav.refundRequests', HandCoins, ['finance.refund.manage'], true),
+      admin('/finance/revenue', 'nav.revenue', TrendingUp, ['finance.report.read'], true),
+      admin(
+        '/finance/expenses',
+        'nav.expenses',
+        Receipt,
+        ['finance.operations.read', 'finance.expense.record', 'finance.report.read'],
+        true,
+      ),
+      admin(
+        '/finance/reconciliation',
+        'nav.reconciliation',
+        Scale,
+        ['finance.reconciliation.manage', 'finance.operations.read'],
+        true,
+      ),
+      admin('/finance/tax-rates', 'nav.taxRates', Percent, ['finance.operations.read'], true),
       admin('/finance/profitability', 'nav.profitability', ChartColumn, ['finance.report.read']),
     ],
   },
@@ -285,7 +327,8 @@ export const ADMIN_NAV: readonly NavGroup[] = [
   {
     label: 'nav.groupInsights',
     items: [
-      admin('/reports', 'nav.reports', ChartColumn, ['analytics.platform.read', 'analytics.content.read']),
+      admin('/reports', 'nav.reports', ChartColumn, REPORT_PERMISSIONS, true),
+      admin('/funnel', 'nav.funnel', Filter, ['analytics.platform.read'], true),
     ],
   },
   {
@@ -298,6 +341,7 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         ['audit.read', 'audit.moderation.read', 'audit.finance.read'],
         true,
       ),
+      admin('/legal', 'nav.legalDocuments', ScrollText, ['platform.legal.edit'], true),
       admin(
         '/settings',
         'nav.platformSettings',
@@ -310,11 +354,19 @@ export const ADMIN_NAV: readonly NavGroup[] = [
           'platform.payment_provider.manage',
           'platform.ads.edit',
           'platform.integration.manage',
+          'testing.account.read',
+          'testing.account.manage',
         ],
         true,
       ),
-      admin('/security', 'nav.securityCenter', ShieldCheck, ['security.center']),
-      admin('/system/health', 'nav.systemHealth', Activity, ['system.health.read']),
+      admin(
+        '/security',
+        'nav.securityCenter',
+        ShieldCheck,
+        ['security.center', 'security.risk.read', 'security.risk.payment.read'],
+        true,
+      ),
+      admin('/system/health', 'nav.systemHealth', Activity, ['system.health.read'], true),
     ],
   },
 ];

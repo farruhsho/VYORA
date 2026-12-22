@@ -1,7 +1,7 @@
 'use client';
 
 import type { PremiumEntitlement, PremiumOverview } from '@platform/contracts';
-import { newIdempotencyKey } from '@platform/contracts/dist/client';
+import { newId as newIdempotencyKey } from '@/lib/utils/id';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Crown, ExternalLink } from 'lucide-react';
 import { useRef, useState } from 'react';

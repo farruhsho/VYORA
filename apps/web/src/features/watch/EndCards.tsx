@@ -73,7 +73,7 @@ export function NextEpisodeCard({
       <div className="mt-4 grid grid-cols-2 gap-3">
         <Button label={t('common.cancel')} size="lg" onClick={onCancel} />
         <Button
-          label={t('player.playNext')}
+          label={t(auto ? 'player.playNext' : 'player.watchOn')}
           variant="primary"
           size="lg"
           onClick={() => onNext(false)}

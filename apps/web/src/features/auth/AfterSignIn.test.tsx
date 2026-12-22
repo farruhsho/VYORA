@@ -80,7 +80,7 @@ describe('AfterSignIn', () => {
     start({ me: person({ pendingDocuments: [{ docType: 'TERMS', version: '1.1', blocking: false }] }) });
     await goesTo('/ru/wallet');
   });
-  it('after a registration: one main button at a time, and the focus goes on to it', async () => {
+  it('after a new password: one main button at a time, and the focus goes on to it', async () => {
     stubApi(({ route }) =>
       route === 'GET /api/v1/me'
         ? json(person())
@@ -99,7 +99,7 @@ describe('AfterSignIn', () => {
     press('Continue');
     await goesTo('/ru/wallet');
   });
-  it('after a registration: a Continue pressed before the question arrives waits for it and asks it first', async () => {
+  it('after a new password: a Continue pressed before the question arrives waits for it and asks it first', async () => {
     let answer: (response: Response) => void = () => undefined;
     const late = new Promise<Response>((resolve) => (answer = resolve));
     const calls = stubApi(({ route }) =>
@@ -122,7 +122,7 @@ describe('AfterSignIn', () => {
     press('Continue');
     await goesTo('/ru/wallet');
   });
-  it('after a registration: a Continue pressed before an empty answer goes on once it arrives', async () => {
+  it('after a new password: a Continue pressed before an empty answer goes on once it arrives', async () => {
     let answer: (response: Response) => void = () => undefined;
     const late = new Promise<Response>((resolve) => (answer = resolve));
     stubApi(({ route }) => (route === 'GET /api/v1/me' ? json(person()) : late));

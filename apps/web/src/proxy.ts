@@ -66,5 +66,7 @@ export function proxy(request: NextRequest): NextResponse {
 
 export const config = {
   // Documents only. /api keeps its body untouched (a proxy buffers it), and a path with an extension is a file.
-  matcher: ['/((?!api(?:/|$)|go/|_next/|dev/media/|.*\\.[a-zA-Z0-9]+$).*)'],
+  // /s/ chooses the language itself, so a short link of a clip needs only one redirect.
+  // /.well-known/ holds files of the stores without an extension (apple-app-site-association).
+  matcher: ['/((?!api(?:/|$)|go/|s/|_next/|dev/media/|\\.well-known/|.*\\.[a-zA-Z0-9]+$).*)'],
 };

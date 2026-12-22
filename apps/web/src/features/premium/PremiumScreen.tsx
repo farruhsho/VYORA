@@ -7,7 +7,7 @@ import type {
   PremiumOverview,
   SubscriptionPlanChangePreview,
 } from '@platform/contracts';
-import { newIdempotencyKey } from '@platform/contracts/dist/client';
+import { newId as newIdempotencyKey } from '@/lib/utils/id';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -61,6 +61,8 @@ export function PremiumScreen({ returnTo = null, planHint }: PremiumScreenProps)
   const plans = usePlans();
   const entitlements = useEntitlements();
   const episode = returnTo ? /\/ep\/(\d+)/.exec(returnTo)?.[1] : undefined;
+  // "Choose a plan" above no plan at all read like a broken page.
+  const noPlans = plans.data !== undefined && !plans.data.items.some(isWebPlan);
 
   useEffect(() => {
     track('paywall_view', { source: returnTo ? 'locked_episode' : 'direct' });
@@ -80,7 +82,7 @@ export function PremiumScreen({ returnTo = null, planHint }: PremiumScreenProps)
       )}
       <header className="grid max-w-160 gap-2">
         <h1 className="type-display-md">{t('nav.premium')}</h1>
-        <p className="text-body-lg text-fg-muted">{t('access.premiumPitch')}</p>
+        {!noPlans && <p className="text-body-lg text-fg-muted">{t('access.premiumPitch')}</p>}
       </header>
       <OfflineNotice />
       {/* Without the plans the card still says what the person has and how to stop it. */}
@@ -208,7 +210,7 @@ function Plans({
         {list.availability === 'AVAILABLE' ? (
           <EmptyState title={t('access.plansRegionTitle')} body={t('access.plansRegionBody')} />
         ) : (
-          <StoreNotice availability={list.availability} />
+          <StoreNotice availability={list.availability} returnTo={returnTo} />
         )}
       </>
     );
@@ -268,6 +270,7 @@ function Plans({
           {!canPay && (
             <StoreNotice
               availability={list.availability === 'AVAILABLE' ? 'AWAITING_CONFIGURATION' : list.availability}
+              returnTo={returnTo}
             />
           )}
           <RadioCards

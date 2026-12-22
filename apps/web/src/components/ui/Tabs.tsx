@@ -2,7 +2,7 @@
 
 import { clsx } from 'clsx';
 import Link from 'next/link';
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 export interface TabItem {
   id: string;
@@ -38,7 +38,7 @@ const LIST: Record<TabsVariant, string> = {
   underline: 'flex gap-6 border-b border-line-subtle',
   segmented: 'grid auto-cols-fr grid-flow-col rounded-control bg-surface-2 p-1',
   pill: 'flex gap-2',
-  media: 'flex gap-5 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]',
+  media: 'flex gap-4 [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]',
 };
 
 function tabClass(variant: TabsVariant, selected: boolean, disabled?: boolean): string {
@@ -56,11 +56,10 @@ function tabClass(variant: TabsVariant, selected: boolean, disabled?: boolean): 
       'min-w-0 rounded-[calc(var(--vy-radius-control)-2px)] px-3',
       selected ? 'bg-surface-raised text-fg shadow-e1' : 'text-fg-muted hover:text-fg',
     ],
+    // Over a film, as the tabs of a feed of short videos: large bold words, the chosen one bright, no underline.
     variant === 'media' && [
-      'border-b-2 px-1',
-      selected
-        ? 'border-media-fg text-media-fg'
-        : 'border-transparent text-media-fg-muted hover:text-media-fg',
+      'px-1 type-title-lg font-bold',
+      selected ? 'text-media-fg' : 'text-media-fg/60 hover:text-media-fg',
     ],
     variant === 'pill' && [
       'rounded-chip px-4',
@@ -69,6 +68,34 @@ function tabClass(variant: TabsVariant, selected: boolean, disabled?: boolean): 
         : 'bg-surface-2 text-fg-muted hover:bg-surface-3 hover:text-fg',
     ],
   );
+}
+
+/**
+ * A row wider than the screen fades out at its end, so people see that it scrolls (the scrollbar is hidden), and the
+ * chosen tab is scrolled into view when the row appears.
+ */
+function useScrollRow(row: RefObject<HTMLElement | null>, value: string): boolean {
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const element = row.current;
+    if (!element) return;
+    const measure = () => setOverflows(element.scrollWidth > element.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [row]);
+  useEffect(() => {
+    const element = row.current;
+    if (!element || element.scrollWidth <= element.clientWidth + 1) return;
+    const chosen = element.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="page"]');
+    if (!chosen) return;
+    // Only when the row is on the screen: "nearest" then moves the row and leaves the page where it is.
+    const { top, bottom } = element.getBoundingClientRect();
+    if (top >= 0 && bottom <= window.innerHeight) chosen.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [row, value]);
+  return overflows;
 }
 
 export function Tabs({
@@ -83,18 +110,26 @@ export function Tabs({
 }: TabsProps) {
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
+  const overflows = useScrollRow(list, value);
   const content = (item: TabItem) => (
     <>
-      <span className="truncate">{item.label}</span>
+      {/* Only the equal cells of `segmented` cut a word; a scrolling row shows it whole. */}
+      <span className={clsx(variant === 'segmented' && 'truncate')}>{item.label}</span>
       {item.badge && <span className="text-label-sm tabular-nums opacity-70">{item.badge}</span>}
     </>
   );
-  const listClass = clsx('no-scrollbar overflow-x-auto', LIST[variant], className);
+  const listClass = clsx(
+    'no-scrollbar overflow-x-auto',
+    LIST[variant],
+    overflows &&
+      'ltr:[mask-image:linear-gradient(to_right,#000_85%,transparent)] rtl:[mask-image:linear-gradient(to_left,#000_85%,transparent)]',
+    className,
+  );
   const panelId = (item: string) => (panels ? `${id}-panel-${item}` : `${id}-panel`);
 
   if (items.every((item) => item.href !== undefined)) {
     return (
-      <nav aria-label={label} className={listClass}>
+      <nav ref={list} aria-label={label} className={listClass}>
         {items.map((item) => (
           <Link
             key={item.id}

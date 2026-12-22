@@ -41,7 +41,7 @@ export function AccountGate({ locale, children }: { locale: Locale; children: Re
 export async function StaffGate({ children }: { children: ReactNode }) {
   return withSession(await staffLocale(), (me) => {
     if (!isStaff(me)) notFound();
-    if (needsSecondFactor(me)) return <SecondFactorNeeded />;
+    if (needsSecondFactor(me)) return <SecondFactorNeeded enrolled={me.mfa.enabled} />;
     return children;
   });
 }

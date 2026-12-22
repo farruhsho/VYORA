@@ -9,7 +9,15 @@ const isPhone = (page: Page) => page.viewportSize()!.width < 840;
 const player = (page: Page) => page.locator('[data-testid="app-player"][data-active]');
 /** Every episode of the strip has its own sheets. Only the one on screen can be open. */
 const lockedSheet = (page: Page) => player(page).getByTestId('app-locked-sheet');
-const tracksSheet = (page: Page) => page.locator('dialog[open][data-testid="app-tracks-sheet"]');
+/** The "more" menu of the player: a row per setting, and a row opens its own list in the same sheet. */
+const menuSheet = (page: Page) => page.locator('dialog[open][data-testid="app-player-menu"]');
+/** Picks one choice of a setting in the menu (Audio, Subtitles), which goes back to the list of settings. */
+async function pick(page: Page, row: 'app-menu-audio' | 'app-menu-subtitles', choice: string) {
+  const sheet = menuSheet(page);
+  await sheet.getByTestId(row).click();
+  await sheet.getByRole('radio', { name: choice }).click();
+  await expect(sheet.getByTestId(row)).toContainText(choice);
+}
 const seconds = (page: Page) =>
   player(page)
     .locator('video')
@@ -27,12 +35,15 @@ async function control(page: Page, testId: string) {
   const reachable = () => button.evaluate((element) => getComputedStyle(element).pointerEvents !== 'none');
   for (let attempt = 0; attempt < 3 && !(await reachable()); attempt += 1) {
     if (isPhone(page)) {
+      // A tap on the bare picture only brings the bars back; a second tap while they show pauses. The single tap waits
+      // 250 ms for a possible double tap (a like), so give it time before trying again, or the retry would pause.
       await player(page).getByTestId('app-player-surface').tap();
+      await page.waitForTimeout(700);
     } else {
       const box = (await player(page).boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3 + attempt * 10);
+      await page.waitForTimeout(250);
     }
-    await page.waitForTimeout(250);
   }
   await expect.poll(reachable).toBe(true);
   return button;
@@ -95,6 +106,9 @@ test('explains a closed episode with the real reason and loads no media for it',
 
   // The same reason from inside of the site.
   await page.goto(`${LONG}/episodes`);
+  // The closed stills now start a row of their own at the end of the grid, where the question about statistics sticks
+  // to the bottom of the window. A person answers it (or scrolls on); Playwright would only find it in the way.
+  await page.getByTestId('app-consent').getByRole('button', { name: 'Refuse' }).click();
   await page.getByTestId('app-episode-11').click();
   await expect(page).toHaveURL(/\/ep\/11$/);
   await expect(lockedSheet(page)).toContainText("can't be opened yet");
@@ -106,12 +120,12 @@ test('keeps the second while the subtitles and the voice change', async ({ page 
   await playing(page);
   await expect.poll(() => seconds(page), { timeout: 20_000 }).toBeGreaterThan(4);
   const before = await seconds(page);
-  await (await control(page, 'app-player-languages')).click();
-  const sheet = tracksSheet(page);
+  await (await control(page, 'app-player-settings')).click();
+  const sheet = menuSheet(page);
   const voice = page.waitForRequest(/\/audio-ru/);
-  await sheet.getByRole('group', { name: 'Audio language' }).getByText('Русский').click();
+  await pick(page, 'app-menu-audio', 'Русский');
   await voice;
-  await sheet.getByRole('group', { name: 'Subtitles' }).getByText('Русский').click();
+  await pick(page, 'app-menu-subtitles', 'Русский');
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   await playing(page);
@@ -143,8 +157,8 @@ test('renews a token that ends while the episode plays, without a pause', async 
   // The first token is over. What is loaded from here on has to come with the newest one.
   const at = await seconds(page);
   const known = new Set(tokens);
-  await (await control(page, 'app-player-languages')).click();
-  await tracksSheet(page).getByRole('group', { name: 'Audio language' }).getByText('Русский').click();
+  await (await control(page, 'app-player-settings')).click();
+  await pick(page, 'app-menu-audio', 'Русский');
   await expect.poll(() => [...tokens].some((token) => !known.has(token))).toBe(true);
   await page.keyboard.press('Escape');
   await expect.poll(() => seconds(page)).toBeGreaterThan(at);
@@ -174,20 +188,18 @@ test('works with the keyboard alone: find, play, change the subtitles', async ({
   await tabTo(page.getByTestId('app-series-watch'));
   await page.keyboard.press('Enter');
   await playing(page);
-  await tabTo(player(page).getByTestId('app-player-languages'));
+  await tabTo(player(page).getByTestId('app-player-settings'));
   await page.keyboard.press('Enter');
-  const subtitles = tracksSheet(page).getByRole('group', { name: 'Subtitles' });
-  await tabTo(subtitles);
-  const chosen = () =>
-    subtitles.evaluate((group) =>
-      [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')].findIndex((radio) => radio.checked),
-    );
-  const before = await chosen();
-  await page.keyboard.press('ArrowDown');
-  await expect.poll(chosen).toBe(before + 1);
-  await expect(subtitles.getByRole('radio', { checked: true })).toBeFocused();
+  const sheet = menuSheet(page);
+  await tabTo(sheet.getByTestId('app-menu-subtitles'));
+  await page.keyboard.press('Enter');
+  const russian = sheet.getByRole('radio', { name: 'Русский' });
+  await tabTo(russian);
+  await page.keyboard.press('Enter');
+  await expect(sheet.getByTestId('app-menu-subtitles')).toContainText('Русский');
   await page.keyboard.press('Escape');
-  await expect(player(page).getByTestId('app-player-languages')).toBeFocused();
+  await expect(sheet).toBeHidden();
+  await expect(player(page).getByTestId('app-player-settings')).toBeFocused();
   await playing(page);
 });
 

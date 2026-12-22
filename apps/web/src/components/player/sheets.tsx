@@ -1,7 +1,9 @@
 'use client';
 
-import type { PlaybackGrant } from '@platform/contracts';
-import { EpisodeGrid, type EpisodeGridProps } from '@/components/media/EpisodeGrid';
+import type { EpisodeListItem, PlaybackGrant } from '@platform/contracts';
+import { clsx } from 'clsx';
+import type { EpisodeGridProps } from '@/components/media/EpisodeGrid';
+import { EpisodeTile } from '@/components/media/EpisodeTile';
 import { LanguagePicker, type LanguageOption } from '@/components/ui/LanguagePicker';
 import { Sheet } from '@/components/ui/Sheet';
 import { localeFromCode } from '@/i18n/locales';
@@ -69,7 +71,43 @@ export function TracksSheet({
   );
 }
 
-/** All episodes of the series with their lock state. A locked one opens the unlock sheet, which the screen does. */
+/** What one episode is for this person, in one word under its frame. */
+export type EpisodeState = 'now' | 'watched' | 'free' | 'open' | 'temporary' | 'vip' | 'locked';
+
+export function episodeState(episode: EpisodeListItem, currentNumber?: number): EpisodeState {
+  const { label, canWatch, until } = episode.access;
+  if (episode.number === currentNumber) return 'now';
+  if (episode.progress?.completed) return 'watched';
+  if (!canWatch) return label === 'PREMIUM' || label === 'EARLY' ? 'vip' : 'locked';
+  if (label === 'FREE') return 'free';
+  return until ? 'temporary' : 'open';
+}
+
+const STATE_KEY = {
+  now: 'player.stateNow',
+  watched: 'player.stateWatched',
+  free: 'player.stateFree',
+  open: 'player.stateOpen',
+  temporary: 'player.stateTemporary',
+  vip: 'player.stateVip',
+  locked: 'player.stateLocked',
+} as const;
+
+const STATE_TONE: Record<EpisodeState, string> = {
+  now: 'text-accent-fg',
+  watched: 'text-fg-subtle',
+  free: 'text-success',
+  open: 'text-fg-muted',
+  temporary: 'text-fg-muted',
+  vip: 'text-premium',
+  locked: 'text-fg-subtle',
+};
+
+/**
+ * All episodes of the series, as the switcher at the bottom of the player: how many are open, locked and watched, one
+ * segment per episode, then the frames with the state of each under it. A locked one opens its sheet, which the screen
+ * does.
+ */
 export function EpisodesSheet({
   open,
   onClose,
@@ -81,12 +119,59 @@ export function EpisodesSheet({
   seriesTitle: string;
 } & EpisodeGridProps) {
   const { t } = useI18n();
+  const { episodes, currentNumber } = grid;
+  const opened = episodes.filter((episode) => episode.access.canWatch).length;
+  const watched = episodes.filter((episode) => episode.progress?.completed).length;
+  const states = episodes.map((episode) => episodeState(episode, currentNumber));
   return (
     <Sheet open={open} onClose={onClose} title={seriesTitle} media testId="app-episodes-sheet">
-      <p className="mb-4 text-body-sm text-fg-muted">
-        {t('access.episodeCount', { n: grid.episodes.length })}
-      </p>
-      <EpisodeGrid {...grid} />
+      <div className="media-compact">
+        <p className="text-body-md text-fg" data-testid="app-episodes-summary">
+          {[
+            t('player.episodesOpen', { open: opened, total: episodes.length }),
+            episodes.length > opened && t('player.episodesLocked', { n: episodes.length - opened }),
+            watched > 0 && t('player.episodesWatched', { n: watched }),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {/* One segment per episode: watched, open, locked. The words above say the same for a screen reader. */}
+        <div className="mt-2 mb-4 flex h-1.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+          {states.map((state, index) => (
+            <span
+              key={episodes[index]!.id}
+              className={clsx(
+                'min-w-0 flex-1',
+                state === 'now'
+                  ? 'bg-accent'
+                  : state === 'watched'
+                    ? 'bg-fg-muted'
+                    : state === 'locked' || state === 'vip'
+                      ? 'bg-surface-3'
+                      : 'bg-fg',
+              )}
+            />
+          ))}
+        </div>
+        <ul className="grid grid-cols-4 gap-x-1.5 gap-y-3 sm:grid-cols-5">
+          {episodes.map((episode, index) => (
+            <li key={episode.id} className="grid gap-1">
+              <EpisodeTile
+                episode={episode}
+                isCurrent={episode.number === currentNumber}
+                showPrice={false}
+                onSelect={() => grid.onSelect(episode)}
+              />
+              <span
+                className={clsx('truncate text-center text-label-md', STATE_TONE[states[index]!])}
+                aria-hidden
+              >
+                {t(STATE_KEY[states[index]!])}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </Sheet>
   );
 }

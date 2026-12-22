@@ -16,9 +16,20 @@ const start: SeriesResume = {
   durationMs: 24_000,
   reason: 'START',
 };
-function server(resume: Partial<SeriesResume> = {}, failure?: () => Response): Call[] {
+const QUOTA = {
+  dailyLimit: 12,
+  usedToday: 0,
+  remainingToday: 12,
+  resetsAt: '2026-12-21T00:00:00.000Z',
+  remainingThisWeek: null,
+};
+/** What the server answers while guest unlocks are off (BR-757): 200 NOT_OFFERED with the quota, never an error. */
+const notOffered = () =>
+  json({ isEligible: false, reason: 'NOT_OFFERED', retryAt: null, rewardCoins: 0, quota: QUOTA });
+function server(resume: Partial<SeriesResume> = {}, failure?: () => Response, ads = notOffered): Call[] {
   let isFavorite = false;
   return stubApi(({ route }) => {
+    if (route.includes('/ads/rewarded/eligibility')) return ads();
     if (route.includes('/viewer-state')) {
       return json({
         isFavorite,
@@ -101,6 +112,62 @@ describe('SeriesScreen', () => {
       `/en/series/${SERIES.slug}/ep/11`,
     );
     expect(screen.getByTestId('app-series-free')).toHaveTextContent('10');
+  });
+
+  it('names the free way by ads under the price, with the limit of the server', async () => {
+    const calls = server({}, undefined, () =>
+      json({ isEligible: true, reason: null, retryAt: null, rewardCoins: 0, quota: QUOTA }),
+    );
+    open();
+    expect(await screen.findByTestId('app-series-free-by-ad')).toHaveTextContent(
+      'Or free: one ad opens one episode, up to 12 a day',
+    );
+    // The question is about the first closed episode, the one the sheet would open.
+    const asked = calls.find(({ route }) => route.includes('/ads/rewarded/eligibility'))!.route;
+    expect(asked).toContain('purpose=CONTENT_UNLOCK');
+    expect(asked).toContain(`episodeId=${episodeId(SERIES, 11)}`);
+  });
+
+  it('promises no free way once today\'s ads are used', async () => {
+    const calls = server({}, undefined, () =>
+      json({
+        isEligible: false,
+        reason: 'LIMIT_DAILY',
+        retryAt: null,
+        rewardCoins: 0,
+        quota: { ...QUOTA, usedToday: 12, remainingToday: 0 },
+      }),
+    );
+    open();
+    await screen.findByText(/Episodes 11–12/);
+    await waitFor(() =>
+      expect(calls.some(({ route }) => route.includes('/ads/rewarded/eligibility'))).toBe(true),
+    );
+    expect(screen.queryByTestId('app-series-free-by-ad')).toBeNull();
+  });
+
+  it('says nothing about ads while guest unlocks are off', async () => {
+    const calls = server();
+    open();
+    await screen.findByText(/Episodes 11–12/);
+    await waitFor(() =>
+      expect(calls.some(({ route }) => route.includes('/ads/rewarded/eligibility'))).toBe(true),
+    );
+    expect(screen.queryByTestId('app-series-free-by-ad')).toBeNull();
+  });
+
+  it('asks a guest to sign in to follow in a sheet, and keeps them on the page', async () => {
+    const calls = server();
+    open();
+    fireEvent.click(screen.getByTestId('app-series-follow'));
+    const sheet = await screen.findByRole('dialog', { name: 'Sign in to follow this series' });
+    expect(within(sheet).getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      `/en/login?next=${encodeURIComponent(`/en/series/${SERIES.slug}`)}&reason=follow`,
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Not now' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls.some(({ route }) => route.includes('/follow'))).toBe(false);
   });
 
   it('says that the region is refused, and does not offer to watch', async () => {

@@ -4,20 +4,25 @@ import type { PermissionName } from '@platform/contracts';
 import { ADMIN_INTEGRATION_PERMISSIONS } from '@platform/contracts/dist/admin';
 import type { SettingKey } from '@platform/contracts/dist/settings';
 import { PageHeader, type Environment } from '@/components/shell/StaffShell';
+import { Banner } from '@/components/ui/Banner';
 import { Tabs } from '@/components/ui/Tabs';
-import type { EconomyKey } from '@/features/economy/text';
+import { Testers } from '@/features/admin-legal/Testers';
+import type { EconomyKey, EconomyText } from '@/features/economy/text';
 import { Section } from '@/features/economy/parts';
 import { useEconomyText } from '@/features/economy/useEconomyText';
 import { Integrations } from '@/features/integrations/Integrations';
+import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
 import { FlagList } from './Flags';
 import { PaymentProviders } from './PaymentProviders';
-import { SettingsList } from './SettingsList';
+import { SettingsList, type SettingGroup } from './SettingsList';
 
 /** Keys of the other owner screens; everything else is general. */
 const ELSEWHERE = ['access.', 'economy.', 'rewards.', 'referral.', 'ads.', 'payments.', 'admin.four_eyes.'];
-const isGeneral = (key: SettingKey) => !ELSEWHERE.some((prefix) => key.startsWith(prefix));
+// The guest ad switch is on the ads page, where the owner looks for it.
+const MOVED = new Set<string>(['guest.rewarded_unlocks_enabled']);
+const isGeneral = (key: SettingKey) => !MOVED.has(key) && !ELSEWHERE.some((prefix) => key.startsWith(prefix));
 
 interface Tab {
   id: string;
@@ -25,6 +30,26 @@ interface Tab {
   /** Shown when the person has one of these. */
   needs: PermissionName | readonly PermissionName[];
 }
+
+const prefixed =
+  (...prefixes: string[]) =>
+  (key: SettingKey): boolean =>
+    prefixes.some((prefix) => key.startsWith(prefix));
+
+/** Subheadings of the general list, which is otherwise 50 unrelated rows. */
+const generalGroups = (e: EconomyText): SettingGroup[] => [
+  { id: 'platform', title: e('settingsGroupPlatform'), match: prefixed('platform.', 'loc.', 'premium.') },
+  { id: 'guests', title: e('settingsGroupGuests'), match: prefixed('guest.', 'account.', 'identity.') },
+  { id: 'auth', title: e('settingsGroupAuth'), match: prefixed('auth.', 'privacy.', 'legal.', 'support.') },
+  { id: 'ai', title: e('settingsGroupAi'), match: prefixed('ai.', 'studio.') },
+  { id: 'quality', title: e('settingsGroupQuality'), match: prefixed('qc.', 'quality.') },
+  { id: 'notifications', title: e('settingsGroupNotifications'), match: prefixed('notif.') },
+  {
+    id: 'marketing',
+    title: e('settingsGroupMarketing'),
+    match: prefixed('marketing.', 'seo.', 'analytics.', 'rec.'),
+  },
+];
 
 const TABS: readonly Tab[] = [
   {
@@ -36,18 +61,32 @@ const TABS: readonly Tab[] = [
   { id: 'switches', label: 'tabSwitches', needs: 'platform.flags.edit' },
   { id: 'integrations', label: 'tabIntegrations', needs: ADMIN_INTEGRATION_PERMISSIONS },
   { id: 'payments', label: 'tabPayments', needs: 'platform.payment_provider.manage' },
+  { id: 'testers', label: 'tabTesters', needs: ['testing.account.read', 'testing.account.manage'] },
 ];
 
-/** A32: general settings, feature flags, kill switches, integrations and payment providers. */
+/** A32: general settings, feature flags, kill switches, integrations, payment providers and testers. */
 export function PlatformSettings({ environment }: { environment: Environment }) {
   const e = useEconomyText();
+  const { t } = useI18n();
   const { can } = useSession();
   const { values, set } = useUrlFilters(['tab']);
   const tabs = TABS.filter((tab) => can(tab.needs));
   const current = tabs.find((tab) => tab.id === values.tab) ?? tabs[0];
+  // A link to a tab this person may not open: say so instead of quietly showing another tab.
+  const refused = TABS.find((tab) => tab.id === values.tab && !can(tab.needs));
   return (
     <>
       <PageHeader title={e('settingsTitle')} body={e('settingsBody')} />
+      {refused && (
+        <div className="mb-4" data-testid="app-settings-tab-refused">
+          <Banner
+            variant="warning"
+            live={false}
+            title={e('tabRefusedTitle', { tab: e(refused.label) })}
+            body={e('tabRefusedBody')}
+          />
+        </div>
+      )}
       {current && (
         <Tabs
           label={e('settingsTitle')}
@@ -63,6 +102,8 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
                   title={e('generalTitle')}
                   body={e('generalBody')}
                   include={isGeneral}
+                  groups={generalGroups(e)}
+                  searchable
                 />
                 <SettingsList
                   testId="app-protection-settings"
@@ -85,6 +126,11 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
             {current.id === 'integrations' && (
               <Section id="integrations" title={e('tabIntegrations')} body={e('integrationsBody')}>
                 <Integrations />
+              </Section>
+            )}
+            {current.id === 'testers' && (
+              <Section id="testers" title={t('legalAdmin.testersTitle')} body={t('legalAdmin.testersBody')}>
+                <Testers />
               </Section>
             )}
             {current.id === 'payments' && (

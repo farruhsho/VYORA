@@ -66,6 +66,8 @@
   "revenue": "Выручка",
   "expenses": "Расходы",
   "profitability": "Рентабельность",
+  "reconciliation": "Сверка",
+  "taxRates": "Налоги и курсы",
   "storage": "Хранилище",
   "cdn": "CDN",
   "marketing": "Маркетинг",
@@ -78,7 +80,9 @@
   "brandKits": "Фирменный стиль",
   "notificationCampaigns": "Рассылки",
   "reports": "Отчёты",
+  "funnel": "Воронка",
   "audit": "Журнал аудита",
+  "legalDocuments": "Юридические документы",
   "platformSettings": "Настройки платформы",
   "securityCenter": "Центр безопасности",
   "systemHealth": "Состояние системы",
@@ -90,5 +94,8 @@
   "costs": "Расходы",
   "voices": "Голоса",
   "templates": "Шаблоны",
-  "support": "Помощь"
+  "support": "Помощь",
+  "privacyRequests": "Запросы о данных",
+  "supportTickets": "Обращения",
+  "refundRequests": "Запросы на возврат"
 }

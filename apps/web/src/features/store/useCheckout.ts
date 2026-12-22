@@ -1,7 +1,7 @@
 'use client';
 
 import type { CheckoutSession } from '@platform/contracts';
-import { newIdempotencyKey } from '@platform/contracts/dist/client';
+import { newId as newIdempotencyKey } from '@/lib/utils/id';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { asForm } from '@/features/account/request';

@@ -25,6 +25,19 @@ import { useSession } from '@/lib/session/provider';
 
 const REASON_MIN = 10;
 
+/**
+ * The flags the server checks in this build (SettingsService.flag and requireFlag). A switch for any other key is saved
+ * but stops or starts nothing, so it is shown as such and cannot be flipped: an emergency stop must never only look real.
+ */
+const WIRED_FLAGS: ReadonlySet<string> = new Set<FeatureFlagKey>([
+  'registrations',
+  'payments.gateway',
+  'ads',
+  'rewarded_unlocks',
+  'viewer_mfa',
+]);
+export const isWiredFlag = (key: string): boolean => WIRED_FLAGS.has(key);
+
 export function useFlags() {
   return useQuery({
     queryKey: keys.flags,
@@ -80,6 +93,7 @@ function FlagRow({ flag }: { flag: AdminFlag }) {
   const [next, setNext] = useState<boolean | null>(null);
   const label = flagLabel(e, flag);
   const stopped = flag.isKillSwitch && !flag.enabled;
+  const wired = isWiredFlag(flag.key);
   return (
     <li
       className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3"
@@ -88,7 +102,9 @@ function FlagRow({ flag }: { flag: AdminFlag }) {
     >
       <div className="min-w-0 flex-[1_1_16rem]">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-body-md">{label}</p>
+          <p className="text-body-md" title={flag.key}>
+            {label}
+          </p>
           <Badge
             variant={stopped ? 'danger' : flag.enabled ? 'success' : 'neutral'}
             label={
@@ -101,8 +117,8 @@ function FlagRow({ flag }: { flag: AdminFlag }) {
                   : e('off')
             }
           />
+          {!wired && <Badge variant="neutral" label={e('flagNotWired')} />}
         </div>
-        <p className="type-mono-md text-caption text-fg-subtle">{flag.key}</p>
         <p className="text-caption text-fg-muted">
           {[
             rulesLine(e, flag),
@@ -119,7 +135,7 @@ function FlagRow({ flag }: { flag: AdminFlag }) {
       <Switch
         checked={flag.enabled}
         onChange={setNext}
-        disabled={!can('platform.flags.edit')}
+        disabled={!wired || !can('platform.flags.edit')}
         hideLabel
         label={e('switchNamed', { name: label })}
         testId={`app-flag-${flag.key}`}

@@ -122,7 +122,7 @@ export function SearchScreen({
           ))}
         </ul>
       ) : asked ? (
-        <SearchResults key={asked} text={asked} languages={languages} genres={genres} />
+        <SearchResults key={asked} text={asked} languages={languages} genres={genres} onSearch={submit} />
       ) : (
         <div className="mt-7 grid gap-9">
           {recent.length > 0 && (

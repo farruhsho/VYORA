@@ -12,7 +12,7 @@ import { asForm } from '@/features/account/request';
 import { useI18n } from '@/i18n/provider';
 import { apiFor } from '@/lib/api/client';
 import { useSession } from '@/lib/session/provider';
-import { DocumentConsents } from './DocumentConsents';
+import { DocumentConsents, isAccepted } from './DocumentConsents';
 
 const api = apiFor({ users: usersRoutes });
 
@@ -21,10 +21,10 @@ export function AcceptDocuments({ documents, next }: { documents: Me['pendingDoc
   const { t, locale, path } = useI18n();
   const { signOut } = useSession();
   const form = useRef<HTMLFormElement>(null);
-  const [accepted, setAccepted] = useState<ReadonlySet<LegalVersionRef['docType']>>(new Set());
+  const [accepted, setAccepted] = useState<readonly LegalVersionRef[]>([]);
   const [checked, setChecked] = useState(false);
   const errorId = useId();
-  const missing = documents.filter(({ docType }) => !accepted.has(docType)).length;
+  const missing = documents.filter((document) => !isAccepted(accepted, document)).length;
   // The red box alone does not say it: colour is never the only sign of an error.
   const error = checked && missing > 0 ? t('account.acceptMissing', { n: missing }) : undefined;
   const accept = useMutation({

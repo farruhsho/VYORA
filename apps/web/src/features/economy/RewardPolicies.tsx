@@ -128,7 +128,7 @@ export function localFromIso(iso: string): string {
   return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
 }
 
-/** The rules of rewarded unlocks: one ad opens one episode or film, 15 a day by default (brief 6). */
+/** The rules of rewarded unlocks: one ad opens one episode or film, 10 a day by default (D-036). */
 export function RewardPolicies() {
   const e = useEconomyText();
   const { format } = useI18n();
@@ -279,7 +279,7 @@ const DEFAULTS: AdminSetRewardPolicyRequest = {
   countryCode: null,
   platform: null,
   isEnabled: true,
-  dailyLimit: 15,
+  dailyLimit: 10,
   weeklyLimit: null,
   titleDailyLimit: null,
   cooldownSeconds: 30,

@@ -1,7 +1,8 @@
 'use client';
 
-import type { EpisodeListItem, SeriesDetails, SeriesResume } from '@platform/contracts';
-import type { UseQueryResult } from '@tanstack/react-query';
+import type { AdEligibility, EpisodeListItem, SeriesDetails, SeriesResume } from '@platform/contracts';
+import { walletRoutes } from '@platform/contracts/dist/routes/wallet.routes';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { ChevronRight, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { clsx } from 'clsx';
@@ -11,9 +12,14 @@ import { EpisodeTile } from '@/components/media/EpisodeTile';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { routes } from '@/config/routes';
+import { MONEY_KEY } from '@/features/wallet/queries';
 import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
+import { apiFor } from '@/lib/api/client';
+import { useSession } from '@/lib/session/provider';
 import type { Episodes } from './useEpisodes';
+
+const api = apiFor({ wallet: walletRoutes });
 
 const GRID = 'grid grid-cols-4 gap-0.5 sm:grid-cols-6 md:grid-cols-7 lg:grid-cols-9';
 const NUMBERS = 'grid-cols-6 gap-1 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-12';
@@ -158,7 +164,7 @@ export function EpisodesPanel({
   );
 }
 
-/** Stands in the grid like a tile, so the free and the closed stills stay one picture. */
+/** A full row of the grid between the free and the closed stills, so neither row is broken on a phone. */
 function ClosedHeading({
   series,
   closed,
@@ -173,12 +179,15 @@ function ClosedHeading({
   const last = closed.at(-1)!;
   const { price } = first.access;
   const premium = closed.every(({ access }) => access.label === 'PREMIUM' || access.label === 'EARLY');
+  // The free way (brief 6): one rewarded ad opens one episode. Only when the server offers it to this person now.
+  const offer = useAdUnlockOffer(premium ? undefined : first.id);
+  const byAd = offer.data?.isEligible ? offer.data.quota.dailyLimit : undefined;
   const name =
     closed.length === 1
       ? t('access.episode', { n: first.number })
       : t('viewer.episodeRange', { from: first.number, to: last.number });
   return (
-    <li className="col-span-2 flex flex-col justify-center gap-1 px-4 py-3">
+    <li className="col-span-full flex flex-col justify-center gap-1 px-4 py-3">
       <Lock size={20} strokeWidth={1.75} className="text-accent-fg" aria-hidden />
       <p className="type-title-md">
         {premium
@@ -187,6 +196,11 @@ function ClosedHeading({
             ? t('viewer.closedPrice', { episodes: name, price: t('common.coins', { n: price }) })
             : t('viewer.closed', { episodes: name })}
       </p>
+      {byAd !== undefined && (
+        <p className="text-body-sm text-fg-muted" data-testid="app-series-free-by-ad">
+          {t('viewer.closedFreeByAd', { limit: byAd })}
+        </p>
+      )}
       <Link
         href={path(routes.episode(series, first.number))}
         className="inline-flex min-h-11 items-center gap-0.5 text-label-lg text-accent-fg hover:underline"
@@ -196,4 +210,20 @@ function ClosedHeading({
       </Link>
     </li>
   );
+}
+
+/**
+ * May this person open `episodeId` with a rewarded ad right now (BR-216, BR-757). The same question the locked sheet
+ * asks: it answers NOT_OFFERED while guest unlocks are off or the policy refuses this person, and a limit reason when
+ * today's ads are used. Under MONEY_KEY: an unlock invalidates it.
+ */
+function useAdUnlockOffer(episodeId: string | undefined) {
+  const { status } = useSession();
+  return useQuery<AdEligibility>({
+    queryKey: [...MONEY_KEY, 'ad-unlock', status, episodeId],
+    queryFn: ({ signal }) =>
+      api.wallet.getAdEligibility({ query: { purpose: 'CONTENT_UNLOCK', episodeId: episodeId! } }, { signal }),
+    enabled: episodeId !== undefined && (status === 'user' || status === 'guest'),
+    staleTime: 30_000,
+  });
 }

@@ -1,6 +1,8 @@
 import type { AdminAuditRecord } from '@platform/contracts';
 import type { BadgeVariant } from '@/components/ui/Badge';
 import type { EconomyText } from '@/features/economy/text';
+import type { MessageKey } from '@/i18n/messages';
+import type { Translator } from '@/i18n/translator';
 
 export type AuditResult = AdminAuditRecord['result'];
 
@@ -24,3 +26,119 @@ export function reasonLine(
   const code = reasonCode && e.has(key) ? e(key) : reasonCode;
   return [code, reasonText].filter(Boolean).join(': ');
 }
+
+type Translate = Translator;
+
+const keyPart = (value: string) => value.replaceAll('.', '_').replaceAll('-', '_');
+
+/** The area of an action: `content.episode.publish` is in `content`. */
+export const actionGroup = (action: string): string => action.split('.')[0] ?? action;
+
+/**
+ * An action in words: `Episode published` for `content.episode.publish`. An action without words of its own shows its
+ * area and the key, so a new action is never hidden: `Content: content.episode.archive`.
+ */
+export function actionLabel(t: Translate, action: string): string {
+  const own = `staff.act_${keyPart(action)}`;
+  if (t.has(own)) return t(own as MessageKey);
+  const group = `staff.actGroup_${keyPart(actionGroup(action))}`;
+  return t.has(group) ? `${t(group as MessageKey)}: ${action}` : action;
+}
+
+/** The areas the filter offers, in the order of the menu. Each matches the actions whose key starts with it. */
+export const ACTION_GROUPS = [
+  'users',
+  'roles',
+  'auth',
+  'access',
+  'content',
+  'media',
+  'studio',
+  'localization',
+  'rights',
+  'playback',
+  'ads',
+  'billing',
+  'wallet',
+  'platform',
+  'integrations',
+  'approvals',
+  'testing',
+  'audit',
+] as const;
+
+export const groupLabel = (t: Translate, group: string): string => {
+  const key = `staff.actGroup_${keyPart(group)}`;
+  return t.has(key) ? t(key as MessageKey) : group;
+};
+
+/** `Content manager` for `content_manager`; an unknown role stays as its key. */
+export function roleLabel(t: Translate, role: string): string {
+  const key = `staff.role_${keyPart(role)}`;
+  return t.has(key) ? t(key as MessageKey) : role;
+}
+
+/** `Owner`, or `Owner +2` for a person with three roles. All of them are in the drawer. */
+export function rolesShort(t: Translate, roles: readonly string[]): string {
+  if (roles.length === 0) return '';
+  const first = roleLabel(t, roles[0]!);
+  return roles.length === 1 ? first : t('staff.auditRolesMore', { first, n: roles.length - 1 });
+}
+
+export function entityLabel(t: Translate, type: string): string {
+  const key = `staff.entity_${keyPart(type)}`;
+  return t.has(key) ? t(key as MessageKey) : type;
+}
+
+/** The first eight characters of a UUID: enough to tell records apart on screen. Other ids stay whole. */
+export const shortId = (id: string): string =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? id.slice(0, 8) : id;
+
+/** Most records need no reason: their cell stays empty instead of saying "None" on every row. */
+export const hasReason = ({ reasonCode, reasonText }: Pick<AdminAuditRecord, 'reasonCode' | 'reasonText'>) =>
+  Boolean(reasonCode || reasonText);
+
+/**
+ * Object types the filter offers: every literal `entityType` the API passes to the audit log today (outside its tests).
+ * `route` is the API route of a refused request. A type added later still shows in the log, and a link that names it
+ * keeps it in the select.
+ */
+export const ENTITY_TYPES = [
+  'user',
+  'data_request',
+  'route',
+  'series',
+  'episode',
+  'collection',
+  'genre',
+  'home_rails',
+  'media_asset',
+  'video_asset',
+  'subtitle_track',
+  'audio_track',
+  'gate_approval',
+  'rights_checklist',
+  'copyright_record',
+  'platform_setting',
+  'feature_flag',
+  'integration',
+  'rewarded_unlock_policy',
+  'rewarded_unlock',
+  'episode_unlock',
+  'ad_placement',
+  'ad_provider',
+  'ad_policy_rule',
+  'plan',
+  'product',
+  'payment',
+  'payment_provider',
+  'refund',
+  'subscription',
+  'coin_wallet',
+  'coin_transaction',
+  'entitlement',
+  'approval',
+  'tester',
+  'legal_document',
+  'audit_chain',
+] as const;

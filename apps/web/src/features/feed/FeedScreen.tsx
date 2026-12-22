@@ -8,9 +8,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PlayerPager, type PagerSlot } from '@/components/player/PlayerPager';
+import { EpisodesSheet } from '@/components/player/sheets';
 import { OfflineBanner } from '@/components/shell/OfflineBanner';
 import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { IconButton } from '@/components/ui/IconButton';
@@ -21,10 +21,13 @@ import { Tabs } from '@/components/ui/Tabs';
 import { useToast } from '@/components/ui/Toast';
 import { routes } from '@/config/routes';
 import { authPaths } from '@/features/auth/addresses';
+import { useEpisodes } from '@/features/series/useEpisodes';
 import { useFavorite, useFollow, useLike, useShare } from '@/features/series/useSeriesActions';
 import { ActionRail } from '@/features/watch/ActionRail';
 import { NextEpisodeCard, TheEndCard } from '@/features/watch/EndCards';
 import { EpisodeStage } from '@/features/watch/EpisodeStage';
+import { PlayerWordmark } from '@/features/watch/PlayerTopBar';
+import { ReelBar, ReelCaption } from '@/features/watch/ReelCaption';
 import { usePlayerSettings, type PlayerSettings } from '@/features/watch/usePlayerSettings';
 import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
@@ -149,41 +152,49 @@ export function FeedScreen() {
   }
 
   return (
-    <div className="md:flex md:justify-center md:pt-2">
+    <div className="media-compact md:flex md:justify-center md:pt-2">
       <h1 className="sr-only">{t('nav.forYou')}</h1>
       <div
-        className="bg-canvas max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:bottom-[calc(var(--vy-size-tabbar-height)+env(safe-area-inset-bottom,0px))] md:me-18 md:h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] md:bg-transparent"
+        className="bg-canvas max-md:fixed max-md:inset-0 md:me-18 md:h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] md:bg-transparent"
         data-testid="app-feed"
       >
+        {/* On a phone the strip fills the screen: no top bar and no tabs, the bar below the picture keeps the home indicator free. */}
         <div className="relative h-full md:aspect-cover">
           {body}
-          {items.length === 0 && <OfflineBanner className="absolute inset-x-3 top-14 z-10" />}
+          {items.length === 0 && (
+            <OfflineBanner className="absolute inset-x-3 top-14 z-10 max-md:top-[calc(env(safe-area-inset-top,0px)+5.5rem)]" />
+          )}
           {/* One bar for the whole strip: it stays while the pictures pass below it. */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-center pt-[env(safe-area-inset-top,0px)] *:pointer-events-auto">
-            <Tabs
-              label={t('viewer.feedModes')}
-              variant="media"
-              value={mode}
-              items={MODES.map((id) => ({
-                id,
-                label: t(
-                  id === 'FOR_YOU'
-                    ? 'nav.forYou'
-                    : id === 'FOLLOWING'
-                      ? 'viewer.feedFollowing'
-                      : 'viewer.tabTrending',
-                ),
-              }))}
-              onChange={(next) => window.history.replaceState(null, '', path(routes.feed(next as FeedMode)))}
-            />
-            <span className="absolute end-1 md:hidden">
-              <IconButton
-                icon={Search}
-                variant="player"
-                label={t('nav.search')}
-                href={path(routes.search())}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 transition-opacity duration-(--vy-duration-fade) in-data-[chrome=hidden]:opacity-0 in-data-[chrome=hidden]:**:pointer-events-none!">
+            <PlayerWordmark />
+            <div className="relative flex items-center justify-center md:pt-[env(safe-area-inset-top,0px)] *:pointer-events-auto">
+              <Tabs
+                label={t('viewer.feedModes')}
+                variant="media"
+                value={mode}
+                items={MODES.map((id) => ({
+                  id,
+                  label: t(
+                    id === 'FOR_YOU'
+                      ? 'nav.forYou'
+                      : id === 'FOLLOWING'
+                        ? 'viewer.feedFollowing'
+                        : 'viewer.tabTrending',
+                  ),
+                }))}
+                onChange={(next) =>
+                  window.history.replaceState(null, '', path(routes.feed(next as FeedMode)))
+                }
               />
-            </span>
+              <span className="absolute end-1 md:hidden">
+                <IconButton
+                  icon={Search}
+                  variant="player"
+                  label={t('nav.search')}
+                  href={path(routes.search())}
+                />
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -194,7 +205,7 @@ export function FeedScreen() {
 /** A state in place of the strip. */
 function Message({ children }: { children: ReactNode }) {
   return (
-    <div className="grid size-full place-items-center overflow-y-auto bg-surface-1 pt-14 md:rounded-(--vy-radius-lg)">
+    <div className="grid size-full place-items-center overflow-y-auto bg-surface-1 pt-14 max-md:pt-[calc(env(safe-area-inset-top,0px)+5.5rem)] md:rounded-(--vy-radius-lg)">
       {children}
     </div>
   );
@@ -260,24 +271,46 @@ function Strip({ mode, items, more }: { mode: FeedMode; items: Entry[]; more: ((
   );
 }
 
-function Actions({ item, onGone }: { item: Entry; onGone: () => void }) {
-  const { t, path } = useI18n();
-  const { series, episode } = item;
+/** "Not interested" and "Hide this series": rows of a menu. */
+function FeedbackRows({ item, onGone, onDone }: { item: Entry; onGone: () => void; onDone?: () => void }) {
+  const { t } = useI18n();
   const toast = useToast();
-  const [menu, setMenu] = useState(false);
-  const like = useLike({ seriesId: series.id, episodeId: episode.id }, item.isLiked);
-  const favorite = useFavorite(series.id, item.isFavorite);
-  const share = useShare();
   const feedback = useFeedback();
   const online = useOnline();
   const send = (kind: FeedFeedbackKind) => {
-    setMenu(false);
+    onDone?.();
     feedback.mutate(
-      { seriesId: series.id, kind },
+      { seriesId: item.series.id, kind },
       { onSuccess: () => toast.show({ message: t('viewer.feedbackThanks') }) },
     );
     onGone();
   };
+  // Each of them writes a choice down: without a network they wait.
+  if (!online) return null;
+  return (
+    <>
+      <MenuRow icon={ThumbsDown} label={t('viewer.notInterested')} onClick={() => send('NOT_INTERESTED')} />
+      <MenuRow icon={EyeOff} label={t('viewer.hideSeries')} onClick={() => send('HIDE_SERIES')} />
+    </>
+  );
+}
+
+function Actions({
+  item,
+  onGone,
+  menu: withMenu = true,
+}: {
+  item: Entry;
+  onGone: () => void;
+  menu?: boolean;
+}) {
+  const { t, path } = useI18n();
+  const { series, episode } = item;
+  const [menu, setMenu] = useState(false);
+  const like = useLike({ seriesId: series.id, episodeId: episode.id }, item.isLiked);
+  const favorite = useFavorite(series.id, item.isFavorite);
+  const share = useShare();
+  const online = useOnline();
   // The count came with the list, so it has to follow the tap.
   const count = Math.max(0, item.likeCount + (like.on ? 1 : 0) - (item.isLiked ? 1 : 0));
 
@@ -298,27 +331,61 @@ function Actions({ item, onGone }: { item: Entry; onGone: () => void }) {
           })
         }
       />
-      <IconButton
-        icon={Ellipsis}
-        variant="rail"
-        label={t('viewer.moreActions')}
-        hasPopup="dialog"
-        expanded={menu}
-        // Each of its rows writes a choice down.
-        disabled={!online}
-        onClick={() => setMenu(true)}
-      />
+      {withMenu && (
+        <IconButton
+          icon={Ellipsis}
+          variant="rail"
+          label={t('viewer.moreActions')}
+          hasPopup="dialog"
+          expanded={menu}
+          // Each of its rows writes a choice down.
+          disabled={!online}
+          onClick={() => setMenu(true)}
+        />
+      )}
       <Sheet open={menu} onClose={() => setMenu(false)} title={series.title} media>
         <div className="-mx-2 grid">
-          <MenuRow
-            icon={ThumbsDown}
-            label={t('viewer.notInterested')}
-            onClick={() => send('NOT_INTERESTED')}
-          />
-          <MenuRow icon={EyeOff} label={t('viewer.hideSeries')} onClick={() => send('HIDE_SERIES')} />
+          <FeedbackRows item={item} onGone={onGone} onDone={() => setMenu(false)} />
         </div>
       </Sheet>
     </>
+  );
+}
+
+/** The switcher of the bottom bar in the feed: the episodes load on the first tap, a pick opens the episode page. */
+function FeedEpisodes({
+  open,
+  onClose,
+  series,
+  currentNumber,
+}: {
+  open: boolean;
+  onClose: () => void;
+  series: Entry['series'];
+  currentNumber: number;
+}) {
+  const { path } = useI18n();
+  const router = useRouter();
+  const [asked, setAsked] = useState(open);
+  if (open && !asked) setAsked(true);
+  const list = useEpisodes(series.id, asked);
+  return (
+    <EpisodesSheet
+      open={open}
+      onClose={onClose}
+      seriesTitle={series.title}
+      episodes={list.data?.items ?? []}
+      currentNumber={currentNumber}
+      onSelect={(chosen) => {
+        track('episode_tile_click', {
+          seriesId: series.id,
+          episodeId: chosen.id,
+          locked: !chosen.access.canWatch,
+        });
+        onClose();
+        router.push(path(routes.episode(series, chosen.number)));
+      }}
+    />
   );
 }
 
@@ -370,6 +437,7 @@ function FeedEpisode({
   const feedback = useFeedback();
   const [ended, setEnded] = useState(false);
   if (ended && !slot.active) setEnded(false);
+  const [episodes, setEpisodes] = useState(false);
 
   const seriesPath = path(routes.series(series));
   const nextPath = next === null ? undefined : path(routes.episode(series, next));
@@ -425,13 +493,13 @@ function FeedEpisode({
       }}
       settings={settings}
       source="feed"
-      keepChrome
-      top={<span className="block h-14" />}
+      top={<span className="block h-[calc(env(safe-area-inset-top,0px)+4.75rem)] md:h-14" />}
       rail={
         <span className="contents md:hidden">
-          <Actions item={item} onGone={onNext} />
+          <Actions item={item} onGone={onNext} menu={false} />
         </span>
       }
+      menuExtra={<FeedbackRows item={item} onGone={onNext} />}
       onLike={() => !like.on && like.set(true)}
       onEnded={() => setEnded(true)}
       card={card}
@@ -442,53 +510,79 @@ function FeedEpisode({
         onNext();
       }}
       caption={
-        <>
-          <div className="flex items-center gap-3">
-            <Link href={seriesPath} className="min-w-0 truncate type-title-lg" dir="auto">
-              {series.title}
-            </Link>
-            {!follow.on && (
-              <Button
-                size="sm"
-                label={t('viewer.follow')}
-                disabled={follow.disabled}
-                onClick={() => follow.set(true)}
-              />
-            )}
-          </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-md text-media-fg-muted">
-            {resume ? (
+        <ReelCaption
+          poster={series.poster}
+          title={series.title}
+          href={seriesPath}
+          follow={follow}
+          line={
+            <span className="inline-flex max-w-full items-center gap-2">
+              {resume ? (
+                <Link
+                  href={path(routes.episode(series, resume.number))}
+                  onClick={() => track('continue_card_click', ids)}
+                  className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-media-fg hit-area"
+                  data-testid="app-feed-continue"
+                >
+                  <Play size={16} className="shrink-0 fill-current" strokeWidth={0} aria-hidden />
+                  <span className="truncate">
+                    {film
+                      ? t('viewer.continueFilm')
+                      : t('viewer.continueAt', { n: resume.number, time: format.duration(resume.at) })}
+                  </span>
+                </Link>
+              ) : (
+                <span className="truncate">{what}</span>
+              )}
+              {series.isAiGenerated && <Badge variant="ai" label={t('common.aiGenerated')} onMedia />}
+            </span>
+          }
+          description={item.caption}
+          tags={series.genres}
+          facts={{
+            // The place in a Top-10 from the ranking of the catalog; nothing is shown without it.
+            topRank: item.topRank,
+            badges: series.badges,
+            access: item.access,
+            genre: series.genres[0],
+          }}
+          extra={
+            nextPath && (
               <Link
-                href={path(routes.episode(series, resume.number))}
-                onClick={() => track('continue_card_click', ids)}
-                className="-mx-1 inline-flex min-h-11 items-center gap-1.5 rounded-control px-1 text-label-lg text-media-fg"
-                data-testid="app-feed-continue"
+                href={nextPath}
+                onClick={() => track('next_episode_click', ids)}
+                className="-mx-1 mt-1 inline-flex min-h-11 items-center gap-1 rounded-control px-1 text-label-lg"
+                data-testid="app-next-episode"
               >
-                <Play size={16} className="shrink-0 fill-current" strokeWidth={0} aria-hidden />
-                {film
-                  ? t('viewer.continueFilm')
-                  : t('viewer.continueAt', { n: resume.number, time: format.duration(resume.at) })}
+                {t('player.next')}
+                <ChevronRight size={20} strokeWidth={2} className="flip-rtl" aria-hidden />
               </Link>
-            ) : (
-              what
-            )}
-            {series.isAiGenerated && <Badge variant="ai" label={t('common.aiGenerated')} onMedia />}
-          </p>
-          {item.caption && (
-            <p className="mt-1 line-clamp-2 text-body-md" dir="auto">
-              {item.caption}
-            </p>
-          )}
-          {nextPath && (
-            <Link
-              href={nextPath}
-              onClick={() => track('next_episode_click', ids)}
-              className="-mx-1 inline-flex min-h-11 items-center gap-1 rounded-control px-1 text-label-lg"
-              data-testid="app-next-episode"
-            >
-              {t('player.next')}
-              <ChevronRight size={20} strokeWidth={2} className="flip-rtl" aria-hidden />
-            </Link>
+            )
+          }
+        />
+      }
+      below={
+        <>
+          <ReelBar
+            safe
+            label={
+              film
+                ? t('access.backToFilm')
+                : episode.number === null
+                  ? t('viewer.allEpisodes')
+                  : `${t('player.position', { n: episode.number, total: series.episodeCount })} · ${t('viewer.allEpisodes')}`
+            }
+            href={film || episode.number === null ? seriesPath : undefined}
+            onClick={film || episode.number === null ? undefined : () => setEpisodes(true)}
+            testId="app-feed-series"
+          />
+          {!film && episode.number !== null && (
+            <FeedEpisodes
+              open={episodes}
+              onClose={() => setEpisodes(false)}
+              series={series}
+              currentNumber={episode.number}
+            />
           )}
         </>
       }

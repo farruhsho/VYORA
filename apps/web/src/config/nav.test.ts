@@ -31,8 +31,7 @@ describe('navigation', () => {
   it.each([...viewer, ...staff].map((item) => [item.href, item] as const))(
     '%s is linked exactly when its page exists',
     (href, item) => {
-      // `/admin` is a page that forwards to the first area, until the dashboard exists.
-      expect(item.ready).toBe(href !== '/admin' && pages.has(href));
+      expect(item.ready).toBe(pages.has(href));
     },
   );
   it('guards every staff entry with permissions of the catalogue', () => {

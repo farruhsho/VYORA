@@ -16,7 +16,7 @@ const CHAIN = ['admin', 'audit', 'chain'] as const;
 /** "Verified 06:00 today"; a break is a P0 and stands above the log in red (BR-857). */
 export function ChainStatus() {
   const e = useEconomyText();
-  const { format } = useI18n();
+  const { t, format } = useI18n();
   const { can } = useSession();
   const client = useQueryClient();
   const chain = useQuery({
@@ -30,7 +30,20 @@ export function ChainStatus() {
       void client.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
+  // The newest record anyone may read, to say when records were written after the last check.
+  const latest = useQuery({
+    queryKey: ['admin', 'audit', 'latest'],
+    enabled: can('audit.read'),
+    queryFn: ({ signal }) => api.admin.listAuditLogs({ query: { limit: 2 } }, { signal }),
+  });
   const state = chain.data;
+  // A check writes a record of its own; it is not a record the check missed.
+  const newest = latest.data?.items.find((item) => item.action !== 'audit.chain.verify')?.occurredAt;
+  const isBehind =
+    state?.state === 'VERIFIED' &&
+    state.checkedAt !== null &&
+    newest !== undefined &&
+    new Date(newest).getTime() > new Date(state.checkedAt).getTime();
   const label = !state
     ? e('chainLoading')
     : state.state === 'VERIFIED' && state.checkedAt
@@ -53,6 +66,11 @@ export function ChainStatus() {
           />
         )}
       </div>
+      {isBehind && (
+        <p className="max-w-80 text-caption text-fg-muted" data-testid="app-audit-chain-behind">
+          {t('staff.chainNewSince')}
+        </p>
+      )}
       {state?.state === 'BROKEN' && (
         <Banner
           variant="danger"

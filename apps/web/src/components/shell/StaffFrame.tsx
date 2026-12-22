@@ -33,6 +33,8 @@ export function StaffFrame({
         ...(otherHome
           ? [{ href: otherHome.href, label: t(app === 'studio' ? 'nav.admin' : 'nav.studio') }]
           : []),
+        // Their own two-step sign-in, sessions and devices: the same page as for viewers.
+        { href: `/${locale.segment}/settings/security`, label: t('nav.security') },
         { href: `/${locale.segment}/discover`, label: t('nav.viewerSite') },
       ]}
       path={pathname}
