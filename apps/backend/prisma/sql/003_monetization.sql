@@ -710,3 +710,15 @@ $$;
 -- REVOKE UPDATE, DELETE, TRUNCATE ON payment_events FROM app_runtime;
 
 COMMENT ON SCHEMA public IS 'prisma schema + prisma/sql/001_integrity.sql + 002_growth_identity.sql + 003_monetization.sql + 004_money_guards.sql';
+
+-- Rewarded ads of guests (migration 0011, BR-757, D-035).
+-- A TEST ad is always a test row; an open row has its slot day; one running attempt per guest session.
+ALTER TABLE guest_ad_unlocks DROP CONSTRAINT IF EXISTS ck_guest_ad_unlocks_values;
+ALTER TABLE guest_ad_unlocks ADD CONSTRAINT ck_guest_ad_unlocks_values CHECK (
+  (network <> 'TEST_WEB' OR is_test)
+  AND scope IN ('EPISODE', 'FILM')
+  AND ((scope = 'EPISODE') = (episode_id IS NOT NULL))
+  AND (status <> 'UNLOCKED' OR (unlocked_at IS NOT NULL AND reward_day IS NOT NULL))
+  AND daily_limit BETWEEN 1 AND 1000);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_guest_ad_unlocks_starting ON guest_ad_unlocks (guest_session_id)
+  WHERE status IN ('PENDING', 'AD_REQUESTED');
