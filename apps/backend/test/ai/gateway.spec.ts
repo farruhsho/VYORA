@@ -8,7 +8,12 @@ import {
 } from '@platform/contracts';
 import { Injectable, Module } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { seedAiRegistry, DEV_MOCK_IMAGE_KEY, DEV_MOCK_VIDEO_KEY } from '../../prisma/seed/ai-registry';
+import {
+  DEV_MOCK_IMAGE_KEY,
+  DEV_MOCK_VIDEO_KEY,
+  WAN_5B_KEY,
+  seedAiRegistry,
+} from '../../prisma/seed/ai-registry';
 import { AppConfig } from '../../src/config/app-config.service';
 import type { DomainEvents } from '../../src/kernel/events/domain-events';
 import { OnDomainEvent } from '../../src/kernel/events/outbox.service';
@@ -83,6 +88,17 @@ describe('AI gateway (dev-mock, embedded Postgres)', () => {
     jest.spyOn(AppConfig.prototype, 'devMocksEnabled', 'get').mockReturnValue(true);
     app = await TestApp.start({ imports: [AiModule, FinishedEventsModule] });
     await seedAiRegistry(app.prisma, { devMock: true, comfyuiUrl: null });
+    // A pinned local default for video. The seed makes none since the weights of Wan 2.2 5B were deleted (D-038).
+    const local = await app.prisma.aiModel.update({ where: { key: WAN_5B_KEY }, data: { isEnabled: true } });
+    await app.prisma.aiConfiguration.create({
+      data: {
+        taskType: 'VIDEO_GENERATION',
+        scope: 'PLATFORM',
+        defaultModelId: local.id,
+        routingMode: 'PINNED',
+        fallbackEnabled: false,
+      },
+    });
     videoModelId = (await app.prisma.aiModel.findUniqueOrThrow({ where: { key: DEV_MOCK_VIDEO_KEY } })).id;
     imageModelId = (await app.prisma.aiModel.findUniqueOrThrow({ where: { key: DEV_MOCK_IMAGE_KEY } })).id;
     creator = await app.make.staff('creator');
