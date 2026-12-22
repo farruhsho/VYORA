@@ -4,7 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-/// The DASTOVIA wordmark of the web app (apps/web/src/components/brand/Logo.tsx, WORDMARK), on its 994 x 166 grid.
+/// The wordmark of the web app (apps/web/src/components/brand/Logo.tsx, WORDMARK), on its 994 x 166 grid.
 const _wordmarkPaths =
     '<path d="M70 0L0 0L0 8C6 18 7 42 7 80C7 118 6 142 0 152L0 160L70 160C114.183 160 150 124.183 150 80C150 35.817 114.183 0 70 0ZM113.518 90.9C106.704 120 80.551 140.431 50.667 140L38.667 140L79 19C105.968 31.881 120.332 61.8 113.518 90.9Z"/>'
     '<path d="M220 160L279 160L279 151C257 130 229 68 216 0L193 0C181 68 165 130 147 151L147 160L178 160C182.415 147.345 186.223 134.516 189.603 121.769C199.573 121.545 208.527 121.764 216.465 122.569C217.663 135.01 218.871 147.585 220 160ZM214.398 101L194.788 101C200.281 77.703 204.64 55.164 209 35C210.107 54.366 212.132 77.1 214.398 101Z"/>'
