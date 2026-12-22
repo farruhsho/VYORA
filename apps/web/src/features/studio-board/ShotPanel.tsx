@@ -10,7 +10,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Sheet } from '@/components/ui/Sheet';
 import { Tabs } from '@/components/ui/Tabs';
-import { Composer } from '@/features/video-studio/Composer';
+import { Composer, type ComposerApply } from '@/features/video-studio/Composer';
+import type { ComposerValues } from '@/features/video-studio/logic';
 import { Stage } from '@/features/video-studio/Stage';
 import { TakesGrid } from '@/features/video-studio/TakesGrid';
 import { useScreensI18n } from './messages';
@@ -30,7 +31,7 @@ export interface ShotPanelProps {
   onClose: () => void;
 }
 
-function TakesTab({ shot }: { shot: Shot }) {
+function TakesTab({ shot, onReuse }: { shot: Shot; onReuse: (values: Partial<ComposerValues>) => void }) {
   const label = `${shot.sceneNumber}.${shot.shotNumber}`;
   const takes = useTakes({ kind: 'shot', shotId: shot.id, label });
   const [chosen, setChosen] = useState<string | null>(null);
@@ -43,6 +44,7 @@ function TakesTab({ shot }: { shot: Shot }) {
         source={{ kind: 'shot', shotId: shot.id, label }}
         activeResultId={take?.result?.id ?? null}
         onOpen={(opened) => setChosen(opened.job.id)}
+        onReuse={onReuse}
       />
     </div>
   );
@@ -60,6 +62,7 @@ export function ShotPanel({
 }: ShotPanelProps) {
   const { x } = useScreensI18n();
   const [tab, setTab] = useState<Tab>('shoot');
+  const [apply, setApply] = useState<ComposerApply | undefined>(undefined);
   const number = `${shot.sceneNumber}.${shot.shotNumber}`;
   const cast = scene?.characters ?? [];
   const context = { kind: 'shot' as const, projectId, episodeId, shot, cast };
@@ -102,7 +105,11 @@ export function ShotPanel({
           <Tabs
             label={x('panel.tabs')}
             value={tab}
-            onChange={(id) => setTab(id as Tab)}
+            onChange={(id) => {
+              // Used once: coming back to the composer later must not undo what was typed since.
+              setApply(undefined);
+              setTab(id as Tab);
+            }}
             items={[
               { id: 'shoot', label: x('panel.tab.shoot') },
               { id: 'takes', label: x('panel.tab.takes') },
@@ -120,8 +127,16 @@ export function ShotPanel({
             />
           </span>
         </div>
-        {tab === 'shoot' && <Composer key={shot.id} context={context} />}
-        {tab === 'takes' && <TakesTab shot={shot} />}
+        {tab === 'shoot' && <Composer key={shot.id} context={context} {...(apply ? { apply } : {})} />}
+        {tab === 'takes' && (
+          <TakesTab
+            shot={shot}
+            onReuse={(values) => {
+              setApply({ nonce: 1, values });
+              setTab('shoot');
+            }}
+          />
+        )}
         {tab === 'details' && <ShotDetails key={shot.id} shot={shot} scene={scene} g1={g1} />}
       </div>
     </Sheet>

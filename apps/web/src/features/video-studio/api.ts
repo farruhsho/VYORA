@@ -31,4 +31,5 @@ export const keys = {
   takes: (shotId: string) => ['video-studio', 'takes', shotId] as const,
   accessUrl: (assetId: string) => ['video-studio', 'access-url', assetId] as const,
   queue: () => ['video-studio', 'queue'] as const,
+  limits: () => ['video-studio', 'limits'] as const,
 };

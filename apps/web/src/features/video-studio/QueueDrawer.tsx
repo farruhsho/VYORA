@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { JobStatus } from '@/components/ui/JobStatus';
 import { Sheet } from '@/components/ui/Sheet';
+import { isCloudJob } from './cloud';
 import { cardStateOf, clock, etaParts } from './logic';
 import { useStudioI18n } from './messages';
 import { QueueTable, useQueueJobs } from './QueueTable';
@@ -23,7 +24,8 @@ export function NowOnGpu({
 }) {
   const { s } = useStudioI18n();
   const active = useQueueJobs('active', projectId);
-  const jobs = active.data?.items ?? [];
+  // A take of a paid seller runs on the internet, never on our GPU.
+  const jobs = (active.data?.items ?? []).filter((job) => !isCloudJob(job));
   const running = jobs.find((job) => job.status === 'RUNNING' || job.status === 'SUBMITTING') ?? null;
   const now = useNow(running !== null);
   const waiting = jobs.filter((job) => job.status === 'QUEUED').length + (running ? 1 : 0);

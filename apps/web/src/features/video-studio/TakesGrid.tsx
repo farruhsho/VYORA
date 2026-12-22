@@ -16,10 +16,12 @@ import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
 import { api, keys, type JobFilter } from './api';
-import { POLL_MS, isUnfinished, queuePositions } from './logic';
+import { useCancelQuestion, useCostQuestion } from './CostDialog';
+import { POLL_MS, isUnfinished, queuePositions, valuesFromJobInput, type ComposerValues } from './logic';
 import { useStudioI18n, type StudioKey } from './messages';
 import { readReject, useRejectVersion } from './rejects';
 import { runTwoStep, type PendingStart, type RunAnswer } from './spend';
+import { spendErrorText } from './spendError';
 import { TakeCard } from './TakeCard';
 
 export type TakesSource =
@@ -73,12 +75,15 @@ export function TakesGrid({
   activeResultId,
   etaPerTakeSec,
   onOpen,
+  onReuse,
 }: {
   source: TakesSource;
   activeResultId?: string | null;
   /** Seconds per take from the last estimate, for «1:12 из ~1:40». */
   etaPerTakeSec?: number | null;
   onOpen?: (take: Take) => void;
+  /** Puts the settings and the pictures of a refused take into the composer. */
+  onReuse?: (values: Partial<ComposerValues>) => void;
 }) {
   const { s, sKey, t } = useStudioI18n();
   const toast = useToast();
@@ -86,6 +91,8 @@ export function TakesGrid({
   const [filter, setFilter] = useState<Filter>('all');
   const [busy, setBusy] = useState<string | null>(null);
   const pending = useRef<PendingStart | null>(null);
+  const cost = useCostQuestion();
+  const cancelling = useCancelQuestion();
   useRejectVersion();
 
   const jobsQuery = useTakeJobs(source);
@@ -164,6 +171,7 @@ export function TakesGrid({
   const refresh = () => void client.invalidateQueries({ queryKey: keys.all });
 
   const cancel = async (job: AiJobSummary) => {
+    if (!(await cancelling.ask([job]))) return;
     setBusy(job.id);
     try {
       await api.ai.cancelJob({ params: { jobId: job.id }, body: {} });
@@ -186,8 +194,7 @@ export function TakesGrid({
             body: estimateToken ? { estimateToken } : {},
             idempotencyKey,
           })) as RunAnswer,
-        // A paid retry is not possible in this build: refuse instead of asking.
-        { pending, confirm: async () => false },
+        { pending, confirm: (estimate) => cost.ask({ estimate }) },
       );
       if (result.kind === 'started') toast.show({ variant: 'success', message: s('job.retried') });
       else if (result.kind === 'blocked') {
@@ -197,6 +204,19 @@ export function TakesGrid({
         });
       }
       refresh();
+    } catch (error) {
+      toast.show({ variant: 'error', message: spendErrorText({ s, t }, error) });
+      refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const edit = async (job: AiJobSummary) => {
+    setBusy(job.id);
+    try {
+      const { input } = await api.ai.getJob({ params: { jobId: job.id } });
+      onReuse?.(valuesFromJobInput(input, job.taskType, job.selectedModelId));
     } catch (error) {
       toast.show({ variant: 'error', message: describeError(t, error).message });
     } finally {
@@ -250,12 +270,15 @@ export function TakesGrid({
                   {...(onOpen ? { onOpen: () => onOpen(take) } : {})}
                   onCancel={() => void cancel(take.job)}
                   onRetry={() => void retry(take.job)}
+                  {...(onReuse ? { onEdit: () => void edit(take.job) } : {})}
                 />
               </li>
             );
           })}
         </ul>
       )}
+      {cost.dialog}
+      {cancelling.dialog}
     </section>
   );
 }

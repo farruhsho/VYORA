@@ -7,8 +7,12 @@
  *
  * Spending follows the two-step rule even at $0 (spend.ts). Sandbox jobs and Кадр jobs go through `ai.createJobs`; a shot's
  * video goes through `studio.generateShot`, which checks the gates G1 and G2 on the server.
+ *
+ * With HappyWan chosen (D-045, spec 9.10) the controls of the local recipe give way to CloudSections: whole seconds, quality
+ * with its price, sound and pictures. The button names the exact price, a dialog asks before anything is bought, and every
+ * reason that stops the take links to the screen that solves it.
  */
-import type { AiEstimate, AiJobItem, AiJobSummary, CharacterContinuity, Shot } from '@platform/contracts';
+import type { AiJobItem, AiJobSummary, CharacterContinuity, Shot } from '@platform/contracts';
 import { ApiError } from '@platform/contracts/dist/client';
 import {
   PRESETS,
@@ -24,6 +28,7 @@ import {
   stripPresetMarkers,
   type PresetGroup,
   type StudioFraming,
+  type StudioMode,
 } from '@platform/contracts/dist/video-studio';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Lock, LockOpen, Wand2 } from 'lucide-react';
@@ -31,15 +36,25 @@ import { clsx } from 'clsx';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
-import { Dialog } from '@/components/ui/Dialog';
 import { Dropzone } from '@/components/ui/Dropzone';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { RadioCards } from '@/components/ui/RadioCards';
 import { Tabs } from '@/components/ui/Tabs';
 import { useToast } from '@/components/ui/Toast';
-import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
+import {
+  EXPLAINED_CODES,
+  LIMITS,
+  cloudBlockers,
+  cloudProblems,
+  cloudValuesOf,
+  listPriceOf,
+  type CloudBlocker,
+} from './cloud';
+import { CloudParams, CloudPictures, CloudPromptNote, type CloudSectionProps } from './CloudSections';
+import { useCostQuestion } from './CostDialog';
+import { FixLink } from './FixLink';
 import { FrameSlot, FrameThumb } from './FrameSlot';
 import { useGpuStatus, useModelViews } from './hooks';
 import {
@@ -59,7 +74,9 @@ import {
 } from './logic';
 import { ModelPicker } from './ModelPicker';
 import { useStudioI18n, type StudioKey } from './messages';
-import { runTwoStep, type PendingStart, type RunAnswer } from './spend';
+import { AnswerLost, runTwoStep, type PendingStart, type RunAnswer } from './spend';
+import { spendErrorText } from './spendError';
+import { useNow } from './TakeCard';
 import { IMAGE_MAX_BYTES, IMAGE_TYPES, UploadRefused, uploadImage } from './upload';
 
 export type ComposerContext =
@@ -120,18 +137,38 @@ function initialValues(context: ComposerContext): ComposerValues {
       : null;
   };
   const draft = RECIPE.sizes.find((size) => size.id === 'draft')!;
+  // Pictures of a HappyWan take of this shot, and the settings of it. The model itself is chosen by hand every time.
+  const pictures = shot.references
+    .filter(({ kind }) => kind !== 'FIRST_FRAME' && kind !== 'LAST_FRAME' && kind !== 'VOICE_SAMPLE')
+    .map((ref) => ({
+      assetId: ref.asset.id,
+      thumbnailUrl: ref.asset.thumbnailUrl,
+      name: ref.asset.originalFilename,
+      kind: ref.kind,
+    }));
+  const [firstFrame, lastFrame] = [frame('FIRST_FRAME'), frame('LAST_FRAME')];
   return {
     ...EMPTY_VALUES,
+    ...cloudValuesOf(shot.settings),
     modelId: shot.selectedModelId,
     prompt: shot.prompt ?? PROMPT_SUFFIX,
     negativePrompt: shot.negativePrompt ?? '',
     frames: frames === 81 || frames === 97 ? frames : 73,
     sizeId: shot.settings.resolution === `${draft.width}x${draft.height}` ? 'draft' : 'final',
     seed: shot.settings.seed !== undefined ? String(shot.settings.seed) : '',
-    firstFrame: frame('FIRST_FRAME'),
-    lastFrame: frame('LAST_FRAME'),
+    firstFrame,
+    lastFrame,
+    pictures,
+    source: pictures.length > 0 && !firstFrame && !lastFrame ? 'pictures' : 'frames',
   };
 }
+
+/** A reason of the server why a take cannot start: its code, and its own words when it has some. */
+interface ServerBlocker {
+  code: string;
+  message: string | null;
+}
+const NO_BLOCKERS: readonly ServerBlocker[] = [];
 
 /** Prompt without markers and without the fixed suffix: what the person wrote. */
 const ownText = (prompt: string): string => stripPresetMarkers(prompt).replace(PROMPT_SUFFIX, '').trim();
@@ -166,14 +203,18 @@ export function Composer({
   // The answer of the last start call, tagged with the values and the GPU state it was given for. It counts only
   // while both are unchanged: an edit or ComfyUI coming back clears it, so it can never lock Generate for good.
   const [server, setServer] = useState<{
-    codes: string[];
+    blockers: ServerBlocker[];
     message: string | null;
     values: ComposerValues;
     gpu: GpuState;
+    at: number;
   } | null>(null);
-  const [costAsk, setCostAsk] = useState<{ estimate: AiEstimate; resolve: (ok: boolean) => void } | null>(
-    null,
-  );
+  const cost = useCostQuestion();
+  /** The model of the mode that is not on screen, so switching to Кадр and back does not lose the choice. */
+  const [chosen, setChosen] = useState<Record<StudioMode, { modelId: string | null; cloud: boolean }>>({
+    VIDEO: { modelId: null, cloud: false },
+    IMAGE: { modelId: null, cloud: false },
+  });
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [refBusy, setRefBusy] = useState(false);
@@ -183,11 +224,25 @@ export function Composer({
   // Values from «Повторить настройки» and friends, applied once per nonce while rendering (no effect needed).
   if (apply && apply.nonce !== appliedNonce) {
     setAppliedNonce(apply.nonce);
-    setValues((now) => ({ ...now, ...apply.values }));
+    const { mode, modelId, firstFrame, source } = apply.values;
+    setValues((now) => ({
+      ...now,
+      ...(mode && mode !== now.mode && modelId === undefined ? { modelId: chosen[mode].modelId } : {}),
+      ...(firstFrame && !source ? { source: 'frames' as const } : {}),
+      ...apply.values,
+    }));
   }
 
   const set = <K extends keyof ComposerValues>(key: K, value: ComposerValues[K]) =>
     setValues((now) => ({ ...now, [key]: value }));
+
+  const change: CloudSectionProps['onChange'] = (update) =>
+    setValues((now) => ({ ...now, ...(typeof update === 'function' ? update(now) : update) }));
+  const setMode = (mode: StudioMode) => {
+    if (mode === values.mode) return;
+    setChosen({ ...chosen, [values.mode]: { modelId: values.modelId, cloud: savedAsCloud } });
+    change({ mode, modelId: chosen[mode].modelId });
+  };
 
   const shot = context.kind === 'shot' ? context.shot : null;
   const taskType = values.mode === 'IMAGE' ? 'IMAGE_GENERATION' : 'VIDEO_GENERATION';
@@ -197,6 +252,14 @@ export function Composer({
       values.modelId ? (views.find((view) => view.modelId === values.modelId) ?? null) : defaultModel(views),
     [views, values.modelId],
   );
+  /** HappyWan makes this take: a paid seller on the internet instead of our GPU. */
+  const cloud = values.mode === 'VIDEO' && Boolean(model?.cloud);
+  const chooseModel = (view: ModelView) =>
+    change({
+      modelId: view.modelId,
+      // Every take of a paid model costs money, so it starts with one. A local model gets its usual number back.
+      ...(view.cloud !== cloud ? { takes: view.cloud ? 1 : EMPTY_VALUES.takes } : {}),
+    });
   const gpu = useGpuStatus();
   // A failure seen before the GPU state settled takes the first settled state (render-time update, like `apply`).
   if (server && server.gpu === 'unknown' && gpu.state !== 'unknown') setServer({ ...server, gpu: gpu.state });
@@ -204,7 +267,6 @@ export function Composer({
     server && server.values === values && (server.gpu === gpu.state || gpu.state === 'unknown')
       ? server
       : null;
-  const serverCodes = live?.codes ?? [];
   const serverMessage = live?.message ?? null;
 
   const cast = context.kind === 'shot' ? (context.cast ?? []) : [];
@@ -213,15 +275,19 @@ export function Composer({
     shot?.framing && (FRAMINGS as readonly string[]).includes(shot.framing)
       ? (shot.framing as StudioFraming)
       : null;
-  const lint = lintPrompt({
-    prompt: values.prompt,
-    negativePrompt: values.negativePrompt,
-    mode: values.mode,
-    framing,
-    hasFirstFrame: values.firstFrame !== null,
-    cfg: RECIPE.cfg,
-    frames: values.mode === 'VIDEO' ? values.frames : null,
-  });
+  const problems = cloud ? cloudProblems(values) : [];
+  // The hints of the local recipe (cfg 1, particles, frame counts) were measured on local models only.
+  const lint: { ruleId: string; messageKey: string; fixPresetId?: string | undefined }[] = cloud
+    ? problems.filter(({ severity }) => severity === 'warn')
+    : lintPrompt({
+        prompt: values.prompt,
+        negativePrompt: values.negativePrompt,
+        mode: values.mode,
+        framing,
+        hasFirstFrame: values.firstFrame !== null,
+        cfg: RECIPE.cfg,
+        frames: values.mode === 'VIDEO' ? values.frames : null,
+      });
   const errors = composerErrors(values);
   const active = activePresets(values.prompt);
 
@@ -245,10 +311,12 @@ export function Composer({
     target,
     input: {
       prompt: forValues.prompt.trim(),
-      ...(forValues.negativePrompt.trim() ? { negativePrompt: forValues.negativePrompt.trim() } : {}),
+      ...(forValues.negativePrompt.trim() && !cloud
+        ? { negativePrompt: forValues.negativePrompt.trim() }
+        : {}),
       ...(forValues.instruction ? { instruction: forValues.instruction } : {}),
-      references: referencesOf(forValues),
-      settings: settingsOf(forValues),
+      references: referencesOf(forValues, cloud),
+      settings: settingsOf(forValues, cloud),
     },
     ...(forValues.modelId ? { modelId: forValues.modelId } : {}),
     qualityStage: 'DRAFT',
@@ -256,15 +324,32 @@ export function Composer({
 
   // The ETA on the button: an estimate of the current settings. It starts nothing (BR-1202).
   const debouncedPrompt = useDebounced(values.prompt.trim(), 800);
-  const localBlockers = generateBlockers({
-    model,
-    gpu: gpu.state,
-    unlockedCast,
-    serverCodes: [],
-    promptEmpty: ownText(values.prompt) === '',
-    recipeErrors: errors,
-    modelsLoading,
-  });
+  const promptEmpty = ownText(values.prompt) === '';
+  const blockersOf = (
+    answers: readonly ServerBlocker[],
+    budgets: Parameters<typeof cloudBlockers>[0]['budgets'],
+  ): CloudBlocker[] =>
+    cloud
+      ? cloudBlockers({
+          seller: model!.seller ?? model!.name,
+          reasons: model!.reasons,
+          unlockedCast,
+          promptEmpty,
+          problems,
+          server: answers,
+          budgets,
+          usd: format.usd,
+        })
+      : generateBlockers({
+          model,
+          gpu: gpu.state,
+          unlockedCast,
+          serverCodes: answers.map(({ code }) => code),
+          promptEmpty,
+          recipeErrors: errors,
+          modelsLoading,
+        });
+  const localBlockers = blockersOf([], []);
   const estimateBody = useMemo(
     () => ({ items: [item({ ...values, prompt: debouncedPrompt || PROMPT_SUFFIX })] }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `item` is rebuilt every render; these are its inputs
@@ -278,30 +363,38 @@ export function Composer({
       values.firstFrame,
       values.lastFrame,
       values.refs,
+      values.seconds,
+      values.resolution,
+      values.ratio,
+      values.sound,
+      values.source,
+      values.pictures,
+      cloud,
       target,
     ],
   );
   const estimate = useQuery({
-    // The GPU state is part of the key: a failed estimate is asked again once ComfyUI is back.
-    queryKey: [...keys.estimate(estimateBody), gpu.state],
+    // The GPU state is part of the key: a failed estimate is asked again once ComfyUI is back. A paid seller needs no GPU.
+    queryKey: [...keys.estimate(estimateBody), cloud ? 'cloud' : gpu.state],
     queryFn: ({ signal }) => api.ai.createEstimate({ body: estimateBody }, { signal }),
     enabled: localBlockers.length === 0 && model !== null && model.available,
-    staleTime: 60_000,
+    // The limits change in another tab and the price can change by itself, so a paid price is asked again.
+    staleTime: cloud ? 0 : 60_000,
+    refetchInterval: cloud ? 60_000 : false,
     retry: false,
   });
-  const estimateCodes = [
-    ...(estimate.data?.blockers.map((blocker) => blocker.code) ?? []),
-    ...(codeOf(estimate.error) ? [codeOf(estimate.error)!] : []),
-  ];
-  const blockers = generateBlockers({
-    model,
-    gpu: gpu.state,
-    unlockedCast,
-    serverCodes: [...serverCodes, ...estimateCodes],
-    promptEmpty: ownText(values.prompt) === '',
-    recipeErrors: errors,
-    modelsLoading,
-  });
+  const estimateError = codeOf(estimate.error);
+  // A newer estimate knows better than the last start call: the key or the limit may be there by now.
+  const startAnswers =
+    cloud && live && estimate.dataUpdatedAt > live.at ? [] : (live?.blockers ?? NO_BLOCKERS);
+  const blockers = blockersOf(
+    [
+      ...startAnswers,
+      ...(estimate.data?.blockers ?? NO_BLOCKERS),
+      ...(estimateError ? [{ code: estimateError, message: null }] : []),
+    ],
+    estimate.data?.budgets ?? [],
+  );
   const etaSec = etaOf(estimate.data);
   const eta = etaParts(etaSec);
   const etaText =
@@ -313,31 +406,55 @@ export function Composer({
   const total = estimate.data?.totalMicrosUsd;
   const priceText =
     total === undefined || total === 0 || total === null ? s('generate.free') : format.usdMicros(total);
-  const generateLabel = s(values.mode === 'IMAGE' ? 'generate.image' : 'generate.video', {
-    n: values.takes,
-    price: model?.paid ? format.usdMicros(model.price?.amountMicrosUsd ?? 0) : priceText,
-    eta: etaText,
-  });
+  const clockNow = useNow(cloud, 60_000);
+  // The price of the server, and until it answers the same sum from the price list. Null: no price is known.
+  const cloudPrice = cloud ? total || listPriceOf(model?.pricing, values, clockNow) : null;
+  const generateLabel = cloud
+    ? cloudPrice === null
+      ? s('generate.cloudNoPrice')
+      : s(values.takes > 1 ? 'generate.cloudMany' : 'generate.cloud', {
+          ...(values.takes > 1 ? { n: values.takes } : {}),
+          price: format.usd(cloudPrice),
+        })
+    : s(values.mode === 'IMAGE' ? 'generate.image' : 'generate.video', {
+        n: values.takes,
+        price: model?.paid ? format.usdMicros(model.price?.amountMicrosUsd ?? 0) : priceText,
+        eta: etaText,
+      });
+  const leftIn = (scope: string): number | null =>
+    estimate.data?.budgets.find((budget) => budget.scope === scope)?.remainingAfterMicrosUsd ?? null;
+  const [dayLeft, monthLeft] = [leftIn(LIMITS.day), leftIn(LIMITS.month)];
 
   // ---- autosave of the shot (spec 3.1(9)) ------------------------------------------------------------
 
   const latest = useRef(values);
+  // A form that nobody touched is never saved: opening a shot must not change it.
+  const opened = useRef(values);
   const lastSaved = useRef<string | null>(null);
   const cameraSaved = useRef<string | null>(shot?.cameraMovement ?? null);
   useEffect(() => {
     latest.current = values;
   }, [values]);
 
-  const shotPayload = (forValues: ComposerValues) => ({
+  const storedAsCloud = shot !== null && cloudValuesOf(shot.settings) !== null;
+  /**
+   * Which kind of video settings the autosave writes: a shot that was made with HappyWan keeps its seconds and pictures while
+   * only its text is edited, until another model is chosen. In Кадр mode the kind of its video mode stays.
+   */
+  const savedAsCloud =
+    values.mode === 'VIDEO'
+      ? cloud || (storedAsCloud && values.modelId === shot.selectedModelId)
+      : chosen.VIDEO.cloud;
+  const shotPayload = (forValues: ComposerValues, forCloud: boolean) => ({
     prompt: forValues.prompt.trim(),
     negativePrompt: forValues.negativePrompt.trim() || null,
-    settings: settingsOf({ ...forValues, mode: 'VIDEO' }),
-    references: referencesOf({ ...forValues, mode: 'VIDEO' }),
+    settings: settingsOf({ ...forValues, mode: 'VIDEO' }, forCloud),
+    references: referencesOf({ ...forValues, mode: 'VIDEO' }, forCloud),
   });
 
-  const saveShot = async (forValues: ComposerValues): Promise<boolean> => {
+  const saveShot = async (forValues: ComposerValues, forCloud: boolean): Promise<boolean> => {
     if (!shot || forValues.prompt.trim() === '') return true;
-    const payload = shotPayload(forValues);
+    const payload = shotPayload(forValues, forCloud);
     const snapshot = JSON.stringify(payload);
     const camera = activePresets(forValues.prompt).camera;
     const cameraRu = camera && camera !== 'custom' ? (findPreset(camera)?.cameraMovementRu ?? null) : null;
@@ -358,33 +475,46 @@ export function Composer({
       return false;
     }
   };
-  const saveRef = useRef(saveShot);
+  // Which settings belong to the shot is known only when the list of models is there.
+  const autosave = async () => {
+    if (!modelsLoading && latest.current !== opened.current) await saveShot(latest.current, savedAsCloud);
+  };
+  const autosaveRef = useRef(autosave);
   useEffect(() => {
-    saveRef.current = saveShot;
+    autosaveRef.current = autosave;
   });
 
   useEffect(() => {
     if (context.kind !== 'shot') return;
-    lastSaved.current = JSON.stringify(shotPayload(initialValues(context)));
-    const timer = setInterval(() => void saveRef.current(latest.current), autosaveMs);
+    lastSaved.current = JSON.stringify(shotPayload(initialValues(context), storedAsCloud));
+    const timer = setInterval(() => void autosaveRef.current(), autosaveMs);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one timer per shot
   }, [context.kind, shot?.id, autosaveMs]);
 
   // ---- generate ---------------------------------------------------------------------------------------
 
-  const confirmCost = (forEstimate: AiEstimate) =>
-    new Promise<boolean>((resolve) => setCostAsk({ estimate: forEstimate, resolve }));
-
   const generate = async () => {
     if (submitting || blockers.length > 0) return;
     const snapshot = values;
     setSubmitting(true);
     setServer(null);
-    const failed = (codes: string[], message: string | null) =>
-      setServer({ codes, message, values: snapshot, gpu: gpu.state });
+    const failed = (answers: ServerBlocker[], message: string | null) => {
+      // For HappyWan the known reasons have a line and a link of their own, so only the others need the server's words.
+      const own = cloud && answers.some(({ code }) => EXPLAINED_CODES.has(code));
+      setServer({
+        blockers: answers,
+        message: own ? null : message,
+        values: snapshot,
+        gpu: gpu.state,
+        at: Date.now(),
+      });
+      // The price or a limit may be another one now.
+      if (cloud) void client.invalidateQueries({ queryKey: keys.all });
+    };
     try {
-      if (shot && !(await saveShot(snapshot))) throw new Error('save');
+      if (shot && !(await saveShot(snapshot, snapshot.mode === 'VIDEO' ? cloud : savedAsCloud)))
+        throw new Error('save');
       const call = async ({
         estimateToken,
         idempotencyKey,
@@ -410,10 +540,17 @@ export function Composer({
           idempotencyKey,
         })) as RunAnswer;
       };
-      const result = await runTwoStep(call, { pending, confirm: confirmCost });
+      const result = await runTwoStep(call, {
+        pending,
+        confirm: (forEstimate) =>
+          cost.ask({
+            estimate: forEstimate,
+            ...(cloud && model ? { modelName: model.name, sound: snapshot.sound } : {}),
+          }),
+      });
       if (result.kind === 'blocked') {
         failed(
-          result.estimate.blockers.map((blocker) => blocker.code),
+          result.estimate.blockers,
           result.estimate.blockers.map((blocker) => blocker.message).join('; ') || null,
         );
         return;
@@ -426,7 +563,7 @@ export function Composer({
             ? s('generate.pendingApproval')
             : s('generate.started', { n: result.jobs.length }),
       });
-      if (snapshot.instruction) set('instruction', null);
+      if (snapshot.instruction) change({ instruction: null });
       void client.invalidateQueries({ queryKey: keys.all });
       onSubmitted?.({
         outcome: result.outcome,
@@ -436,15 +573,13 @@ export function Composer({
       });
     } catch (error) {
       const code = codeOf(error);
-      const { message, reference } = describeError(t, error);
-      failed(
-        code ? [code] : [],
+      const message =
         error instanceof Error && error.message === 'save'
           ? s('generate.saveFailed')
-          : reference
-            ? `${message} ${reference}`
-            : message,
-      );
+          : spendErrorText({ s, t }, error);
+      failed(code ? [{ code, message }] : [], message);
+      // The takes may have started all the same: the list shows them.
+      if (error instanceof AnswerLost) void client.invalidateQueries({ queryKey: keys.all });
     } finally {
       setSubmitting(false);
     }
@@ -486,7 +621,7 @@ export function Composer({
     }
   };
 
-  const talkingHint = active.physics === 'physics.talking';
+  const talkingHint = active.physics === 'physics.talking' && !cloud;
   const lastFrameReason = model?.lastFrame === true ? null : s('frames.lastUnsupported');
   const castReady = cast.length === 0;
 
@@ -498,7 +633,7 @@ export function Composer({
           variant="segmented"
           label={s('composer.mode')}
           value={values.mode}
-          onChange={(id) => set('mode', id === 'IMAGE' ? 'IMAGE' : 'VIDEO')}
+          onChange={(id) => setMode(id === 'IMAGE' ? 'IMAGE' : 'VIDEO')}
           items={[
             { id: 'VIDEO', label: s('composer.mode.video') },
             { id: 'IMAGE', label: s('composer.mode.image') },
@@ -511,7 +646,7 @@ export function Composer({
           projectId={context.projectId}
           value={model}
           loading={modelsLoading}
-          onChange={(view) => set('modelId', view.modelId)}
+          onChange={chooseModel}
         />
 
         {/* 3. В кадре */}
@@ -551,7 +686,15 @@ export function Composer({
         )}
 
         {/* 4. Кадры / 5. Ссылки */}
-        {values.mode === 'VIDEO' ? (
+        {cloud ? (
+          <CloudPictures
+            values={values}
+            onChange={change}
+            projectId={context.projectId}
+            imageTakes={imageTakes}
+            onGenerateFrame={() => setMode('IMAGE')}
+          />
+        ) : values.mode === 'VIDEO' ? (
           <section aria-labelledby={`${reasonsId}-frames`} className="grid gap-3">
             <h3 id={`${reasonsId}-frames`} className="type-title-sm">
               {s('frames.title')}
@@ -562,7 +705,7 @@ export function Composer({
               value={values.firstFrame}
               onChange={(frame) => set('firstFrame', frame)}
               imageTakes={imageTakes}
-              onGenerateFrame={() => set('mode', 'IMAGE')}
+              onGenerateFrame={() => setMode('IMAGE')}
               testId="studio-frame-first"
             />
             {!values.firstFrame && <p className="text-caption text-fg-muted">{s('frames.t2vHint')}</p>}
@@ -670,7 +813,11 @@ export function Composer({
               ))}
             </ul>
           )}
-          <p className="text-caption text-fg-muted">{s('prompt.negativeHidden')}</p>
+          {cloud ? (
+            <CloudPromptNote prompt={values.prompt} />
+          ) : (
+            <p className="text-caption text-fg-muted">{s('prompt.negativeHidden')}</p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
@@ -717,7 +864,8 @@ export function Composer({
           <h3 id={`${reasonsId}-params`} className="type-title-sm">
             {s('params.title')}
           </h3>
-          {values.mode === 'VIDEO' && (
+          {cloud && model && <CloudParams values={values} onChange={change} model={model} />}
+          {values.mode === 'VIDEO' && !cloud && (
             <>
               <RadioCards
                 legend={s('params.duration')}
@@ -736,17 +884,19 @@ export function Composer({
               )}
             </>
           )}
-          <RadioCards
-            legend={s(values.mode === 'IMAGE' ? 'params.keys' : 'params.takes')}
-            value={String(values.takes)}
-            onChange={(value) => set('takes', Number(value))}
-            className="grid-cols-4"
-            options={Array.from({ length: RECIPE.maxTakes }, (_, index) => ({
-              value: String(index + 1),
-              content: <span className="text-label-md tabular-nums">{format.number(index + 1)}</span>,
-            }))}
-          />
-          {values.mode === 'VIDEO' && (
+          {!cloud && (
+            <RadioCards
+              legend={s(values.mode === 'IMAGE' ? 'params.keys' : 'params.takes')}
+              value={String(values.takes)}
+              onChange={(value) => set('takes', Number(value))}
+              className="grid-cols-4"
+              options={Array.from({ length: RECIPE.maxTakes }, (_, index) => ({
+                value: String(index + 1),
+                content: <span className="text-label-md tabular-nums">{format.number(index + 1)}</span>,
+              }))}
+            />
+          )}
+          {values.mode === 'VIDEO' && !cloud && (
             <RadioCards
               legend={s('params.size')}
               value={values.sizeId}
@@ -760,32 +910,34 @@ export function Composer({
                 }))}
             />
           )}
-          <details className="rounded-card border border-line-subtle p-3">
-            <summary className="cursor-pointer text-label-lg">{s('params.advanced')}</summary>
-            <div className="mt-3 grid gap-3">
-              <FormField label={s('params.seed')} helper={s('params.seedHint')}>
-                <Input
-                  type="number"
-                  value={values.seed}
-                  onChange={(seed) => set('seed', seed.replace(/[^0-9]/g, ''))}
-                />
-              </FormField>
-              <p className="text-caption text-fg-muted">
-                {s('params.recipe', {
-                  steps: RECIPE.steps,
-                  cfg: RECIPE.cfg,
-                  shift: RECIPE.shift,
-                  few: format.number(RECIPE.loraFew, { minimumFractionDigits: 1 }),
-                  loraCfg: format.number(RECIPE.loraCfg, { minimumFractionDigits: 1 }),
-                })}
-              </p>
-            </div>
-          </details>
+          {!cloud && (
+            <details className="rounded-card border border-line-subtle p-3">
+              <summary className="cursor-pointer text-label-lg">{s('params.advanced')}</summary>
+              <div className="mt-3 grid gap-3">
+                <FormField label={s('params.seed')} helper={s('params.seedHint')}>
+                  <Input
+                    type="number"
+                    value={values.seed}
+                    onChange={(seed) => set('seed', seed.replace(/[^0-9]/g, ''))}
+                  />
+                </FormField>
+                <p className="text-caption text-fg-muted">
+                  {s('params.recipe', {
+                    steps: RECIPE.steps,
+                    cfg: RECIPE.cfg,
+                    shift: RECIPE.shift,
+                    few: format.number(RECIPE.loraFew, { minimumFractionDigits: 1 }),
+                    loraCfg: format.number(RECIPE.loraCfg, { minimumFractionDigits: 1 }),
+                  })}
+                </p>
+              </div>
+            </details>
+          )}
         </section>
       </div>
 
       {/* 9. Generate */}
-      <footer className="sticky bottom-0 grid gap-2 border-t border-line-subtle bg-surface-raised p-4">
+      <footer className="sticky bottom-0 z-(--vy-z-sticky) grid gap-2 border-t border-line-subtle bg-surface-raised p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <Button
           variant="primary"
           size="lg"
@@ -805,7 +957,10 @@ export function Composer({
           >
             {blockers.map((blocker) => (
               <li key={blocker.key} className="flex flex-wrap items-center gap-2">
-                <span>{s(blocker.key, blocker.values)}</span>
+                <span dir={blocker.key === 'generate.blocked.server' ? 'auto' : undefined}>
+                  {s(blocker.key, blocker.values)}
+                </span>
+                {blocker.fix && <FixLink fix={blocker.fix} />}
                 {blocker.key === 'generate.blocked.comfyDown' && gpu.recheck && (
                   <Button
                     variant="secondary"
@@ -825,8 +980,13 @@ export function Composer({
             {serverMessage}
           </p>
         )}
+        {cloud && blockers.length === 0 && dayLeft !== null && monthLeft !== null && (
+          <p className="text-caption text-fg-muted" data-testid="studio-limit-left">
+            {s('cloud.left', { day: format.usd(dayLeft), month: format.usd(monthLeft) })}
+          </p>
+        )}
         <p className="flex justify-between gap-2 text-caption text-fg-subtle">
-          <span>{s('generate.shortcut')}</span>
+          <span className="max-md:hidden">{s('generate.shortcut')}</span>
           {context.kind === 'shot' && (
             <span data-testid="studio-saved" aria-live="polite">
               {saveFailed
@@ -839,43 +999,7 @@ export function Composer({
         </p>
       </footer>
 
-      {costAsk && (
-        <Dialog
-          open
-          onClose={() => {
-            costAsk.resolve(false);
-            setCostAsk(null);
-          }}
-          title={s('cost.title')}
-          description={
-            costAsk.estimate.totalMicrosUsd === null
-              ? s('cost.unknown')
-              : s('cost.body', { total: format.usdMicros(costAsk.estimate.totalMicrosUsd) })
-          }
-          secondaryAction={{
-            label: t('common.cancel'),
-            onClick: () => {
-              costAsk.resolve(false);
-              setCostAsk(null);
-            },
-          }}
-          primaryAction={{
-            label: s('cost.confirm'),
-            variant: 'primary',
-            onClick: () => {
-              costAsk.resolve(true);
-              setCostAsk(null);
-            },
-          }}
-          testId="studio-cost-dialog"
-        >
-          {costAsk.estimate.approval.required && (
-            <p className="text-body-sm text-fg-muted">
-              {s('cost.approval', { reasons: costAsk.estimate.approval.reasons.join(', ') })}
-            </p>
-          )}
-        </Dialog>
-      )}
+      {cost.dialog}
     </div>
   );
 }

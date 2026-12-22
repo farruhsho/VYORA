@@ -258,7 +258,8 @@ export const ADMIN_NAV: readonly NavGroup[] = [
       admin('/ai/providers', 'nav.aiProviders', Network, ['ai.registry.read']),
       admin('/ai/models', 'nav.aiModels', Bot, ['ai.registry.read'], true),
       admin('/ai/keys', 'nav.aiKeys', KeyRound, ['ai.credential.manage']),
-      admin('/ai/settings', 'nav.aiSettings', SlidersHorizontal, ['ai.registry.read', 'ai.budget.read']),
+      // The owner's limits on paid generation; the other parts of A12 are not built.
+      admin('/ai/settings', 'nav.aiSettings', SlidersHorizontal, ['ai.budget.edit'], true),
       admin('/ai/prompts', 'nav.aiPrompts', MessageSquareText, ['ai.prompt.read']),
       admin('/ai/jobs', 'nav.aiJobs', Cpu, ['ai.queue.manage']),
       admin('/ai/benchmarks', 'nav.aiBenchmarks', Gauge, ['ai.benchmark.read']),
@@ -382,6 +383,25 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         true,
       ),
       admin('/system/health', 'nav.systemHealth', Activity, ['system.health.read'], true),
+    ],
+  },
+];
+
+/**
+ * Screens of the studio that the admin menu offers too, so the owner reaches the generator in one tap. They are not part
+ * of ADMIN_NAV: their address belongs to the menu of the studio.
+ */
+export const ADMIN_SHORTCUTS: readonly NavGroup[] = [
+  {
+    label: 'nav.groupVideo',
+    items: [
+      {
+        href: '/studio/generate',
+        label: 'nav.videoStudio',
+        icon: Clapperboard,
+        permission: ['studio.generate'],
+        ready: true,
+      },
     ],
   },
 ];

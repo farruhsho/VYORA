@@ -6,7 +6,7 @@
   "title.models": "Модели",
   "title.adminModels": "Модели ИИ",
   "wide.title": "Откройте на широком экране",
-  "wide.body": "Доске и генератору нужно не меньше 840 px. Поверните планшет или откройте студию на компьютере.",
+  "wide.body": "Доске нужно не меньше 840 px. Поверните планшет или откройте студию на компьютере.",
   "common.back": "Назад",
   "common.cancel": "Отмена",
   "common.save": "Сохранить",
@@ -255,5 +255,7 @@
   "storyMessages.NO_SELECTED_TAKE": "Шот {value}: выберите дубль",
   "storyMessages.TEST_TAKE": "Шот {value}: выбран тестовый дубль — он не проходит гейт",
   "shot.duration": "{sec} с",
-  "scene.estimating": "Считаем стоимость сцены… пока ничего не запускается"
+  "scene.estimating": "Считаем стоимость сцены… пока ничего не запускается",
+  "workspace.parts": "Части студии",
+  "workspace.takesCount": "Дубли · {n}"
 }

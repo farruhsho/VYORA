@@ -5,7 +5,8 @@
  * - `picker`: inside the composer's side sheet, grouped, a usable model can be chosen;
  * - `studio-read`: `/studio/models`, read only;
  * - `admin`: `/admin/ai/models`, read only plus the provider strip with «Проверить подключение».
- * There are no enable toggles and no key fields in the MVP. A paid model is shown greyed out with its price and reason.
+ * There are no enable toggles and no key fields here. A paid model is shown greyed out with its price and reason, except
+ * HappyWan (D-045): its rows show the seller and the price of today and can be chosen, also while the key is missing.
  */
 import type { AiTaskType } from '@platform/contracts';
 import { Check, Search } from 'lucide-react';
@@ -20,9 +21,11 @@ import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { Tabs } from '@/components/ui/Tabs';
 import { useSession } from '@/lib/session/provider';
 import { ProviderStrip } from './GpuChip';
+import { perSecondAt, ratesOf } from './cloud';
 import { useModelViews } from './hooks';
 import { groupModels, type ModelGroup, type ModelView } from './logic';
 import { useStudioI18n, type StudioKey } from './messages';
+import { useNow } from './TakeCard';
 
 export type CatalogMode = 'picker' | 'studio-read' | 'admin';
 
@@ -38,6 +41,7 @@ const TASKS = [
 const GROUP_KEY: Record<ModelGroup, StudioKey> = {
   recommended: 'model.group.recommended',
   local: 'model.group.local',
+  cloud: 'model.group.cloud',
   notInstalled: 'model.group.notInstalled',
   paid: 'model.group.paid',
   noAdapter: 'model.group.noAdapter',
@@ -71,8 +75,9 @@ export function ModelBadges({ view, compact = false }: { view: ModelView; compac
       ) : (
         <Badge variant={view.status.variant} label={s(view.status.key)} />
       )}
+      {view.seller && <Badge variant="neutral" label={s('cloud.seller', { seller: view.seller })} />}
       {price && <Badge variant="neutral" label={price} />}
-      {view.version && !compact && (
+      {view.version && !compact && !view.cloud && (
         <Badge variant="neutral" label={s('model.badge.pinned', { version: view.version })} />
       )}
       {view.supports9x16 && (
@@ -85,6 +90,46 @@ export function ModelBadges({ view, compact = false }: { view: ModelView; compac
           }
         />
       )}
+    </span>
+  );
+}
+
+/** What the seller of HappyWan asks today for one second in each quality, until when, and whether tax is inside. */
+export function SellerPrices({ view }: { view: ModelView }) {
+  const { s, format } = useStudioI18n();
+  // The sale of a seller can end while the page is open.
+  const now = useNow(true, 60_000);
+  const { pricing } = view;
+  const rates = ratesOf(pricing);
+  if (!pricing || rates.length === 0) return null;
+  const { validUntil, nextPerSecondMicrosUsd: next, resolution } = rates[0]!;
+  const ends = validUntil !== null && next !== null && Date.parse(validUntil) > now;
+  return (
+    <span className="grid gap-0.5 text-caption" data-testid="studio-seller-prices">
+      <span className="flex flex-wrap gap-x-3 text-fg tabular-nums">
+        {rates.map((rate) => {
+          const price = perSecondAt(rate, now);
+          return price === null ? null : (
+            <span key={rate.resolution}>
+              {s('cloud.rate', { resolution: rate.resolution, price: format.usd(price) })}
+            </span>
+          );
+        })}
+      </span>
+      {ends && (
+        <span className="text-fg-muted">
+          {s('cloud.until', {
+            date: format.date(validUntil, 'dateTime'),
+            price: format.usd(next),
+            resolution,
+          })}
+        </span>
+      )}
+      <span className="text-fg-muted">
+        {pricing.tax
+          ? s('cloud.withTax', { percent: format.number(pricing.tax.percent) })
+          : s('cloud.beforeTax')}
+      </span>
     </span>
   );
 }
@@ -102,7 +147,8 @@ function ModelCard({
 }) {
   const { s, format } = useStudioI18n();
   const reasons = view.reasons.map((key) => s(key)).join(' · ');
-  const choosable = mode === 'picker' && view.available && onSelect;
+  // A model that waits for its key or a limit can be chosen: the composer says what is missing and links to it.
+  const choosable = mode === 'picker' && (view.available || view.cloud) && onSelect;
   const body = (
     <>
       <span className="flex items-start justify-between gap-2">
@@ -118,6 +164,7 @@ function ModelCard({
         {selected && <Check size={18} aria-label={s('model.selected')} className="shrink-0 text-accent" />}
       </span>
       <ModelBadges view={view} />
+      {view.cloud && <SellerPrices view={view} />}
       {mode !== 'picker' && (
         <span className="grid gap-0.5 text-caption text-fg-muted">
           {view.lastFrame !== null && (
@@ -147,7 +194,7 @@ function ModelCard({
   const frame = clsx(
     'grid w-full gap-2 rounded-card border p-3 text-start',
     selected ? 'border-accent bg-surface-2' : 'border-line bg-surface-1',
-    !view.available && 'opacity-70',
+    !view.available && !view.cloud && 'opacity-70',
   );
   if (mode === 'picker') {
     return (
@@ -156,7 +203,8 @@ function ModelCard({
         className={clsx(frame, choosable && 'hover:bg-surface-2')}
         disabled={!choosable}
         aria-pressed={selected}
-        aria-label={`${view.name} ${view.key}${reasons ? ` · ${reasons}` : ''}`}
+        // The name of a cloud model is its whole card: which seller it is and what it costs belong to the choice.
+        aria-label={view.cloud ? undefined : `${view.name} ${view.key}${reasons ? ` · ${reasons}` : ''}`}
         onClick={() => choosable && onSelect?.(view)}
         data-testid="studio-model-option"
       >

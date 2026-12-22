@@ -8,11 +8,14 @@ import type {
   AiModel,
   AiModelOptionSchema,
   AiProviderTestSchema,
+  AiSellerPricing,
   GenerationJobStatus,
   GenerationSettings,
+  ReferenceKind,
 } from '@platform/contracts';
 import type { z } from 'zod';
 import {
+  HAPPYWAN,
   RECIPE,
   durationFromFrames,
   framesFromDuration,
@@ -20,6 +23,19 @@ import {
   type LintFinding,
   type StudioMode,
 } from '@platform/contracts/dist/video-studio';
+import {
+  CLOUD_DEFAULTS,
+  SELLER_NAME,
+  cloudFailureOf,
+  cloudReferencesOf,
+  cloudSettingsOf,
+  cloudValuesOf,
+  sellerOf,
+  type CloudBlocker,
+  type CloudFix,
+  type CloudValues,
+  type PictureRef,
+} from './cloud';
 import type { StudioKey } from './messages';
 
 export type AiModelOption = z.infer<typeof AiModelOptionSchema>;
@@ -27,7 +43,8 @@ export type AiProviderTest = z.infer<typeof AiProviderTestSchema>;
 
 // ---- models ----------------------------------------------------------------------------------------
 
-export type ModelGroup = 'recommended' | 'local' | 'notInstalled' | 'paid' | 'noAdapter' | 'retired';
+export type ModelGroup =
+  'recommended' | 'local' | 'cloud' | 'notInstalled' | 'paid' | 'noAdapter' | 'retired';
 
 export interface ModelView {
   modelId: string;
@@ -40,6 +57,15 @@ export interface ModelView {
   available: boolean;
   local: boolean;
   paid: boolean;
+  /**
+   * HappyWan at one seller (D-045). It can be chosen before its key or the limits are set, so that the composer can say what
+   * is missing and where to enter it.
+   */
+  cloud: boolean;
+  /** Name of the seller of a cloud model. */
+  seller: string | null;
+  /** Prices of the seller today. */
+  pricing: AiSellerPricing | null;
   /** The local runtime (ComfyUI) did not answer or is not configured. */
   runtimeDown: boolean;
   recommended: boolean;
@@ -61,6 +87,37 @@ export interface ModelView {
 
 const isLocalProvider = (providerName: string, selfHosted: boolean | null | undefined): boolean =>
   selfHosted === true || /local|comfy/i.test(providerName);
+
+const PRIME = /prime/i;
+
+/** HappyWan at one seller: its own group, its seller and price, and the reasons that the owner can remove himself. */
+function cloudView(view: ModelView, option: AiModelOption | null, reasons: readonly string[]): ModelView {
+  const pricing = option?.pricing ?? null;
+  const why: StudioKey[] = [];
+  if (reasons.includes('PROVIDER_NOT_CONFIGURED')) why.push('model.reason.noKey');
+  if (reasons.includes('BUDGET_NOT_RESERVABLE')) {
+    why.push(pricing === null ? 'model.reason.noPrice' : 'model.reason.ownerOnly');
+  }
+  if (reasons.includes('CIRCUIT_OPEN')) why.push('model.reason.circuitOpen');
+  if (option && !option.eligible && why.length === 0) why.push('model.reason.notEligible');
+  const known = sellerOf(view.key);
+  return {
+    ...view,
+    name: PRIME.test(view.version) ? 'HappyWan Prime' : 'HappyWan',
+    group: 'cloud',
+    available: Boolean(option?.eligible),
+    paid: true,
+    cloud: true,
+    seller: known ? SELLER_NAME[known] : (pricing?.seller ?? view.providerName),
+    pricing,
+    // The list price of the registry is not the price of today.
+    price: pricing ? null : view.price,
+    reasons: why,
+    status: why.includes('model.reason.noKey')
+      ? { key: 'model.status.noKey', variant: 'warning' }
+      : { key: 'model.status.paid', variant: 'warning' },
+  };
+}
 
 /** Turns a model option (`ai.listModelOptions`) and, when the caller may read it, the registry row into one view. */
 export function modelView(option: AiModelOption | null, model: AiModel | null = null): ModelView {
@@ -110,7 +167,7 @@ export function modelView(option: AiModelOption | null, model: AiModel | null = 
   else if (paid) status = { key: 'model.status.paidAwaiting', variant: 'warning' };
   else status = { key: 'model.status.noAdapter', variant: 'neutral' };
 
-  return {
+  const view: ModelView = {
     modelId: option?.modelId ?? model?.id ?? '',
     key: option?.key ?? model?.key ?? '',
     version: option?.version ?? model?.version ?? '',
@@ -120,6 +177,9 @@ export function modelView(option: AiModelOption | null, model: AiModel | null = 
     available,
     local,
     paid,
+    cloud: false,
+    seller: null,
+    pricing: null,
     runtimeDown,
     recommended: Boolean(option?.isRecommended),
     reasons: available ? [] : why,
@@ -134,25 +194,41 @@ export function modelView(option: AiModelOption | null, model: AiModel | null = 
     commercialCheckedAt: model?.termsCheckedAt ?? null,
     taskTypes: model?.taskTypes ?? [],
   };
+  // A row that is switched off or retired stays what it is: it cannot be chosen.
+  const cloud = view.name === HAPPYWAN.family && !retired && !disabled;
+  return cloud ? cloudView(view, option, reasons) : view;
 }
 
 export const GROUP_ORDER: readonly ModelGroup[] = [
   'recommended',
   'local',
+  'cloud',
   'notInstalled',
   'paid',
   'noAdapter',
   'retired',
 ];
 
+/** fal.ai first, then Alibaba, Prime last. The API lists models by key. */
+const sellerRank = (view: ModelView): number =>
+  sellerOf(view.key) === 'fal' ? 0 : PRIME.test(view.version) ? 2 : 1;
+
 export function groupModels(views: readonly ModelView[]): { group: ModelGroup; items: ModelView[] }[] {
-  return GROUP_ORDER.map((group) => ({ group, items: views.filter((view) => view.group === group) })).filter(
-    ({ items }) => items.length > 0,
-  );
+  return GROUP_ORDER.map((group) => {
+    const items = views.filter((view) => view.group === group);
+    return {
+      group,
+      items: group === 'cloud' ? items.sort((a, b) => sellerRank(a) - sellerRank(b)) : items,
+    };
+  }).filter(({ items }) => items.length > 0);
 }
 
-/** The model the composer starts with: the routing choice, else the first usable one, else the first local one. */
-export function defaultModel(views: readonly ModelView[]): ModelView | null {
+/**
+ * The model the composer starts with: the routing choice, else the first usable one, else the first local one. Never
+ * HappyWan: a model that costs money is only ever chosen by hand (D-045).
+ */
+export function defaultModel(all: readonly ModelView[]): ModelView | null {
+  const views = all.filter((view) => !view.cloud);
   return (
     views.find((view) => view.recommended && view.available) ??
     views.find((view) => view.available) ??
@@ -201,6 +277,8 @@ export interface CardState {
   canRetry: boolean;
   /** Seconds since the job started, for «1:12 из ~1:40». */
   elapsedSec: number | null;
+  /** What solves a failed take of a paid seller. */
+  fix?: CloudFix;
 }
 
 const seconds = (from: string | null, now: number): number | null =>
@@ -227,12 +305,21 @@ export function failureOf(job: Pick<AiJobSummary, 'errorClass' | 'errorMessage' 
 export function cardStateOf(
   job: Pick<
     AiJobSummary,
-    'status' | 'errorClass' | 'errorMessage' | 'errorCode' | 'startedAt' | 'nextAttemptAt' | 'progressPct'
+    | 'status'
+    | 'errorClass'
+    | 'errorMessage'
+    | 'errorCode'
+    | 'startedAt'
+    | 'nextAttemptAt'
+    | 'progressPct'
+    | 'modelKey'
   >,
   options: { position?: number | null; now?: number } = {},
 ): CardState {
   const now = options.now ?? Date.now();
   const base = { canCancel: false, canRetry: false, elapsedSec: null as number | null };
+  // Made by a seller on the internet: the texts about ComfyUI and the GPU would be wrong.
+  const cloud = sellerOf(job.modelKey) !== null;
   switch (job.status) {
     case 'QUEUED':
       return {
@@ -248,17 +335,22 @@ export function cardStateOf(
         job.errorClass === 'PROVIDER_CAPACITY' ||
         (job.nextAttemptAt !== null && Date.parse(job.nextAttemptAt) > now && job.status === 'SUBMITTING');
       const key: StudioKey = waitingGpu
-        ? 'job.waitingGpu'
+        ? cloud
+          ? 'job.cloud.waiting'
+          : 'job.waitingGpu'
         : job.progressPct === 100
           ? 'job.importing'
           : job.status === 'SUBMITTING'
-            ? 'job.submitting'
+            ? cloud
+              ? 'job.cloud.submitting'
+              : 'job.submitting'
             : 'job.generating';
       return { ...base, tone: 'running', key, canCancel: true, elapsedSec: seconds(job.startedAt, now) };
     }
     case 'SUCCEEDED':
       return { ...base, tone: 'done', key: 'job.succeeded' };
     case 'FAILED_NEEDS_REVIEW': {
+      if (cloud) return { ...base, tone: 'danger', ...cloudFailureOf(job) };
       const failure = failureOf(job);
       return {
         ...base,
@@ -269,7 +361,7 @@ export function cardStateOf(
       };
     }
     case 'UNKNOWN_NEEDS_RECONCILE':
-      return { ...base, tone: 'warning', key: 'job.reconcile' };
+      return { ...base, tone: 'warning', key: cloud ? 'job.cloud.reconcile' : 'job.reconcile' };
     case 'PENDING_APPROVAL':
     case 'BLOCKED_BUDGET':
       return { ...base, tone: 'warning', key: 'job.needsBudget', canCancel: true };
@@ -285,8 +377,12 @@ export function cardStateOf(
   }
 }
 
-/** Position of each waiting job: what runs comes first, then the queue in the order it was filled. */
-export function queuePositions(jobs: readonly AiJobSummary[]): Map<string, number> {
+/**
+ * Position of each waiting job: what runs comes first, then the queue in the order it was filled. A take of a paid seller
+ * does not use our GPU, so it has no place in this queue.
+ */
+export function queuePositions(all: readonly AiJobSummary[]): Map<string, number> {
+  const jobs = all.filter((job) => sellerOf(job.modelKey) === null);
   const ahead = jobs.filter((job) => job.status === 'SUBMITTING' || job.status === 'RUNNING').length;
   const queued = jobs
     .filter((job) => job.status === 'QUEUED')
@@ -331,7 +427,8 @@ export interface FrameRef {
 export type SizeId = 'final' | 'draft';
 export type FrameCount = 73 | 81 | 97;
 
-export interface ComposerValues {
+/** `CloudValues` count only while HappyWan is chosen; the rest of the form belongs to the local recipe or to both. */
+export interface ComposerValues extends CloudValues {
   mode: StudioMode;
   /** Null = routing chooses. */
   modelId: string | null;
@@ -363,6 +460,7 @@ export const EMPTY_VALUES: ComposerValues = {
   lastFrame: null,
   refs: [],
   instruction: null,
+  ...CLOUD_DEFAULTS,
 };
 
 export function sizeOf(values: Pick<ComposerValues, 'mode' | 'sizeId'>): { width: number; height: number } {
@@ -371,8 +469,12 @@ export function sizeOf(values: Pick<ComposerValues, 'mode' | 'sizeId'>): { width
   return { width: size.width, height: size.height };
 }
 
-/** The settings the gateway gets: 704×1280, `durationSec` 3.04/3.38/4.04 at 24 fps, `count` = takes (spec 3.1(8)). */
-export function settingsOf(values: ComposerValues): GenerationSettings {
+/**
+ * The settings the gateway gets: 704×1280, `durationSec` 3.04/3.38/4.04 at 24 fps, `count` = takes (spec 3.1(8)). With
+ * `cloud` (HappyWan is chosen) whole seconds and 480p, 720p or 1080p instead (spec 9.10).
+ */
+export function settingsOf(values: ComposerValues, cloud = false): GenerationSettings {
+  if (cloud) return cloudSettingsOf(values);
   const { width, height } = sizeOf(values);
   const seed = values.seed.trim() === '' ? null : Number(values.seed);
   const base: GenerationSettings = {
@@ -386,10 +488,12 @@ export function settingsOf(values: ComposerValues): GenerationSettings {
   return { ...base, durationSec: option?.durationSec ?? durationFromFrames(values.frames), fps: RECIPE.fps };
 }
 
-/** References of the job: the frames in video mode, the image refs in Кадр mode. */
+/** References of the job: the frames in video mode, the image refs in Кадр mode, frames or pictures for HappyWan. */
 export function referencesOf(
   values: ComposerValues,
-): { assetId: string; kind: 'FIRST_FRAME' | 'LAST_FRAME' | 'STYLE' }[] {
+  cloud = false,
+): { assetId: string; kind: ReferenceKind }[] {
+  if (cloud) return cloudReferencesOf(values);
   if (values.mode === 'IMAGE') return values.refs.map(({ assetId }) => ({ assetId, kind: 'STYLE' as const }));
   return [
     ...(values.firstFrame ? [{ assetId: values.firstFrame.assetId, kind: 'FIRST_FRAME' as const }] : []),
@@ -420,15 +524,45 @@ export function valuesFromJobInput(
     ? framesFromDuration(settings.durationSec, settings.fps ?? RECIPE.fps)
     : null;
   const draft = RECIPE.sizes.find((size) => size.id === 'draft')!;
+  const texts = {
+    ...(typeof input.prompt === 'string' ? { prompt: input.prompt } : {}),
+    negativePrompt: typeof input.negativePrompt === 'string' ? input.negativePrompt : '',
+  };
+  const cloud = mode === 'VIDEO' ? cloudValuesOf(settings) : null;
+  if (cloud) {
+    // One take, whatever the first action asked for: every take costs money. The pictures come back too, because a
+    // refused one has to be changed.
+    return { mode, modelId, ...texts, ...cloud, ...picturesOf(input.references), takes: 1, seed: '' };
+  }
   return {
     mode,
     modelId,
-    ...(typeof input.prompt === 'string' ? { prompt: input.prompt } : {}),
-    negativePrompt: typeof input.negativePrompt === 'string' ? input.negativePrompt : '',
+    ...texts,
     ...(frames === 73 || frames === 81 || frames === 97 ? { frames } : {}),
     ...(settings.count ? { takes: Math.min(RECIPE.maxTakes, Math.max(1, settings.count)) } : {}),
     sizeId: settings.resolution === `${draft.width}x${draft.height}` ? 'draft' : 'final',
     seed: settings.seed !== undefined ? String(settings.seed) : '',
+  };
+}
+
+/** The pictures of an earlier job. The job keeps their ids only, so they come without a thumbnail. */
+function picturesOf(
+  references: unknown,
+): Pick<ComposerValues, 'firstFrame' | 'lastFrame' | 'pictures' | 'source'> {
+  const refs = Array.isArray(references) ? (references as { assetId: string; kind: ReferenceKind }[]) : [];
+  const plain = ({ assetId }: { assetId: string }) => ({ assetId, thumbnailUrl: null, name: null });
+  const frame = (kind: ReferenceKind): FrameRef | null => {
+    const ref = refs.find((entry) => entry.kind === kind);
+    return ref ? plain(ref) : null;
+  };
+  const pictures: PictureRef[] = refs
+    .filter(({ kind }) => kind !== 'FIRST_FRAME' && kind !== 'LAST_FRAME' && kind !== 'VOICE_SAMPLE')
+    .map((ref) => ({ ...plain(ref), kind: ref.kind }));
+  return {
+    firstFrame: frame('FIRST_FRAME'),
+    lastFrame: frame('LAST_FRAME'),
+    pictures,
+    source: pictures.length > 0 ? 'pictures' : 'frames',
   };
 }
 
@@ -446,10 +580,7 @@ export interface BlockerInput {
   modelsLoading: boolean;
 }
 
-export interface Blocker {
-  key: StudioKey;
-  values?: Record<string, string>;
-}
+export type Blocker = CloudBlocker;
 
 /** Every reason the Generate button is disabled, in the order of spec 3.1(9). Empty = it may start. */
 export function generateBlockers(input: BlockerInput): Blocker[] {

@@ -15,9 +15,11 @@ import { JobStatus, type JobState } from '@/components/ui/JobStatus';
 import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
+import { useCancelQuestion, useCostQuestion } from './CostDialog';
 import { POLL_MS, cardStateOf, clock, isUnfinished, queuePositions } from './logic';
 import { useStudioI18n, type StudioKey } from './messages';
 import { runTwoStep, type PendingStart, type RunAnswer } from './spend';
+import { spendErrorText } from './spendError';
 import { useNow } from './TakeCard';
 
 export type QueueFilter = 'active' | 'done' | 'failed' | 'review';
@@ -77,6 +79,8 @@ export function QueueTable({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const pending = useRef<PendingStart | null>(null);
+  const cost = useCostQuestion();
+  const cancelling = useCancelQuestion();
   const jobs = useQueueJobs(filter, projectId);
   const rows = jobs.data?.items;
   const now = useNow((rows ?? []).some((job) => job.status === 'RUNNING' || job.status === 'SUBMITTING'));
@@ -85,6 +89,7 @@ export function QueueTable({
   const refresh = () => void client.invalidateQueries({ queryKey: keys.all });
 
   const cancel = async (ids: readonly string[]) => {
+    if (!(await cancelling.ask((rows ?? []).filter((job) => ids.includes(job.id))))) return;
     setBusy(ids.length === 1 ? ids[0]! : 'bulk');
     let done = 0;
     try {
@@ -112,7 +117,7 @@ export function QueueTable({
             body: estimateToken ? { estimateToken } : {},
             idempotencyKey,
           })) as RunAnswer,
-        { pending, confirm: async () => false },
+        { pending, confirm: (estimate) => cost.ask({ estimate }) },
       );
       if (result.kind === 'started') toast.show({ variant: 'success', message: s('job.retried') });
       else if (result.kind === 'blocked') {
@@ -122,7 +127,7 @@ export function QueueTable({
         });
       }
     } catch (error) {
-      toast.show({ variant: 'error', message: describeError(t, error).message });
+      toast.show({ variant: 'error', message: spendErrorText({ s, t }, error) });
     } finally {
       setBusy(null);
       refresh();
@@ -253,6 +258,8 @@ export function QueueTable({
         onRetry={() => void jobs.refetch()}
         empty={{ title: s('queue.empty'), body: s('queue.emptyBody'), variant: 'first-use' }}
       />
+      {cost.dialog}
+      {cancelling.dialog}
     </div>
   );
 }

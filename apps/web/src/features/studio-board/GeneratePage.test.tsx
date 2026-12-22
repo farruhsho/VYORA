@@ -1,5 +1,5 @@
 import { HEADERS } from '@platform/contracts/dist/common';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { json } from '../../../test/network';
 import {
@@ -56,6 +56,23 @@ describe('GeneratePage', () => {
     expect(await screen.findByTestId('generate-context')).toHaveTextContent('Sandbox — Aida');
     await screen.findByTestId('studio-workspace');
     expect(calls.some(({ route }) => route === 'POST /api/v1/studio/projects')).toBe(false);
+  });
+
+  it('works on a phone: the three parts are tabs, and only one of them is shown (ru)', async () => {
+    stubStudio(({ route }) =>
+      route.startsWith('GET /api/v1/studio/projects?')
+        ? json(page([project({ id: SANDBOX_ID, title: SANDBOX_TITLE, publishable: false })]))
+        : undefined,
+    );
+    renderStudio(<GeneratePage />, { segment: 'ru', permissions: CREATE });
+    const panes = await screen.findByTestId('studio-panes');
+    expect(screen.queryByTestId('studio-narrow')).toBeNull();
+    const part = (name: string) => screen.getByRole('region', { name });
+    expect(part('Композер')).not.toHaveClass('max-md:hidden');
+    expect(part('Дубли')).toHaveClass('max-md:hidden');
+    fireEvent.click(within(panes).getByRole('tab', { name: 'Дубли · 0' }));
+    expect(part('Дубли')).not.toHaveClass('max-md:hidden');
+    expect(part('Композер')).toHaveClass('max-md:hidden');
   });
 
   it('says why there is no sandbox when the person may not create projects', async () => {

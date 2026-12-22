@@ -52,7 +52,7 @@
   "aiProviders": "Providers",
   "aiModels": "Models",
   "aiKeys": "API keys",
-  "aiSettings": "Generation settings",
+  "aiSettings": "AI spending limits",
   "aiPrompts": "Prompt templates",
   "aiJobs": "Production jobs",
   "aiBenchmarks": "Benchmarks",
@@ -99,5 +99,7 @@
   "supportTickets": "Support tickets",
   "refundRequests": "Refund requests",
   "generator": "Generator",
-  "models": "Models"
+  "models": "Models",
+  "groupVideo": "Video",
+  "videoStudio": "Video studio"
 }

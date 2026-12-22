@@ -12,15 +12,30 @@ import { IMAGE_MAX_BYTES, IMAGE_TYPES, UploadRefused, uploadImage } from './uplo
 
 const MB = Math.round(IMAGE_MAX_BYTES / 1024 / 1024);
 
-/** A frame picture: the 9:16 704×1280 crop is drawn over it, because the adapter crops to the centre (spec 3.1(4)). */
-export function FrameThumb({ frame, label }: { frame: FrameRef; label: string }) {
+/**
+ * A frame picture: the 9:16 704×1280 crop is drawn over it, because the local adapter crops to the centre (spec 3.1(4)).
+ * Without `cropped` the whole picture is shown: a paid seller gets it with its own ratio.
+ */
+export function FrameThumb({
+  frame,
+  label,
+  cropped = true,
+}: {
+  frame: FrameRef;
+  label: string;
+  cropped?: boolean;
+}) {
   const { s } = useStudioI18n();
   return (
     <figure className="relative w-28 shrink-0 overflow-hidden rounded-frame border border-line bg-surface-2">
       <div className="aspect-[9/16]">
         {frame.thumbnailUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- a signed media URL, never optimised by Next
-          <img src={frame.thumbnailUrl} alt={label} className="size-full object-cover" />
+          <img
+            src={frame.thumbnailUrl}
+            alt={label}
+            className={clsx('size-full', cropped ? 'object-cover' : 'object-contain')}
+          />
         ) : (
           <span
             className="grid size-full place-items-center p-2 text-center text-caption text-fg-subtle"
@@ -30,11 +45,15 @@ export function FrameThumb({ frame, label }: { frame: FrameRef; label: string })
           </span>
         )}
       </div>
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 border-2 border-dashed border-accent/70"
-      />
-      <figcaption className="sr-only">{s('frames.crop')}</figcaption>
+      {cropped && (
+        <>
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 border-2 border-dashed border-accent/70"
+          />
+          <figcaption className="sr-only">{s('frames.crop')}</figcaption>
+        </>
+      )}
     </figure>
   );
 }
@@ -51,6 +70,7 @@ export function FrameSlot({
   imageTakes = [],
   onGenerateFrame,
   disabledReason,
+  cropped = true,
   testId,
 }: {
   label: string;
@@ -62,6 +82,8 @@ export function FrameSlot({
   /** «Сгенерировать кадр»: the composer switches to Кадр mode with the same prompt. */
   onGenerateFrame?: () => void;
   disabledReason?: string | null;
+  /** False for a paid seller, which keeps the ratio of the picture. */
+  cropped?: boolean;
   testId?: string;
 }) {
   const { s } = useStudioI18n();
@@ -103,9 +125,9 @@ export function FrameSlot({
       <span className="text-label-md">{label}</span>
       {value ? (
         <div className="flex items-start gap-3">
-          <FrameThumb frame={value} label={label} />
+          <FrameThumb frame={value} label={label} cropped={cropped} />
           <div className="grid gap-1">
-            <span className="text-caption text-fg-muted">{s('frames.crop')}</span>
+            {cropped && <span className="text-caption text-fg-muted">{s('frames.crop')}</span>}
             <span className="text-caption text-fg-muted">{s('frames.keyQc')}</span>
             <IconButton icon={X} label={s('frames.remove')} size="sm" onClick={() => onChange(null)} />
           </div>
@@ -157,7 +179,7 @@ export function FrameSlot({
                       setPicking(false);
                     }}
                   >
-                    <FrameThumb frame={take} label={take.name ?? s('frames.pickTake')} />
+                    <FrameThumb frame={take} label={take.name ?? s('frames.pickTake')} cropped={cropped} />
                   </button>
                 ))
               )}

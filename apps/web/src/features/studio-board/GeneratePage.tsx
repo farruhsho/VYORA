@@ -3,7 +3,7 @@
 /**
  * «Генератор» at /studio/generate (spec 5): the three panes of the expanded shot panel. Without `?shot=` it works in the
  * person's sandbox («Песочница — {name}», never publishable, created on first use); with `?shot=` the composer is filled
- * from that shot and Generate calls `studio.generateShot`, exactly like the board.
+ * from that shot and Generate calls `studio.generateShot`, exactly like the board. Unlike the board it also works on a phone.
  */
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -17,7 +17,6 @@ import { useSession } from '@/lib/session/provider';
 import { useEpisodes, useProject, useSandboxProject, useScene, useShot } from './hooks';
 import { useScreensI18n } from './messages';
 import { ShotWorkspace, type WorkspaceContext } from './ShotWorkspace';
-import { WideOnly } from './WideOnly';
 
 function Loading({ label }: { label: string }) {
   return (
@@ -70,7 +69,7 @@ function SandboxGenerator() {
     body = (
       <>
         <p className="text-caption text-fg-muted">{x('generate.sandboxNote')}</p>
-        <ShotWorkspace context={{ kind: 'sandbox', projectId: sandbox.data.id }} />
+        <ShotWorkspace page context={{ kind: 'sandbox', projectId: sandbox.data.id }} />
       </>
     );
   return (
@@ -123,7 +122,7 @@ function ShotGenerator({ shotId }: { shotId: string }) {
       shot: shot.data!,
       cast: scene.data!.characters,
     };
-    body = <ShotWorkspace context={context} />;
+    body = <ShotWorkspace page context={context} />;
   }
   return (
     <>
@@ -136,10 +135,8 @@ function ShotGenerator({ shotId }: { shotId: string }) {
 export function GeneratePage() {
   const shotId = useSearchParams().get('shot');
   return (
-    <WideOnly>
-      <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="generate-page">
-        {shotId ? <ShotGenerator key={shotId} shotId={shotId} /> : <SandboxGenerator />}
-      </div>
-    </WideOnly>
+    <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="generate-page">
+      {shotId ? <ShotGenerator key={shotId} shotId={shotId} /> : <SandboxGenerator />}
+    </div>
   );
 }

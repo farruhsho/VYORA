@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { api, keys } from './api';
+import { FIX_KEYS, FIX_LIMITS, SELLER_NAME, moneyOf, sellerOf } from './cloud';
+import { FixLink } from './FixLink';
 import { cardStateOf, clock, isUnfinished, type CardTone } from './logic';
 import { useStudioI18n } from './messages';
 
@@ -69,6 +71,8 @@ export interface TakeCardProps {
   onOpen?: () => void;
   onCancel?: () => void;
   onRetry?: () => void;
+  /** «Изменить и снять снова»: a paid seller refused the picture or the text, so the same take is not sent again. */
+  onEdit?: () => void;
   busy?: boolean;
 }
 
@@ -84,9 +88,10 @@ export function TakeCard({
   onOpen,
   onCancel,
   onRetry,
+  onEdit,
   busy,
 }: TakeCardProps) {
-  const { s } = useStudioI18n();
+  const { s, format, locale } = useStudioI18n();
   const running = isUnfinished(job.status) && job.status !== 'UNKNOWN_NEEDS_RECONCILE';
   const now = useNow(running);
   const state = cardStateOf(job, { position: position ?? null, now });
@@ -95,8 +100,15 @@ export function TakeCard({
   const video = asset?.kind === 'VIDEO';
   const clip = useAccessUrl(asset?.id, hover && video);
   const isTest = job.isTest || Boolean(asset?.isTest);
-  const modelShort = (job.modelKey ?? '').split(/[./@]/).filter(Boolean).slice(-1)[0] ?? job.modelKey ?? '';
-  const statusText = s(state.key, state.values);
+  const seller = sellerOf(job.modelKey);
+  const modelShort = seller
+    ? `HappyWan · ${SELLER_NAME[seller]}`
+    : ((job.modelKey ?? '').split(/[./@]/).filter(Boolean).slice(-1)[0] ?? job.modelKey ?? '');
+  // The server explains a paid take that failed in Russian, with the reason of the seller and what happened to the money.
+  const explained =
+    seller !== null && job.status === 'FAILED_NEEDS_REVIEW' && locale.code === 'ru' && job.errorMessage;
+  const statusText = explained || s(state.key, state.values);
+  const money = seller ? moneyOf(job) : null;
   const Icon = state.tone in ICON ? ICON[state.tone as keyof typeof ICON] : null;
 
   return (
@@ -152,7 +164,8 @@ export function TakeCard({
             <span data-testid="studio-take-status">{statusText}</span>
             {state.elapsedSec !== null && (
               <span className="tabular-nums text-fg-muted" data-testid="studio-take-elapsed">
-                {etaSec
+                {/* The ETA of the last local estimate says nothing about a seller. */}
+                {etaSec && !seller
                   ? s('job.elapsed', { elapsed: clock(state.elapsedSec), eta: clock(etaSec) })
                   : clock(state.elapsedSec)}
               </span>
@@ -171,8 +184,20 @@ export function TakeCard({
       <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-fg-muted">
         <span className="text-label-md text-fg">{s('takes.takeNo', { n: takeNo })}</span>
         {modelShort && <span className="truncate">{modelShort}</span>}
-        {result?.seed && <span>{s('takes.seed', { seed: result.seed })}</span>}
+        {result?.seed && !seller && <span>{s('takes.seed', { seed: result.seed })}</span>}
       </span>
+      {/* «Деньги не списаны» is already a part of the explanation. */}
+      {money && !(explained && money.micros === 0) && (
+        <span className="text-caption text-fg-muted" data-testid="studio-take-money">
+          {s(money.key, money.micros > 0 ? { price: format.usd(money.micros) } : {})}
+        </span>
+      )}
+      {(state.fix === 'keys' || state.fix === 'limits') && (
+        <FixLink fix={state.fix === 'keys' ? FIX_KEYS : FIX_LIMITS} />
+      )}
+      {state.fix === 'edit' && onEdit && (
+        <Button size="sm" variant="secondary" label={s('job.editAgain')} onClick={onEdit} loading={busy} />
+      )}
       {(state.canCancel && onCancel) || (state.canRetry && onRetry) ? (
         <span className="flex gap-1">
           {state.canCancel && onCancel && (

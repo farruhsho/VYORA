@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { useScreensI18n } from './messages';
 
 /**
- * The board and the generator need at least 840 px (spec 2, Shell). Below that the screen shows «Откройте на широком
+ * The board needs at least 840 px (spec 2, Shell). Below that the screen shows «Откройте на широком
  * экране» instead; between 840 and 1199 px the staff rail is already icons only.
  */
 export function WideOnly({ children }: { children: ReactNode }) {

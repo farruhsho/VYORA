@@ -4,7 +4,7 @@
  * asks the person first (the CostEstimate dialog). All money logic stays on the server: the client only forwards the token.
  */
 import type { AiEstimate, AiJobSummary } from '@platform/contracts';
-import { newIdempotencyKey } from '@platform/contracts/dist/client';
+import { ApiError, newIdempotencyKey } from '@platform/contracts/dist/client';
 
 export type RunAnswer =
   | { outcome: 'ESTIMATE'; estimate: AiEstimate }
@@ -35,6 +35,29 @@ export interface PendingStart {
 export const isFreeEstimate = (estimate: AiEstimate): boolean =>
   estimate.totalMicrosUsd === 0 && !estimate.approval.required;
 
+/** Our own API did not answer step 2, twice. The takes may have started, so the screen says to look before trying again. */
+export class AnswerLost extends Error {
+  override readonly name = 'AnswerLost';
+}
+const noAnswer = (error: unknown): boolean => error instanceof ApiError && error.status === 0;
+
+/**
+ * Step 2 with the same token and the same key once more when no answer came: the server recognizes the key and answers
+ * with the takes it already started (BR-1227). A new estimate would be a second paid action.
+ */
+async function start(call: () => Promise<RunAnswer>): Promise<RunAnswer> {
+  try {
+    return await call();
+  } catch (error) {
+    if (!noAnswer(error)) throw error;
+  }
+  try {
+    return await call();
+  } catch (error) {
+    throw noAnswer(error) ? new AnswerLost() : error;
+  }
+}
+
 export async function runTwoStep(
   call: (input: SpendCall) => Promise<RunAnswer>,
   options: {
@@ -52,7 +75,8 @@ export async function runTwoStep(
 
   const token = estimate.estimateToken;
   if (options.pending.current?.token !== token) options.pending.current = { token, key: newIdempotencyKey() };
-  const second = await call({ estimateToken: token, idempotencyKey: options.pending.current.key });
+  const { key } = options.pending.current;
+  const second = await start(() => call({ estimateToken: token, idempotencyKey: key }));
   options.pending.current = null;
   if (second.outcome === 'ESTIMATE') return { kind: 'blocked', estimate: second.estimate };
   return { kind: 'started', outcome: second.outcome, jobs: second.jobs, estimate };

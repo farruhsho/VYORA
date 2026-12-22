@@ -6,6 +6,7 @@ import type {
   AiModel,
   AiProvider,
   AiResult,
+  AiSellerPricing,
   CharacterContinuity,
   PermissionName,
   Shot,
@@ -79,6 +80,159 @@ export const paidOption = (change: Partial<AiModelOption> = {}): AiModelOption =
     exclusionReasons: ['PROVIDER_NOT_CONFIGURED', 'BUDGET_NOT_RESERVABLE'],
     estimateMicrosUsd: null,
     capabilities: { supports9x16: true, durationSec: { min: 2, max: 10 } },
+    ...change,
+  });
+
+export const FAL_ID = '0192f0c1-0000-7000-8000-0000000000d5';
+export const ALIBABA_ID = '0192f0c1-0000-7000-8000-0000000000d6';
+export const PRIME_ID = '0192f0c1-0000-7000-8000-0000000000d7';
+/** Far away, so no test depends on the day it runs. */
+export const SALE_ENDS = '2100-01-14T00:00:00.000Z';
+
+const rates = (
+  region: string,
+  prices: readonly [string, number][],
+  { percent = 0, sale = false }: { percent?: number; sale?: boolean } = {},
+): AiSellerPricing['rates'] =>
+  prices.map(([resolution, net]) => ({
+    region,
+    resolution,
+    netPerSecondMicrosUsd: net,
+    perSecondMicrosUsd: Math.ceil(net * (1 + percent / 100)),
+    validUntil: sale ? SALE_ENDS : null,
+    nextPerSecondMicrosUsd: sale ? net * 2 : null,
+  }));
+
+export const falPricing: AiSellerPricing = {
+  seller: 'fal.ai',
+  region: 'global',
+  rates: rates(
+    'global',
+    [
+      ['480p', 25_000],
+      ['720p', 50_000],
+      ['1080p', 100_000],
+    ],
+    { sale: true },
+  ),
+  tax: null,
+  note: null,
+  sourceUrl: null,
+  checkedAt: null,
+};
+
+/** No account connected: the rows of every region. Tokyo comes first by name, Singapore is what the screen shows. */
+export const alibabaPricing: AiSellerPricing = {
+  seller: 'Alibaba Model Studio',
+  region: null,
+  rates: [
+    ...rates(
+      'ap-northeast-1',
+      [
+        ['480p', 41_256],
+        ['720p', 82_513],
+        ['1080p', 165_025],
+      ],
+      { percent: 12 },
+    ),
+    ...rates(
+      'ap-southeast-1',
+      [
+        ['480p', 50_000],
+        ['720p', 100_000],
+        ['1080p', 200_000],
+      ],
+      { percent: 12 },
+    ),
+  ],
+  tax: { percent: 12, note: 'VAT', sourceUrl: null },
+  note: null,
+  sourceUrl: null,
+  checkedAt: null,
+};
+
+/** HappyWan at fal.ai with its key in place. */
+export const falOption = (change: Partial<AiModelOption> = {}): AiModelOption =>
+  option({
+    modelId: FAL_ID,
+    key: 'fal-ai.happywan',
+    providerName: 'fal.ai',
+    modelFamily: 'happywan',
+    version: '2026-12-07',
+    isRecommended: false,
+    estimateMicrosUsd: null,
+    pricing: falPricing,
+    capabilities: { supports9x16: true, durationSec: { min: 2, max: 45 } },
+    ...change,
+  });
+
+export const alibabaOption = (change: Partial<AiModelOption> = {}): AiModelOption =>
+  falOption({
+    modelId: ALIBABA_ID,
+    key: 'alibaba.happywan',
+    providerName: 'Alibaba Cloud Model Studio',
+    eligible: false,
+    exclusionReasons: ['PROVIDER_NOT_CONFIGURED'],
+    pricing: alibabaPricing,
+    ...change,
+  });
+
+export const primeOption = (change: Partial<AiModelOption> = {}): AiModelOption =>
+  alibabaOption({ modelId: PRIME_ID, version: 'prime-2026-12-07', ...change });
+
+/** What the server answers for a paid take: 5 seconds at 480p from fal.ai unless told otherwise. */
+export const paidEstimate = (
+  change: Partial<AiEstimate> = {},
+  pricing: Partial<NonNullable<AiEstimate['items'][number]['pricing']>> = {},
+): AiEstimate =>
+  estimate({
+    totalMicrosUsd: 125_000,
+    reserveMicrosUsd: 125_000,
+    etaSec: null,
+    items: [
+      {
+        taskType: 'VIDEO_GENERATION',
+        label: 'Take',
+        sceneId: null,
+        shotId: null,
+        characterId: null,
+        languageCode: null,
+        modelId: FAL_ID,
+        modelKey: 'fal-ai.happywan',
+        priceVersion: 1,
+        units: [],
+        estimateMicrosUsd: 125_000,
+        pricing: {
+          seller: 'fal.ai',
+          region: 'global',
+          resolution: '480p',
+          seconds: 5,
+          perSecondMicrosUsd: 25_000,
+          netMicrosUsd: 125_000,
+          taxMicrosUsd: 0,
+          tax: null,
+          validUntil: SALE_ENDS,
+          note: null,
+          ...pricing,
+        },
+      },
+    ],
+    budgets: [
+      {
+        scope: 'PLATFORM_DAILY',
+        label: 'day',
+        limitMicrosUsd: 5_000_000,
+        remainingMicrosUsd: 5_000_000,
+        remainingAfterMicrosUsd: 4_875_000,
+      },
+      {
+        scope: 'PLATFORM_MONTHLY',
+        label: 'month',
+        limitMicrosUsd: 30_000_000,
+        remainingMicrosUsd: 20_000_000,
+        remainingAfterMicrosUsd: 19_875_000,
+      },
+    ],
     ...change,
   });
 

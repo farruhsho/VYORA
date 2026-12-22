@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   activeHref,
   ADMIN_NAV,
+  ADMIN_SHORTCUTS,
   STUDIO_NAV,
   VIEWER_EXTRA,
   VIEWER_FOOTER,
@@ -43,6 +44,17 @@ describe('navigation', () => {
   it('has no address twice', () => {
     const all = [...viewer, ...staff].map((item) => item.href);
     expect(new Set(all).size).toBe(all.length);
+  });
+  it('offers the studio in the admin menu under the address and the permission of the studio menu', () => {
+    const studio = new Map(
+      STUDIO_NAV.flatMap((group) => group.items).map((item) => [item.href, item.permission]),
+    );
+    const shortcuts = ADMIN_SHORTCUTS.flatMap((group) => group.items);
+    expect(shortcuts.map((item) => item.href)).toEqual(['/studio/generate']);
+    for (const item of shortcuts) {
+      expect(item.ready).toBe(pages.has(item.href));
+      expect(item.permission).toEqual(studio.get(item.href));
+    }
   });
   it('shows only what a person may open and drops empty groups', () => {
     expect(visibleGroups(ADMIN_NAV, () => false)).toEqual([]);

@@ -20,6 +20,7 @@ import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
+import { SELLER_NAME, moneyOf, sellerOf } from './cloud';
 import { clock, valuesFromJobInput, type ComposerValues } from './logic';
 import { useStudioI18n } from './messages';
 import { readReject, useRejectVersion, writeReject } from './rejects';
@@ -92,7 +93,7 @@ function RejectDialog({ resultId, onClose }: { resultId: string; onClose: () => 
 }
 
 export function Stage({ context, take, takes = [], currentModelKey, onReuse }: StageProps) {
-  const { s, t } = useStudioI18n();
+  const { s, t, format } = useStudioI18n();
   const toast = useToast();
   const client = useQueryClient();
   useRejectVersion();
@@ -176,13 +177,21 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
     onReuse?.({ mode: 'VIDEO', firstFrame: frame });
   };
 
+  // HappyWan has no seed and no frame count of ours, and nobody expects the local default to be the same model.
+  const seller = sellerOf(take.job.modelKey);
+  const money = seller ? moneyOf(take.job) : null;
   const metaValues = {
-    model: take.job.modelKey ?? '—',
+    model: seller ? `HappyWan · ${SELLER_NAME[seller]}` : (take.job.modelKey ?? '—'),
     seed: result.seed ?? '—',
     size: result.width && result.height ? `${result.width}×${result.height}` : '—',
     duration: result.durationMs ? clock(result.durationMs / 1000) : '—',
   };
-  const meta = frames ? s('stage.meta', { ...metaValues, frames }) : s('stage.metaNoFrames', metaValues);
+  const { seed: _seed, ...cloudMeta } = metaValues;
+  const meta = seller
+    ? s('stage.metaCloud', cloudMeta)
+    : frames
+      ? s('stage.meta', { ...metaValues, frames })
+      : s('stage.metaNoFrames', metaValues);
 
   return (
     <section className="grid content-start gap-3" aria-label={s('stage.title')} data-testid="studio-stage">
@@ -190,7 +199,7 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
         <h2 className="type-title-md">{s('takes.takeNo', { n: take.takeNo })}</h2>
         {result.isSelected && <Badge variant="success" icon={Star} label={s('takes.main')} />}
         {(take.job.isTest || asset?.isTest) && <Badge variant="danger" label={s('takes.test')} />}
-        {currentModelKey && take.job.modelKey && currentModelKey !== take.job.modelKey && (
+        {!seller && currentModelKey && take.job.modelKey && currentModelKey !== take.job.modelKey && (
           <Badge variant="warning" label={s('stage.modelChanged')} />
         )}
         {reject && <Badge variant="warning" label={s('stage.rejectedLocal')} />}
@@ -241,6 +250,7 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
 
       <p className="font-mono text-caption text-fg-muted" data-testid="studio-stage-meta">
         {meta}
+        {money && ` · ${s(money.key, money.micros > 0 ? { price: format.usd(money.micros) } : {})}`}
       </p>
       {prompt && (
         <details className="text-caption">
@@ -272,22 +282,26 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
           onClick={() => reuse({})}
           disabled={!onReuse || !job.data}
         />
-        <Button
-          size="sm"
-          label={s('actions.newSeed')}
-          onClick={() => reuse({ seed: '' })}
-          disabled={!onReuse || !job.data}
-        />
-        <Button
-          size="sm"
-          label={s('actions.sameSeed')}
-          onClick={() => {
-            const base = valuesFromJobInput(input, take.job.taskType, take.job.selectedModelId);
-            const { prompt: _ignored, ...rest } = base;
-            onReuse?.({ ...rest, seed: result.seed ?? '' });
-          }}
-          disabled={!onReuse || !job.data}
-        />
+        {!seller && (
+          <>
+            <Button
+              size="sm"
+              label={s('actions.newSeed')}
+              onClick={() => reuse({ seed: '' })}
+              disabled={!onReuse || !job.data}
+            />
+            <Button
+              size="sm"
+              label={s('actions.sameSeed')}
+              onClick={() => {
+                const base = valuesFromJobInput(input, take.job.taskType, take.job.selectedModelId);
+                const { prompt: _ignored, ...rest } = base;
+                onReuse?.({ ...rest, seed: result.seed ?? '' });
+              }}
+              disabled={!onReuse || !job.data}
+            />
+          </>
+        )}
         {!isVideo && asset && (
           <Button size="sm" label={s('actions.useAsFirstFrame')} onClick={() => void makeFirstFrame()} />
         )}

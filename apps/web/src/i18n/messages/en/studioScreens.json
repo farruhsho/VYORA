@@ -6,7 +6,7 @@
   "title.models": "Models",
   "title.adminModels": "AI models",
   "wide.title": "Open on a wide screen",
-  "wide.body": "The board and the generator need at least 840 px. Turn the tablet or open the studio on a computer.",
+  "wide.body": "The board needs at least 840 px. Turn the tablet or open the studio on a computer.",
   "common.back": "Back",
   "common.cancel": "Cancel",
   "common.save": "Save",
@@ -255,5 +255,7 @@
   "storyMessages.NO_SELECTED_TAKE": "Shot {value}: choose a take",
   "storyMessages.TEST_TAKE": "Shot {value}: a test take is chosen — it cannot pass the gate",
   "shot.duration": "{sec} s",
-  "scene.estimating": "Pricing the scene… nothing starts yet"
+  "scene.estimating": "Pricing the scene… nothing starts yet",
+  "workspace.parts": "Parts of the studio",
+  "workspace.takesCount": "Takes · {n}"
 }

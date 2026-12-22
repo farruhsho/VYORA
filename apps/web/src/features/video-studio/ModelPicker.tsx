@@ -5,13 +5,13 @@ import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Sheet } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { ModelBadges, ModelCatalog } from './ModelCatalog';
+import { ModelBadges, ModelCatalog, SellerPrices } from './ModelCatalog';
 import type { ModelView } from './logic';
 import { useStudioI18n } from './messages';
 
 /**
  * «Модель» of the composer (spec 3.1(2)): the routed default with its badges. A click opens the catalogue of the mode in a
- * side sheet; only a usable model can be chosen there.
+ * side sheet; only a usable model can be chosen there, and HappyWan, whose missing key or limit the composer explains.
  */
 export function ModelPicker({
   taskType,
@@ -54,6 +54,7 @@ export function ModelPicker({
           </span>
         </span>
         {value && <ModelBadges view={value} compact />}
+        {value?.cloud && <SellerPrices view={value} />}
         {value && value.reasons.length > 0 && (
           <span className="text-caption text-danger" data-testid="studio-model-picker-reason">
             {value.reasons.map((key) => s(key)).join(' · ')}

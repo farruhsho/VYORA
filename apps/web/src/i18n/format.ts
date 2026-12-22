@@ -44,6 +44,8 @@ export interface Formatter {
   money(value: Money): string;
   /** AI and infrastructure cost, integer micro-dollars. */
   usdMicros(value: number): string;
+  /** The same for a price a person decides about: `0,125 $`. Fractions of a cent stay visible. */
+  usd(value: number): string;
   date(iso: string, preset?: DatePreset, timeZone?: string): string;
   relative(iso: string, now?: number): string;
   /** 1:05 or 1:02:05 */
@@ -72,6 +74,14 @@ export function createFormatter(locale: string): Formatter {
     },
     usdMicros: (value) =>
       number(value / 1_000_000, { style: 'currency', currency: 'USD', currencyDisplay: 'code' }),
+    usd: (value) =>
+      number(value / 1_000_000, {
+        style: 'currency',
+        currency: 'USD',
+        currencyDisplay: 'narrowSymbol',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 4,
+      }),
     date: (iso, preset = 'date', timeZone) =>
       cached(
         `d|${tag}|${preset}|${timeZone ?? ''}`,
