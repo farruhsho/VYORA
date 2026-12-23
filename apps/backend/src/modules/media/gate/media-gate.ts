@@ -67,18 +67,3 @@ export async function openGate(path: string, secrets: readonly string[], now: Da
 /** Object of the bucket `public` behind `/media/public/{path}`, which needs no token. */
 export const publicObject = (path: string): { key: string; contentType: string } | null =>
   PUBLIC_PICTURE.test(path) ? { key: path, contentType: contentTypeOf(path) } : null;
-
-/** One `Range` header. Several ranges and other units are answered with the whole file, which HTTP allows. */
-export function byteRange(
-  header: string | undefined,
-  sizeBytes: number,
-): { start: number; end: number } | 'UNSATISFIABLE' | null {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header ?? '');
-  if (!match || (match[1] === '' && match[2] === '')) return null;
-  const last = sizeBytes - 1;
-  const [start, end] =
-    match[1] === ''
-      ? [Math.max(0, sizeBytes - Number(match[2])), last]
-      : [Number(match[1]), match[2] === '' ? last : Math.min(Number(match[2]), last)];
-  return start > end || start > last ? 'UNSATISFIABLE' : { start, end };
-}
