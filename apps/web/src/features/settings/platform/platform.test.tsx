@@ -289,8 +289,16 @@ describe('FlagList', () => {
     ]);
   });
 
-  it('says that a switch the server does not read changes nothing, and does not let it be flipped', async () => {
+  it('lets the owner stop AI generation, which the server obeys', async () => {
     stubApi(() => json({ items: [flag({ key: 'ai_generation', description: 'New AI generation jobs' })] }));
+    renderAs(owner(), <FlagList killSwitches />);
+    const row = await screen.findByTestId('app-flag');
+    expect(row).not.toHaveTextContent('Has no effect yet');
+    expect(within(row).getByRole('switch')).toBeEnabled();
+  });
+
+  it('says that a switch the server does not read changes nothing, and does not let it be flipped', async () => {
+    stubApi(() => json({ items: [flag({ key: 'comments', description: 'Comments of viewers' })] }));
     renderAs(owner(), <FlagList killSwitches />);
     const row = await screen.findByTestId('app-flag');
     expect(row).toHaveTextContent('Has no effect yet');

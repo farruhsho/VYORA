@@ -3,7 +3,7 @@
 import { ChevronDown, LogOut, Menu } from 'lucide-react';
 import { clsx } from 'clsx';
 import Link from 'next/link';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { LogoSymbol } from '@/components/brand/Logo';
 import { Avatar } from '@/components/ui/Avatar';
 import { HelpTip } from '@/components/ui/HelpTip';
@@ -65,6 +65,20 @@ export function StaffShell({
   const activeGroup = groups.find((group) => group.items.some((item) => item.href === active))?.label;
   const menu = useMenuGroups(activeGroup, path);
   const menuId = useId();
+  const side = useRef<HTMLDivElement>(null);
+  // With several groups open the marked link can stand outside the picture. Only the menu moves, never the page, and one
+  // frame later: the remembered groups open right after the first picture (`useMenuGroups`).
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const box = side.current;
+      const link = box?.querySelector('[aria-current="page"]');
+      if (!box || !link) return;
+      const [menuAt, linkAt] = [box.getBoundingClientRect(), link.getBoundingClientRect()];
+      if (linkAt.top < menuAt.top || linkAt.bottom > menuAt.bottom)
+        box.scrollTop += linkAt.top - menuAt.top - (menuAt.height - linkAt.height) / 2;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active]);
 
   const items = (group: NavGroup) =>
     group.items.map((item) => (
@@ -172,7 +186,9 @@ export function StaffShell({
             <LogoSymbol size={24} />
             <span className="min-w-0 type-title-sm">{title}</span>
           </Link>
-          <div className="min-h-0 flex-1 overflow-y-auto">{nav('side')}</div>
+          <div ref={side} className="min-h-0 flex-1 overflow-y-auto">
+            {nav('side')}
+          </div>
           {others && <div className="shrink-0 border-t border-line-subtle py-3">{others}</div>}
         </aside>
         <div className={clsx('flex min-w-0 flex-1 flex-col', contained && 'overflow-y-auto')}>

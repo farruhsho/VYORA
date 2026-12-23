@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { HAPPYWAN } from '@platform/contracts/dist/video-studio';
 import { describe, expect, it } from 'vitest';
-import { actorPrompt, currentCast, splitActorLines, withoutActorLines } from './prompt';
+import { actorPrompt, actorsNamedIn, currentCast, splitActorLines, withoutActorLines } from './prompt';
 import { actor, reference, uuid } from './testing';
 
 const lena = actor();
@@ -11,6 +11,34 @@ const aren = actor({
 });
 const SAME =
   'Same people as in the images: identical faces, hairstyles and costumes from the first moment to the last.';
+
+describe('the actors that a script names', () => {
+  const people = (...names: string[]) => names.map((name) => ({ name }));
+  const found = (text: string, ...names: string[]) =>
+    actorsNamedIn(text, people(...names)).map(({ name }) => name);
+
+  it('are found in every case of a name and in a line of dialogue', () => {
+    expect(found('Инга ждёт. ГЛЕБ: Поздно.', 'Инга', 'Глеб', 'Матвей')).toEqual(['Инга', 'Глеб']);
+    expect(found('Глебом и Матвея зовут, Ингой тоже.', 'Инга', 'Глеб', 'Матвей')).toEqual([
+      'Инга',
+      'Глеб',
+      'Матвей',
+    ]);
+    expect(found('Артём смотрит на Игоря.', 'Артем', 'Игорь')).toEqual(['Артем', 'Игорь']);
+    expect(found("INGA speaks. Gleb's hand.", 'Inga', 'Gleb')).toEqual(['Inga', 'Gleb']);
+  });
+
+  it('are not guessed from other words', () => {
+    expect(found('Лента рвётся. Верно. У неё есть вера и роман.', 'Лена', 'Вера', 'Роман')).toEqual([]);
+    expect(found('', 'Лена')).toEqual([]);
+    expect(found('Лена', '')).toEqual([]);
+  });
+
+  it('are told apart by the whole name when two have the same first one', () => {
+    expect(found('Инга Соколова входит.', 'Инга Соколова', 'Инга Белова')).toEqual(['Инга Соколова']);
+    expect(found('Инга входит.', 'Инга Соколова')).toEqual(['Инга Соколова']);
+  });
+});
 
 describe('the actors in a prompt', () => {
   it('numbers the face and the body of each actor and closes with the promise of the same people', () => {

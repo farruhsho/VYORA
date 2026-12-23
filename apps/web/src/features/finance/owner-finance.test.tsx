@@ -137,6 +137,21 @@ describe('OwnerOverview', () => {
     expect(screen.getByTestId('app-help-text')).toHaveTextContent('время: Бишкек');
   });
 
+  it('says that the shooting bill is not entered, instead of a zero on a day with paid takes', async () => {
+    stubApi(({ route }) => {
+      if (route.startsWith('GET /api/v1/admin/finance/overview')) return json(overview());
+      if (route.startsWith('GET /api/v1/ai/budgets')) {
+        return json({ items: [{ scope: 'PLATFORM_MONTHLY', spentMicrosUsd: 15_450_000 }], nextCursor: null });
+      }
+      return undefined;
+    });
+    renderAs(staff(['finance.report.read', 'ai.budget.read']), <OwnerOverview />);
+    const card = await screen.findByTestId('app-cost-ai');
+    await waitFor(() => expect(card).toHaveTextContent('The shooting bill is not entered yet'));
+    expect(card).toHaveTextContent('Counted by the shooting limit this month: USD 15.45');
+    expect(card).not.toHaveTextContent('0.00');
+  });
+
   it('shows the filters as one line that opens', async () => {
     serve();
     renderAs(staff(['finance.report.read']), <OwnerOverview />, 'ru');
@@ -240,6 +255,12 @@ const record = (): FinanceExpenseRecord =>
   }) satisfies FinanceExpenseRecord;
 
 describe('Expenses', () => {
+  it('names the 30 days the server counts when no date is chosen', async () => {
+    stubApi(() => undefined);
+    renderAs(staff(['finance.report.read']), <Expenses />);
+    expect(await screen.findByTestId('app-report-filters')).toHaveTextContent('30 days');
+  });
+
   it('cancels a record with a compensating row, a reason and an idempotency key', async () => {
     const calls = stubApi(({ route }) => {
       if (route.startsWith('GET /api/v1/admin/finance/expense-records'))

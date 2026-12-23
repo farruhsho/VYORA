@@ -27,6 +27,8 @@ export interface Column<Row> {
   width?: string;
   /** Ids and codes in the monospace face. */
   mono?: boolean;
+  /** Only from 1600 px up. For a fact that the page of the row shows too, so that the rest fits a laptop. */
+  wide?: boolean;
 }
 
 export interface DataTableProps<Row> {
@@ -211,6 +213,7 @@ export function DataTable<Row>({
                       column.align === 'end' ? 'text-end' : 'text-start',
                       column.sortKey ? 'px-1' : density === 'compact' ? 'px-3 py-2' : 'px-4 py-3',
                       index === 0 && 'sticky start-0 z-1',
+                      column.wide && 'max-xl:hidden',
                     )}
                   >
                     {column.sortKey && onSortChange ? (
@@ -291,6 +294,7 @@ export function DataTable<Row>({
                             (isSelected ? 'bg-accent-subtle' : 'bg-surface-1 group-hover:bg-surface-2'),
                           // A phone scrolls the table sideways instead of breaking a date into three lines.
                           index > 0 && 'min-w-32 group-hover:bg-hover',
+                          column.wide && 'max-xl:hidden',
                         )}
                       >
                         {index === 0 && onRowOpen ? (

@@ -16,7 +16,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { CursorPager } from '@/components/ui/Pagination';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { PageHeader } from '@/components/shell/StaffShell';
-import { useEpisodes, useShots } from '@/features/studio-board/hooks';
+import { useEpisodes, useFilmShots } from '@/features/studio-board/hooks';
 import { currentEpisode } from '@/features/studio-board/logic';
 import { useScreensI18n, type ScreensKey } from '@/features/studio-board/messages';
 import { FIX_CONNECT } from '@/features/video-studio/cloud';
@@ -77,12 +77,11 @@ const STATE: Partial<Record<NonNullable<StudioEpisode['scriptStatus']>, ScreensK
 
 function ShotProgress({ episode, isOnly }: { episode: StudioEpisode; isOnly: boolean }) {
   const { x } = useScreensI18n();
-  const shots = useShots(episode.id);
-  if (shots.isPending) return <span className="text-fg-subtle">…</span>;
-  const items = shots.data?.items ?? [];
-  if (items.length === 0)
+  const { shots = [], isPending } = useFilmShots(episode.id);
+  if (isPending) return <span className="text-fg-subtle">…</span>;
+  if (shots.length === 0)
     return x((episode.scriptStatus && STATE[episode.scriptStatus]) ?? 'home.state.noScript');
-  const values = { done: items.filter((shot) => shot.selectedTake !== null).length, total: items.length };
+  const values = { done: shots.filter((shot) => shot.selectedTake !== null).length, total: shots.length };
   return isOnly ? x('home.shot', values) : x('home.shotOfEpisode', { ...values, n: episode.episodeNumber });
 }
 

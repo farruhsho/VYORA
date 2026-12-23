@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { Composer, type ComposerApply } from '@/features/video-studio/Composer';
 import type { DraftStore } from '@/features/video-studio/draft';
 import type { ComposerValues, FrameRef } from '@/features/video-studio/logic';
-import { Stage } from '@/features/video-studio/Stage';
+import { Stage, type StageNext } from '@/features/video-studio/Stage';
 import {
   TakesGrid,
   useJobDetails,
@@ -22,6 +22,7 @@ import {
 import { autoModel } from '@/features/video-studio/autoModel';
 import { useModelViews } from '@/features/video-studio/hooks';
 import { lastModelOf } from '@/features/video-studio/remembered';
+import { Button } from '@/components/ui/Button';
 import { Tabs } from '@/components/ui/Tabs';
 import { useSession } from '@/lib/session/provider';
 import { useScreensI18n } from './messages';
@@ -74,6 +75,7 @@ export function ShotWorkspace({
   draft,
   onBusy,
   start = 'composer',
+  next = null,
 }: {
   context: WorkspaceContext;
   page?: boolean;
@@ -82,6 +84,8 @@ export function ShotWorkspace({
   onBusy?: (busy: boolean) => void;
   /** The pane that a phone shows first. */
   start?: WorkspacePane;
+  /** Where the work goes on once a take of the shot is chosen. */
+  next?: StageNext | null;
 }) {
   const { x } = useScreensI18n();
   const { me } = useSession();
@@ -171,9 +175,22 @@ export function ShotWorkspace({
           takes={finished}
           currentModelKey={currentModelKey}
           onReuse={reuse}
+          next={next}
         />
       </section>
       <section aria-label={x('workspace.takes')} className={paneClass('takes', beside)}>
+        {/* A picture alone does not say that it opens. */}
+        {page && take && (
+          <div className="mb-3 md:hidden">
+            <Button
+              variant="primary"
+              fullWidth
+              label={x('workspace.watch')}
+              onClick={() => show('stage')}
+              testId="studio-watch"
+            />
+          </div>
+        )}
         <TakesGrid
           source={source}
           activeResultId={take?.result?.id ?? null}

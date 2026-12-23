@@ -15,9 +15,21 @@ import { HelpTip } from '@/components/ui/HelpTip';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { sessionDraft } from '@/features/video-studio/draft';
 import { QueueDrawer } from '@/features/video-studio/QueueDrawer';
+import type { StageNext } from '@/features/video-studio/Stage';
 import { useSession } from '@/lib/session/provider';
-import { useEpisodes, useProject, useSandboxProject, useScene, useShot } from './hooks';
+import {
+  useEpisodes,
+  useProject,
+  useSandboxProject,
+  useScene,
+  useScenes,
+  useScript,
+  useShot,
+  useShots,
+} from './hooks';
+import { needsChoice, nextFilmShot } from './logic';
 import { useScreensI18n } from './messages';
+import { approvalNeed } from './ScriptApproval';
 import { ShotWorkspace, type WorkspaceContext, type WorkspacePane } from './ShotWorkspace';
 
 function Loading({ label }: { label: string }) {
@@ -80,6 +92,28 @@ function SandboxGenerator() {
   );
 }
 
+/** Where a phone goes on once the take of this shot is chosen: the next shot, or the board when there is none. */
+function useAfterChoice(shotId: string, board: string, episodeId: string): StageNext {
+  const { x } = useScreensI18n();
+  const script = useScript(episodeId, Boolean(episodeId)).data;
+  const scenes = useScenes(episodeId).data?.items;
+  const shots = useShots(episodeId).data?.items;
+  const next =
+    script && scenes && shots && approvalNeed(script) === null
+      ? // The list can still have this shot as it was before the choice.
+        nextFilmShot(
+          scenes,
+          shots.filter(({ id }) => id !== shotId),
+        )
+      : null;
+  return next
+    ? {
+        label: x('board.next.go', { n: `${next.sceneNumber}.${next.shotNumber}` }),
+        href: `/studio/generate?shot=${next.id}${needsChoice(next) ? '&show=takes' : ''}`,
+      }
+    : { label: x('board.next.board'), href: board };
+}
+
 function ShotGenerator({ shotId, start }: { shotId: string; start: WorkspacePane }) {
   const { s, x } = useScreensI18n();
   const shot = useShot(shotId);
@@ -88,6 +122,8 @@ function ShotGenerator({ shotId, start }: { shotId: string; start: WorkspacePane
   const episodes = useEpisodes(scene.data?.projectId ?? '', Boolean(scene.data));
   const episodeNumber =
     episodes.data?.items.find((entry) => entry.id === scene.data?.episodeId)?.episodeNumber ?? null;
+  const board = scene.data ? `/studio/p/${scene.data.projectId}/episodes/${scene.data.episodeId}` : '';
+  const next = useAfterChoice(shotId, board, scene.data?.episodeId ?? '');
   const failed = shot.error ?? scene.error;
   // A shot from the memory of the page may be older than the last save: the form waits for the answer of the server.
   const ready = shot.data && shot.isFetchedAfterMount && scene.data;
@@ -102,14 +138,14 @@ function ShotGenerator({ shotId, start }: { shotId: string; start: WorkspacePane
       shot: shot.data!,
       cast: scene.data!.characters,
     };
-    body = <ShotWorkspace page context={context} start={start} />;
+    body = <ShotWorkspace page context={context} start={start} next={next} />;
   }
   return (
     <>
       <TopStrip>
         {ready && (
           <Link
-            href={`/studio/p/${scene.data!.projectId}/episodes/${scene.data!.episodeId}?shot=${shotId}`}
+            href={board}
             className="truncate text-label-md text-link hover:underline"
             data-testid="generate-context"
             dir="auto"
@@ -134,7 +170,7 @@ export function GeneratePage() {
   const params = useSearchParams();
   const shotId = params.get('shot');
   // The board of a phone leads here also to choose a take.
-  const start = params.get('show') === 'takes' ? 'takes' : 'composer';
+  const start = params.get('show') === 'takes' ? 'stage' : 'composer';
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="generate-page">
       {shotId ? <ShotGenerator key={shotId} shotId={shotId} start={start} /> : <SandboxGenerator />}

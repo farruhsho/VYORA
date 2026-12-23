@@ -364,10 +364,14 @@ describe('a paid take after the start', () => {
       key: 'job.cloud.spent',
       micros: 100_000,
     });
-    // 5.04 seconds were billed for a take of 5.
+    // 5.04 seconds were billed for a take of 5: a part of a cent is no news.
     expect(moneyOf(job({ ...paid, status: 'SUCCEEDED', actualCostMicrosUsd: 126_000 }))).toEqual({
-      key: 'job.cloud.spentOver',
+      key: 'job.cloud.spent',
       micros: 126_000,
+    });
+    expect(moneyOf(job({ ...paid, status: 'SUCCEEDED', actualCostMicrosUsd: 150_000 }))).toEqual({
+      key: 'job.cloud.spentOver',
+      micros: 150_000,
       confirmed: 125_000,
     });
     expect(moneyOf(job({ ...paid, status: 'FAILED_NEEDS_REVIEW' }))?.key).toBe('job.cloud.notCharged');

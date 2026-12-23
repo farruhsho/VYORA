@@ -138,9 +138,9 @@ function LimitCard({
   const { limitMicrosUsd: limit, spentMicrosUsd: spent, reservedMicrosUsd: reserved } = budget;
   const share = (part: number) => `${limit > 0 ? Math.min(100, (part / limit) * 100) : 0}%`;
   const rows = [
-    ['spent', e('limitSpent'), spent],
-    ['reserved', e('limitReserved'), reserved],
-    ['left', e('limitLeft'), leftOf(budget)],
+    ['spent', e('limitSpent'), format.usdCents(spent)],
+    ['reserved', e('limitReserved'), format.usdCents(reserved)],
+    ['left', e('limitLeft'), format.usdCents(leftOf(budget), Math.floor)],
   ] as const;
   return (
     <section
@@ -151,7 +151,7 @@ function LimitCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-label-lg text-fg-muted">{title}</h2>
-          <p className="mt-1 type-numeric-md">{format.usd(limit)}</p>
+          <p className="mt-1 type-numeric-md">{format.usdCents(limit)}</p>
         </div>
         {editable && (
           <Button
@@ -171,7 +171,7 @@ function LimitCard({
         {rows.map(([key, label, value]) => (
           <div key={key} className="flex justify-between gap-3" data-testid={`app-limit-${key}`}>
             <dt className="text-fg-muted">{label}</dt>
-            <dd className="tabular-nums">{format.usd(value)}</dd>
+            <dd className="tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
@@ -202,7 +202,7 @@ function EditLimit({ scope, budget, onClose }: { scope: LimitScope; budget: AiBu
     invalidate: keys.all,
     done: (saved) => {
       onClose();
-      return e('limitSaved', { limit: format.usd(saved.limitMicrosUsd) });
+      return e('limitSaved', { limit: format.usdCents(saved.limitMicrosUsd) });
     },
   });
   const save = () => {

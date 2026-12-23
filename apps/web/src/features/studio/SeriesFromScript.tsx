@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import { useDeferredValue, useId, useMemo, useState } from 'react';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
-import { Dialog } from '@/components/ui/Dialog';
+import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { Dropzone } from '@/components/ui/Dropzone';
 import { FormField } from '@/components/ui/FormField';
 import { HelpTip } from '@/components/ui/HelpTip';
@@ -71,6 +71,9 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
   const found = useFoundText();
   const { create, busy, isTitleFixed } = useSeriesFromScript(series);
   const [raw, setRaw] = useState('');
+  /** The words of the chosen file: what differs from them the person typed, and only that can be lost. */
+  const [fileText, setFileText] = useState('');
+  const [isLeaving, setLeaving] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -94,7 +97,9 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
     setError(null);
     setReading(true);
     try {
-      setRaw(await readScriptFile(file));
+      const text = await readScriptFile(file);
+      setRaw(text);
+      setFileText(text);
       setFileName(file.name);
       setEditing(false);
     } catch (caught) {
@@ -102,6 +107,16 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
     } finally {
       setReading(false);
     }
+  };
+
+  const startAgain = () => {
+    setRaw('');
+    setFileText('');
+    setFileName(null);
+    setEditing(false);
+    setError(null);
+    setLeaving(false);
+    if (!isTitleFixed) setOwnTitle(null);
   };
 
   const run = async () => {
@@ -205,13 +220,7 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
                   variant="ghost"
                   label={x('import.otherText')}
                   disabled={busy}
-                  onClick={() => {
-                    setRaw('');
-                    setFileName(null);
-                    setEditing(false);
-                    setError(null);
-                    if (!isTitleFixed) setOwnTitle(null);
-                  }}
+                  onClick={() => (raw === fileText ? startAgain() : setLeaving(true))}
                 />
               </div>
               <FormField label={x(series ? 'import.episodeName' : 'import.name')} required={!series}>
@@ -236,6 +245,15 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
         </div>
       </Dialog>
       {question}
+      <ConfirmDialog
+        open={isLeaving}
+        onClose={() => setLeaving(false)}
+        onConfirm={startAgain}
+        title={x('import.otherTitle')}
+        body={t('common.unsavedBody')}
+        confirmLabel={x('import.otherConfirm')}
+        danger
+      />
     </>
   );
 }

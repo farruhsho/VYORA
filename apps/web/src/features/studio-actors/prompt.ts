@@ -152,6 +152,35 @@ export function splitActorLines<
   };
 }
 
+/** What Russian and English put behind a name: «Ингу», «Ингой», «Глебом», «Ingas». */
+const ENDINGS: ReadonlySet<string> = new Set(
+  'а я у ю е и ы о ой ей ою ею ом ем ам ям ах ях ами ями s'.split(' '),
+);
+const wordsIn = (text: string): string[] => text.match(/[\p{L}\p{N}]+/gu) ?? [];
+const folded = (word: string): string => word.toLowerCase().replaceAll('ё', 'е');
+
+/**
+ * The people whose names stand in the text, also as «ИНГА:». Two with one first name are told apart by the whole name. A
+ * name has a capital letter, so «вера» is nobody.
+ */
+export function actorsNamedIn<A extends { name: string }>(text: string, actors: readonly A[]): A[] {
+  const written = wordsIn(text)
+    .filter((word) => word[0] !== word[0]!.toLowerCase())
+    .map(folded);
+  const isWritten = (name: string) => {
+    const stem = name.length > 2 ? name.replace(/[аяйьa]$/u, '') : name;
+    return written.some(
+      (word) => word === name || (word.startsWith(stem) && ENDINGS.has(word.slice(stem.length))),
+    );
+  };
+  const names = actors.map(({ name }) => wordsIn(name).map(folded));
+  return actors.filter((_actor, index) => {
+    const name = names[index]!;
+    const isOnly = names.filter(([first]) => first === name[0]).length === 1;
+    return name.length > 0 && (isOnly ? name.slice(0, 1) : name).every(isWritten);
+  });
+}
+
 /**
  * The chosen people as the series has them today, with their new photos and names. Somebody who was deleted is left out.
  * `all` is null while the list is not known: then they stay as the take has them.

@@ -206,8 +206,7 @@ export function Languages() {
   return (
     <>
       <PageHeader title={t('content.languagesTitle')} body={t('content.languagesBody')} />
-      <Banner variant="info" body={t('content.languagesDecision')} />
-      <div className="my-4 flex flex-wrap items-center gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="w-full sm:w-72">
           <SearchBar
             placeholder={t('content.searchLanguages')}

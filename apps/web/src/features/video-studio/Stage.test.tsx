@@ -72,6 +72,38 @@ describe('Stage', () => {
     expect(calls.filter(({ route }) => route.endsWith('/select'))).toHaveLength(1);
   });
 
+  it('saves the file of a take through a link that is made for it (ru)', async () => {
+    const current = take();
+    const calls = stub(current);
+    const opened: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      opened.push(this.href);
+    });
+    renderStudio(<Stage context={{ kind: 'sandbox' }} take={current} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Скачать' }));
+    await waitFor(() => expect(opened).toEqual(['https://media.example.test/take.mp4?sig=1']));
+    click.mockRestore();
+    expect(calls.filter(({ route }) => route.endsWith('/access-url')).map(({ body }) => body)).toContainEqual(
+      {
+        disposition: 'ATTACHMENT',
+      },
+    );
+  });
+
+  it('says that the settings of a take are in the form again (ru)', async () => {
+    const current = take();
+    stub(current);
+    const onReuse = vi.fn();
+    renderStudio(<Stage context={{ kind: 'sandbox' }} take={current} onReuse={onReuse} />, { segment: 'ru' });
+    const repeat = await screen.findByRole('button', { name: 'Повторить настройки' });
+    await waitFor(() => expect(repeat).toBeEnabled());
+    fireEvent.click(repeat);
+    expect(onReuse).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Настройки вставлены')).toBeInTheDocument();
+  });
+
   it('starts and pauses the take with a press on the picture (ru)', async () => {
     const current = take();
     stub(current);

@@ -37,7 +37,17 @@ import {
 
 const api = apiFor({ admin: adminRoutes });
 
-const FILTERS = ['group', 'action', 'result', 'entityType', 'entityId', 'actorId', 'requestId', 'from', 'to'] as const;
+const FILTERS = [
+  'group',
+  'action',
+  'result',
+  'entityType',
+  'entityId',
+  'actorId',
+  'requestId',
+  'from',
+  'to',
+] as const;
 type Filter = (typeof FILTERS)[number];
 /** Filters behind "More filters": the panel opens by itself when a link carries one of them. */
 const MORE: readonly Filter[] = ['action', 'entityType', 'entityId', 'actorId', 'requestId', 'from', 'to'];
@@ -69,7 +79,9 @@ function actionQuery(values: Record<Filter, string>): string | undefined {
 
 /** The known object types, plus one that a shared link carries and the list does not know yet. */
 const entityTypeOptions = (current: string): readonly string[] =>
-  current && !(ENTITY_TYPES as readonly string[]).includes(current) ? [...ENTITY_TYPES, current] : ENTITY_TYPES;
+  current && !(ENTITY_TYPES as readonly string[]).includes(current)
+    ? [...ENTITY_TYPES, current]
+    : ENTITY_TYPES;
 
 /** A31. Read only: the log has no edit and no delete anywhere in the product. */
 export function AuditLog() {
@@ -110,7 +122,9 @@ export function AuditLog() {
   const [open, setOpen] = useState<string | null>(null);
   const [more, setMore] = useState(() => MORE.some((name) => values[name]));
   const zoneHelper =
-    zone === 'UTC' ? t('staff.filterDaysUtc') : t('staff.filterDaysZone', { zone: zone.replaceAll('_', ' ') });
+    zone === 'UTC'
+      ? t('staff.filterDaysUtc')
+      : t('staff.filterDaysZone', { zone: zone.replaceAll('_', ' ') });
   const clearAll = () => set(Object.fromEntries(FILTERS.map((name) => [name, ''])));
 
   const who = (row: AdminAuditRecord) =>
@@ -144,12 +158,7 @@ export function AuditLog() {
     {
       id: 'action',
       header: t('staff.action'),
-      cell: (row) => (
-        <>
-          <span className="block">{actionLabel(t, row.action)}</span>
-          <span className="type-mono-md block text-caption text-fg-subtle">{row.action}</span>
-        </>
-      ),
+      cell: (row) => actionLabel(t, row.action),
     },
     {
       id: 'entity',
@@ -247,7 +256,10 @@ export function AuditLog() {
                 onChange={(entityType) => set({ entityType })}
                 options={[
                   { value: '', label: t('staff.filterEntityTypeAll') },
-                  ...entityTypeOptions(values.entityType).map((type) => ({ value: type, label: entityLabel(t, type) })),
+                  ...entityTypeOptions(values.entityType).map((type) => ({
+                    value: type,
+                    label: entityLabel(t, type),
+                  })),
                 ]}
               />
             </FormField>

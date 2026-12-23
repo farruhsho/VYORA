@@ -46,6 +46,8 @@ export interface Formatter {
   usdMicros(value: number): string;
   /** The same for a price a person decides about: `0,125 $`. Fractions of a cent stay visible. */
   usd(value: number): string;
+  /** The same for a limit and what is spent of it: `14,57 $`. What is left is rounded down, never up. */
+  usdCents(value: number, round?: (cents: number) => number): string;
   date(iso: string, preset?: DatePreset, timeZone?: string): string;
   relative(iso: string, now?: number): string;
   /** 1:05 or 1:02:05 */
@@ -81,6 +83,12 @@ export function createFormatter(locale: string): Formatter {
         currencyDisplay: 'narrowSymbol',
         minimumFractionDigits: 2,
         maximumFractionDigits: 4,
+      }),
+    usdCents: (value, round = Math.round) =>
+      number(round(value / 10_000) / 100, {
+        style: 'currency',
+        currency: 'USD',
+        currencyDisplay: 'narrowSymbol',
       }),
     date: (iso, preset = 'date', timeZone) =>
       cached(

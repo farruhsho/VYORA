@@ -35,6 +35,7 @@ const WIRED_FLAGS: ReadonlySet<string> = new Set<FeatureFlagKey>([
   'ads',
   'rewarded_unlocks',
   'viewer_mfa',
+  'ai_generation',
 ]);
 export const isWiredFlag = (key: string): boolean => WIRED_FLAGS.has(key);
 

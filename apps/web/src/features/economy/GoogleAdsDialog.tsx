@@ -12,6 +12,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { FormField, focusFirstError } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
+import { useCloseQuestion } from '@/components/ui/useCloseQuestion';
 import { useI18n } from '@/i18n/provider';
 import { copyText } from '@/lib/clipboard';
 import { api, keys } from './api';
@@ -58,6 +59,12 @@ export function GoogleAdsDialog({
   const client = useQueryClient();
   const formId = useId();
   const [step, setStep] = useState(start);
+  const { unit } = google;
+  const stored: TypedIds = { app: provider.config.appId ?? '', unit: unit?.adUnitId ?? '' };
+  /** Kept here, so a look back at step 1 does not lose the numbers. */
+  const [ids, setIds] = useState(stored);
+  const isTyped = step !== 3 && (ids.app.trim() !== stored.app || ids.unit.trim() !== stored.unit);
+  const { close, question } = useCloseQuestion(isTyped, onClose);
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(start);
   // The words of the next step are read out; at the opening the dialog itself takes the focus.
@@ -67,7 +74,6 @@ export function GoogleAdsDialog({
     heading.current?.focus();
   }, [step]);
 
-  const { unit } = google;
   const { mutation, dialog, failure } = useOwnerChange({
     run: async ({ appId, unitId }: GoogleAdIds) => {
       try {
@@ -92,12 +98,12 @@ export function GoogleAdsDialog({
     },
   });
 
-  const cancel = { label: t('common.cancel'), onClick: onClose };
+  const cancel = { label: t('common.cancel'), onClick: close };
   return (
     <>
       <Dialog
         open
-        onClose={onClose}
+        onClose={close}
         dismissible={!mutation.isPending}
         title={e('googleAdsConnect')}
         testId="app-google-ads-dialog"
@@ -130,8 +136,8 @@ export function GoogleAdsDialog({
           <IdsStep
             heading={heading}
             formId={formId}
-            appId={provider.config.appId ?? ''}
-            unitId={unit?.adUnitId ?? ''}
+            ids={ids}
+            onChange={setIds}
             running={provider.status === 'ACTIVE' && unit?.enabled === true}
             busy={mutation.isPending}
             failure={<Failure error={failure} />}
@@ -141,6 +147,7 @@ export function GoogleAdsDialog({
         {step === 3 && <NextStep heading={heading} google={google} online={online} />}
       </Dialog>
       {dialog}
+      {question}
     </>
   );
 }
@@ -217,11 +224,17 @@ function AccountStep({ heading }: { heading: Ref<HTMLHeadingElement> }) {
   );
 }
 
+/** What stands in the two fields. */
+interface TypedIds {
+  app: string;
+  unit: string;
+}
+
 function IdsStep({
   heading,
   formId,
-  appId,
-  unitId,
+  ids: { app, unit },
+  onChange,
   running,
   busy,
   failure,
@@ -229,8 +242,8 @@ function IdsStep({
 }: {
   heading: Ref<HTMLHeadingElement>;
   formId: string;
-  appId: string;
-  unitId: string;
+  ids: TypedIds;
+  onChange: (ids: TypedIds) => void;
   /** The saved unit is switched on in a network that is on: a new number is used at once. */
   running: boolean;
   busy: boolean;
@@ -240,8 +253,6 @@ function IdsStep({
   const e = useEconomyText();
   const form = useRef<HTMLFormElement>(null);
   const first = useRef<HTMLInputElement>(null);
-  const [app, setApp] = useState(appId);
-  const [unit, setUnit] = useState(unitId);
   const [checked, setChecked] = useState(false);
   const check = checkGoogleAdIds(app, unit);
   const errors = checked && check.kind === 'BAD' ? check : undefined;
@@ -267,7 +278,7 @@ function IdsStep({
           <Input
             ref={first}
             value={app}
-            onChange={setApp}
+            onChange={(next) => onChange({ app: next, unit })}
             placeholder={APP_ID_SAMPLE}
             maxLength={200}
             autoComplete="off"
@@ -280,7 +291,7 @@ function IdsStep({
         >
           <Input
             value={unit}
-            onChange={setUnit}
+            onChange={(next) => onChange({ app, unit: next })}
             placeholder={UNIT_ID_SAMPLE}
             maxLength={200}
             autoComplete="off"
@@ -293,8 +304,7 @@ function IdsStep({
             action={{
               label: e('googleAdsSwap'),
               onClick: () => {
-                setApp(unit);
-                setUnit(app);
+                onChange({ app: unit, unit: app });
                 // The button goes away with its message.
                 first.current?.focus();
               },

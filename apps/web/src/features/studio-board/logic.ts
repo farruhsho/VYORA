@@ -117,9 +117,26 @@ export const nextShotOf = (shots: readonly Shot[]): Shot | null =>
       !(shot.activeJob && isUnfinished(shot.activeJob.status)),
   ) ?? null;
 
+/** The same for the whole film, scene by scene. A scene of an old script cannot be shot, so it never comes next. */
+export function nextFilmShot(
+  scenes: readonly Pick<SceneSummary, 'id' | 'staleReasons'>[],
+  shots: readonly Shot[],
+): Shot | null {
+  const old = new Set(scenes.filter(isOfOldScript).map(({ id }) => id));
+  return nextShotOf(
+    shots
+      .filter(({ sceneId }) => !old.has(sceneId))
+      .sort((a, b) => a.sceneNumber - b.sceneNumber || a.shotNumber - b.shotNumber),
+  );
+}
+
 /** What happens in the shot, in one line. The script puts its own number in front («03 · Рука»): the card has one already. */
 export const shotWords = (shot: Pick<Shot, 'description'>): string =>
   (shot.description?.split('\n', 1)[0] ?? '').replace(/^\d+\s·\s/, '').trim();
+
+/** «Шот 1.1 · Рука из чёрной воды»: a number alone tells nobody which shot it is. */
+export const shotTitle = (label: string, shot: Pick<Shot, 'description'>): string =>
+  [label, shotWords(shot)].filter(Boolean).join(' · ');
 
 export const hasKey = (shot: Shot): boolean => shot.references.some((ref) => ref.kind === 'FIRST_FRAME');
 
@@ -352,6 +369,22 @@ export const approvedScript = (script: Script | undefined): NonNullable<Script['
 /** The scene was made from another version of the script than the approved one, so it cannot be shot any more. */
 export const isOfOldScript = (scene: Pick<SceneSummary, 'staleReasons'>): boolean =>
   scene.staleReasons.some((reason) => reason.startsWith('SCRIPT_VERSION_SUPERSEDED'));
+
+/**
+ * The scenes and shots of the film. Scenes of an older script version are history: they count only while there is nothing
+ * newer.
+ */
+export function filmOf<S extends Pick<SceneSummary, 'id' | 'staleReasons'>, T extends Pick<Shot, 'sceneId'>>(
+  scenes: readonly S[],
+  shots: readonly T[],
+): { scenes: S[]; shots: T[] } {
+  const old = new Set(scenes.filter(isOfOldScript).map(({ id }) => id));
+  const isAll = old.size === scenes.length;
+  return {
+    scenes: scenes.filter(({ id }) => isAll || !old.has(id)),
+    shots: shots.filter(({ sceneId }) => isAll || !old.has(sceneId)),
+  };
+}
 
 /**
  * What the board still lacks of the approved script. Nothing that a person wrote is changed: a scene with the same number

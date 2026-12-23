@@ -8,7 +8,9 @@ import { PageHeader } from '@/components/shell/StaffShell';
 import { Badge } from '@/components/ui/Badge';
 import { useReauth } from '@/features/account/useReauth';
 import { MoreDetails } from '@/features/economy/parts';
+import { useSpendLimits } from '@/features/spend-limits/limits';
 import { useI18n } from '@/i18n/provider';
+import { useSession } from '@/lib/session/provider';
 import { api, financeKeys } from './api';
 import { financeWord } from './text';
 import { useFinanceText } from './useFinanceText';
@@ -135,7 +137,7 @@ function OverviewBody({ data, sliced }: { data: FinanceOwnerOverview; sliced: bo
         }
       >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <MoneyCard label={f('expAi')} micros={expenses.aiProduction} />
+          <AiCostCard booked={expenses.aiProduction} />
           <MoneyCard label={f('expStorage')} micros={expenses.storageAndDelivery} />
           <MoneyCard label={f('expMarketing')} micros={expenses.marketing} />
           <MoneyCard label={f('expOperating')} micros={expenses.operating} />
@@ -230,6 +232,27 @@ function OverviewBody({ data, sliced }: { data: FinanceOwnerOverview; sliced: bo
         <WalletHealthBlock />
       </MoreDetails>
     </div>
+  );
+}
+
+/**
+ * What the shooting cost. The report counts booked bills only, so a seller whose bill nobody entered would stand as 0,00
+ * on a day with paid shooting: then the card says that, with the sum the limits counted.
+ */
+function AiCostCard({ booked }: { booked: number }) {
+  const f = useFinanceText();
+  const { format } = useI18n();
+  const { can } = useSession();
+  const counted = useSpendLimits(can('ai.budget.read')).monthly?.spentMicrosUsd ?? 0;
+  const missing = booked === 0 && counted > 0;
+  return (
+    <MoneyCard
+      label={f('expAi')}
+      micros={missing ? null : booked}
+      missingText={f('expAiNotBooked')}
+      note={missing ? f('expAiCounted', { amount: format.usdMicros(counted) }) : undefined}
+      testId="app-cost-ai"
+    />
   );
 }
 

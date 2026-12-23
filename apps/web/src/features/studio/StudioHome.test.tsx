@@ -10,7 +10,7 @@ import {
   renderStudio,
   shot,
 } from '@/features/video-studio/testing';
-import { EPISODE_ID, episode, project, stubStudio } from '@/features/studio-board/testing';
+import { EPISODE_ID, episode, project, sceneSummary, stubStudio } from '@/features/studio-board/testing';
 import { StudioHome } from './StudioHome';
 
 const PERMISSIONS = [...STUDIO_PERMISSIONS, 'studio.project.create' as const];
@@ -24,6 +24,8 @@ function world(own: (call: Call) => Response | undefined = () => undefined, proj
     if (route.startsWith(`GET /api/v1/studio/projects/${PROJECT_ID}/episodes`))
       return json(page([episode({ episodeNumber: 1 })]));
     if (route.startsWith('GET /api/v1/studio/projects')) return json(page(projects));
+    if (route.startsWith(`GET /api/v1/studio/episodes/${EPISODE_ID}/scenes`))
+      return json({ items: [sceneSummary()] });
     if (route.startsWith(`GET /api/v1/studio/episodes/${EPISODE_ID}/shots`))
       return json({ items: [shot({ id: 'a', selectedTake: taken }), shot({ id: 'b' }), shot({ id: 'c' })] });
     return undefined;

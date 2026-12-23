@@ -138,6 +138,32 @@ describe('SeriesFromScript', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('asks before another text takes the place of what was typed, not of an untouched file (ru)', async () => {
+    answers();
+    show();
+    const other = () => fireEvent.click(screen.getByRole('button', { name: 'Другой файл или текст' }));
+    await paste(FILM);
+    other();
+    const question = await screen.findByRole('dialog', { name: 'Убрать этот текст?' });
+    fireEvent.click(within(question).getByRole('button', { name: 'Отмена' }));
+    expect(screen.getByTestId('import-text')).toHaveValue(FILM);
+    other();
+    fireEvent.click(await screen.findByRole('button', { name: 'Убрать' }));
+    expect(screen.getByTestId('import-text')).toHaveValue('');
+
+    // The words of a file are still in the file; a corrected line is only here.
+    choose(new File([FILM], 'film.txt'));
+    await screen.findByTestId('import-found');
+    other();
+    expect(screen.getByTestId('import-text')).toHaveValue('');
+    choose(new File([FILM], 'film.txt'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Исправить текст' }));
+    fireEvent.change(screen.getByTestId('import-text'), { target: { value: `${FILM}\nОн уходит.` } });
+    await screen.findByTestId('import-found');
+    other();
+    expect(await screen.findByRole('dialog', { name: 'Убрать этот текст?' })).toBeInTheDocument();
+  });
+
   it('asks again with the same key after a lost answer, and never makes a second series (ru)', async () => {
     let tries = 0;
     const calls = answers(({ route }) =>

@@ -3,21 +3,24 @@ import { HEADERS } from '@platform/contracts/dist/common';
 import { useState } from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { json } from '../../../test/network';
+import { json, type Call } from '../../../test/network';
 import {
   PROJECT_ID,
   SCENE_ID,
   SHOT_ID,
   STUDIO_PERMISSIONS,
   falOption,
+  job,
+  jobDetail,
   modelOptions,
   page,
   paidEstimate,
   renderStudio,
+  result,
   shot,
 } from '@/features/video-studio/testing';
 import { GeneratePage } from './GeneratePage';
-import { EPISODE_ID, ME_ID, episode, project, scene, stubStudio } from './testing';
+import { EPISODE_ID, ME_ID, episode, project, scene, sceneSummary, script, stubStudio } from './testing';
 
 const SANDBOX_ID = '0192f0c1-0000-7000-8000-0000000000a9';
 const SANDBOX_TITLE = `sandbox-${ME_ID}`;
@@ -130,7 +133,8 @@ describe('GeneratePage', () => {
     renderStudio(<GeneratePage />, { segment: 'ru' });
     const context = await screen.findByTestId('generate-context');
     await waitFor(() => expect(context).toHaveTextContent('Ранг: Пепел › Эп. 1 › Шот 1.2'));
-    expect(context).toHaveAttribute('href', `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}?shot=${SHOT_ID}`);
+    // To the board itself: the panel of this shot would ask to pay for it once more.
+    expect(context).toHaveAttribute('href', `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`);
     expect(screen.getByRole('link', { name: 'Снять отдельный клип' })).toHaveAttribute(
       'href',
       '/studio/generate',
@@ -141,9 +145,12 @@ describe('GeneratePage', () => {
   });
 
   /** The server keeps the shot, and prices and makes a take from what it keeps. */
-  function shotServer() {
+  function shotServer(own: (call: Call) => Response | undefined = () => undefined) {
     const server = { shot: shot({ prompt: 'The first text.' }) as Shot };
-    const calls = stubStudio(({ route, body }) => {
+    const calls = stubStudio((call) => {
+      const answer = own(call);
+      if (answer) return answer;
+      const { route, body } = call;
       if (route.startsWith('GET /api/v1/ai/models')) return json(modelOptions([falOption()]));
       if (route === `GET /api/v1/studio/shots/${SHOT_ID}`) return json(server.shot);
       if (route === `PUT /api/v1/studio/shots/${SHOT_ID}/prompt`) {
@@ -217,12 +224,49 @@ describe('GeneratePage', () => {
     expect(put).toBeLessThan(calls.findIndex(({ route }) => route.endsWith('/generate')));
   });
 
-  it('opens on the takes when the board sends somebody to choose one (ru)', async () => {
+  it('opens on the newest take when the board sends somebody to choose one, and leads on (ru)', async () => {
     window.history.pushState({}, '', `/studio/generate?shot=${SHOT_ID}&show=takes`);
-    shotServer();
-    renderStudio(<GeneratePage />, { segment: 'ru' });
+    const summary = job({ status: 'SUCCEEDED', shotId: SHOT_ID });
+    let isChosen = false;
+    let others = [shot({ id: 'next', shotNumber: 3 })];
+    const chosen = () => result({ jobId: summary.id, isSelected: isChosen });
+    shotServer(({ route }) => {
+      if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page([summary]));
+      if (route === `GET /api/v1/ai/jobs/${summary.id}`) return json(jobDetail(summary, [chosen()]));
+      if (route.endsWith('/select')) {
+        isChosen = true;
+        return json(shot({ status: 'SELECTED' }));
+      }
+      if (route === `GET /api/v1/studio/episodes/${EPISODE_ID}/script`) return json(script());
+      if (route === `GET /api/v1/studio/episodes/${EPISODE_ID}/scenes`)
+        return json({ items: [sceneSummary()] });
+      if (route.startsWith(`GET /api/v1/studio/episodes/${EPISODE_ID}/shots`))
+        return json({ items: [shot({ status: 'GENERATED' }), ...others] });
+      return undefined;
+    });
+    const first = renderStudio(<GeneratePage />, { segment: 'ru' });
     await screen.findByTestId('studio-panes');
-    expect(screen.getByRole('region', { name: 'Дубли' })).not.toHaveClass('max-md:hidden');
+    const stage = screen.getByRole('region', { name: 'Просмотр' });
+    expect(stage).not.toHaveClass('max-md:hidden');
     expect(screen.getByRole('region', { name: 'Съёмка' })).toHaveClass('max-md:hidden');
+    fireEvent.click(await within(stage).findByRole('button', { name: 'Выбрать этот дубль' }));
+    expect(await within(stage).findByRole('link', { name: 'Дальше: шот 1.3' })).toHaveAttribute(
+      'href',
+      '/studio/generate?shot=next',
+    );
+    // Among the takes a button says that they open.
+    fireEvent.click(screen.getByRole('tab', { name: /^Дубли/ }));
+    expect(stage).toHaveClass('max-md:hidden');
+    fireEvent.click(screen.getByRole('button', { name: 'Смотреть дубль' }));
+    expect(stage).not.toHaveClass('max-md:hidden');
+    first.unmount();
+
+    // The last shot leads to the board.
+    others = [];
+    renderStudio(<GeneratePage />, { segment: 'ru' });
+    expect(await screen.findByRole('link', { name: 'К доске' })).toHaveAttribute(
+      'href',
+      `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`,
+    );
   });
 });

@@ -352,7 +352,7 @@ describe('BoardPage', () => {
       [`PUT ${BASE}/shots/${SHOT_ID}/prompt`, { prompt: 'A wet hand.' }],
       [
         `POST ${BASE}/scenes/${SCENE_ID}/shots`,
-        { shotNumber: 2, durationMs: 7000, description: '02 · Без промпта' },
+        { shotNumber: 2, durationMs: 7000, description: '02 · Без промпта', framing: null },
       ],
     ]);
     expect(calls.some(({ route }) => route.includes('/generate') || route.includes('/ai/jobs:'))).toBe(false);
@@ -477,35 +477,75 @@ describe('BoardPage', () => {
     });
   });
 
-  it('offers to delete a scene of an older script version, and never to shoot it (ru)', async () => {
+  it('deletes all scenes of an older script with one button, and never shoots them (ru)', async () => {
+    const old = {
+      staleReasons: ['SCRIPT_VERSION_SUPERSEDED:1'],
+      scriptVersionId: 'old',
+      status: 'STALE' as const,
+      shotCount: 1,
+    };
     const calls = world({
-      scenes: [
-        sceneSummary({
-          staleReasons: ['SCRIPT_VERSION_SUPERSEDED:1'],
-          scriptVersionId: 'old',
-          status: 'STALE',
-          shotCount: 1,
-        }),
-      ],
+      scenes: [sceneSummary(old), sceneSummary({ ...old, id: SCENE_2_ID, sceneNumber: 2 })],
       shots: [shot()],
       extra: ({ route }) =>
-        route === `DELETE ${BASE}/scenes/${SCENE_ID}` ? new Response(null, { status: 204 }) : undefined,
+        route.startsWith(`DELETE ${BASE}/scenes/`) ? new Response(null, { status: 204 }) : undefined,
     });
     renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
-    expect(await screen.findByText('Сцена из старой версии сценария')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Снять сцену' })).toBeDisabled();
+    // Said once, not on every scene.
+    expect(await screen.findAllByText('Осталось от прошлого сценария')).toHaveLength(1);
+    for (const button of screen.getAllByRole('button', { name: 'Снять сцену' }))
+      expect(button).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Переснять' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Действия шота 1.2' }));
     expect(screen.getByText('Снять 2 дубля').closest('button')).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Удалить сцену' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить старые сцены' }));
     fireEvent.click(
-      within(await screen.findByRole('dialog', { name: 'Удалить сцену 1?' })).getByRole('button', {
-        name: 'Удалить сцену',
+      within(await screen.findByRole('dialog', { name: 'Удалить старые сцены: 2?' })).getByRole('button', {
+        name: 'Удалить старые сцены',
       }),
     );
-    await waitFor(() =>
-      expect(calls.some(({ route }) => route === `DELETE ${BASE}/scenes/${SCENE_ID}`)).toBe(true),
-    );
+    expect(await screen.findByText('Старые сцены удалены')).toBeInTheDocument();
+    expect(calls.map(({ route }) => route).filter((route) => route.startsWith('DELETE '))).toEqual([
+      `DELETE ${BASE}/scenes/${SCENE_ID}`,
+      `DELETE ${BASE}/scenes/${SCENE_2_ID}`,
+    ]);
+  });
+
+  it('leads nobody to a paid take while a corrected script waits (ru)', async () => {
+    const draftOf = (text: string) => ({
+      content: screenplayFromText(text, (n) => `Сцена ${n}`),
+      revision: 1,
+      updatedAt: '2026-12-20T10:00:00.000Z',
+      updatedBy: null,
+    });
+    const current = fromScript(POOL).current!;
+    const board = (text: string) => {
+      world({
+        script: script({ current, draft: draftOf(text) as never }),
+        scenes: [sceneSummary({ heading: 'БАССЕЙН — НОЧЬ', shotCount: 2 })],
+        shots: [
+          shot({ id: 'a', shotNumber: 1, description: '01 · Рука', prompt: 'A hand.' }),
+          shot({ id: 'b', shotNumber: 2, description: '02 · Без промпта' }),
+        ],
+        extra: ({ route }) =>
+          route.startsWith('GET /api/v1/ai/models') ? json(modelOptions([falOption()])) : undefined,
+      });
+      return renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    };
+    const first = board(POOL.replace('Капля падает.', 'Капля летит вверх.'));
+    const card = await screen.findByTestId('script-approval');
+    expect(card).toHaveTextContent('Сценарий изменён');
+    await screen.findAllByTestId('board-shot-card');
+    expect(screen.queryByRole('button', { name: /^Снять шот/ })).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: 'Открыть сценарий' }));
+    expect(await screen.findByTestId('script-sheet')).toBeInTheDocument();
+    first.unmount();
+    window.history.pushState({}, '', '/');
+
+    // Saved again without another word: nothing waits.
+    board(POOL);
+    expect((await screen.findAllByRole('button', { name: 'Снять шот 1.1' })).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('script-approval')).not.toBeInTheDocument();
   });
 
   it('says in the opened shot that its scene is of an old script, and keeps the text (ru)', async () => {
@@ -523,16 +563,16 @@ describe('BoardPage', () => {
     });
     renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
     const panel = await screen.findByTestId('board-shot-panel');
-    expect(await within(panel).findByText('Сцена из старой версии сценария')).toBeInTheDocument();
+    expect(await within(panel).findByText('Осталось от прошлого сценария')).toBeInTheDocument();
     expect(within(panel).getByTestId('studio-prompt')).toHaveValue('She turns.');
     fireEvent.click(within(panel).getByRole('button', { name: 'Развернуть' }));
     const expanded = await screen.findByTestId('board-shot-expanded');
-    expect(within(expanded).getByText('Сцена из старой версии сценария')).toBeInTheDocument();
+    expect(within(expanded).getByText('Осталось от прошлого сценария')).toBeInTheDocument();
     // The height belongs to the picture.
     expect(screen.queryByTestId('series-path')).not.toBeInTheDocument();
   });
 
-  it('counts only the scenes of the approved version, and speaks of the button only when it is there (ru)', async () => {
+  it('counts only the scenes of the approved version (ru)', async () => {
     const old = { staleReasons: ['SCRIPT_VERSION_SUPERSEDED:1'], scriptVersionId: 'old', shotCount: 1 };
     world({
       script: fromScript(POOL),
@@ -549,9 +589,8 @@ describe('BoardPage', () => {
     renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
     const rows = await screen.findAllByTestId('board-scene-row');
     expect(rows.map((row) => row.textContent?.includes('СТАРАЯ'))).toEqual([false, true]);
-    expect(
-      within(rows[1]!).getByText('Снимать её уже нельзя: утверждена другая версия.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Дубли целы, но снимать здесь уже нельзя.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Все/ })).toHaveTextContent('Все2');
     expect(within(rows[1]!).queryByRole('button', { name: '+ шот' })).not.toBeInTheDocument();
     expect(screen.getAllByText('0/2').length).toBeGreaterThan(0);
     // The same on a phone: the shots of the film, each with the way to its own page.
@@ -803,8 +842,12 @@ describe('BoardPage: the next step', () => {
       'href',
       '/studio/generate?shot=a',
     );
-    for (const link of await screen.findAllByRole('link', { name: 'Сначала создать актёров' }))
+    // Actors come first, so theirs is the button in front, on the board and on a phone.
+    for (const link of await screen.findAllByRole('link', { name: 'Сначала создать актёров' })) {
       expect(link).toHaveAttribute('href', `/studio/p/${PROJECT_ID}/actors`);
+      expect(link).toHaveClass('bg-(--vy-button-primary-bg)');
+      expect(link.nextElementSibling).not.toHaveClass('bg-(--vy-button-primary-bg)');
+    }
     // Nothing here starts a take that this board could not pay for.
     expect(screen.queryByRole('button', { name: 'Снять сцену' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Действия шота 1.1' }));
@@ -817,7 +860,7 @@ describe('BoardPage: the next step', () => {
     expect(screen.queryByRole('button', { name: /Без ключевого кадра/ })).not.toBeInTheDocument();
     fireEvent.click(next);
     const panel = await screen.findByTestId('board-shot-panel');
-    expect(within(panel).getByText('Шот 1.1')).toBeInTheDocument();
+    expect(within(panel).getByText('Шот 1.1 · Рука')).toBeInTheDocument();
     expect(calls.some(({ route }) => route.endsWith('/generate'))).toBe(false);
   });
 
@@ -857,6 +900,66 @@ describe('BoardPage: the next step', () => {
     board();
     await screen.findAllByTestId('board-shot-card');
     expect(screen.queryByTestId('board-next')).not.toBeInTheDocument();
+  });
+
+  it('leads from a chosen take to the next shot without closing the panel (ru)', async () => {
+    window.history.pushState({}, '', `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}?shot=a`);
+    const summary = job({ status: 'SUCCEEDED', shotId: 'a' });
+    const chosen = result({ jobId: summary.id, isSelected: true });
+    world({
+      scenes: [sceneSummary({ shotCount: 2 })],
+      shots: [{ ...two[0]!, status: 'SELECTED', selectedTake: take(1) }, two[1]!],
+      extra: happywan([actor()], ({ route }) => {
+        if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page([summary]));
+        if (route === `GET /api/v1/ai/jobs/${summary.id}`) return json(jobDetail(summary, [chosen]));
+        return undefined;
+      }),
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    const panel = await screen.findByTestId('board-shot-panel');
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Дубли' }));
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Дальше: шот 1.2' }));
+    expect(await screen.findByRole('heading', { name: 'Шот 1.2 · Лицо' })).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('board-shot-panel')).getByRole('tab', { name: 'Съёмка' }),
+    ).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('plays the chosen takes one after another in a window over the page (ru)', async () => {
+    const asset = { ...result().asset!, kind: 'VIDEO' as const };
+    const shots = [1, 2].map((n) => ({
+      ...two[n - 1]!,
+      status: 'SELECTED' as const,
+      selectedTake: {
+        ...take(1),
+        result: { ...result({ isSelected: true }), asset: { ...asset, id: `take-${n}` } },
+      },
+    }));
+    world({
+      scenes: [sceneSummary({ shotCount: 2 })],
+      shots,
+      extra: happywan([actor()], ({ route }) =>
+        route.startsWith('POST /api/v1/media/assets/')
+          ? json({
+              url: `https://media.example.test/${route.split('/')[5]}`,
+              expiresAt: '2026-12-24T11:00:00.000Z',
+            })
+          : undefined,
+      ),
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByTestId('board-strip-play'));
+    const player = await screen.findByTestId('board-strip-player');
+    const video = async (id: string) =>
+      waitFor(() => {
+        const found = player.querySelector('video');
+        expect(found).toHaveAttribute('src', `https://media.example.test/${id}`);
+        return found!;
+      });
+    expect(player).toHaveTextContent('Играет шот 1.1');
+    fireEvent.ended(await video('take-1'));
+    fireEvent.ended(await video('take-2'));
+    await waitFor(() => expect(screen.queryByTestId('board-strip-player')).not.toBeInTheDocument());
   });
 
   it('does not offer a shot before the script is approved, nor to somebody who only reads (ru)', async () => {

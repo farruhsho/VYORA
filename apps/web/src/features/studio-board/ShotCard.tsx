@@ -198,7 +198,7 @@ export function ShotCard({
           <img src={thumb} alt="" className="size-full object-cover" />
         ) : (
           <span className="grid size-full place-items-center p-2 text-center text-caption text-fg-muted">
-            <span className="line-clamp-6 wrap-anywhere" dir="auto">
+            <span className="line-clamp-6 wrap-break-word hyphens-auto" dir="auto">
               {words || x('shot.noKey')}
             </span>
           </span>

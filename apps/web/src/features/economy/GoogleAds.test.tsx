@@ -282,6 +282,31 @@ describe('GoogleAdsCard', () => {
     await waitFor(() => expect(changes(calls)).toHaveLength(2));
   });
 
+  it('asks before it closes over typed numbers, and a look back at step 1 keeps them', async () => {
+    show(config([admob()]));
+    const pressEscape = () =>
+      fireEvent(
+        screen.getByTestId('app-google-ads-dialog'),
+        new Event('cancel', { cancelable: true, bubbles: false }),
+      );
+    let dialog = openNumbers();
+    // Nothing typed: nothing to ask about.
+    pressEscape();
+    expect(screen.queryByTestId('app-google-ads-dialog')).toBeNull();
+    dialog = openNumbers();
+    type(dialog, APP, '');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
+    expect(field(dialog, 'App ID')).toHaveValue(APP);
+    pressEscape();
+    const question = await screen.findByRole('dialog', { name: 'Close without saving?' });
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(field(dialog, 'App ID')).toHaveValue(APP);
+    pressEscape();
+    fireEvent.click(await screen.findByRole('button', { name: 'Close and do not save' }));
+    expect(screen.queryByTestId('app-google-ads-dialog')).toBeNull();
+  });
+
   it('names a wrong number at its field and goes there', async () => {
     const calls = show(config([admob()]));
     const dialog = openNumbers();

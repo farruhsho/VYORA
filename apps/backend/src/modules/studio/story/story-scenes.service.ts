@@ -128,7 +128,7 @@ export class StoryScenesService {
         for (const { assetId } of body.references)
           await this.assets.requireAccess(actor, assetId, ['studio.project.edit']);
       const before = await this.contentFacts(tx, scene);
-      const fields = { ...pick(scene), ...contentOf(body) };
+      const fields = { ...sceneFields(scene), ...contentOf(body) };
       const characterIds = body.characterIds ? [...new Set(body.characterIds)] : before.characterIds;
       const references = body.references ? dedupe(body.references) : before.references;
       const hash = sceneHash(fields, characterIds, references);
@@ -544,7 +544,7 @@ function contentOf(body: Partial<Record<ContentField, unknown>>): Partial<SceneF
   return fields as Partial<SceneFields>;
 }
 
-const pick = (scene: SceneRow): SceneFields =>
+export const sceneFields = (scene: SceneRow): SceneFields =>
   Object.fromEntries(CONTENT_FIELDS.map((key) => [key, scene[key]])) as SceneFields;
 
 const dedupe = <T extends { assetId: string; kind: string }>(items: readonly T[]): T[] => {
@@ -558,7 +558,7 @@ const dedupe = <T extends { assetId: string; kind: string }>(items: readonly T[]
 };
 
 /** Hash of what a scene asks for: its fields, its cast and its references. */
-function sceneHash(
+export function sceneHash(
   fields: Partial<SceneFields>,
   characterIds: readonly string[],
   references: readonly { assetId: string; kind: string }[],

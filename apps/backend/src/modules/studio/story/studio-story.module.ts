@@ -3,6 +3,7 @@ import { CatalogModule } from '../../catalog/catalog.module';
 import { MediaModule } from '../../media/media.module';
 import { StudioCoreModule } from '../../studio-core/studio-core.module';
 import { StoryAccess } from './story-access';
+import { StoryCarryOver } from './story-carry-over.service';
 import { StoryController } from './story.controller';
 import { StoryEpisodesService } from './story-episodes.service';
 import { StoryGatesService } from './story-gates.service';
@@ -21,6 +22,7 @@ import { StoryViews } from './story-views';
   controllers: [StoryController],
   providers: [
     StoryAccess,
+    StoryCarryOver,
     StoryEpisodesService,
     StoryGatesService,
     StoryProjectsService,

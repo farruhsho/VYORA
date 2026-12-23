@@ -5,7 +5,8 @@
  * - `picker`: inside the composer's side sheet, grouped, a usable model can be chosen;
  * - `studio-read`: `/studio/models`, read only;
  * - `admin`: `/admin/ai/models`, read only plus the provider strip with «Проверить подключение».
- * On `studio-read` a card has the name, the state and the price in sight, and its key, version and licence behind «Подробнее».
+ * Outside the picker a card has the name, the state and the price in sight, and its key, version and licence behind
+ * «Подробнее».
  * There are no enable toggles and no key fields here. A paid model is shown greyed out with its price and reason, except
  * HappyWan (D-045): its rows show the seller and the price of today and can be chosen, also while the key is missing.
  */
@@ -148,9 +149,9 @@ function ModelCard({
 }) {
   const { s, t, format } = useStudioI18n();
   const reasons = view.reasons.map((key) => s(key)).join(' · ');
+  const isPicker = mode === 'picker';
   // A model that waits for its key or a limit can be chosen: the composer says what is missing and links to it.
-  const choosable = mode === 'picker' && (view.available || view.cloud) && onSelect;
-  const isSimple = mode === 'studio-read';
+  const choosable = isPicker && (view.available || view.cloud) && onSelect;
   const key = (
     <span className="block font-mono text-caption break-all text-fg-subtle">
       {view.key}
@@ -187,19 +188,18 @@ function ModelCard({
           <span className="block type-title-sm wrap-anywhere" dir="auto">
             {view.name}
           </span>
-          {!isSimple && !(view.cloud && mode === 'picker') && key}
+          {isPicker && !view.cloud && key}
         </span>
         {selected && <Check size={18} aria-label={s('model.selected')} className="shrink-0 text-accent" />}
       </span>
-      <ModelBadges view={view} compact={isSimple} />
+      <ModelBadges view={view} compact={!isPicker} />
       {view.cloud && <SellerPrices view={view} />}
-      {mode === 'admin' && facts}
       {reasons && (
         <span className="text-caption text-fg-muted" data-testid="studio-model-reason">
           {reasons}
         </span>
       )}
-      {isSimple && (
+      {!isPicker && (
         <details className="group/more" data-testid="studio-model-more">
           <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 text-label-md text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden">
             {t('nav.more')}
@@ -223,7 +223,7 @@ function ModelCard({
     selected ? 'border-accent bg-surface-2' : 'border-line bg-surface-1',
     !view.available && !view.cloud && 'opacity-70',
   );
-  if (mode === 'picker') {
+  if (isPicker) {
     return (
       <button
         type="button"

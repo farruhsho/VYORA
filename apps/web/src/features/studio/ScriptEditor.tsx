@@ -4,17 +4,12 @@
  * «Сценарий» of an episode (spec 2, 8): a plain textarea saved as the draft (saveScriptDraft), frozen as the next version
  * (createScriptVersion) and approved by a person at gate G1 (decideGate). One of the three buttons is there at a time, the
  * next one. The textarea maps to the screenplay: a heading line starts a scene, «ИМЯ: текст» is dialogue, «ШОТ 07 · 5 с · …»
- * is a shot with its prompt, everything else is action. A file (.docx, .txt, .md) can take the place of the text.
+ * is a shot with its prompt, everything else is action. The field shows only what the author wrote: the shots and prompts by
+ * rule are made anew from it on saving. A file (.docx, .txt, .md) can take the place of the text.
  */
 import type { Script, StudioEpisode } from '@platform/contracts';
 import { ApiError, newIdempotencyKey } from '@platform/contracts/dist/client';
-import {
-  MAX_BLOCK_CHARS,
-  screenplayFromText,
-  scriptRemarks,
-  shotsTooLong,
-  textFromScreenplay,
-} from '@platform/contracts/dist/script-text';
+import { scriptRemarks, textFromScreenplay, withoutShotsByRule } from '@platform/contracts/dist/script-text';
 import { useQueryClient } from '@tanstack/react-query';
 import { Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -39,11 +34,15 @@ import { describeError } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
 import { MAX_TEXT_CHARS, readScriptFile, ScriptFileError } from './docx';
 import { checkWords, type ScriptCheck } from './scriptChecks';
-import { fileProblemKey, importScript, SCRIPT_FILES } from './scriptImport';
+import { contentOfText, fileProblemKey, importScript, SCRIPT_FILES } from './scriptImport';
+
+/** The words of the author, as he edits them. */
+const wordsOf = (content: Parameters<typeof withoutShotsByRule>[0], localeCode: string): string =>
+  textFromScreenplay(withoutShotsByRule(content), localeCode);
 
 function initialText(script: Script, localeCode: string): string {
   const content = script.draft?.content ?? script.current?.content ?? null;
-  return content && content.scenes.length > 0 ? textFromScreenplay(content, localeCode) : '';
+  return content && content.scenes.length > 0 ? wordsOf(content, localeCode) : '';
 }
 
 function Editor({
@@ -62,6 +61,7 @@ function Editor({
   const client = useQueryClient();
   const [text, setText] = useState(() => initialText(script, locale.code));
   const [saved, setSaved] = useState(() => initialText(script, locale.code));
+  const [stored, setStored] = useState(script.draft?.content ?? script.current?.content ?? { scenes: [] });
   const [revision, setRevision] = useState(script.draft?.revision ?? 0);
   const [hasDraft, setHasDraft] = useState(script.draft !== null);
   const [checks, setChecks] = useState<ScriptCheck[]>(script.current?.checks ?? []);
@@ -78,13 +78,12 @@ function Editor({
   const mayEdit = can('studio.project.edit');
   const mayDecide = can('studio.gate.decide');
   const canApprove = current !== null && current.status === 'IN_REVIEW';
+  /** Of the words in the field: a draft goes on behind the version that was approved or waits for it. */
+  const status = hasDraft ? 'DRAFT' : current?.status;
   /** The one next button: the words first, then «на проверку», then the approval. */
   const isWriting = dirty || (!hasDraft && current === null);
   // What stands in the script now, not what is being typed.
-  const remarks = useMemo(
-    () => scriptRemarks(screenplayFromText(saved, (n) => x('script.scene', { n }))),
-    [saved, x],
-  );
+  const remarks = useMemo(() => scriptRemarks(stored), [stored]);
 
   const refresh = () => void client.invalidateQueries({ queryKey: boardKeys.all });
 
@@ -110,7 +109,7 @@ function Editor({
         });
         return;
       }
-      const next = { name: file.name, text: textFromScreenplay(script.content, locale.code) };
+      const next = { name: file.name, text: wordsOf(script.content, locale.code) };
       if (text.trim() === '') setText(next.text);
       else setLoaded(next);
     } catch (caught) {
@@ -122,10 +121,9 @@ function Editor({
     setBusy('save');
     setError(null);
     try {
-      const content = screenplayFromText(text, (n) => x('script.scene', { n }));
-      const [long] = shotsTooLong(content);
-      if (long !== undefined) {
-        setError({ body: x('script.shotTooLong', { n: long, max: MAX_BLOCK_CHARS }) });
+      const { content, problem } = contentOfText(text, (n) => x('script.scene', { n }));
+      if (problem) {
+        setError({ body: x(problem.key, problem.values) });
         return;
       }
       const draft = await api.studio.saveScriptDraft({
@@ -134,6 +132,7 @@ function Editor({
       });
       setRevision(draft.revision);
       setSaved(text);
+      setStored(content);
       setHasDraft(true);
       setChecks(draft.checks);
       setRuntime(draft.runtimeEstimateSec);
@@ -194,14 +193,10 @@ function Editor({
   return (
     <div className="grid gap-4" data-testid="script-editor">
       <div className="flex flex-wrap items-center gap-x-2 text-caption text-fg-muted">
-        {current ? (
+        {status ? (
           <Badge
-            variant={
-              current.status === 'APPROVED' ? 'success' : current.status === 'IN_REVIEW' ? 'info' : 'neutral'
-            }
-            label={x('script.version', {
-              status: x(`project.scriptStatus.${current.status}`),
-            })}
+            variant={status === 'APPROVED' ? 'success' : status === 'IN_REVIEW' ? 'info' : 'neutral'}
+            label={x('script.version', { status: x(`project.scriptStatus.${status}`) })}
           />
         ) : (
           <span>{x('script.noVersion')}</span>

@@ -124,6 +124,16 @@ function cloudView(view: ModelView, option: AiModelOption | null, reasons: reado
   };
 }
 
+/**
+ * `Wan 2.2-i2v-flash` for `wan` in version `2.2-i2v-flash-2026-12-17`: the family alone is the same word on several
+ * cards. A family that somebody wrote out as a name stays as it is.
+ */
+export function modelName(family: string, version: string): string {
+  if (!/^[a-z][\w.-]*$/.test(family)) return family;
+  const own = version.replace(/(-listed)?-\d{4}-\d{2}-\d{2}$/, '');
+  return `${family[0]!.toUpperCase()}${family.slice(1)} ${own}`.trim();
+}
+
 /** Turns a model option (`ai.listModelOptions`) and, when the caller may read it, the registry row into one view. */
 export function modelView(option: AiModelOption | null, model: AiModel | null = null): ModelView {
   const capabilities = option?.capabilities ?? model?.capabilities ?? {};
@@ -172,11 +182,13 @@ export function modelView(option: AiModelOption | null, model: AiModel | null = 
   else if (paid) status = { key: 'model.status.paidAwaiting', variant: 'warning' };
   else status = { key: 'model.status.noAdapter', variant: 'neutral' };
 
+  const family = option?.modelFamily ?? model?.modelFamily ?? '';
+  const version = option?.version ?? model?.version ?? '';
   const view: ModelView = {
     modelId: option?.modelId ?? model?.id ?? '',
     key: option?.key ?? model?.key ?? '',
-    version: option?.version ?? model?.version ?? '',
-    name: option?.modelFamily ?? model?.modelFamily ?? option?.key ?? model?.key ?? '',
+    version,
+    name: modelName(family, version),
     providerName,
     group,
     available,
@@ -200,7 +212,7 @@ export function modelView(option: AiModelOption | null, model: AiModel | null = 
     taskTypes: model?.taskTypes ?? [],
   };
   // A row that is switched off or retired stays what it is: it cannot be chosen.
-  const cloud = view.name === HAPPYWAN.family && !retired && !disabled;
+  const cloud = family === HAPPYWAN.family && !retired && !disabled;
   return cloud ? cloudView(view, option, reasons) : view;
 }
 

@@ -33,7 +33,7 @@ import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
-import { currentCast, splitActorLines } from '@/features/studio-actors/prompt';
+import { actorsNamedIn, currentCast, splitActorLines } from '@/features/studio-actors/prompt';
 import { useActors } from '@/features/studio-actors/useActors';
 import { useSession } from '@/lib/session/provider';
 import { ActorsRow } from './ActorsRow';
@@ -51,6 +51,7 @@ import {
   hasCyrillic,
   listPriceOf,
   usesFrames,
+  withSource,
   type CloudBlocker,
 } from './cloud';
 import { CloudChips, CyrillicNote, type ComposerChange } from './CloudSections';
@@ -179,6 +180,9 @@ function initialValues(context: ComposerContext): ComposerValues {
   };
 }
 
+/** Nothing was made for it yet, so nobody has decided who plays. */
+const isNewShot = (shot: Shot | null): boolean => shot?.status === 'DRAFT' || shot?.status === 'READY';
+
 /** What of the shot the form shows, as the server has it. */
 const baseOf = (context: ComposerContext): string =>
   context.kind === 'sandbox'
@@ -256,6 +260,8 @@ export function Composer({
     return found?.base === base ? found : null;
   });
   const [form, setForm] = useState<ComposerValues>(() => kept?.values ?? initialValues(context));
+  /** A form that nobody touched is never saved: opening a shot must not change it. A kept draft was touched. */
+  const [opened, setOpened] = useState(kept ? null : form);
   const [appliedNonce, setAppliedNonce] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // The answer of the last start call, tagged with the values and the GPU state it was given for. It counts only
@@ -305,6 +311,19 @@ export function Composer({
   const cloud = form.mode === 'VIDEO' && Boolean(model?.cloud);
   /** The actors of the series: a take gets the photos that they have now. */
   const { data: actorsNow } = useActors(cloud ? context.projectId : '');
+  // The script names who plays, so a shot without any take yet opens with them. After that the choice is the person's.
+  const [isCastFound, setCastFound] = useState(() => kept !== null || !isNewShot(shot));
+  if (!isCastFound && cloud && actorsNow) {
+    setCastFound(true);
+    const named = actorsNamedIn(`${shot!.description ?? ''}\n${shot!.prompt ?? ''}`, actorsNow).filter(
+      ({ mainReferences }) => mainReferences.length > 0,
+    );
+    if (named.length > 0 && form.actors.length === 0 && form.pictures.length === 0 && !usesFrames(form)) {
+      const next = { ...form, ...withSource(form, 'pictures'), actors: named };
+      setForm(next);
+      if (form === opened) setOpened(next);
+    }
+  }
   /** Chosen for this take and deleted from the series since: a take without the hero must not be bought by surprise. */
   const goneActors = actorsNow
     ? form.actors.filter((one) => currentCast([one], actorsNow).length === 0).map(({ name }) => name)
@@ -510,16 +529,14 @@ export function Composer({
   // ---- autosave of the shot (spec 3.1(9)) ------------------------------------------------------------
 
   const latest = useRef({ form, values });
-  // A form that nobody touched is never saved: opening a shot must not change it. A kept draft was touched.
-  const opened = useRef(kept ? null : form);
   const lastSaved = useRef<string | null>(null);
   const cameraSaved = useRef<string | null>(shot?.cameraMovement ?? null);
   useEffect(() => {
     latest.current = { form, values };
   }, [form, values]);
   useEffect(() => {
-    if (form !== opened.current) draft?.write({ values, chosen, base });
-  }, [draft, form, values, chosen, base]);
+    if (form !== opened) draft?.write({ values, chosen, base });
+  }, [draft, form, opened, values, chosen, base]);
   const occupied = submitting || uploads.busy;
   useEffect(() => {
     if (!occupied || !onBusy) return;
@@ -578,7 +595,7 @@ export function Composer({
   };
   // Which settings belong to the shot is known only when the list of models is there.
   const autosave = async () => {
-    if (!modelsLoading && latest.current.form !== opened.current) {
+    if (!modelsLoading && latest.current.form !== opened) {
       await saveShot(latest.current.values, savedAsCloud);
     }
   };
@@ -660,6 +677,10 @@ export function Composer({
           cost.ask({
             estimate: forEstimate,
             ...(cloud ? { modelName: model.name, sound: snapshot.sound } : {}),
+            // A clip on its own can do without people. In a series the person has to know that nobody plays.
+            ...(cloud && (shot || snapshot.actors.length > 0)
+              ? { actors: snapshot.actors.map(({ name }) => name) }
+              : {}),
           }),
       });
       if (result.kind === 'blocked') {
@@ -832,7 +853,10 @@ export function Composer({
               onPreset={togglePreset}
               left={
                 cloud && blockers.length === 0 && dayLeft !== null && monthLeft !== null
-                  ? { day: format.usd(dayLeft), month: format.usd(monthLeft) }
+                  ? {
+                      day: format.usdCents(dayLeft, Math.floor),
+                      month: format.usdCents(monthLeft, Math.floor),
+                    }
                   : null
               }
             />

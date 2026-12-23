@@ -3,13 +3,15 @@
 /**
  * The storyboard strip under the board (spec 4): every shot in order, as its chosen take, its key frame or a gap, red while
  * its takes wait for a choice, with the chosen length against the plan. «Смотреть подряд» plays the chosen takes one after
- * another in the browser, each trimmed to its usable window with `currentTime`. It is a playlist, not a render.
+ * another in the browser, large and over the page, each trimmed to its usable window with `currentTime`. It is a playlist,
+ * not a render.
  */
 import type { SceneSummary, Shot } from '@platform/contracts';
-import { Play, Square } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { clsx } from 'clsx';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { Dialog } from '@/components/ui/Dialog';
 import { clock } from '@/features/video-studio/logic';
 import { useAccessUrl } from '@/features/video-studio/TakeCard';
 import { SCENE_TARGET_MS, needsChoice, usableWindow } from './logic';
@@ -35,42 +37,40 @@ export function stripItems(shots: readonly Shot[]): StripItem[] {
     });
 }
 
-function Player({ items, onDone }: { items: readonly StripItem[]; onDone: () => void }) {
+function Player({ items, onClose }: { items: readonly StripItem[]; onClose: () => void }) {
   const { x } = useScreensI18n();
   const [index, setIndex] = useState(0);
-  const video = useRef<HTMLVideoElement>(null);
   const item = items[index] ?? null;
   const url = useAccessUrl(item?.assetId, Boolean(item));
   if (!item) return null;
   const range = usableWindow(item.takeDurationMs, item.shot.durationMs);
   const next = () => {
-    if (index + 1 >= items.length) onDone();
+    if (index + 1 >= items.length) onClose();
     else setIndex(index + 1);
   };
+  const number = `${item.shot.sceneNumber}.${item.shot.shotNumber}`;
   return (
-    <div className="grid justify-items-center gap-1" data-testid="board-strip-player">
-      {url.data && (
-        <video
-          key={item.shot.id}
-          ref={video}
-          src={url.data.url}
-          className="aspect-[9/16] h-48 rounded-frame bg-black object-cover"
-          autoPlay
-          muted
-          playsInline
-          onLoadedMetadata={(event) => {
-            event.currentTarget.currentTime = range.start;
-          }}
-          onTimeUpdate={(event) => {
-            if (event.currentTarget.currentTime >= range.end) next();
-          }}
-          onEnded={next}
-        />
-      )}
-      <span className="text-caption text-fg-muted" aria-live="polite">
-        {x('strip.playing', { n: `${item.shot.sceneNumber}.${item.shot.shotNumber}` })}
-      </span>
-    </div>
+    <Dialog open onClose={onClose} title={x('strip.playing', { n: number })} testId="board-strip-player">
+      <div className="mx-auto aspect-[9/16] h-[calc(100dvh-12rem)] max-w-full">
+        {url.data && (
+          <video
+            key={item.shot.id}
+            src={url.data.url}
+            className="size-full rounded-frame bg-black object-contain"
+            autoPlay
+            controls
+            playsInline
+            onLoadedMetadata={(event) => {
+              event.currentTarget.currentTime = range.start;
+            }}
+            onTimeUpdate={(event) => {
+              if (event.currentTarget.currentTime >= range.end) next();
+            }}
+            onEnded={next}
+          />
+        )}
+      </div>
+    </Dialog>
   );
 }
 
@@ -115,17 +115,17 @@ export function StoryboardStrip({
         <span className="ms-auto">
           <Button
             size="sm"
-            variant={playing || !primary ? 'secondary' : 'primary'}
-            iconStart={playing ? Square : Play}
-            label={playing ? x('strip.stop') : x('strip.play')}
-            disabled={!playing && playable.length === 0}
-            onClick={() => setPlaying((now) => !now)}
+            variant={primary ? 'primary' : 'secondary'}
+            iconStart={Play}
+            label={x('strip.play')}
+            disabled={playable.length === 0}
+            onClick={() => setPlaying(true)}
             testId="board-strip-play"
           />
         </span>
       </div>
       {playable.length === 0 && <p className="text-caption text-fg-muted">{x('strip.empty')}</p>}
-      {playing && <Player items={playable} onDone={() => setPlaying(false)} />}
+      {playing && <Player items={playable} onClose={() => setPlaying(false)} />}
       <ol className="no-scrollbar flex gap-1 overflow-x-auto pb-1">
         {items.map((item) => {
           const number = `${item.shot.sceneNumber}.${item.shot.shotNumber}`;

@@ -1,6 +1,8 @@
 /** Unit tests of the script text. Node's own test runner on the built file, like `video-studio.spec.ts`. */
 import {
   boardOfScript,
+  boardSceneOf,
+  boardShotOf,
   isPromptByRule,
   MAX_BLOCK_CHARS,
   scenesOfScript,
@@ -10,6 +12,7 @@ import {
   shotOfText,
   shotsTooLong,
   textFromScreenplay,
+  withoutShotsByRule,
   withShotsByRule,
 } from './script-text';
 import { ScreenplaySchema } from './studio';
@@ -518,6 +521,45 @@ describe('shots by rule', () => {
       const stored = withShotsByRule(screenplayFromText(text, untitled));
       assert.deepEqual(screenplayFromText(textFromScreenplay(stored, 'ru'), untitled), stored, text);
     }
+  });
+
+  it('gives back the words of the author, so that a corrected line makes a new shot', () => {
+    const stored = withShotsByRule(screenplayFromText(FILM, untitled));
+    const own = textFromScreenplay(withoutShotsByRule(stored), 'ru');
+    assert.equal(own, textFromScreenplay(screenplayFromText(FILM, untitled), 'ru'));
+    const corrected = own.replace('Ты "опоздал".', 'Ты где был?');
+    const [kitchen] = scenesOfScript(withShotsByRule(screenplayFromText(corrected, untitled)));
+    assert.equal(kitchen!.shots[0]!.prompt.includes('"Ты где был?"'), true);
+    assert.equal(kitchen!.shots[1]!.prompt, scenesOfScript(stored)[0]!.shots[1]!.prompt);
+  });
+
+  it('leaves out only a prompt by rule when the shots are written, and nothing that a person changed', () => {
+    const back = (text: string) =>
+      textFromScreenplay(withoutShotsByRule(withShotsByRule(screenplayFromText(text, untitled))), 'ru');
+    // The first shot of the pool has a prompt of its own, the second got one.
+    assert.equal(back(POOL), textFromScreenplay(screenplayFromText(POOL, untitled), 'ru'));
+    assert.equal(back(POOL).match(/ПРОМПТ:/g)!.length, 1);
+    const stored = textFromScreenplay(withShotsByRule(screenplayFromText(FILM, untitled)), 'ru');
+    const changed = stored.replace('Action: Марат ставит сумку.', 'Action: Марат бросает сумку.');
+    // The prompt of a person stays with its shot, and nothing is different after the next saving.
+    assert.equal(back(changed).includes('Action: Марат бросает сумку.'), true);
+    const saved = withShotsByRule(screenplayFromText(back(changed), untitled));
+    assert.equal(textFromScreenplay(saved, 'ru'), changed);
+  });
+
+  it('says what the board stores of a scene and a shot', () => {
+    const [scene] = boardOfScript(screenplayFromText(FILM, untitled)).scenes;
+    assert.deepEqual(boardSceneOf(scene!), {
+      sceneNumber: 1,
+      heading: 'КУХНЯ — НОЧЬ',
+      visualStyle: 'Лена сидит за столом.\nКАМЕРА: крупный план, стоит.\nМарат ставит сумку.\nЗТМ',
+      durationTargetMs: 10_000,
+    });
+    assert.deepEqual(boardShotOf(scene!.shots[1]!), {
+      durationMs: 5000,
+      description: '02 · Марат ставит сумку\nМарат ставит сумку.',
+      framing: null,
+    });
   });
 
   it('fills only the missing prompts of a script with shots of its own', () => {

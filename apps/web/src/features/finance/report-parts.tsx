@@ -54,10 +54,13 @@ export function ReportFilters({
   filters,
   countries = true,
   step = false,
+  days = 7,
 }: {
   filters: ReturnType<typeof useReportFilters>;
   countries?: boolean;
   step?: boolean;
+  /** The days the server counts when no date is chosen (the default of this report's route). */
+  days?: number;
 }) {
   const f = useFinanceText();
   const { format, locale } = useI18n();
@@ -74,7 +77,7 @@ export function ReportFilters({
         ? f('filterFrom', { day: day(from) })
         : to
           ? f('filterTo', { day: day(to) })
-          : f('filterLastDays'),
+          : f('filterLastDays', { n: days }),
     ...(countries ? [query.countryCode ? countryName(query.countryCode[0]!) : f('filterAllCountries')] : []),
     ...(step && (values.step === 'WEEK' || values.step === 'MONTH') ? [f(`filterStep_${values.step}`)] : []),
     ...(query.includeTest ? [f('filterTest')] : []),

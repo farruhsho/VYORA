@@ -7,7 +7,7 @@
 import type { Shot } from '@platform/contracts';
 import { REJECT_TAGS, rejectTagToInstruction, type RejectTag } from '@platform/contracts/dist/video-studio';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Columns2, Star } from 'lucide-react';
+import { ArrowRight, Columns2, Star } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -21,6 +21,7 @@ import { withoutActorLines } from '@/features/studio-actors/prompt';
 import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
 import { cloudLabelOf, isCloudJob, moneyOf, moneyValues, sellerOf } from './cloud';
+import { DownloadButton } from './DownloadButton';
 import { clock, valuesFromJobInput, type ComposerValues } from './logic';
 import { useStudioI18n } from './messages';
 import { readReject, useRejectVersion, writeReject } from './rejects';
@@ -38,7 +39,11 @@ export interface StageProps {
   currentModelKey?: string | null;
   /** «Повторить настройки», «Новый сид», «Тот же сид, новый промпт», «Переснять с учётом брака», «Сделать первым кадром». */
   onReuse?: (values: Partial<ComposerValues>) => void;
+  /** Where the work goes on once the take of this shot is chosen. */
+  next?: StageNext | null;
 }
+
+export type StageNext = { label: string } & ({ href: string } | { onClick: () => void });
 
 function RejectDialog({ resultId, onClose }: { resultId: string; onClose: () => void }) {
   const { s, sKey } = useStudioI18n();
@@ -92,7 +97,7 @@ function RejectDialog({ resultId, onClose }: { resultId: string; onClose: () => 
   );
 }
 
-export function Stage({ context, take, takes = [], currentModelKey, onReuse }: StageProps) {
+export function Stage({ context, take, takes = [], currentModelKey, onReuse, next }: StageProps) {
   const { s, t, format } = useStudioI18n();
   const toast = useToast();
   const client = useQueryClient();
@@ -135,9 +140,14 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
   );
   const other = otherTakes.find((entry) => entry.result!.id === otherId) ?? otherTakes[0] ?? null;
 
+  /** The form can be out of sight, so the answer to the press is said. */
+  const fillForm = (values: Partial<ComposerValues>) => {
+    onReuse?.(values);
+    toast.show({ variant: 'success', message: s('actions.reused') });
+  };
   const reuse = (change: Partial<ComposerValues>) => {
     const base = valuesFromJobInput(input, take.job.taskType, take.job.selectedModelId);
-    onReuse?.({ ...base, ...change });
+    fillForm({ ...base, ...change });
   };
 
   const select = async () => {
@@ -223,6 +233,10 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
             onClick={() => (shot.selectedTake === null ? void select() : setConfirmSelect(true))}
           />
         )}
+        {shot && result.isSelected && next && (
+          <Button variant="primary" size="sm" iconEnd={ArrowRight} {...next} testId="studio-next" />
+        )}
+        {asset && <DownloadButton assetId={asset.id} />}
         {isVideo && (
           <Button
             size="sm"
@@ -313,7 +327,7 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
               onClick={() => {
                 const base = valuesFromJobInput(input, take.job.taskType, take.job.selectedModelId);
                 const { prompt: _ignored, ...rest } = base;
-                onReuse?.({ ...rest, seed: result.seed ?? '' });
+                fillForm({ ...rest, seed: result.seed ?? '' });
               }}
               disabled={!onReuse || !job.data}
             />

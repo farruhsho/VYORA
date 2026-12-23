@@ -14,9 +14,9 @@ import { Tabs } from '@/components/ui/Tabs';
 import { Composer, type ComposerApply } from '@/features/video-studio/Composer';
 import type { DraftStore } from '@/features/video-studio/draft';
 import type { ComposerValues } from '@/features/video-studio/logic';
-import { Stage } from '@/features/video-studio/Stage';
+import { Stage, type StageNext } from '@/features/video-studio/Stage';
 import { TakesGrid, useLimitsAfterTakes } from '@/features/video-studio/TakesGrid';
-import { isOfOldScript } from './logic';
+import { isOfOldScript, shotTitle } from './logic';
 import { useScreensI18n } from './messages';
 import { ShotDetails } from './ShotDetails';
 import { ShotWorkspace, useTakes } from './ShotWorkspace';
@@ -36,9 +36,19 @@ export interface ShotPanelProps {
   draft: DraftStore;
   /** The tab that the side sheet opens on. */
   start?: ShotPanelTab;
+  /** The shot to go on with once a take of this one is chosen. */
+  next?: StageNext | null;
 }
 
-function TakesTab({ shot, onReuse }: { shot: Shot; onReuse: (values: Partial<ComposerValues>) => void }) {
+function TakesTab({
+  shot,
+  next,
+  onReuse,
+}: {
+  shot: Shot;
+  next: StageNext | null;
+  onReuse: (values: Partial<ComposerValues>) => void;
+}) {
   const label = `${shot.sceneNumber}.${shot.shotNumber}`;
   const takes = useTakes({ kind: 'shot', shotId: shot.id, label });
   const [chosen, setChosen] = useState<string | null>(null);
@@ -46,7 +56,9 @@ function TakesTab({ shot, onReuse }: { shot: Shot; onReuse: (values: Partial<Com
   const take = finished.find((entry) => entry.job.id === chosen) ?? finished[0] ?? null;
   return (
     <div className="grid gap-4">
-      {take && <Stage context={{ kind: 'shot', shot }} take={take} takes={finished} onReuse={onReuse} />}
+      {take && (
+        <Stage context={{ kind: 'shot', shot }} take={take} takes={finished} next={next} onReuse={onReuse} />
+      )}
       <TakesGrid
         source={{ kind: 'shot', shotId: shot.id, label }}
         activeResultId={take?.result?.id ?? null}
@@ -68,6 +80,7 @@ export function ShotPanel({
   onClose,
   draft,
   start = 'shoot',
+  next = null,
 }: ShotPanelProps) {
   const { x } = useScreensI18n();
   const [tab, setTab] = useState<ShotPanelTab>(start);
@@ -75,7 +88,7 @@ export function ShotPanel({
   const [apply, setApply] = useState<ComposerApply | undefined>(undefined);
   /** A take is being started or a picture is on its way: only the composer that began it can finish it. */
   const [busy, setBusy] = useState(false);
-  const number = `${shot.sceneNumber}.${shot.shotNumber}`;
+  const title = shotTitle(x('panel.title', { n: `${shot.sceneNumber}.${shot.shotNumber}` }), shot);
   const cast = scene?.characters ?? [];
   const context = { kind: 'shot' as const, projectId, episodeId, shot, cast };
   // The form stays below it: its text can still be copied into the new scene.
@@ -87,11 +100,13 @@ export function ShotPanel({
     return (
       <section
         className="flex min-h-0 flex-1 flex-col gap-3 [--studio-around:29rem] xl:[--studio-around:26rem]"
-        aria-label={x('panel.title', { n: number })}
+        aria-label={title}
         data-testid="board-shot-expanded"
       >
         <header className="flex flex-wrap items-center gap-2">
-          <h2 className="type-title-lg">{x('panel.title', { n: number })}</h2>
+          <h2 className="min-w-0 truncate type-title-lg" dir="auto">
+            {title}
+          </h2>
           <span className="ms-auto flex gap-2">
             <Button
               size="sm"
@@ -105,19 +120,13 @@ export function ShotPanel({
           </span>
         </header>
         {oldScript}
-        <ShotWorkspace context={context} draft={draft} onBusy={setBusy} />
+        <ShotWorkspace context={context} draft={draft} next={next} onBusy={setBusy} />
       </section>
     );
   }
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={x('panel.title', { n: number })}
-      variant="side"
-      testId="board-shot-panel"
-    >
+    <Sheet open onClose={onClose} title={title} variant="side" testId="board-shot-panel">
       <div className="grid gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <Tabs
@@ -158,6 +167,7 @@ export function ShotPanel({
         {tab === 'takes' && (
           <TakesTab
             shot={shot}
+            next={next}
             onReuse={(values) => {
               setApply((now) => ({ nonce: (now?.nonce ?? 0) + 1, values }));
               setTab('shoot');

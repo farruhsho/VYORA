@@ -37,9 +37,9 @@ export function SpendLimitsLine() {
     >
       <p className="min-w-0 flex-[1_1_16rem] text-body-sm">
         {e('limitsLine', {
-          day: format.usd(daily.limitMicrosUsd),
-          month: format.usd(monthly.limitMicrosUsd),
-          spent: format.usd(daily.spentMicrosUsd),
+          day: format.usdCents(daily.limitMicrosUsd),
+          month: format.usdCents(monthly.limitMicrosUsd),
+          spent: format.usdCents(daily.spentMicrosUsd),
         })}
       </p>
       <div className="flex flex-wrap gap-2">

@@ -220,14 +220,20 @@ describe('Composer with HappyWan', () => {
 
     const dialog = await screen.findByTestId('studio-cost-dialog');
     expect(dialog).toHaveTextContent('Создать за 0,125 $?');
-    const rows = within(dialog).getByTestId('studio-cost-rows');
-    expect(rows).toHaveTextContent('Продавецfal.ai');
-    expect(rows).toHaveTextContent('5 секунд, 480p, со звуком');
-    expect(rows).toHaveTextContent('Всего0,125 $');
-    expect(dialog).toHaveTextContent('Цена без налогов');
-    expect(dialog).toHaveTextContent('Если fal.ai не примет текст или фото, деньги могут всё равно списать');
+    // In sight: the price, that it cannot be taken back, and what is left. The rest opens with a press.
+    expect(within(dialog).getByText('После начала съёмки отменить нельзя.')).toBeVisible();
+    expect(within(dialog).getByText(/^Останется в лимите:/)).toBeVisible();
+    const details = within(dialog).getByTestId('studio-cost-details');
+    expect(within(details).getByText('fal.ai')).not.toBeVisible();
+    fireEvent.click(within(details).getByText('Подробнее'));
+    expect(details).toHaveTextContent('Продавецfal.ai');
+    expect(details).toHaveTextContent('5 секунд, 480p, со звуком');
+    expect(details).toHaveTextContent('Цена без налогов');
+    expect(details).toHaveTextContent('Если fal.ai не примет текст или фото, деньги могут всё равно списать');
+    expect(details).toHaveTextContent('в лимите отложено 0,15 $');
     expect(dialog).not.toHaveTextContent('422');
-    expect(dialog).toHaveTextContent('в лимите отложено 0,15 $');
+    // A clip on its own needs nobody.
+    expect(dialog).not.toHaveTextContent('Актёры');
     // Nothing is bought before the answer.
     expect(calls.filter(({ route }) => route === 'POST /api/v1/ai/jobs')).toHaveLength(1);
     fireEvent.click(await within(dialog).findByRole('button', { name: /^Создать за 0,125/ }));
@@ -284,7 +290,7 @@ describe('Composer with HappyWan', () => {
     fireEvent.click(generate());
     const dialog = await screen.findByTestId('studio-cost-dialog');
     expect(dialog).toHaveTextContent('12% VAT$0.06');
-    expect(dialog).toHaveTextContent('Total$0.56');
+    expect(dialog).toHaveTextContent('0.56');
     expect(dialog).toHaveTextContent('Alibaba does not charge for a failed video.');
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByTestId('studio-cost-dialog')).toBeNull());
@@ -357,6 +363,20 @@ describe('Composer with HappyWan', () => {
       'Цена изменилась, или подтверждение устарело. Ничего не отправлено',
     );
     expect(generate()).toBeEnabled();
+  });
+
+  it('says that a pasted negative prompt is read as a wish (ru)', async () => {
+    api();
+    renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
+    await waitFor(() => expect(generate()).toBeInTheDocument());
+    write('She turns.\n\nNegative prompt: cartoon, plastic skin');
+    await choose();
+    expect(screen.getByTestId('studio-lint')).toHaveTextContent(
+      'Уберите «Negative prompt»: модель прочтёт эти слова как пожелание',
+    );
+    await waitFor(() => expect(generate()).toBeEnabled());
+    write('She turns.');
+    expect(screen.queryByTestId('studio-lint')).toBeNull();
   });
 
   it('says that Russian works and English is more exact, without a warning (ru)', async () => {

@@ -65,8 +65,8 @@ describe('SpendLimits', () => {
     renderAs(owner(), <SpendLimits />, 'ru');
     const day = await screen.findByTestId('app-limit-PLATFORM_DAILY');
     expect(within(day).getByTestId('app-limit-spent')).toHaveTextContent('Потрачено1,25 $');
-    expect(within(day).getByTestId('app-limit-reserved')).toHaveTextContent('Отложено0,125 $');
-    expect(within(day).getByTestId('app-limit-left')).toHaveTextContent('Осталось3,625 $');
+    expect(within(day).getByTestId('app-limit-reserved')).toHaveTextContent('Отложено0,13 $');
+    expect(within(day).getByTestId('app-limit-left')).toHaveTextContent('Осталось3,62 $');
     // A limit that was lowered below what is spent leaves nothing, not a negative amount.
     const month = screen.getByTestId('app-limit-PLATFORM_MONTHLY');
     expect(within(month).getByTestId('app-limit-left')).toHaveTextContent('Осталось0,00 $');

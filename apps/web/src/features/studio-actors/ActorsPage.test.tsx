@@ -1,7 +1,7 @@
 import type { CharacterReference } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { project } from '@/features/studio-board/testing';
+import { EPISODE_ID, episode, project } from '@/features/studio-board/testing';
 import {
   KLEIN_ID,
   PICTURE_ID,
@@ -28,6 +28,7 @@ const LOOK = '28 лет, тонкое лицо, длинные тёмные во
 interface Server {
   actors: Actor[];
   references: CharacterReference[];
+  episodes?: ReturnType<typeof episode>[];
   /** Answers before the ordinary ones: refusals of one test. */
   special?: (call: Call) => Response | undefined;
 }
@@ -38,6 +39,8 @@ function api(server: Server) {
     if (special) return special;
     const { route } = call;
     if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
+    if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`))
+      return json(page(server.episodes ?? []));
     if (route.startsWith(`GET ${LIST}`)) return json(page(server.actors));
     if (route === `POST ${LIST}`) {
       server.actors = [...server.actors, actor({ ...(call.body as object), mainReferences: [] })];
@@ -106,6 +109,27 @@ describe('ActorsPage', () => {
     ]);
     await waitFor(() => expect(screen.queryByTestId('actor-dialog')).toBeNull());
     expect(await screen.findByTestId('actors-list')).toHaveTextContent('Лена');
+  });
+
+  it('leads on to the script and to the shooting once somebody plays (ru)', async () => {
+    const PAGE = `/studio/p/${PROJECT_ID}`;
+    const open = (episodes: ReturnType<typeof episode>[]) => {
+      api({ actors: [actor()], references: [], episodes });
+      return show();
+    };
+    const first = open([]);
+    expect(await screen.findByRole('link', { name: 'К сценарию' })).toHaveAttribute(
+      'href',
+      `${PAGE}?script=1`,
+    );
+    // One main button: another actor is the second thought.
+    expect(screen.getByTestId('actors-new')).not.toHaveClass('bg-(--vy-button-primary-bg)');
+    first.unmount();
+    open([episode()]);
+    expect(await screen.findByRole('link', { name: 'К съёмке' })).toHaveAttribute(
+      'href',
+      `${PAGE}/episodes/${EPISODE_ID}`,
+    );
   });
 
   it('asks for an adult age before anything is sent, and repeats a refusal of the server in plain words', async () => {

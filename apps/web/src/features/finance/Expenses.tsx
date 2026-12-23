@@ -99,7 +99,7 @@ function ExpenseReport() {
   });
   return (
     <>
-      <ReportFilters filters={filters} countries={false} />
+      <ReportFilters filters={filters} countries={false} days={30} />
       <ReportState query={report}>{report.data && <ReportBody data={report.data} />}</ReportState>
       {dialog}
     </>

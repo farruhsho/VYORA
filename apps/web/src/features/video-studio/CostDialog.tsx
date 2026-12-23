@@ -16,6 +16,8 @@ export interface CostAsk {
   /** What the settings of the take say about the sound. Unknown when a finished job is repeated. */
   sound?: boolean;
   modelName?: string;
+  /** Names of the people whose photos go along. Unknown when a finished job is repeated. */
+  actors?: readonly string[];
 }
 
 /** `ask(...)` opens the question and resolves true when the person accepts the price. Render `dialog` on the screen. */
@@ -62,6 +64,20 @@ export function useCancelQuestion() {
   };
 }
 
+const Rows = ({ rows }: { rows: readonly [string, string][] }) =>
+  rows.length > 0 && (
+    <dl className="grid gap-1.5 text-body-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex flex-wrap justify-between gap-x-4">
+          <dt className="text-fg-muted">{label}</dt>
+          <dd className="tabular-nums" dir="auto">
+            {value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+
 function CostDialog({ ask, onAnswer }: { ask: CostAsk; onAnswer: (ok: boolean) => void }) {
   const { s, t, format } = useStudioI18n();
   const { estimate } = ask;
@@ -98,7 +114,10 @@ function CostDialog({ ask, onAnswer }: { ask: CostAsk; onAnswer: (ok: boolean) =
     Math.round(pricing.netMicrosUsd / Math.max(1, pricing.perSecondMicrosUsd * pricing.seconds)),
   );
   const seconds = s('cloud.secondsValue', { n: pricing.seconds });
-  const rows: [string, string][] = [
+  const cast: [string, string][] = ask.actors
+    ? [[s('cost.cloud.actors'), ask.actors.join(', ') || s('cost.cloud.nobody')]]
+    : [];
+  const details: [string, string][] = [
     ...(ask.modelName ? [[s('cost.cloud.model'), ask.modelName] as [string, string]] : []),
     [s('cost.cloud.seller'), pricing.seller],
     [
@@ -138,31 +157,30 @@ function CostDialog({ ask, onAnswer }: { ask: CostAsk; onAnswer: (ok: boolean) =
       }}
     >
       <div className="grid gap-4">
-        <dl className="grid gap-1.5 text-body-sm" data-testid="studio-cost-rows">
-          {rows.map(([label, value]) => (
-            <div key={label} className="flex flex-wrap justify-between gap-x-4">
-              <dt className="text-fg-muted">{label}</dt>
-              <dd className="tabular-nums">{value}</dd>
-            </div>
-          ))}
-          <div className="mt-1 flex flex-wrap justify-between gap-x-4 border-t border-line-subtle pt-2 type-title-sm">
-            <dt>{s('cost.cloud.total')}</dt>
-            <dd className="tabular-nums">{price}</dd>
-          </div>
-        </dl>
-        <div className="grid gap-1.5 text-caption text-fg-muted">
-          {pricing.validUntil && (
-            <p>{s('cost.cloud.until', { date: format.date(pricing.validUntil, 'dateTime') })}</p>
-          )}
-          {estimate.reserveMicrosUsd !== null && estimate.reserveMicrosUsd > total && (
-            <p>{s('cost.cloud.held', { price: format.usd(estimate.reserveMicrosUsd) })}</p>
-          )}
-          {day !== null && month !== null && (
-            <p>{s('cloud.left', { day: format.usd(day), month: format.usd(month) })}</p>
-          )}
-          <p>{s(/^fal/i.test(pricing.seller) ? 'cost.cloud.noteFal' : 'cost.cloud.noteAlibaba')}</p>
-        </div>
+        <Rows rows={cast} />
+        {day !== null && month !== null && (
+          <p className="text-body-sm text-fg-muted">
+            {s('cloud.left', {
+              day: format.usdCents(day, Math.floor),
+              month: format.usdCents(month, Math.floor),
+            })}
+          </p>
+        )}
         {approval}
+        <details className="text-caption" data-testid="studio-cost-details">
+          <summary className="cursor-pointer text-label-md">{s('shot.more')}</summary>
+          <div className="mt-2 grid gap-1.5 text-fg-muted">
+            <Rows rows={details} />
+            <p>{s('cost.cloud.about')}</p>
+            {pricing.validUntil && (
+              <p>{s('cost.cloud.until', { date: format.date(pricing.validUntil, 'dateTime') })}</p>
+            )}
+            {estimate.reserveMicrosUsd !== null && estimate.reserveMicrosUsd > total && (
+              <p>{s('cost.cloud.held', { price: format.usd(estimate.reserveMicrosUsd) })}</p>
+            )}
+            <p>{s(/^fal/i.test(pricing.seller) ? 'cost.cloud.noteFal' : 'cost.cloud.noteAlibaba')}</p>
+          </div>
+        </details>
       </div>
     </Dialog>
   );

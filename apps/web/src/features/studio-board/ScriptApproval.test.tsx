@@ -217,7 +217,7 @@ describe('«Проверьте сценарий»', () => {
     open('studio.gate.decide');
     const card = await screen.findByTestId('script-approval');
     await waitFor(() =>
-      expect(card).toHaveTextContent('Сцены прошлой версии снимать будет нельзя. Их дубли останутся.'),
+      expect(card).toHaveTextContent('Шоты с прежними словами останутся, вместе с дублями.'),
     );
     expect(within(card).getByRole('heading', { level: 2 })).toHaveTextContent(
       'Проверьте новую версию сценария',
@@ -233,7 +233,10 @@ describe('approvalNeed', () => {
     expect(approvalNeed(waiting())).toBe('check');
     expect(approvalNeed(script({ current: null, approvedVersion: null }))).toBe('write');
     expect(approvalNeed(script({ current: null, approvedVersion: null, draft: {} as never }))).toBe('finish');
-    // A draft behind an approved version stops nothing.
-    expect(approvalNeed(script({ draft: {} as never }))).toBeNull();
+    // A draft behind an approved version stops the shooting only when it says something else.
+    const { content } = scriptVersion();
+    expect(approvalNeed(script({ draft: { content } as never }))).toBeNull();
+    const edited = screenplayFromText(FILM, (n) => `Сцена ${n}`);
+    expect(approvalNeed(script({ draft: { content: edited } as never }))).toBe('changed');
   });
 });

@@ -18,7 +18,7 @@ import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { PageHeader } from '@/components/shell/StaffShell';
 import { api } from '@/features/video-studio/api';
-import { boardKeys, useEpisodes, useProject, useShots } from '@/features/studio-board/hooks';
+import { boardKeys, useEpisodes, useFilmShots, useProject } from '@/features/studio-board/hooks';
 import { useScreensI18n } from '@/features/studio-board/messages';
 import { useUrlParam } from '@/features/studio-board/useUrlParam';
 import { describeError } from '@/lib/api/errors';
@@ -37,8 +37,7 @@ function EpisodeCard({
   onScript: () => void;
 }) {
   const { x } = useScreensI18n();
-  const shots = useShots(episode.id);
-  const items = shots.data?.items ?? [];
+  const { shots: items = [] } = useFilmShots(episode.id);
   const done = items.filter((shot) => shot.selectedTake !== null).length;
   const title = episode.title ?? x('project.episodeTitle', { n: episode.episodeNumber });
   return (

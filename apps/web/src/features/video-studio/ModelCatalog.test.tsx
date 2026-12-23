@@ -112,6 +112,9 @@ describe('ModelCatalog', () => {
     expect(local).toHaveTextContent('9:16 · до 5 с');
     expect(local).toHaveTextContent('Лицензия: Apache-2.0');
     expect(local).toHaveTextContent('Коммерческое использование: да');
+    // Codes and licences wait behind «Подробнее», also for the owner.
+    expect(within(local).getByText('wan22.ti2v5b@2.2-5b')).not.toBeVisible();
+    expect(within(local).getByText('Лицензия: Apache-2.0')).not.toBeVisible();
 
     expect(screen.getByTestId('studio-model-group-notInstalled')).toHaveTextContent('Нет файлов модели');
     const paid = screen.getByTestId('studio-model-group-paid');
@@ -119,7 +122,7 @@ describe('ModelCatalog', () => {
     expect(paid).toHaveTextContent(/0,05\s?USD\/с/);
     expect(paid).toHaveTextContent('Платная · не подключена');
     expect(paid).toHaveTextContent('Коммерческое использование: проверить');
-    expect(screen.getByTestId('studio-model-group-noAdapter')).toHaveTextContent('Нет адаптера');
+    expect(screen.getByTestId('studio-model-group-noAdapter')).toHaveTextContent('Не подключена');
     expect(screen.getByTestId('studio-model-recommended')).toHaveTextContent(
       'Рекомендовано для задачи: Wan 2.2 TI2V-5B',
     );
@@ -130,10 +133,10 @@ describe('ModelCatalog', () => {
 
     const strip = screen.getByTestId('studio-provider-strip');
     await waitFor(() =>
-      expect(within(strip).getByTestId('studio-gpu-chip')).toHaveTextContent('ComfyUI не запущен'),
+      expect(within(strip).getByTestId('studio-gpu-chip')).toHaveTextContent('Бесплатные модели выключены'),
     );
-    expect(strip).toHaveTextContent('ByteDance');
-    expect(strip).toHaveTextContent('Ключ не задан');
+    // One line for all sellers without a key.
+    expect(strip).toHaveTextContent('Без ключа: ByteDance');
     expect(within(strip).getByTestId('studio-provider-message')).toHaveTextContent(
       'ComfyUI not running at http://127.0.0.1:8188',
     );
@@ -216,7 +219,7 @@ describe('ModelCatalog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'ltx' } });
     expect(screen.getAllByTestId('studio-model-card')).toHaveLength(1);
-    expect(screen.getByTestId('studio-model-card')).toHaveTextContent('No adapter');
+    expect(screen.getByTestId('studio-model-card')).toHaveTextContent('Not connected');
   });
 
   it('studio read view without registry access shows the options only, without the provider strip', async () => {

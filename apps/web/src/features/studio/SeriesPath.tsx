@@ -10,7 +10,7 @@ import { clsx } from 'clsx';
 import Link from 'next/link';
 import type { StudioEpisode } from '@platform/contracts';
 import { useActors } from '@/features/studio-actors/useActors';
-import { useEpisodes, useProject, useShots } from '@/features/studio-board/hooks';
+import { useEpisodes, useFilmShots, useProject } from '@/features/studio-board/hooks';
 import { currentEpisode, isSandboxTitle } from '@/features/studio-board/logic';
 import { useScreensI18n } from '@/features/studio-board/messages';
 
@@ -39,7 +39,7 @@ export function SeriesPath({ projectId, episode: opened, current }: SeriesPathPr
   const episodes = useEpisodes(projectId).data?.items;
   const { data: actors } = useActors(projectId);
   const episode = opened ?? (project && episodes ? currentEpisode(project, episodes) : null);
-  const shots = useShots(episode?.id ?? '').data?.items;
+  const { shots } = useFilmShots(episode?.id ?? '');
   // The generator keeps its frames in a project of its own, which is no series.
   if (!project || isSandboxTitle(project.title)) return null;
 

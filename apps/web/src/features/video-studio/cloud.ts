@@ -169,11 +169,16 @@ export function cloudValuesOf(settings: GenerationSettings): Partial<CloudValues
   };
 }
 
+/** A rule of the model, or of a text that was written for another one. */
+export interface CloudFinding extends Omit<HappyWanFinding, 'ruleId'> {
+  ruleId: HappyWanFinding['ruleId'] | 'cloud-negative-words';
+}
+
 export function cloudProblems(
   values: CloudTake & { prompt: string; negativePrompt: string },
-): HappyWanFinding[] {
+): CloudFinding[] {
   const settings = cloudSettingsOf(values);
-  return happyWanProblems({
+  const problems = happyWanProblems({
     prompt: cloudPromptOf(values),
     negativePrompt: values.negativePrompt,
     resolution: settings.resolution,
@@ -184,6 +189,17 @@ export function cloudProblems(
     lastFrame: values.source === 'frames' && values.lastFrame !== null,
     referenceImages: values.source === 'pictures' ? cloudReferencesOf(values).length : 0,
   });
+  // Pasted from another generator: here everything in the text is a wish.
+  return /\bnegative prompt\b/i.test(values.prompt)
+    ? [
+        {
+          ruleId: 'cloud-negative-words',
+          severity: 'warn',
+          messageKey: 'studio.lint.cloud-negative-words',
+        },
+        ...problems,
+      ]
+    : problems;
 }
 
 /** The API reference names English and Chinese only, so a prompt with Cyrillic letters gets a hint. */
@@ -266,7 +282,7 @@ export interface CloudBlockerInput {
   reasons: readonly StudioKey[];
   unlockedCast: readonly string[];
   promptEmpty: boolean;
-  problems: readonly HappyWanFinding[];
+  problems: readonly CloudFinding[];
   /** Blockers of the estimate, or the error code of the last call. */
   server: readonly { code: string; message: string | null }[];
   budgets: AiEstimate['budgets'];
@@ -404,6 +420,8 @@ export function cloudFailureOf(job: Pick<AiJobSummary, 'errorClass' | 'errorCode
   }
 }
 
+const CENT = 10_000;
+
 /** The money of one take in words: held back, spent, counted in full after a lost answer, or nothing. */
 export function moneyOf(
   job: Pick<AiJobSummary, 'status' | 'reservedMicrosUsd' | 'actualCostMicrosUsd' | 'estimateMicrosUsd'>,
@@ -416,8 +434,9 @@ export function moneyOf(
     case 'REJECTED_SAFETY':
     case 'CANCELLED':
       if (spent === 0) return { key: 'job.cloud.notCharged', micros: 0 };
-      // The seller bills the seconds of the finished video, and an earlier try may have been billed too.
-      if (job.status === 'SUCCEEDED' && spent > confirmed) {
+      // The seller bills the seconds of the finished video, and an earlier try may have been billed too. A part of a cent is
+      // no news.
+      if (job.status === 'SUCCEEDED' && spent - confirmed >= CENT) {
         return { key: 'job.cloud.spentOver', micros: spent, confirmed };
       }
       // Without a video the seller may or may not have charged it, so the text only says what counts in the limit.

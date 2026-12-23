@@ -37,21 +37,33 @@ export interface ImportedScript {
   problem: ImportProblem | null;
 }
 
+/**
+ * The words of a person as the studio stores them, with the shots and prompts that the rule adds. They are made anew with
+ * every saving, so what is shot always follows the words.
+ */
+export function contentOfText(
+  text: string,
+  untitled: (n: number) => string,
+): Pick<ImportedScript, 'content' | 'problem'> {
+  const content = withShotsByRule(screenplayFromText(text, untitled));
+  const [long] = shotsTooLong(content);
+  let problem: ImportProblem | null = null;
+  if (long !== undefined) problem = { key: 'script.shotTooLong', values: { n: long, max: MAX_BLOCK_CHARS } };
+  else if (!ScreenplaySchema.safeParse(content).success) problem = { key: 'import.problem.TOO_LARGE' };
+  return { content, problem };
+}
+
 /** Null for a text without a word. */
 export function importScript(raw: string, untitled: (n: number) => string): ImportedScript | null {
   if (raw.trim() === '') return null;
   const isTooLong = raw.length > MAX_TEXT_CHARS;
   const { text, title, logline, leftOut } = scriptOfDocument(isTooLong ? '' : raw);
-  const content = withShotsByRule(screenplayFromText(text, untitled));
+  const { content, problem: refused } = contentOfText(text, untitled);
   const scenes = scenesOfScript(content);
   const shots = scenes.flatMap((scene) => scene.shots);
-  const [long] = shotsTooLong(content);
-  let problem: ImportProblem | null = null;
+  let problem = refused;
   if (isTooLong) problem = { key: 'import.problem.TOO_LONG' };
   else if (shots.length === 0) problem = { key: 'import.problem.NO_SHOTS' };
-  else if (long !== undefined)
-    problem = { key: 'script.shotTooLong', values: { n: long, max: MAX_BLOCK_CHARS } };
-  else if (!ScreenplaySchema.safeParse(content).success) problem = { key: 'import.problem.TOO_LARGE' };
   return {
     content,
     scenes,

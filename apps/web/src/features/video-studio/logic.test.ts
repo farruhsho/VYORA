@@ -14,6 +14,7 @@ import {
   generateBlockers,
   gpuStateOf,
   isUnfinished,
+  modelName,
   modelView,
   offersCloud,
   promptOf,
@@ -38,6 +39,13 @@ describe('model views', () => {
     expect(view.status.key).toBe('model.status.localWorking');
   });
 
+  it('tells the versions of one family apart, without the date of the release', () => {
+    expect(modelName('wan', '2.2-i2v-flash-listed-2026-12-17')).toBe('Wan 2.2-i2v-flash');
+    expect(modelName('kling', '4.0-omni')).toBe('Kling 4.0-omni');
+    expect(modelName('qwen3.8', '27b-bf16')).toBe('Qwen3.8 27b-bf16');
+    expect(modelName('Wan 2.2 TI2V-5B', '2.2-5b')).toBe('Wan 2.2 TI2V-5B');
+  });
+
   it('a paid model is grouped as paid, never available, with the owner-grant reason', () => {
     const view = modelView(paidOption());
     expect(view).toMatchObject({ paid: true, available: false, group: 'paid' });
@@ -60,7 +68,7 @@ describe('model views', () => {
     expect(view.status.key).toBe('model.status.noFiles');
   });
 
-  it('registry-only rows: list price makes it paid, no price and no adapter makes it «Нет адаптера»', () => {
+  it('registry-only rows: list price makes it paid, no price and no adapter makes it «Не подключена»', () => {
     const paid = modelView(
       null,
       registryModel({

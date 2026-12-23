@@ -7,6 +7,7 @@ import { PrismaService, type Tx } from '../../../prisma/prisma.service';
 import { GatesService } from '../../studio-core/gates.service';
 import { ArtifactSources, type ArtifactRef } from '../../studio-core/studio-core.types';
 import { refuseSandbox, StoryAccess } from './story-access';
+import { StoryCarryOver } from './story-carry-over.service';
 import { SCRIPT_MAKER_ACTIONS, SCRIPT_VERSION_ENTITY } from './story-scripts.service';
 import {
   isTestTake,
@@ -32,6 +33,7 @@ export class StoryGatesService implements OnModuleInit {
     private readonly sources: ArtifactSources,
     private readonly access: StoryAccess,
     private readonly views: StoryViews,
+    private readonly carryOver: StoryCarryOver,
   ) {}
 
   onModuleInit(): void {
@@ -139,6 +141,7 @@ export class StoryGatesService implements OnModuleInit {
           }
           await tx.scriptVersion.update({ where: { id: version.id }, data: { status: 'APPROVED' } });
           await tx.script.update({ where: { id: script.id }, data: { approvedVersionNo: version.version } });
+          await this.carryOver.run(tx, version, script.episodeId);
         } else {
           await tx.scriptVersion.update({ where: { id: version.id }, data: { status: body.decision } });
           if (script.approvedVersionNo === version.version)

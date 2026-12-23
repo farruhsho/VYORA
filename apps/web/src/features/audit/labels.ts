@@ -54,12 +54,18 @@ export const ACTION_GROUPS = [
   'content',
   'media',
   'studio',
+  'ai',
   'localization',
   'rights',
   'playback',
   'ads',
   'billing',
   'wallet',
+  'finance',
+  'moderation',
+  'support',
+  'security',
+  'legal',
   'platform',
   'integrations',
   'approvals',
@@ -91,8 +97,7 @@ export function entityLabel(t: Translate, type: string): string {
 }
 
 /** The first eight characters of a UUID: enough to tell records apart on screen. Other ids stay whole. */
-export const shortId = (id: string): string =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? id.slice(0, 8) : id;
+export const shortId = (id: string): string => (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? id.slice(0, 8) : id);
 
 /** Most records need no reason: their cell stays empty instead of saying "None" on every row. */
 export const hasReason = ({ reasonCode, reasonText }: Pick<AdminAuditRecord, 'reasonCode' | 'reasonText'>) =>
@@ -105,6 +110,7 @@ export const hasReason = ({ reasonCode, reasonText }: Pick<AdminAuditRecord, 're
  */
 export const ENTITY_TYPES = [
   'user',
+  'guest_session',
   'data_request',
   'route',
   'series',
@@ -116,9 +122,23 @@ export const ENTITY_TYPES = [
   'video_asset',
   'subtitle_track',
   'audio_track',
+  'language',
+  'character',
+  'character_reference',
+  'script_version',
+  'scene',
+  'shot',
+  'generation_job',
+  'render_job',
+  'ai_budget',
+  'ai_provider',
   'gate_approval',
   'rights_checklist',
   'copyright_record',
+  'copyright_notice',
+  'moderation_case',
+  'support_ticket',
+  'risk_flag',
   'platform_setting',
   'feature_flag',
   'integration',
@@ -137,8 +157,16 @@ export const ENTITY_TYPES = [
   'coin_wallet',
   'coin_transaction',
   'entitlement',
+  'expense_record',
+  'finance_report',
+  'fx_rate',
+  'tax_rate',
+  'reconciliation_run',
+  'reconciliation_item',
   'approval',
   'tester',
   'legal_document',
+  'webhook_event',
+  'dead_letter_job',
   'audit_chain',
 ] as const;

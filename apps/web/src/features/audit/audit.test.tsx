@@ -99,7 +99,7 @@ describe('AuditLog', () => {
     expect(within(chain).queryByRole('button', { name: 'Verify chain now' })).toBeNull();
   });
 
-  it('names actions, roles and objects in words and keeps the key under them', async () => {
+  it('names actions, roles and objects in words, and the key only in the record', async () => {
     const published = {
       ...record,
       id: '0192f0c1-0000-7000-8000-0000000000c2',
@@ -112,14 +112,15 @@ describe('AuditLog', () => {
       actor: { ...record.actor, roles: ['content_manager', 'owner', 'ai_ops'] },
     };
     stubApi(({ route }) => {
-      if (route.includes('/admin/audit-chain')) return json({ state: 'NEVER_CHECKED', checkedAt: null, checkedRecords: 0, brokenAtSeq: null });
+      if (route.includes('/admin/audit-chain'))
+        return json({ state: 'NEVER_CHECKED', checkedAt: null, checkedRecords: 0, brokenAtSeq: null });
       if (route.includes('/admin/audit-logs')) return json({ items: [published], nextCursor: null });
       return apiError('NOT_FOUND', 404);
     });
     renderAs(auditor(), <AuditLog />);
     const table = await screen.findByRole('table');
     await within(table).findByText('Episode published');
-    expect(table).toHaveTextContent('content.episode.publish');
+    expect(table).not.toHaveTextContent('content.episode.publish');
     expect(table).toHaveTextContent('Content manager +2');
     expect(table).toHaveTextContent('Episode 01a294a2');
     expect(table).not.toHaveTextContent('3df3');
@@ -148,14 +149,23 @@ describe('AuditLog', () => {
     calls = server({ state: 'NEVER_CHECKED', checkedAt: null, checkedRecords: 0, brokenAtSeq: null });
     renderAs(auditor(), <AuditLog />);
     await screen.findByRole('table');
-    expect(calls.map(({ route }) => route)).toContainEqual(expect.stringMatching(/audit-logs\?.*action=mfa\./));
+    expect(calls.map(({ route }) => route)).toContainEqual(
+      expect.stringMatching(/audit-logs\?.*action=mfa\./),
+    );
     expect(screen.getByTestId('app-audit-more')).toBeInTheDocument();
   });
 
   it('says when records were written after the last check', async () => {
-    server({ state: 'VERIFIED', checkedAt: '2026-12-18T07:00:00.000Z', checkedRecords: 40, brokenAtSeq: null });
+    server({
+      state: 'VERIFIED',
+      checkedAt: '2026-12-18T07:00:00.000Z',
+      checkedRecords: 40,
+      brokenAtSeq: null,
+    });
     renderAs(auditor(), <AuditLog />);
-    expect(await screen.findByTestId('app-audit-chain-behind')).toHaveTextContent('New records since this check');
+    expect(await screen.findByTestId('app-audit-chain-behind')).toHaveTextContent(
+      'New records since this check',
+    );
   });
 
   it('reads From and To as days of the browser zone and says so', async () => {
@@ -206,7 +216,16 @@ describe('AuditLog', () => {
   it('offers every object type and area the API writes', async () => {
     const { ACTION_GROUPS, ENTITY_TYPES } = await import('./labels');
     expect(ACTION_GROUPS).toContain('playback');
-    for (const type of ['episode_unlock', 'rewarded_unlock', 'copyright_record', 'collection', 'genre', 'home_rails', 'video_asset', 'route']) {
+    for (const type of [
+      'episode_unlock',
+      'rewarded_unlock',
+      'copyright_record',
+      'collection',
+      'genre',
+      'home_rails',
+      'video_asset',
+      'route',
+    ]) {
       expect(ENTITY_TYPES).toContain(type);
     }
   });

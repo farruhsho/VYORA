@@ -1,5 +1,5 @@
 import { HEADERS } from '@platform/contracts/dist/common';
-import { screenplayFromText } from '@platform/contracts/dist/script-text';
+import { scenesOfScript, screenplayFromText, withShotsByRule } from '@platform/contracts/dist/script-text';
 import type { Script } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -146,13 +146,17 @@ describe('ProjectPage', () => {
             blocks: [
               { id: 'b1', type: 'ACTION', text: 'Она подходит к краю.' },
               { id: 'b2', type: 'DIALOGUE', characterId: null, speaker: 'ЛЕНА', text: 'Не иди за мной.' },
+              // The shot by rule goes along; the field keeps showing his two lines alone.
+              { id: 'b3', type: 'ACTION', text: expect.stringContaining('"Не иди за мной."') },
             ],
+            estimatedDurationSec: 5,
           },
         ],
       },
     });
 
     await waitFor(() => expect(within(sheet).getByTestId('script-freeze')).toBeEnabled());
+    expect(text).toHaveValue('ИНТ. КРЫША — НОЧЬ\nОна подходит к краю.\nЛЕНА: Не иди за мной.');
     expect(steps()).toEqual(['script-freeze']);
     fireEvent.click(within(sheet).getByTestId('script-freeze'));
     // Toasts queue one after another; the line above the text shows the state at once.
@@ -237,7 +241,7 @@ describe('ProjectPage', () => {
   it('takes the text of a file after a yes, and names a shot without a prompt (ru)', async () => {
     const own = script({
       current: scriptVersion({
-        content: screenplayFromText('ИНТ. ЗАЛ\nШОТ 01 · 5 с · Вход', (n) => `Сцена ${n}`),
+        content: screenplayFromText('ИНТ. ЗАЛ\nШОТ 01 · 5 с', (n) => `Сцена ${n}`),
       }),
     });
     stubStudio(({ route }) => {
@@ -261,11 +265,47 @@ describe('ProjectPage', () => {
     expect(await within(sheet).findByText(/PDF не подходит/)).toBeInTheDocument();
     choose('ИНТ. КРЫША — НОЧЬ\nОна ждёт.', 'roof.txt');
     const question = await screen.findByRole('dialog', { name: 'Заменить текст сценария?' });
-    expect(within(sheet).getByTestId('script-text')).toHaveValue('ИНТ. ЗАЛ\nШОТ 01 · 5 с · Вход');
+    expect(within(sheet).getByTestId('script-text')).toHaveValue('ИНТ. ЗАЛ\nШОТ 01 · 5 с');
     fireEvent.click(within(question).getByRole('button', { name: 'Заменить' }));
-    expect((within(sheet).getByTestId('script-text') as HTMLTextAreaElement).value).toMatch(
-      /^ИНТ\. КРЫША — НОЧЬ\nОна ждёт\.\n\nШОТ 01 · 5 с · Она ждёт\n/,
-    );
+    expect(within(sheet).getByTestId('script-text')).toHaveValue('ИНТ. КРЫША — НОЧЬ\nОна ждёт.');
+  });
+
+  it('shows every line once, and a corrected line reaches its shot (ru)', async () => {
+    const words = 'ИНТ. ЛИФТ — НОЧЬ\nДверь закрывается.\n\nДЕНИС: Вам какой?';
+    const calls = stubStudio(({ route }) => {
+      if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
+      if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`)) return json(page([episode()]));
+      if (/^GET \/api\/v1\/studio\/episodes\/.+\/shots/.test(route)) return json({ items: [] });
+      if (route === `GET ${BASE}/episodes/${EPISODE_ID}/script`)
+        return json(
+          script({
+            current: scriptVersion({
+              content: withShotsByRule(screenplayFromText(words, (n) => `Сцена ${n}`)) as never,
+            }),
+          }),
+        );
+      if (route.endsWith('/script/draft'))
+        return json({ revision: 5, updatedBy: null, updatedAt: null, runtimeEstimateSec: 5, checks: [] });
+      return undefined;
+    });
+    renderStudio(<ProjectPage projectId={PROJECT_ID} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Сценарий' }));
+    const sheet = await screen.findByTestId('script-sheet');
+    const text = await within(sheet).findByTestId('script-text');
+    expect(text).toHaveValue(words);
+    expect(sheet).toHaveTextContent('Сценарий: Утверждён');
+
+    fireEvent.change(text, { target: { value: words.replace('Вам какой?', 'Вам на какой этаж?') } });
+    fireEvent.click(within(sheet).getByTestId('script-save'));
+    // The approved version is not what stands in the field any more.
+    expect(await within(sheet).findByText('Сценарий: Черновик')).toBeInTheDocument();
+    const { content } = calls.find(({ route }) => route.endsWith('/script/draft'))!.body as {
+      content: Parameters<typeof scenesOfScript>[0];
+    };
+    const [shot] = scenesOfScript(content)[0]!.shots;
+    expect(shot!.prompt).toContain('"Вам на какой этаж?"');
+    expect(shot!.description).toContain('ДЕНИС: Вам на какой этаж?');
+    expect(JSON.stringify(content)).not.toContain('Вам какой?');
   });
 
   it('asks before it closes a script that was changed, and keeps the text (ru)', async () => {

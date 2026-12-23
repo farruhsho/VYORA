@@ -8,7 +8,12 @@
  */
 import type { SceneSummary, Script, ScriptVersion } from '@platform/contracts';
 import { ApiError, newIdempotencyKey } from '@platform/contracts/dist/client';
-import { boardOfScript, isPromptByRule } from '@platform/contracts/dist/script-text';
+import {
+  boardOfScript,
+  isPromptByRule,
+  textFromScreenplay,
+  withoutShotsByRule,
+} from '@platform/contracts/dist/script-text';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { Banner } from '@/components/ui/Banner';
@@ -19,7 +24,7 @@ import { describeError, isTransient } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
 import { ScriptRunState } from './BoardDialogs';
 import { boardKeys } from './hooks';
-import { isOfOldScript, scriptBoardPlan } from './logic';
+import { approvedScript, isOfOldScript, scriptBoardPlan } from './logic';
 import { useScreensI18n } from './messages';
 import { ScriptOutline, useFoundText } from './ScriptOutline';
 import { SelfApprovalHelp } from './SelfApprovalHelp';
@@ -27,18 +32,25 @@ import { useScriptRun, type ScriptRun } from './useScriptRun';
 
 /**
  * What the card asks for. `check`: a version waits for approval. `finish` and `write`: there is none, with or without words
- * in the draft. Null: the approved script is the newest, or only a draft goes on behind it.
+ * in the draft. `changed`: there are newer words than the approved ones, so nobody is led to pay for the old ones. Null:
+ * the approved script is the newest.
  */
-export function approvalNeed(script: Script | undefined): 'check' | 'finish' | 'write' | null {
+export function approvalNeed(script: Script | undefined): 'check' | 'finish' | 'changed' | 'write' | null {
   if (!script) return null;
   if (script.current?.status === 'IN_REVIEW') return 'check';
-  if (script.approvedVersion !== null) return null;
-  return script.draft || script.current ? 'finish' : 'write';
+  if (script.approvedVersion === null) return script.draft || script.current ? 'finish' : 'write';
+  const approved = approvedScript(script);
+  const isNewest =
+    approved !== null && (!script.draft || wordsOf(script.draft.content) === wordsOf(approved.content));
+  return isNewest ? null : 'changed';
 }
+
+const wordsOf = (content: ScriptVersion['content']): string =>
+  textFromScreenplay(withoutShotsByRule(content), 'ru');
 
 export interface ScriptApprovalState {
   /** Null: nothing to ask, and nothing went wrong. */
-  need: 'check' | 'finish' | 'write' | 'continue' | null;
+  need: ReturnType<typeof approvalNeed> | 'continue';
   version: ScriptVersion | null;
   busy: boolean;
   /** It is not known yet which settings the shots start with. */
@@ -183,34 +195,30 @@ export function ScriptApprovalCard({
   const isStopped = need === 'continue' && !busy;
   const isNew = scenes.some(({ scriptVersionId }) => scriptVersionId !== version?.id);
 
+  /** There is no version to check: the way goes to the text. */
+  const isUnwritten = need === 'write' || need === 'finish' || need === 'changed';
+
   let title = x(isNew ? 'approval.titleNew' : 'approval.title');
   if (need === 'write') title = x('approval.write');
   if (need === 'finish') title = x('approval.unfinished');
+  if (need === 'changed') title = x('approval.edited');
 
-  const primary =
-    need === 'write' || need === 'finish'
-      ? mayEdit && (
+  const primary = isUnwritten
+    ? mayEdit && (
+        <Button variant="primary" label={x('approval.open')} onClick={onOpenScript} testId="approval-open" />
+      )
+    : isStopped && refused.length > 0 && run.error === null
+      ? mayEdit && <Button variant="primary" label={x('approval.understood')} onClick={approval.dismiss} />
+      : mayDecide && (
           <Button
             variant="primary"
-            label={x('approval.open')}
-            onClick={onOpenScript}
-            testId="approval-open"
+            label={x(isStopped ? 'approval.continue' : mayEdit ? 'approval.confirm' : 'approval.approveOnly')}
+            loading={busy}
+            disabled={approval.waiting}
+            onClick={() => void approval.press()}
+            testId="approval-confirm"
           />
-        )
-      : isStopped && refused.length > 0 && run.error === null
-        ? mayEdit && <Button variant="primary" label={x('approval.understood')} onClick={approval.dismiss} />
-        : mayDecide && (
-            <Button
-              variant="primary"
-              label={x(
-                isStopped ? 'approval.continue' : mayEdit ? 'approval.confirm' : 'approval.approveOnly',
-              )}
-              loading={busy}
-              disabled={approval.waiting}
-              onClick={() => void approval.press()}
-              testId="approval-confirm"
-            />
-          );
+        );
 
   return (
     <section
@@ -222,7 +230,7 @@ export function ScriptApprovalCard({
         <h2 id="script-approval-title" className="type-title-lg">
           {title}
         </h2>
-        {need === 'write' || need === 'finish' ? (
+        {isUnwritten ? (
           <p className="text-body-md text-fg-muted">
             {x(
               !mayEdit

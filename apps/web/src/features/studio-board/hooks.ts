@@ -4,14 +4,14 @@
  * Data of the studio screens. Every key starts with `video-studio`, so when the shared composer or the takes grid
  * invalidate their cache (after a start, a cancel or a chosen take), the board refreshes too.
  */
-import type { Project } from '@platform/contracts';
+import type { Project, Shot } from '@platform/contracts';
 import { newIdempotencyKey } from '@platform/contracts/dist/client';
 import { useQuery } from '@tanstack/react-query';
 import { api, keys } from '@/features/video-studio/api';
 import { POLL_MS, isUnfinished } from '@/features/video-studio/logic';
 import { savesOf } from '@/features/video-studio/shotSaves';
 import { useSession } from '@/lib/session/provider';
-import { sandboxTitle } from './logic';
+import { filmOf, sandboxTitle } from './logic';
 
 export const boardKeys = {
   all: ['video-studio', 'screens'] as const,
@@ -66,6 +66,7 @@ export function useScenes(episodeId: string) {
   return useQuery({
     queryKey: boardKeys.scenes(episodeId),
     queryFn: ({ signal }) => api.studio.listScenes({ params: { episodeId } }, { signal }),
+    enabled: Boolean(episodeId),
   });
 }
 
@@ -90,6 +91,16 @@ export function useShots(episodeId: string) {
         ? POLL_MS
         : false,
   });
+}
+
+/** The shots of the film, for «Снято 2 из 16». Undefined while they load, or when they cannot. */
+export function useFilmShots(episodeId: string): { shots: Shot[] | undefined; isPending: boolean } {
+  const scenes = useScenes(episodeId);
+  const shots = useShots(episodeId);
+  return {
+    shots: scenes.data && shots.data && filmOf(scenes.data.items, shots.data.items).shots,
+    isPending: scenes.isPending || shots.isPending,
+  };
 }
 
 /**
