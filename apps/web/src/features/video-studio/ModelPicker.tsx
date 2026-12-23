@@ -2,7 +2,6 @@
 
 import type { AiTaskType } from '@platform/contracts';
 import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
 import { Sheet } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ModelBadges, ModelCatalog, SellerPrices } from './ModelCatalog';
@@ -18,22 +17,29 @@ export function ModelPicker({
   projectId,
   value,
   loading,
+  hasModels,
+  open,
+  onOpenChange,
   onChange,
 }: {
   taskType: AiTaskType;
   projectId?: string;
   value: ModelView | null;
   loading: boolean;
+  /** Something can be chosen, although nothing is yet. */
+  hasModels: boolean;
+  /** The list, also opened by the button beside the Generate button. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onChange: (view: ModelView) => void;
 }) {
   const { s } = useStudioI18n();
-  const [open, setOpen] = useState(false);
   return (
     <>
       <button
         type="button"
         className="grid w-full gap-2 rounded-card border border-line bg-surface-1 p-3 text-start hover:bg-surface-2"
-        onClick={() => setOpen(true)}
+        onClick={() => onOpenChange(true)}
         aria-haspopup="dialog"
         data-testid="studio-model-picker"
       >
@@ -44,7 +50,7 @@ export function ModelPicker({
               <Skeleton shape="text" className="w-40" />
             ) : (
               <span className="block truncate type-title-sm" dir="auto">
-                {value ? value.name : s('model.none')}
+                {value ? value.name : s(hasModels ? 'model.choose' : 'model.none')}
               </span>
             )}
           </span>
@@ -63,7 +69,7 @@ export function ModelPicker({
       </button>
       <Sheet
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => onOpenChange(false)}
         title={s('model.catalogTitle')}
         variant="side"
         testId="studio-model-sheet"
@@ -75,7 +81,7 @@ export function ModelPicker({
           selectedId={value?.modelId ?? null}
           onSelect={(view) => {
             onChange(view);
-            setOpen(false);
+            onOpenChange(false);
           }}
         />
       </Sheet>

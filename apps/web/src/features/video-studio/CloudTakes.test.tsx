@@ -134,17 +134,42 @@ describe('takes of a paid seller', () => {
     await waitFor(() => expect(retries()).toHaveLength(2));
   });
 
-  it('warns before a take is cancelled that the seller already has (ru)', async () => {
+  it('warns that a take at the seller cannot be stopped, then says «Останавливаем…» and offers no second cancel (ru)', async () => {
     const take = paid({ status: 'RUNNING', startedAt: new Date().toISOString() });
-    const { calls } = grid(take, ({ route }) =>
-      route === `POST /api/v1/ai/jobs/${take.id}/cancel` ? json(jobDetail(take)) : undefined,
-    );
+    const asked = { ...take, cancelRequestedAt: new Date().toISOString() };
+    let listed = take;
+    const { calls } = grid(take, ({ route }) => {
+      if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page([listed]));
+      if (route !== `POST /api/v1/ai/jobs/${take.id}/cancel`) return undefined;
+      listed = asked;
+      return json(jobDetail(asked));
+    });
     const cancels = () => calls.filter(({ route }) => route.endsWith('/cancel'));
     fireEvent.click(await screen.findByRole('button', { name: 'Отменить' }));
-    expect(await screen.findByText(/Он может взять полную цену/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/остановить нельзя: спишется полная цена, а видео придёт/),
+    ).toBeInTheDocument();
     expect(cancels()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Отменить дубль' }));
     await waitFor(() => expect(cancels()).toHaveLength(1));
+    expect(await screen.findByText(/Попросили продавца остановить/)).toBeInTheDocument();
+    expect(screen.queryByText('Задание отменено')).toBeNull();
+    expect(await screen.findByText('Останавливаем…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Отменить' })).toBeNull();
+  });
+
+  it('a paid video on an unknown address waits with the text of the server, without a button to pay again (ru)', async () => {
+    grid(
+      paid({
+        status: 'RUNNING',
+        errorCode: 'FOREIGN_HOST',
+        errorMessage: 'Видео снято и оплачено, но файл лежит на незнакомом адресе files.example.',
+      }),
+    );
+    const card = await screen.findByTestId('studio-take-card');
+    expect(card).toHaveTextContent('файл лежит на незнакомом адресе files.example');
+    expect(within(card).queryByRole('button', { name: 'Отменить' })).toBeNull();
+    expect(within(card).queryByRole('button', { name: 'Изменить и снять снова' })).toBeNull();
   });
 
   it('is not listed as the job on our GPU', async () => {

@@ -11,6 +11,7 @@ import {
   hasCyrillic,
   listPriceOf,
   moneyOf,
+  serverTextOf,
   perSecondAt,
   ratesOf,
   sellerOf,
@@ -60,7 +61,7 @@ describe('HappyWan in the model list', () => {
 
   it('is never the default, not even when nothing else works', () => {
     const off = option({ eligible: false, isRecommended: false, exclusionReasons: ['MODEL_DISABLED'] });
-    expect(defaultModel([falOption(), off].map((entry) => modelView(entry)))?.cloud).toBe(false);
+    expect(defaultModel([falOption(), off].map((entry) => modelView(entry)))).toBeNull();
     expect(defaultModel([modelView(falOption())])).toBeNull();
   });
 });
@@ -236,6 +237,34 @@ describe('a paid take after the start', () => {
     expect(of('TRANSIENT').canRetry).toBe(true);
   });
 
+  it('names what the server itself stopped or lost by its code, not by the class it shares with the seller', () => {
+    const of = (errorCode: string, errorClass: Parameters<typeof cloudFailureOf>[0]['errorClass']) =>
+      cloudFailureOf({ errorClass, errorCode });
+    for (const code of ['PRICE_CHANGED', 'CONFIRMATION_OLD']) {
+      expect(of(code, 'INVALID_INPUT')).toEqual({ key: 'job.cloud.priceChanged', canRetry: true });
+    }
+    expect(of('SWITCHED_OFF', 'AUTH_OR_QUOTA')).toEqual({ key: 'job.cloud.switchedOff', canRetry: true });
+    for (const code of ['NOT_RESERVED', 'LIMIT_LOWERED']) {
+      expect(of(code, 'BUDGET')).toEqual({ key: 'job.cloud.limitLowered', canRetry: true, fix: 'limits' });
+    }
+    expect(of('NOT_SENT', 'TRANSIENT')).toEqual({ key: 'job.cloud.notSent', canRetry: true });
+    // The video was made and paid for: neither «change the picture» nor a second payment.
+    for (const code of ['FOREIGN_HOST', 'IMPORT_FAILED', 'UPLOAD_REJECTED']) {
+      expect(of(code, 'INVALID_INPUT')).toEqual({ key: 'job.cloud.noFile', canRetry: false });
+    }
+    // A code of the seller still goes by its class.
+    expect(of('422', 'INVALID_INPUT').fix).toBe('edit');
+  });
+
+  it('shows the Russian text of the server only in Russian and only for a paid take that needs it', () => {
+    const paid = { modelKey: 'fal-ai.happywan@2026-12-07', errorMessage: 'Почему' };
+    expect(serverTextOf(job({ ...paid, status: 'FAILED_NEEDS_REVIEW' }), 'ru')).toBe('Почему');
+    expect(serverTextOf(job({ ...paid, status: 'RUNNING', errorCode: 'FOREIGN_HOST' }), 'ru')).toBe('Почему');
+    expect(serverTextOf(job({ ...paid, status: 'RUNNING' }), 'ru')).toBeNull();
+    expect(serverTextOf(job({ ...paid, status: 'FAILED_NEEDS_REVIEW' }), 'en')).toBeNull();
+    expect(serverTextOf(job({ status: 'FAILED_NEEDS_REVIEW', errorMessage: 'x' }), 'ru')).toBeNull();
+  });
+
   it('says what happened to the money', () => {
     const paid = { modelKey: 'fal-ai.happywan@2026-12-07', estimateMicrosUsd: 125_000 };
     expect(moneyOf(job({ ...paid, status: 'RUNNING', reservedMicrosUsd: 125_000 }))).toEqual({
@@ -245,6 +274,12 @@ describe('a paid take after the start', () => {
     expect(moneyOf(job({ ...paid, status: 'SUCCEEDED', actualCostMicrosUsd: 100_000 }))).toEqual({
       key: 'job.cloud.spent',
       micros: 100_000,
+    });
+    // 5.04 seconds were billed for a take of 5.
+    expect(moneyOf(job({ ...paid, status: 'SUCCEEDED', actualCostMicrosUsd: 126_000 }))).toEqual({
+      key: 'job.cloud.spentOver',
+      micros: 126_000,
+      confirmed: 125_000,
     });
     expect(moneyOf(job({ ...paid, status: 'FAILED_NEEDS_REVIEW' }))?.key).toBe('job.cloud.notCharged');
     expect(

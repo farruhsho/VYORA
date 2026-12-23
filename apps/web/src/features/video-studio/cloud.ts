@@ -275,11 +275,48 @@ function limitFull({ budgets, usd }: CloudBlockerInput): CloudBlocker {
 /** What the person can do about a failed take: change it, or open the screen of the key or the limits. */
 export type CloudFix = 'edit' | 'keys' | 'limits';
 
+/** Codes of a video that was made and paid for, and whose file we could not fetch. */
+const FILE_CODES: ReadonlySet<string> = new Set(['FOREIGN_HOST', 'IMPORT_FAILED', 'UPLOAD_REJECTED']);
+
+/** The seller has finished and the server keeps trying to fetch the file: nothing is left to cancel. */
+export const isFileWaiting = (job: Pick<AiJobSummary, 'status' | 'errorCode' | 'modelKey'>): boolean =>
+  isCloudJob(job) && job.status === 'RUNNING' && FILE_CODES.has(job.errorCode ?? '');
+
+/**
+ * The server explains in Russian why a paid take failed or is late, with the reason of the seller and what happened to the
+ * money. Null for other languages and other jobs: they show the text of the code.
+ */
+export function serverTextOf(
+  job: Pick<AiJobSummary, 'status' | 'errorCode' | 'errorMessage' | 'modelKey'>,
+  language: string,
+): string | null {
+  if (!isCloudJob(job) || language !== 'ru') return null;
+  return job.status === 'FAILED_NEEDS_REVIEW' || isFileWaiting(job) ? job.errorMessage || null : null;
+}
+
 export function cloudFailureOf(job: Pick<AiJobSummary, 'errorClass' | 'errorCode'>): {
   key: StudioKey;
   canRetry: boolean;
   fix?: CloudFix;
 } {
+  // One class covers very different cases, so our own codes come first. Up to NOT_SENT nothing has left our server.
+  switch (job.errorCode) {
+    case 'PRICE_CHANGED':
+    case 'CONFIRMATION_OLD':
+      return { key: 'job.cloud.priceChanged', canRetry: true };
+    case 'SWITCHED_OFF':
+      return { key: 'job.cloud.switchedOff', canRetry: true };
+    case 'NOT_RESERVED':
+    case 'LIMIT_LOWERED':
+      return { key: 'job.cloud.limitLowered', canRetry: true, fix: 'limits' };
+    case 'NOT_SENT':
+      return { key: 'job.cloud.notSent', canRetry: true };
+    case 'FOREIGN_HOST':
+    case 'IMPORT_FAILED':
+    case 'UPLOAD_REJECTED':
+      // Neither the picture nor the settings were wrong, and a repeat would be paid for again.
+      return { key: 'job.cloud.noFile', canRetry: false };
+  }
   switch (job.errorClass) {
     // The same picture or text would be refused again, and a refusal can cost money. So it is changed first.
     case 'CONTENT_REJECTED':
@@ -305,14 +342,19 @@ export function cloudFailureOf(job: Pick<AiJobSummary, 'errorClass' | 'errorCode
 /** The money of one take in words: held back, spent, counted in full after a lost answer, or nothing. */
 export function moneyOf(
   job: Pick<AiJobSummary, 'status' | 'reservedMicrosUsd' | 'actualCostMicrosUsd' | 'estimateMicrosUsd'>,
-): { key: StudioKey; micros: number } | null {
+): { key: StudioKey; micros: number; confirmed?: number } | null {
   const spent = job.actualCostMicrosUsd ?? 0;
+  const confirmed = job.estimateMicrosUsd ?? 0;
   switch (job.status) {
     case 'SUCCEEDED':
     case 'FAILED_NEEDS_REVIEW':
     case 'REJECTED_SAFETY':
     case 'CANCELLED':
       if (spent === 0) return { key: 'job.cloud.notCharged', micros: 0 };
+      // The seller bills the seconds of the finished video, and an earlier try may have been billed too.
+      if (job.status === 'SUCCEEDED' && spent > confirmed) {
+        return { key: 'job.cloud.spentOver', micros: spent, confirmed };
+      }
       // Without a video the seller may or may not have charged it, so the text only says what counts in the limit.
       return {
         key: job.status === 'SUCCEEDED' ? 'job.cloud.spent' : 'job.cloud.countedInFull',
@@ -324,3 +366,12 @@ export function moneyOf(
     }
   }
 }
+
+/** The numbers of `moneyOf` for its text. */
+export const moneyValues = (
+  money: NonNullable<ReturnType<typeof moneyOf>>,
+  usd: (micros: number) => string,
+): Record<string, string> => ({
+  ...(money.micros > 0 ? { price: usd(money.micros) } : {}),
+  ...(money.confirmed === undefined ? {} : { confirmed: usd(money.confirmed) }),
+});

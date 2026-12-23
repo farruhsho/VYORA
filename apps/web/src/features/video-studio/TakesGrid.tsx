@@ -17,7 +17,14 @@ import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
 import { api, keys, type JobFilter } from './api';
 import { useCancelQuestion, useCostQuestion } from './CostDialog';
-import { POLL_MS, isUnfinished, queuePositions, valuesFromJobInput, type ComposerValues } from './logic';
+import {
+  POLL_MS,
+  cancelToastOf,
+  isUnfinished,
+  queuePositions,
+  valuesFromJobInput,
+  type ComposerValues,
+} from './logic';
 import { useStudioI18n, type StudioKey } from './messages';
 import { readReject, useRejectVersion } from './rejects';
 import { runTwoStep, type PendingStart, type RunAnswer } from './spend';
@@ -174,8 +181,8 @@ export function TakesGrid({
     if (!(await cancelling.ask([job]))) return;
     setBusy(job.id);
     try {
-      await api.ai.cancelJob({ params: { jobId: job.id }, body: {} });
-      toast.show({ message: s('job.cancelledToast') });
+      const answer = await api.ai.cancelJob({ params: { jobId: job.id }, body: {} });
+      toast.show({ message: s(cancelToastOf(answer)) });
       refresh();
     } catch (error) {
       toast.show({ variant: 'error', message: describeError(t, error).message });

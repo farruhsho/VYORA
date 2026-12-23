@@ -192,7 +192,8 @@ export const paidEstimate = (
 ): AiEstimate =>
   estimate({
     totalMicrosUsd: 125_000,
-    reserveMicrosUsd: 125_000,
+    // One second more is held than confirmed: the seller bills the seconds of the finished video.
+    reserveMicrosUsd: 150_000,
     etaSec: null,
     items: [
       {
@@ -228,14 +229,14 @@ export const paidEstimate = (
         label: 'day',
         limitMicrosUsd: 5_000_000,
         remainingMicrosUsd: 5_000_000,
-        remainingAfterMicrosUsd: 4_875_000,
+        remainingAfterMicrosUsd: 4_850_000,
       },
       {
         scope: 'PLATFORM_MONTHLY',
         label: 'month',
         limitMicrosUsd: 30_000_000,
         remainingMicrosUsd: 20_000_000,
-        remainingAfterMicrosUsd: 19_875_000,
+        remainingAfterMicrosUsd: 19_850_000,
       },
     ],
     ...change,

@@ -35,15 +35,23 @@ export interface PendingStart {
 export const isFreeEstimate = (estimate: AiEstimate): boolean =>
   estimate.totalMicrosUsd === 0 && !estimate.approval.required;
 
-/** Our own API did not answer step 2, twice. The takes may have started, so the screen says to look before trying again. */
+/** Nobody can say whether step 2 went through, twice. The takes may have started, so the screen says to look first. */
 export class AnswerLost extends Error {
   override readonly name = 'AnswerLost';
 }
-const noAnswer = (error: unknown): boolean => error instanceof ApiError && error.status === 0;
+/**
+ * Statuses that do not say whether step 2 went through: no connection (0), a fault in the middle of the work (500), and what
+ * our own web server or a proxy says when the API breaks off, also after the API has already committed the takes. Every
+ * refusal of the API itself has a 4xx status.
+ */
+const UNCLEAR: ReadonlySet<number> = new Set([0, 500, 502, 503, 504]);
+const noAnswer = (error: unknown): boolean =>
+  // INVALID_RESPONSE is a success whose text was cut on the way.
+  error instanceof ApiError && (UNCLEAR.has(error.status) || error.code === 'INVALID_RESPONSE');
 
 /**
- * Step 2 with the same token and the same key once more when no answer came: the server recognizes the key and answers
- * with the takes it already started (BR-1227). A new estimate would be a second paid action.
+ * Step 2 with the same token and the same key once more when no clear answer came: the server recognizes the key and
+ * answers with the takes it already started (BR-1227). A new estimate would be a second paid action.
  */
 async function start(call: () => Promise<RunAnswer>): Promise<RunAnswer> {
   try {

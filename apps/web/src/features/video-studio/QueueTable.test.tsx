@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { json, stubApi } from '../../../test/network';
 import { QueueDrawer } from './QueueDrawer';
 import { QueueTable } from './QueueTable';
-import { job, page, renderStudio } from './testing';
+import { job, jobDetail, page, renderStudio } from './testing';
 
 describe('QueueTable', () => {
   it('lists the active jobs with position, context, model, status and author, and cancels in bulk (ru)', async () => {
@@ -23,7 +23,7 @@ describe('QueueTable', () => {
         jobs = jobs.map((entry) =>
           entry.id === cancel[1] ? { ...entry, status: 'CANCELLED' as const } : entry,
         );
-        return json({});
+        return json(jobDetail(jobs.find((entry) => entry.id === cancel[1])!));
       }
       return undefined;
     });
@@ -48,6 +48,34 @@ describe('QueueTable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Отменить выбранные' }));
     await waitFor(() => expect(calls.filter(({ route }) => route.endsWith('/cancel'))).toHaveLength(2));
     expect(await screen.findByText('Отменено 2 задания')).toBeInTheDocument();
+  });
+
+  it('explains a failed paid take in its own words, and a cancel that only asks the seller (ru)', async () => {
+    const paid = { modelKey: 'fal-ai.happywan@2026-12-07', shotId: null, sceneId: null };
+    const failed = job({
+      ...paid,
+      status: 'FAILED_NEEDS_REVIEW',
+      errorClass: 'INVALID_INPUT',
+      errorCode: 'PRICE_CHANGED',
+      errorMessage: 'Цена изменилась, пока дубль ждал. Деньги не списаны.',
+    });
+    const running = job({ ...paid, status: 'RUNNING', startedAt: new Date().toISOString() });
+    stubApi(({ route }) => {
+      if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page([running, failed]));
+      return route === `POST /api/v1/ai/jobs/${running.id}/cancel` ? json(jobDetail(running)) : undefined;
+    });
+    renderStudio(<QueueTable />, { segment: 'ru' });
+    const rows = within(await screen.findByRole('table'))
+      .getAllByRole('row')
+      .slice(1);
+    expect(rows[1]).toHaveTextContent('Цена изменилась или подтверждение устарело');
+    expect(rows[1]).toHaveTextContent('Цена изменилась, пока дубль ждал. Деньги не списаны.');
+    expect(rows[1]).not.toHaveTextContent('Продавец не принял настройки');
+    expect(within(rows[1]!).getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    fireEvent.click(within(rows[0]!).getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить выбранные' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Отменить дубль' }));
+    expect(await screen.findByText('Попросили остановить 1 задание')).toBeInTheDocument();
   });
 
   it('filters by «Требуют проверки» and offers no retry for an unknown state', async () => {

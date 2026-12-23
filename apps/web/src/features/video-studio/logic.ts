@@ -31,6 +31,7 @@ import {
   cloudReferencesOf,
   cloudSettingsOf,
   cloudValuesOf,
+  isFileWaiting,
   sellerOf,
   type CloudBlocker,
   type CloudFix,
@@ -222,20 +223,28 @@ export function groupModels(views: readonly ModelView[]): { group: ModelGroup; i
   }).filter(({ items }) => items.length > 0);
 }
 
+/** The test card of a development machine. It makes no film, so nothing ever starts with it. */
+const isMock = (view: Pick<ModelView, 'key'>): boolean => view.key.startsWith('dev-mock.');
+
 /**
- * The model the composer starts with: the routing choice, else the first usable one, else the first local one. Never
- * HappyWan: a model that costs money is only ever chosen by hand (D-045).
+ * The model the composer starts with: the routing choice, else the first usable one, else a local one that only waits for
+ * ComfyUI. Only models on our own machine: a hosted one can cost money, also when its price is unknown here, so it is only
+ * ever chosen by hand (D-045). Null when none is there, for example while the weights of the local video model are deleted:
+ * the composer then asks to choose, instead of opening on a model that cannot work.
  */
 export function defaultModel(all: readonly ModelView[]): ModelView | null {
-  const views = all.filter((view) => !view.cloud);
+  const views = all.filter((view) => view.local && !isMock(view));
   return (
     views.find((view) => view.recommended && view.available) ??
     views.find((view) => view.available) ??
-    views.find((view) => view.local && view.group !== 'notInstalled') ??
-    views[0] ??
+    views.find((view) => view.group === 'local') ??
     null
   );
 }
+
+/** HappyWan is there and this person may start it, also while its key or its limits are still missing. */
+export const offersCloud = (views: readonly ModelView[]): boolean =>
+  views.some((view) => view.cloud && !view.reasons.includes('model.reason.ownerOnly'));
 
 // ---- GPU / ComfyUI state -----------------------------------------------------------------------------
 
@@ -312,6 +321,7 @@ export function cardStateOf(
     | 'nextAttemptAt'
     | 'progressPct'
     | 'modelKey'
+    | 'cancelRequestedAt'
   >,
   options: { position?: number | null; now?: number } = {},
 ): CardState {
@@ -330,6 +340,11 @@ export function cardStateOf(
       };
     case 'SUBMITTING':
     case 'RUNNING': {
+      if (isFileWaiting(job)) return { ...base, tone: 'warning', key: 'job.cloud.fileWaiting' };
+      // Asked for already, and a second request would be refused. A seller that has begun still finishes the take.
+      if (job.cancelRequestedAt !== null) {
+        return { ...base, tone: 'running', key: 'job.cancelling', elapsedSec: seconds(job.startedAt, now) };
+      }
       const waitingGpu =
         job.errorClass === 'PROVIDER_CAPACITY' ||
         (job.nextAttemptAt !== null && Date.parse(job.nextAttemptAt) > now && job.status === 'SUBMITTING');
@@ -374,6 +389,12 @@ export function cardStateOf(
     case 'CANCELLED':
       return { ...base, tone: 'muted', key: 'job.cancelled' };
   }
+}
+
+/** What the toast says after `ai.cancelJob`: a take that is being made is only asked to stop. */
+export function cancelToastOf(job: Pick<AiJobSummary, 'status' | 'modelKey'>): StudioKey {
+  if (job.status === 'CANCELLED') return 'job.cancelledToast';
+  return sellerOf(job.modelKey) ? 'job.cloud.cancelAsked' : 'job.cancelAsked';
 }
 
 /**
@@ -577,6 +598,8 @@ export interface BlockerInput {
   promptEmpty: boolean;
   recipeErrors: readonly LintFinding[];
   modelsLoading: boolean;
+  /** HappyWan can be chosen instead (`offersCloud`). */
+  offersCloud?: boolean;
 }
 
 export type Blocker = CloudBlocker;
@@ -585,11 +608,17 @@ export type Blocker = CloudBlocker;
 export function generateBlockers(input: BlockerInput): Blocker[] {
   const out: Blocker[] = [];
   const codes = new Set(input.serverCodes);
+  // ComfyUI only matters for a model that runs in it. Without a chosen model it is not what a person has to solve first.
+  const inComfy = input.model?.local && !isMock(input.model) ? input.model : null;
   const comfyDown =
-    input.gpu === 'down' ||
-    input.gpu === 'unconfigured' ||
-    Boolean(input.model?.runtimeDown) ||
-    (codes.has('INTEGRATION_AWAITING_CONFIGURATION') && Boolean(input.model?.local));
+    inComfy !== null &&
+    (input.gpu === 'down' ||
+      input.gpu === 'unconfigured' ||
+      inComfy.runtimeDown ||
+      codes.has('INTEGRATION_AWAITING_CONFIGURATION'));
+  if (!input.model && !input.modelsLoading) {
+    out.push({ key: input.offersCloud ? 'generate.blocked.chooseModel' : 'generate.blocked.noModel' });
+  }
   if (comfyDown) out.push({ key: 'generate.blocked.comfyDown' });
   // Per model only: the provider test lists the missing files of EVERY model, so a global 'missingFiles'
   // must not block a model whose own files are present.
@@ -600,7 +629,6 @@ export function generateBlockers(input: BlockerInput): Blocker[] {
   }
   if (codes.has('FEATURE_DISABLED')) out.push({ key: 'generate.blocked.killSwitch' });
   if (codes.has('GENERATION_LIMIT_REACHED')) out.push({ key: 'generate.blocked.limit' });
-  if (!input.model && !input.modelsLoading && !comfyDown) out.push({ key: 'generate.blocked.noModel' });
   if (input.promptEmpty) out.push({ key: 'generate.blocked.prompt' });
   if (input.recipeErrors.length > 0) out.push({ key: 'generate.blocked.recipe' });
   return out;

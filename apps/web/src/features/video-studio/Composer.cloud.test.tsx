@@ -8,6 +8,7 @@ import type { AiModelOption } from './logic';
 import {
   FAL_ID,
   PROJECT_ID,
+  SCENE_ID,
   SHOT_ID,
   alibabaOption,
   falOption,
@@ -15,6 +16,7 @@ import {
   modelOptions,
   option,
   paidEstimate,
+  paidOption,
   primeOption,
   renderStudio,
   shot,
@@ -79,6 +81,38 @@ describe('Composer with HappyWan', () => {
     expect(screen.getByTestId('studio-cloud-prompt-note')).toHaveTextContent('на английском или китайском');
   });
 
+  it('without a free video model it opens on no model, leads to HappyWan and never names ComfyUI first (ru)', async () => {
+    const deleted = option({ eligible: false, isRecommended: false, exclusionReasons: ['MODEL_DISABLED'] });
+    const mock = option({
+      modelId: SCENE_ID,
+      key: 'dev-mock.testsrc@video',
+      providerName: 'Dev mock',
+      modelFamily: 'testsrc',
+      isRecommended: true,
+    });
+    api(({ route }) =>
+      route.startsWith('GET /api/v1/ai/models')
+        ? json(modelOptions([paidOption(), mock, deleted, falOption()]))
+        : undefined,
+    );
+    renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
+    const blockers = await screen.findByTestId('studio-generate-blockers');
+    await waitFor(() => expect(blockers).toHaveTextContent('HappyWan снимает через интернет, платно'));
+    expect(blockers).not.toHaveTextContent('ComfyUI');
+    expect(blockers).not.toHaveTextContent('нет разрешения владельца');
+    const picker = screen.getByTestId('studio-model-picker');
+    expect(picker).toHaveTextContent('Выберите модель');
+    expect(picker).not.toHaveTextContent('testsrc');
+    expect(generate()).toBeDisabled();
+    expect(generate()).not.toHaveTextContent('бесплатно');
+
+    fireEvent.click(screen.getByTestId('studio-choose-model'));
+    const group = await screen.findByTestId('studio-model-group-cloud');
+    fireEvent.click(within(group).getAllByTestId('studio-model-option')[0]!);
+    await screen.findByTestId('studio-cloud-pictures');
+    expect(generate()).toHaveTextContent('Создать, 0,125 $');
+  });
+
   it('names the exact price on the button and follows every change of it (ru)', async () => {
     api(({ route }) =>
       route === 'POST /api/v1/ai/estimates' ? apiError('SERVICE_UNAVAILABLE', 503) : undefined,
@@ -108,7 +142,7 @@ describe('Composer with HappyWan', () => {
     await choose();
     await waitFor(() => expect(generate()).toBeEnabled());
     expect(await screen.findByTestId('studio-limit-left')).toHaveTextContent(
-      'Останется в лимите: 4,875 $ на сегодня, 19,875 $ на месяц.',
+      'Останется в лимите: 4,85 $ на сегодня, 19,85 $ на месяц.',
     );
     fireEvent.click(generate());
 
@@ -120,6 +154,7 @@ describe('Composer with HappyWan', () => {
     expect(rows).toHaveTextContent('Всего0,125 $');
     expect(dialog).toHaveTextContent('Цена без налогов');
     expect(dialog).toHaveTextContent('с кодом 422');
+    expect(dialog).toHaveTextContent('в лимите отложено 0,15 $');
     // Nothing is bought before the answer.
     expect(calls.filter(({ route }) => route === 'POST /api/v1/ai/jobs')).toHaveLength(1);
     fireEvent.click(within(dialog).getByRole('button', { name: /^Создать за 0,125/ }));

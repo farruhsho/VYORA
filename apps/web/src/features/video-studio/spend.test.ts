@@ -26,6 +26,23 @@ describe('runTwoStep', () => {
     expect(starts[1]).toEqual(starts[0]);
   });
 
+  it.each([
+    ['our web server lost the API', 'SERVICE_UNAVAILABLE', 503],
+    ['a proxy lost it', 'INTERNAL_ERROR', 502],
+    ['a proxy waited too long', 'INTERNAL_ERROR', 504],
+    ['the API failed in the middle', 'INTERNAL_ERROR', 500],
+    ['the answer was cut on the way', 'INVALID_RESPONSE', 200],
+  ])('treats it as no answer when %s', async (_what, code, status) => {
+    const unclear = () => new ApiError({ code, status, message: 'x', routeId: 'ai.createJobs' });
+    const { starts, answer } = run([() => Promise.reject(unclear()), async () => started]);
+    await expect(answer).resolves.toMatchObject({ kind: 'started' });
+    expect(starts).toHaveLength(2);
+    expect(starts[1]).toEqual(starts[0]);
+    // Twice: the person looks at the takes first, instead of reading «try again in a few minutes».
+    const twice = run([() => Promise.reject(unclear()), () => Promise.reject(unclear())]);
+    await expect(twice.answer).rejects.toBeInstanceOf(AnswerLost);
+  });
+
   it('gives up after the second loss and says that the takes may have started', async () => {
     const { starts, answer } = run([() => Promise.reject(lost()), () => Promise.reject(lost())]);
     await expect(answer).rejects.toBeInstanceOf(AnswerLost);

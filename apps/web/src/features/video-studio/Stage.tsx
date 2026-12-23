@@ -20,7 +20,7 @@ import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
-import { cloudLabelOf, moneyOf, sellerOf } from './cloud';
+import { cloudLabelOf, moneyOf, moneyValues, sellerOf } from './cloud';
 import { clock, valuesFromJobInput, type ComposerValues } from './logic';
 import { useStudioI18n } from './messages';
 import { readReject, useRejectVersion, writeReject } from './rejects';
@@ -250,7 +250,7 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
 
       <p className="font-mono text-caption text-fg-muted" data-testid="studio-stage-meta">
         {meta}
-        {money && ` · ${s(money.key, money.micros > 0 ? { price: format.usd(money.micros) } : {})}`}
+        {money && ` · ${s(money.key, moneyValues(money, format.usd))}`}
       </p>
       {prompt && (
         <details className="text-caption">

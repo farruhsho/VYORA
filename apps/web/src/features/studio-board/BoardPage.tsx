@@ -30,6 +30,7 @@ import { queuePositions } from '@/features/video-studio/logic';
 import { QueueDrawer } from '@/features/video-studio/QueueDrawer';
 import { useQueueJobs } from '@/features/video-studio/QueueTable';
 import { runTwoStep, type RunAnswer } from '@/features/video-studio/spend';
+import { spendErrorText } from '@/features/video-studio/spendError';
 import { useJobDetails } from '@/features/video-studio/TakesGrid';
 import { useNow } from '@/features/video-studio/TakeCard';
 import { describeError } from '@/lib/api/errors';
@@ -183,7 +184,8 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
       }
       refresh();
     } catch (error) {
-      toast.show({ variant: 'error', message: describeError(t, error).message });
+      toast.show({ variant: 'error', message: spendErrorText({ s, t }, error) });
+      refresh();
     } finally {
       setBusyShot(null);
     }

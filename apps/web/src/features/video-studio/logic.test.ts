@@ -3,6 +3,7 @@ import type { GenerationJobStatus } from '@platform/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_VALUES,
+  cancelToastOf,
   cardStateOf,
   clock,
   composerErrors,
@@ -13,12 +14,13 @@ import {
   gpuStateOf,
   isUnfinished,
   modelView,
+  offersCloud,
   queuePositions,
   referencesOf,
   settingsOf,
   valuesFromJobInput,
 } from './logic';
-import { estimate, job, option, paidOption, registryModel } from './testing';
+import { estimate, falOption, job, option, paidOption, registryModel } from './testing';
 
 describe('model views', () => {
   it('a working local model is free, available and recommended', () => {
@@ -95,7 +97,34 @@ describe('model views', () => {
       modelView(option({ modelId: 'x', isRecommended: true })),
     ];
     expect(defaultModel(views)?.modelId).toBe('x');
-    expect(defaultModel([modelView(paidOption())])?.paid).toBe(true);
+  });
+
+  it('opens on nothing when only a paid model or the test card is left, and on a local model that waits for ComfyUI', () => {
+    const mock = option({ modelId: 'm', key: 'dev-mock.testsrc@video', providerName: 'Dev mock' });
+    const deleted = option({
+      modelId: 'w',
+      eligible: false,
+      isRecommended: false,
+      exclusionReasons: ['MODEL_DISABLED'],
+    });
+    // Its price is not known to the browser, so it does not even look paid.
+    const allowedPaid = paidOption({ eligible: true, isRecommended: true, exclusionReasons: [] });
+    // What the laptop has now: the weights of the local video model are deleted, the first row by key is a paid one.
+    const now = [paidOption(), allowedPaid, mock, deleted, falOption({ isRecommended: true })];
+    expect(defaultModel(now.map((entry) => modelView(entry)))).toBeNull();
+    const waiting = option({
+      modelId: 'k',
+      eligible: false,
+      isRecommended: false,
+      exclusionReasons: ['PROVIDER_NOT_CONFIGURED'],
+    });
+    expect(defaultModel([...now, waiting].map((entry) => modelView(entry)))?.modelId).toBe('k');
+  });
+
+  it('offers HappyWan to the person who may start it, also before the key and the limits are set', () => {
+    const missing = falOption({ eligible: false, exclusionReasons: ['PROVIDER_NOT_CONFIGURED'] });
+    expect(offersCloud([modelView(paidOption()), modelView(missing)])).toBe(true);
+    expect(offersCloud([modelView(paidOption())])).toBe(false);
   });
 });
 
@@ -129,6 +158,30 @@ describe('job cards', () => {
     expect(states.BLOCKED_BUDGET).toMatchObject({ key: 'job.needsBudget' });
     expect(states.REJECTED_SAFETY).toMatchObject({ key: 'job.rejectedSafety', canRetry: false });
     expect(states.CANCELLED).toMatchObject({ key: 'job.cancelled', tone: 'muted' });
+  });
+
+  it('a take that was asked to stop says so and cannot be cancelled twice', () => {
+    const at = '2026-12-20T10:00:00.000Z';
+    for (const status of ['SUBMITTING', 'RUNNING'] as const) {
+      expect(cardStateOf(job({ status, cancelRequestedAt: at }))).toMatchObject({
+        key: 'job.cancelling',
+        canCancel: false,
+      });
+    }
+    const paid = { modelKey: 'fal-ai.happywan@2026-12-07' };
+    expect(cancelToastOf(job({ status: 'CANCELLED', ...paid }))).toBe('job.cancelledToast');
+    expect(cancelToastOf(job({ status: 'RUNNING', ...paid }))).toBe('job.cloud.cancelAsked');
+    expect(cancelToastOf(job({ status: 'RUNNING' }))).toBe('job.cancelAsked');
+  });
+
+  it('a paid video whose file is still being fetched is neither «generating» nor failed', () => {
+    const paid = { status: 'RUNNING' as const, errorCode: 'FOREIGN_HOST' };
+    expect(cardStateOf(job({ ...paid, modelKey: 'fal-ai.happywan@2026-12-07' }))).toMatchObject({
+      key: 'job.cloud.fileWaiting',
+      canCancel: false,
+      canRetry: false,
+    });
+    expect(cardStateOf(job(paid)).key).toBe('job.generating');
   });
 
   it('says why a job failed: out of memory, graph error, ComfyUI unavailable', () => {
@@ -253,19 +306,29 @@ describe('generate blockers', () => {
   it('lists every reason in the order of spec 3.1(9)', () => {
     const blockers = generateBlockers({
       ...base,
-      model: modelView(paidOption()),
       gpu: 'down',
       unlockedCast: ['Lena'],
       serverCodes: ['FEATURE_DISABLED', 'GENERATION_LIMIT_REACHED'],
     });
     expect(blockers.map(({ key }) => key)).toEqual([
       'generate.blocked.comfyDown',
-      'generate.blocked.paid',
       'generate.blocked.identity',
       'generate.blocked.killSwitch',
       'generate.blocked.limit',
     ]);
-    expect(blockers[2]?.values).toEqual({ name: 'Lena' });
+    expect(blockers[1]?.values).toEqual({ name: 'Lena' });
+  });
+
+  it('names ComfyUI only for a model that runs in it, and asks for a model first when none is chosen', () => {
+    const of = (change: Partial<Parameters<typeof generateBlockers>[0]>) =>
+      generateBlockers({ ...base, gpu: 'unconfigured', ...change }).map(({ key }) => key);
+    expect(of({ model: modelView(paidOption()) })).toEqual(['generate.blocked.paid']);
+    expect(of({ model: null, promptEmpty: true, offersCloud: true })).toEqual([
+      'generate.blocked.chooseModel',
+      'generate.blocked.prompt',
+    ]);
+    expect(of({ model: null })).toEqual(['generate.blocked.noModel']);
+    expect(of({ model: null, modelsLoading: true })).toEqual([]);
   });
 
   it('missing files of other models (a global provider test) never block an installed local model', () => {

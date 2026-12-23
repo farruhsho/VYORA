@@ -15,7 +15,7 @@ import { JobStatus, type JobState } from '@/components/ui/JobStatus';
 import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
-import { cloudLabelOf } from './cloud';
+import { cloudLabelOf, serverTextOf } from './cloud';
 import { useCancelQuestion, useCostQuestion } from './CostDialog';
 import { POLL_MS, cardStateOf, clock, isUnfinished, queuePositions } from './logic';
 import { useStudioI18n, type StudioKey } from './messages';
@@ -73,7 +73,7 @@ export function QueueTable({
   initialFilter?: QueueFilter;
   density?: 'compact' | 'comfortable';
 }) {
-  const { s, t } = useStudioI18n();
+  const { s, t, locale } = useStudioI18n();
   const toast = useToast();
   const client = useQueryClient();
   const [filter, setFilter] = useState<QueueFilter>(initialFilter);
@@ -92,16 +92,23 @@ export function QueueTable({
   const cancel = async (ids: readonly string[]) => {
     if (!(await cancelling.ask((rows ?? []).filter((job) => ids.includes(job.id))))) return;
     setBusy(ids.length === 1 ? ids[0]! : 'bulk');
-    let done = 0;
+    let ended = 0;
+    let asked = 0;
     try {
       for (const jobId of ids) {
-        await api.ai.cancelJob({ params: { jobId }, body: {} });
-        done += 1;
+        const { status } = await api.ai.cancelJob({ params: { jobId }, body: {} });
+        if (status === 'CANCELLED') ended += 1;
+        else asked += 1;
       }
     } catch (error) {
       toast.show({ variant: 'error', message: describeError(t, error).message });
     } finally {
-      if (done > 0) toast.show({ message: s('queue.cancelled', { n: done }) });
+      const said = [
+        ...(ended > 0 ? [s('queue.cancelled', { n: ended })] : []),
+        // A take that is being made only gets the request, and a seller may finish it all the same.
+        ...(asked > 0 ? [s('queue.cancelAsked', { n: asked })] : []),
+      ];
+      if (said.length > 0) toast.show({ message: said.join('. ') });
       setSelected(new Set());
       setBusy(null);
       refresh();
@@ -164,6 +171,7 @@ export function QueueTable({
       header: s('queue.col.status'),
       cell: (job) => {
         const state = cardStateOf(job, { position: positions.get(job.id) ?? null, now });
+        const explained = serverTextOf(job, locale.code);
         return (
           <span className="grid gap-0.5">
             <JobStatus
@@ -173,6 +181,11 @@ export function QueueTable({
                 ? { attempt: { n: job.attemptCount, max: job.maxAttempts } }
                 : {})}
             />
+            {explained && (
+              <span className="max-w-80 text-caption text-fg-muted" data-testid="studio-queue-reason">
+                {explained}
+              </span>
+            )}
             {job.isTest && <span className="text-caption text-danger">{s('takes.test')}</span>}
           </span>
         );

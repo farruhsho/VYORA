@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { api, keys } from './api';
-import { FIX_KEYS, FIX_LIMITS, cloudLabelOf, moneyOf, sellerOf } from './cloud';
+import { FIX_KEYS, FIX_LIMITS, cloudLabelOf, moneyOf, moneyValues, sellerOf, serverTextOf } from './cloud';
 import { FixLink } from './FixLink';
 import { cardStateOf, clock, isUnfinished, type CardTone } from './logic';
 import { useStudioI18n } from './messages';
@@ -106,9 +106,7 @@ export function TakeCard({
     (job.modelKey ?? '').split(/[./@]/).filter(Boolean).slice(-1)[0] ??
     job.modelKey ??
     '';
-  // The server explains a paid take that failed in Russian, with the reason of the seller and what happened to the money.
-  const explained =
-    seller !== null && job.status === 'FAILED_NEEDS_REVIEW' && locale.code === 'ru' && job.errorMessage;
+  const explained = serverTextOf(job, locale.code);
   const statusText = explained || s(state.key, state.values);
   const money = seller ? moneyOf(job) : null;
   const Icon = state.tone in ICON ? ICON[state.tone as keyof typeof ICON] : null;
@@ -192,7 +190,7 @@ export function TakeCard({
       {/* «Деньги не списаны» is already a part of the explanation. */}
       {money && !(explained && money.micros === 0) && (
         <span className="text-caption text-fg-muted" data-testid="studio-take-money">
-          {s(money.key, money.micros > 0 ? { price: format.usd(money.micros) } : {})}
+          {s(money.key, moneyValues(money, format.usd))}
         </span>
       )}
       {(state.fix === 'keys' || state.fix === 'limits') && (

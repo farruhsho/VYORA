@@ -31,8 +31,9 @@ export function useCostQuestion() {
 }
 
 /**
- * `ask(jobs)` resolves true when the jobs may be cancelled. It asks first when a paid seller already has one of them: the
- * seller may charge the full price of a take that is cancelled late. Render `dialog` on the screen.
+ * `ask(jobs)` resolves true when the jobs may be cancelled. It asks first when a paid seller already has one of them: a
+ * take that is already being made cannot be stopped, so it is paid in full and comes all the same. Render `dialog` on the
+ * screen.
  */
 export function useCancelQuestion() {
   const { s } = useStudioI18n();
@@ -151,6 +152,9 @@ function CostDialog({ ask, onAnswer }: { ask: CostAsk; onAnswer: (ok: boolean) =
         <div className="grid gap-1.5 text-caption text-fg-muted">
           {pricing.validUntil && (
             <p>{s('cost.cloud.until', { date: format.date(pricing.validUntil, 'dateTime') })}</p>
+          )}
+          {estimate.reserveMicrosUsd !== null && estimate.reserveMicrosUsd > total && (
+            <p>{s('cost.cloud.held', { price: format.usd(estimate.reserveMicrosUsd) })}</p>
           )}
           {day !== null && month !== null && (
             <p>{s('cloud.left', { day: format.usd(day), month: format.usd(month) })}</p>

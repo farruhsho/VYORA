@@ -90,6 +90,7 @@ export function SpendLimits() {
         </div>
         <ul className="grid max-w-reading list-disc gap-1.5 ps-5 text-body-sm text-fg-muted">
           <li>{e('limitsReservedNote')}</li>
+          <li>{e('limitsLowerNote')}</li>
           <li>{e('limitsTaxNote')}</li>
           <li>{e('limitsClockNote', { time: format.date(UTC_MIDNIGHT, 'time') })}</li>
         </ul>

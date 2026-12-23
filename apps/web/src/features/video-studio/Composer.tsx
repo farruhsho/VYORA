@@ -64,6 +64,7 @@ import {
   etaOf,
   etaParts,
   generateBlockers,
+  offersCloud,
   referencesOf,
   settingsOf,
   type ComposerValues,
@@ -169,6 +170,12 @@ interface ServerBlocker {
   message: string | null;
 }
 const NO_BLOCKERS: readonly ServerBlocker[] = [];
+/** These are solved in the list of models, so they get a button that opens it. */
+const SOLVED_BY_MODEL: ReadonlySet<StudioKey> = new Set<StudioKey>([
+  'generate.blocked.chooseModel',
+  'generate.blocked.noModel',
+  'generate.blocked.noFiles',
+]);
 
 /** Prompt without markers and without the fixed suffix: what the person wrote. */
 const ownText = (prompt: string): string => stripPresetMarkers(prompt).replace(PROMPT_SUFFIX, '').trim();
@@ -215,6 +222,7 @@ export function Composer({
     VIDEO: { modelId: null, cloud: false },
     IMAGE: { modelId: null, cloud: false },
   });
+  const [picking, setPicking] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [refBusy, setRefBusy] = useState(false);
@@ -348,6 +356,7 @@ export function Composer({
           promptEmpty,
           recipeErrors: errors,
           modelsLoading,
+          offersCloud: offersCloud(views),
         });
   const localBlockers = blockersOf([], []);
   const estimateBody = useMemo(
@@ -416,11 +425,14 @@ export function Composer({
           ...(values.takes > 1 ? { n: values.takes } : {}),
           price: format.usd(cloudPrice),
         })
-    : s(values.mode === 'IMAGE' ? 'generate.image' : 'generate.video', {
-        n: values.takes,
-        price: model?.paid ? format.usdMicros(model.price?.amountMicrosUsd ?? 0) : priceText,
-        eta: etaText,
-      });
+    : model === null
+      ? // Without a model nobody knows whether it is free.
+        s('generate.cloudNoPrice')
+      : s(values.mode === 'IMAGE' ? 'generate.image' : 'generate.video', {
+          n: values.takes,
+          price: model?.paid ? format.usdMicros(model.price?.amountMicrosUsd ?? 0) : priceText,
+          eta: etaText,
+        });
   const leftIn = (scope: string): number | null =>
     estimate.data?.budgets.find((budget) => budget.scope === scope)?.remainingAfterMicrosUsd ?? null;
   const [dayLeft, monthLeft] = [leftIn(LIMITS.day), leftIn(LIMITS.month)];
@@ -646,6 +658,9 @@ export function Composer({
           projectId={context.projectId}
           value={model}
           loading={modelsLoading}
+          hasModels={views.length > 0}
+          open={picking}
+          onOpenChange={setPicking}
           onChange={chooseModel}
         />
 
@@ -956,11 +971,27 @@ export function Composer({
             data-testid="studio-generate-blockers"
           >
             {blockers.map((blocker) => (
-              <li key={blocker.key} className="flex flex-wrap items-center gap-2">
+              <li
+                key={blocker.key}
+                className={clsx(
+                  'flex flex-wrap items-center gap-2',
+                  // Nothing is wrong yet: it is the next step.
+                  blocker.key === 'generate.blocked.chooseModel' && 'text-fg-muted',
+                )}
+              >
                 <span dir={blocker.key === 'generate.blocked.server' ? 'auto' : undefined}>
                   {s(blocker.key, blocker.values)}
                 </span>
                 {blocker.fix && <FixLink fix={blocker.fix} />}
+                {SOLVED_BY_MODEL.has(blocker.key) && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label={s('model.openList')}
+                    onClick={() => setPicking(true)}
+                    testId="studio-choose-model"
+                  />
+                )}
                 {blocker.key === 'generate.blocked.comfyDown' && gpu.recheck && (
                   <Button
                     variant="secondary"
