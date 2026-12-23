@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { AiErrorClass, GenerationAttempt, GenerationJob, Prisma } from '@prisma/client';
 import { Clock } from '../../../kernel/clock/clock';
 import { JobsService } from '../../../kernel/jobs/jobs.service';
@@ -44,6 +44,8 @@ export const pollDelayMs = (poll: number): number => Math.min(30_000, 5_000 * Ma
  */
 @Injectable()
 export class AiAttemptsService {
+  private readonly logger = new Logger(AiAttemptsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
@@ -144,6 +146,20 @@ export class AiAttemptsService {
         createdAt: this.clock.now(),
       },
     });
+    if (actual > job.reservedMicrosUsd) {
+      // More than the margin of a second: the limits took it, but the owner should know that the seller measures more.
+      this.logger.warn(
+        {
+          jobId: job.id,
+          seller: price.seller,
+          askedSeconds: price.seconds,
+          billedSeconds: measured ? charge.billedMs / 1000 : null,
+          reservedMicrosUsd: Number(job.reservedMicrosUsd),
+          actualMicrosUsd: Number(actual),
+        },
+        'A paid take cost more than the limits held for it',
+      );
+    }
     await this.budgets.settle(tx, job.id, actual);
     return actual;
   }

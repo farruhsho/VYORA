@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../../common/errors/app-error';
 import { AppConfig } from '../../config/app-config.service';
@@ -19,6 +19,8 @@ interface Payload {
   e: number;
   /** Fingerprint of the paid prices that were shown. Only on an action that costs money. */
   p?: string;
+  /** Makes every confirmation of a paid price its own one: it can be used once (`tokenHash`). */
+  n?: string;
 }
 
 /** What an estimate promised about money: the prices it used, and until when they hold. */
@@ -29,7 +31,8 @@ export interface PricedUntil {
 
 /**
  * The second step of the spending rule (contracts ai.ts): the body plus this token starts exactly what was priced. It is
- * an HMAC, so nothing is stored; the key is derived from CREDENTIALS_MASTER_KEY and never leaves the server.
+ * an HMAC, so nothing is stored when it is given out; the key is derived from CREDENTIALS_MASTER_KEY and never leaves the
+ * server. The token of a paid action is good for one start: the gateway writes its hash down with the jobs it started.
  */
 @Injectable()
 export class EstimateTokens {
@@ -48,6 +51,11 @@ export class EstimateTokens {
     return contentHash(body);
   }
 
+  /** What is written down about a used token: enough to know it again, and no use to anybody who reads the table. */
+  static tokenHash(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
   /** A token of a paid action ends at the latest when its price ends. */
   issue(actorId: string, body: unknown, priced?: PricedUntil | null): { token: string; expiresAt: Date } {
     const latest = this.clock.now().getTime() + ESTIMATE_TOKEN_TTL_MS;
@@ -57,7 +65,7 @@ export class EstimateTokens {
       a: actorId,
       h: EstimateTokens.bodyHash(body),
       e: expiresAt.getTime(),
-      ...(priced ? { p: priced.fingerprint } : {}),
+      ...(priced ? { p: priced.fingerprint, n: randomBytes(9).toString('base64url') } : {}),
     };
     const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
     return { token: `${encoded}.${this.sign(encoded)}`, expiresAt };

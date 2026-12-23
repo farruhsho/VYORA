@@ -85,10 +85,12 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
         });
       }
     } catch (error) {
-      const foreign = error instanceof ForeignHostError;
-      const final = isAppError(error, 'UPLOAD_REJECTED') || foreign;
-      if (!context.isLastAttempt && !final) throw error;
       const paid = priceOfInput(attempt.job.input) !== null;
+      const foreign = error instanceof ForeignHostError ? error : null;
+      // The list of hosts can be corrected while the seller still keeps a paid video, so that one is asked for again.
+      const final = isAppError(error, 'UPLOAD_REJECTED') || (foreign !== null && !paid);
+      // The quick repeats of the queue help against a broken line, not against a foreign host.
+      if (!context.isLastAttempt && !final && !foreign) throw error;
       const now = this.clock.now();
       await this.prisma.inTransaction(async (tx) => {
         const locked = await this.attempts.lock(tx, attemptId);
@@ -100,6 +102,17 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
             where: { id: attemptId },
             data: { lastStatusCheckAt: now, updatedAt: now },
           });
+          // The screen says why a finished take is still not there, and where its file is.
+          await tx.generationJob.update({
+            where: { id: locked.jobId },
+            data: {
+              errorCode: foreign ? 'FOREIGN_HOST' : 'IMPORT_FAILED',
+              errorMessage: foreign
+                ? `${STAGE_TEXT.foreignHostWaiting} (${foreign.host})`.slice(0, 2000)
+                : STAGE_TEXT.resultWaiting,
+              updatedAt: now,
+            },
+          });
           await this.jobs.enqueue(
             'ai.import',
             { attemptId },
@@ -109,11 +122,15 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
         }
         await this.attempts.fail(tx, locked.job, attemptId, {
           errorClass: 'INVALID_INPUT',
-          code: isAppError(error) ? error.code : foreign ? 'FOREIGN_HOST' : 'IMPORT_FAILED',
+          code: foreign
+            ? 'FOREIGN_HOST'
+            : isAppError(error, 'UPLOAD_REJECTED')
+              ? error.code
+              : 'IMPORT_FAILED',
           message: error instanceof Error ? error.message : String(error),
           stageText: paid
             ? foreign
-              ? `${STAGE_TEXT.foreignHost} (${error.host})`
+              ? `${STAGE_TEXT.foreignHost} (${foreign.host})`
               : STAGE_TEXT.resultLost
             : STAGE_TEXT.importFailed,
           // The seller made the video, so its seconds are spent although we have no file.

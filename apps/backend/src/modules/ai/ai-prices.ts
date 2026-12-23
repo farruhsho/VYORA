@@ -79,7 +79,7 @@ export interface PriceSnapshot {
   seconds: number;
   perSecondMicrosUsd: number;
   taxPercent: number;
-  /** What was reserved: the full price with tax. */
+  /** The full price with tax, as it was shown. The limits hold a little more: `holdOf`. */
   totalMicrosUsd: number;
   sourceUrl: string | null;
   /** When the owner confirmed this price. Set at the start of the job. */
@@ -133,6 +133,16 @@ export function priceOfInput(input: unknown): PriceSnapshot | null {
 /** The money of real seconds at the confirmed price. */
 export const chargeOf = (price: PriceSnapshot, milliseconds: number): bigint =>
   amountOf(BigInt(price.perSecondMicrosUsd), milliseconds, price.taxPercent);
+
+/**
+ * A seller bills the seconds of the finished video, and a video of «5 seconds» can have 5.04. So the limits hold the price
+ * of one more second for every take, and the rest goes back when the bill is known: a limit is never passed by a fraction.
+ */
+export const METER_MARGIN_MS = 1000;
+
+/** What the limits hold for one take: its price and the margin above, tax included. */
+export const holdOf = (price: PriceSnapshot): bigint =>
+  chargeOf(price, price.seconds * 1000 + METER_MARGIN_MS);
 
 /** What the model list shows in the row of a seller. `rows`: every price that has not ended yet, also future ones. */
 export function sellerPricing(

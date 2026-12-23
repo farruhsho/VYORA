@@ -542,6 +542,10 @@ export const HAPPYWAN = {
   maxReferenceImages: 50,
   /** Shorter side of an input picture. */
   minImageSide: 240,
+  /** Longer side of an input picture. The server makes a larger one smaller before it is sent, so this stops no take. */
+  maxImageSide: 8_000,
+  /** The longer side of an input picture is at most this many times the shorter one. */
+  maxImageRatio: 8,
   maxPromptChars: 25_000,
 } as const;
 export type HappyWanResolution = (typeof HAPPYWAN.resolutions)[number];
@@ -567,6 +571,7 @@ export type HappyWanRuleId =
   | 'cloud-frames-and-refs'
   | 'cloud-refs-max'
   | 'cloud-image-size'
+  | 'cloud-image-ratio'
   | 'cloud-negative'
   | 'cloud-seed'
   | 'cloud-frame-ratio';
@@ -589,6 +594,7 @@ export const HAPPYWAN_MESSAGES_RU: Record<HappyWanRuleId, string> = {
   'cloud-frames-and-refs': 'Первый и последний кадр нельзя смешивать с другими картинками-образцами',
   'cloud-refs-max': 'Не больше 50 картинок-образцов',
   'cloud-image-size': 'Картинка меньше 240 точек по короткой стороне',
+  'cloud-image-ratio': 'Картинка слишком длинная или узкая: одна сторона не больше другой в 8 раз',
   'cloud-negative': 'Негативный промпт не отправляется: у HappyWan его нет',
   'cloud-seed': 'Seed не отправляется: у HappyWan его нет, каждый дубль получится новым',
   'cloud-frame-ratio': 'Формат видео возьмётся из кадра, а не из настройки',
@@ -607,14 +613,18 @@ export interface HappyWanAsk {
   firstFrame?: boolean;
   lastFrame?: boolean;
   referenceImages?: number;
-  /** Shorter sides of the input pictures that are known. */
-  imageSides?: readonly number[];
+  /** The input pictures whose size is known. */
+  images?: readonly { width: number; height: number }[];
 }
 
 export const isHappyWanResolution = (value: unknown): value is HappyWanResolution =>
   (HAPPYWAN.resolutions as readonly unknown[]).includes(value);
 export const isHappyWanAspectRatio = (value: unknown): value is HappyWanAspectRatio =>
   (HAPPYWAN.aspectRatios as readonly unknown[]).includes(value);
+
+/** Both sellers get the same picture, and the reference of the model allows a ratio of at most 8:1. */
+export const isTooLongForHappyWan = (width: number, height: number): boolean =>
+  Math.max(width, height) > Math.min(width, height) * HAPPYWAN.maxImageRatio;
 
 /**
  * What stops a HappyWan take before it is priced (errors) and what its author should know (warnings). Nothing is changed
@@ -638,7 +648,11 @@ export function happyWanProblems(ask: HappyWanAsk): HappyWanFinding[] {
   if ((ask.prompt ?? '').length > HAPPYWAN.maxPromptChars) add('cloud-prompt');
   if (frames && refs > 0) add('cloud-frames-and-refs');
   if (refs > HAPPYWAN.maxReferenceImages) add('cloud-refs-max');
-  if ((ask.imageSides ?? []).some((side) => side < HAPPYWAN.minImageSide)) add('cloud-image-size');
+  const images = ask.images ?? [];
+  if (images.some(({ width, height }) => Math.min(width, height) < HAPPYWAN.minImageSide)) {
+    add('cloud-image-size');
+  }
+  if (images.some(({ width, height }) => isTooLongForHappyWan(width, height))) add('cloud-image-ratio');
   if (ask.negativePrompt?.trim()) add('cloud-negative', 'warn');
   if (ask.seedAsked) add('cloud-seed', 'warn');
   if (frames && ask.aspectRatio != null && ask.aspectRatio !== HAPPYWAN.defaultAspectRatio) {

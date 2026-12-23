@@ -9,6 +9,7 @@ import {
 import { ALIBABA_HAPPYWAN_KEY, ALIBABA_HAPPYWAN_PRIME_KEY, AlibabaAdapter } from './alibaba.adapter';
 import { FAL_HAPPYWAN_KEY, FalAdapter } from './fal.adapter';
 import { FAKE_ALIBABA_KEY, FAKE_FAL_KEY, FakeSellers, type SellerReply } from './fake-sellers.fixture-spec';
+import { sizeOf } from './pictures';
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 1)]);
 const JPEG_URI = `data:image/jpeg;base64,${JPEG.toString('base64')}`;
@@ -16,13 +17,40 @@ const FAL_TASK = '0b1c2d3e-1111-4222-8333-444455556666';
 const ALI_TASK = '9f8e7d6c-1111-4222-8333-444455556666';
 const ALI_HOST = 'llm-example12.ap-southeast-1.maas.aliyuncs.com';
 
-const picture = (bytes: Buffer = JPEG, side = 1080): AdapterImageInput => ({
+/** `width` null: the media library does not know the size. */
+const picture = (
+  bytes: Buffer = JPEG,
+  width: number | null = 1080,
+  height: number | null = width,
+): AdapterImageInput => ({
   assetId: 'asset',
   sha256: '',
-  width: side,
-  height: side,
+  width,
+  height,
   bytes: async () => bytes,
 });
+/** Only the header: what our code reads of a JPEG or a PNG to know its size. */
+const jpegOf = (width: number, height: number): Buffer => {
+  const size = Buffer.alloc(4);
+  size.writeUInt16BE(height, 0);
+  size.writeUInt16BE(width, 2);
+  const comment = Buffer.from([0xff, 0xfe, 0x00, 0x06, 1, 2, 3, 4]);
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    comment,
+    Buffer.from([0xff, 0xff, 0xc2, 0x00, 0x0b, 0x08]),
+    size,
+    Buffer.alloc(8),
+  ]);
+};
+const pngOf = (width: number, height: number): Buffer => {
+  const header = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).copy(header);
+  header.write('IHDR', 12, 'latin1');
+  header.writeUInt32BE(width, 16);
+  header.writeUInt32BE(height, 20);
+  return header;
+};
 
 function take(
   extra: Partial<AdapterJobInput> = {},
@@ -78,6 +106,8 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
   let aliFields: Record<string, string>;
   let falVault: Record<string, string> | null;
   let ffmpegRuns: string[][];
+  /** What the picture tool makes. */
+  let made: Buffer;
 
   const deps = (key: string) => ({
     vault: {
@@ -90,7 +120,7 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
     tools: {
       ffmpeg: async (args: readonly string[]) => {
         ffmpegRuns.push([...args]);
-        await writeFile(args[args.length - 1]!, JPEG);
+        await writeFile(args[args.length - 1]!, made);
         return { stdout: Buffer.alloc(0), log: '' };
       },
     },
@@ -108,6 +138,7 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
   beforeEach(() => {
     sellers.reset();
     ffmpegRuns = [];
+    made = JPEG;
     falVault = { ...falFields };
     aliFields = { region: 'ap-southeast-1', workspace_id: 'llm-Example12', api_key: FAKE_ALIBABA_KEY };
   });
@@ -178,6 +209,57 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
       expect(sellers.requests[0]!.json).toMatchObject({ start_image_url: JPEG_URI });
     });
 
+    it('sends no picture outside the limits of the model', async () => {
+      sellers.answer = queued;
+      expect(sizeOf(jpegOf(900, 7200))).toEqual({ width: 900, height: 7200 });
+      expect(sizeOf(pngOf(9000, 6000))).toEqual({ width: 9000, height: 6000 });
+      expect(sizeOf(JPEG)).toBeNull();
+      expect(sizeOf(Buffer.from('RIFF____WEBP'))).toBeNull();
+
+      // Small as a file, too many pixels: it is made smaller instead of being refused.
+      await fal().submit(take({ startImage: picture(pngOf(9000, 6000), 9000, 6000) }));
+      expect(ffmpegRuns).toHaveLength(1);
+      expect(sellers.requests[0]!.json).toMatchObject({ start_image_url: JPEG_URI });
+
+      // A narrow picture keeps 240 pixels: no step goes below 1920 for a ratio of 8:1.
+      ffmpegRuns = [];
+      made = Buffer.concat([jpegOf(240, 1920), Buffer.alloc(2_000_000)]);
+      const large = Buffer.concat([jpegOf(900, 7200), Buffer.alloc(2_000_000)]);
+      expect((await failure(fal().submit(take({ refs: [picture(large, 900, 7200)] })))).code).toBe(
+        'TRANSIENT',
+      );
+      expect(ffmpegRuns.map((args) => /min\((\d+),iw\)/.exec(args.join(' '))![1])).toEqual(
+        Array(4).fill('1920'),
+      );
+
+      // Too narrow after all, or a size that only the file itself knows: refused before it can be billed.
+      sellers.reset();
+      made = jpegOf(192, 1920);
+      const narrow = Buffer.concat([JPEG, Buffer.alloc(2_000_000)]);
+      for (const bytes of [narrow, jpegOf(900, 9000), pngOf(200, 200)]) {
+        const error = await failure(fal().submit(take({ startImage: picture(bytes, null) })));
+        expect(error).toMatchObject({ code: 'INVALID_INPUT', mayBeCharged: false });
+        expect(error.userText).toMatch(/^Картинка \d+x\d+ слишком .*деньги не списаны$/);
+      }
+      expect(sellers.requests).toEqual([]);
+    });
+
+    it('asks once more after the pictures are ready, and sends nothing when the answer is no', async () => {
+      sellers.answer = queued;
+      const large = picture(Buffer.concat([JPEG, Buffer.alloc(2_000_000)]));
+      const seen: number[][] = [];
+      const beforeSend = async () => {
+        seen.push([ffmpegRuns.length, sellers.requests.length]);
+      };
+      await fal().submit(take({ startImage: large }), { beforeSend });
+      expect(seen).toEqual([[1, 0]]);
+      expect(sellers.requests).toHaveLength(1);
+      const stop = async () => Promise.reject(new Error('cancelled'));
+      await expect(ali().submit(aliTake(), { beforeSend: stop })).rejects.toThrow('cancelled');
+      await expect(fal().submit(take(), { beforeSend: stop })).rejects.toThrow('cancelled');
+      expect(sellers.requests).toHaveLength(1);
+    });
+
     it('refuses what the model cannot do before anything is sent', async () => {
       const refused: [Partial<AdapterJobInput>, Partial<AdapterJobInput['cloud']>, string][] = [
         [{}, { resolution: '704x1280' }, 'cloud-resolution'],
@@ -187,6 +269,7 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
         [{}, { aspectRatio: '4:5' }, 'cloud-ratio'],
         [{ startImage: picture(), refs: [picture()] }, {}, 'cloud-frames-and-refs'],
         [{ startImage: picture(JPEG, 120) }, {}, 'cloud-image-size'],
+        [{ refs: [picture(), picture(JPEG, 900, 9000)] }, {}, 'cloud-image-ratio'],
       ];
       for (const [extra, ask, rule] of refused) {
         expect(

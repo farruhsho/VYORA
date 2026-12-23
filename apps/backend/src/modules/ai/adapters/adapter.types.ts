@@ -113,8 +113,9 @@ export class ProviderError extends Error {
 }
 
 /**
- * A finished result lies on a host that is not one of the documented hosts of its provider, so it is not fetched. Nothing
- * that a retry could change.
+ * A finished result lies on a host that is not one of the documented hosts of its provider, so it is not fetched. Asking
+ * again at once changes nothing; a paid result is asked for again later, because the list of hosts can be corrected while
+ * the seller still keeps the file.
  */
 export class ForeignHostError extends Error {
   constructor(readonly host: string) {
@@ -124,6 +125,16 @@ export class ForeignHostError extends Error {
 }
 
 export const isProviderError = (error: unknown): error is ProviderError => error instanceof ProviderError;
+
+export interface SubmitContext {
+  attemptKey: string;
+  jobId: string;
+  /**
+   * The last look before money is spent. An adapter of a paid seller calls it after its own preparations and directly
+   * before the request; when it throws, nothing may be sent.
+   */
+  beforeSend?: () => Promise<void>;
+}
 
 export type SubmitResult = { kind: 'ACCEPTED'; providerRequestId: string; pollAfterMs: number };
 
@@ -215,7 +226,7 @@ export interface AiAdapter {
   configured(modelKey?: string): Promise<AdapterConfigured>;
   test(): Promise<ProviderTestResult>;
   estimate(input: AdapterJobInput): AdapterEstimate;
-  submit(input: AdapterJobInput, ctx: { attemptKey: string; jobId: string }): Promise<SubmitResult>;
+  submit(input: AdapterJobInput, ctx: SubmitContext): Promise<SubmitResult>;
   poll(providerRequestId: string): Promise<PollResult>;
   /** Nothing (or STOPPED) means the provider stopped it. */
   cancel(providerRequestId: string): Promise<CancelOutcome | void>;

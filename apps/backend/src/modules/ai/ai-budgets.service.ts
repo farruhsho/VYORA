@@ -217,6 +217,29 @@ export class AiBudgetsService {
     return budgets;
   }
 
+  /**
+   * Whether the owner has taken away the room of a job that waits: a platform limit that holds it is now below what is
+   * spent and reserved. After midnight the job still counts against the limit of the day it was confirmed on, but the
+   * owner can change only the limit of today, so the job must fit into that one too.
+   */
+  async isOverLimit(tx: Tx, jobId: string): Promise<boolean> {
+    const held = await tx.aiBudgetReservation.findMany({
+      where: { jobId, status: 'RESERVED', budget: { scope: { in: [...PLATFORM_SCOPES] } } },
+      include: { budget: true },
+    });
+    const now = this.platformScopes();
+    const rows = await this.peek(tx, now);
+    const isOver = (
+      row: Pick<AiBudget, 'limitMicrosUsd' | 'reservedMicrosUsd' | 'spentMicrosUsd'>,
+      more: bigint,
+    ) => row.reservedMicrosUsd + row.spentMicrosUsd + more > row.limitMicrosUsd;
+    return held.some(({ amountMicrosUsd, budget }) => {
+      const { scopeKey } = now.find(({ scope }) => scope === budget.scope)!;
+      if (isOver(budget, 0n)) return true;
+      return scopeKey !== budget.scopeKey && isOver(rows.get(scopeKey)!, amountMicrosUsd);
+    });
+  }
+
   /** Gives back what a job had reserved and did not spend. The job count stays: the quota counts started jobs. */
   async release(tx: Tx, jobId: string): Promise<void> {
     const open = await tx.aiBudgetReservation.findMany({ where: { jobId, status: 'RESERVED' } });

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { isAppError } from '../../../common/errors/app-error';
 import type { AppConfig } from '../../../config/app-config.service';
 import type { Clock } from '../../../kernel/clock/clock';
@@ -57,6 +58,21 @@ describe('EstimateTokens', () => {
     const { token } = subject.issue('user-1', body);
     at.now = new Date(at.now.getTime() + ESTIMATE_TOKEN_TTL_MS + 1);
     expect(() => subject.verify(token, 'user-1', body)).toThrow(expect.objectContaining({ code: 'GONE' }));
+  });
+
+  it('makes every paid confirmation its own one, so it can be used once', () => {
+    const subject = tokens({ now: new Date('2026-12-20T10:00:00Z') });
+    const price = { fingerprint: 'sale', validUntil: null };
+    const [one, two] = [1, 2].map(() => subject.issue('user-1', body, price).token) as [string, string];
+    expect(one).not.toBe(two);
+    expect(EstimateTokens.tokenHash(one)).toMatch(/^[0-9a-f]{64}$/);
+    expect(EstimateTokens.tokenHash(one)).not.toBe(EstimateTokens.tokenHash(two));
+    // The contract takes at most 512 characters.
+    expect(
+      subject.issue(randomUUID(), body, { ...price, fingerprint: 'f'.repeat(32) }).token.length,
+    ).toBeLessThan(512);
+    // Nothing is paid for a free estimate, so it stays the same one.
+    expect(subject.issue('user-1', body)).toEqual(subject.issue('user-1', body));
   });
 
   it('ends a paid confirmation when its price ends, and refuses it once the price is another one', () => {

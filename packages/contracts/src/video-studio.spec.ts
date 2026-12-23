@@ -371,7 +371,21 @@ test('HappyWan never mixes frames with reference pictures', () => {
   assert.deepEqual(ids({ ...ok, referenceImages: 50 }), []);
   assert.deepEqual(ids({ ...ok, referenceImages: 51 }), ['cloud-refs-max']);
   assert.deepEqual(ids({ ...ok, firstFrame: true, referenceImages: 1 }), ['cloud-frames-and-refs']);
-  assert.deepEqual(ids({ ...ok, imageSides: [1080, 200] }), ['cloud-image-size']);
+  const picture = (width: number, height: number) => ({
+    ...ok,
+    images: [
+      { width: 1080, height: 1920 },
+      { width, height },
+    ],
+  });
+  assert.deepEqual(ids(picture(240, 240)), []);
+  assert.deepEqual(ids(picture(1080, 200)), ['cloud-image-size']);
+  // 8:1 is the longest one. A long screenshot is refused before a price is shown, in both directions.
+  assert.deepEqual(ids(picture(900, 7200)), []);
+  assert.deepEqual(ids(picture(900, 9000)), ['cloud-image-ratio']);
+  assert.deepEqual(ids(picture(9000, 900)), ['cloud-image-ratio']);
+  // Too many pixels alone stop nothing: the server makes the picture smaller.
+  assert.deepEqual(ids(picture(9000, 6000)), []);
   const warned = happyWanProblems({ ...ok, negativePrompt: 'blur', firstFrame: true, aspectRatio: '16:9' });
   assert.deepEqual(
     warned.map((f) => [f.ruleId, f.severity]),

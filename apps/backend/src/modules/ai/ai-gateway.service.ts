@@ -16,6 +16,7 @@ import { CryptoService } from '../../kernel/crypto/crypto.service';
 import { OutboxService } from '../../kernel/events/outbox.service';
 import { JobsService } from '../../kernel/jobs/jobs.service';
 import { SettingsService } from '../../kernel/settings/settings.service';
+import { StaffOperationsService } from '../../kernel/staff-operations/staff-operations.service';
 import { StorageService } from '../../kernel/storage/storage.service';
 import { contentHash } from '../../kernel/util/canonical-json';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
@@ -34,6 +35,7 @@ import { STAGE_TEXT } from './ai-errors';
 import {
   amountOf,
   billingOf,
+  holdOf,
   priceOfInput,
   rowFor,
   snapshotOf,
@@ -64,6 +66,15 @@ export const JOB_STARTERS: readonly PermissionName[] = [
 /** BR-1228: manual retries of one job. */
 const MAX_MANUAL_RETRIES = 5;
 const MAX_TAKES_PER_ACTION = 50;
+/** Under this name `staff_operations` keeps the hashes of the paid confirmations that were used. */
+const CONFIRMATIONS = 'ai.paid-confirmation';
+
+/** Body of `POST /ai/jobs/:jobId/retry`, as far as the gateway reads it. */
+interface RetryBody {
+  modelId?: string | undefined;
+  estimateToken?: string | undefined;
+  costCapMicrosUsd?: number | undefined;
+}
 
 type BlockerCode = AiEstimate['blockers'][number]['code'];
 interface Blocker {
@@ -133,6 +144,7 @@ export class AiGatewayService {
     private readonly budgets: AiBudgetsService,
     private readonly safety: PromptSafetyService,
     private readonly tokens: EstimateTokens,
+    private readonly operations: StaffOperationsService,
   ) {}
 
   // ---- estimate --------------------------------------------------------------------------------
@@ -169,6 +181,7 @@ export class AiGatewayService {
     const plan = await this.plan(tx, actor, cmd);
     if (plan.blockers.length > 0) throw plan.blockers[0]!.error;
     EstimateTokens.samePrice(confirmed, pricedUntil(plan.jobs));
+    await this.useConfirmation(tx, actor, plan, cmd.estimateToken);
 
     const now = this.clock.now();
     const factor = await this.settings.get('ai.reservation_factor');
@@ -324,12 +337,11 @@ export class AiGatewayService {
   /**
    * Manual retry after FAILED_NEEDS_REVIEW (BR-1228). Priced like a new job (two steps). Refused after a content
    * rejection and while the state at the provider is unknown: never a blind resubmission (BR-1226).
+   *
+   * The second step runs once per key: a repeat of it answers with the job as it is now, also when the take of the first
+   * call has failed again since. The job row alone cannot tell such a repeat from a new wish.
    */
-  async retry(
-    actor: UserActor,
-    jobId: string,
-    body: { modelId?: string | undefined; estimateToken?: string | undefined },
-  ): Promise<AiRun> {
+  async retry(actor: UserActor, jobId: string, body: RetryBody): Promise<AiRun> {
     const job = await this.prisma.generationJob.findUnique({ where: { id: jobId } });
     if (!job) throw notFound('job');
     await this.requireJobAccess(actor, job, ['ai.queue.manage', ...JOB_STARTERS]);
@@ -348,89 +360,103 @@ export class AiGatewayService {
       return { outcome: 'ESTIMATE', estimate };
     }
     return this.prisma.inTransaction(async (tx) => {
-      const locked = await this.lockJob(tx, jobId);
-      // A repeat of a retry that already went through answers with the job as it is.
-      if (locked.status !== 'FAILED_NEEDS_REVIEW' && locked.manualRetryCount > 0 && !isFinal(locked.status)) {
-        this.audit.record(tx, {
-          action: 'ai.job.retry',
-          entityType: 'generation_job',
-          entityId: locked.id,
-          after: { repeated: true, status: locked.status },
-        });
-        return { outcome: 'STARTED', jobs: [await this.summary(tx, locked.id)], result: null };
-      }
-      this.requireRetryable(locked);
-      const confirmed = this.tokens.verify(body.estimateToken!, actor.userId, tokenBody(cmd));
-      await this.requireSwitchOn(tx);
-      const plan = await this.plan(tx, actor, cmd);
-      if (plan.blockers.length > 0) throw plan.blockers[0]!.error;
-      EstimateTokens.samePrice(confirmed, pricedUntil(plan.jobs));
-      const planned = plan.jobs[0]!;
-      const now = this.clock.now();
-      const amount = planned.estimateMicros ?? 0n;
-      const budgets = await this.budgets.reserve(
-        tx,
-        this.budgets.scopesFor(actor.userId, locked.projectId, planned.price !== null),
-        amount,
-        1,
-      );
-      const { price: _earlier, ...input } = locked.input as unknown as StoredInput;
-      const updated = await tx.generationJob.update({
-        where: { id: locked.id },
-        data: {
-          status: 'QUEUED',
-          manualRetryCount: { increment: 1 },
-          input: {
-            ...input,
-            // Another model can mean another size, and the price is the one that was just confirmed.
-            shape: planned.shape,
-            ...(planned.price ? { price: { ...planned.price, confirmedAt: now.toISOString() } } : {}),
-            // The attempt this retry starts at, so dispatch marks it and the ones after it as manual.
-            manualRetryFrom: locked.attemptCount + 1,
-          } as unknown as Prisma.InputJsonValue,
-          selectedModelId: planned.candidate.model.id,
-          estimateMicrosUsd: amount,
-          costCapMicrosUsd: amount,
-          reservedMicrosUsd: amount,
-          budgetApprovalById: planned.price ? actor.userId : null,
-          budgetApprovedAt: planned.price ? now : null,
-          errorClass: null,
-          errorCode: null,
-          errorMessage: null,
-          finishedAt: null,
-          nextAttemptAt: null,
-          currentProviderRequestId: null,
-          updatedAt: now,
-        },
-        include: JOB_INCLUDE,
+      await this.operations.once(tx, async () => {
+        await this.startRetry(tx, actor, jobId, cmd, body.estimateToken!);
+        return { jobId };
       });
-      // A new reservation row per retry: the number after every earlier one (a job may never have reached a provider).
-      const last = await tx.aiBudgetReservation.aggregate({
-        where: { jobId: locked.id },
-        _max: { attemptNo: true },
-      });
-      const attemptNo = Math.max(locked.attemptCount, last._max.attemptNo ?? 0) + 1;
-      for (const budget of budgets) {
-        await tx.aiBudgetReservation.create({
-          data: {
-            budgetId: budget.id,
-            jobId: locked.id,
-            attemptNo,
-            amountMicrosUsd: amount,
-          },
-        });
-      }
-      await this.enqueueDispatch(tx, updated);
-      if (planned.price) this.recordPaidStart(tx, 'ai.paid_job.retry', locked.id, planned);
+      return { outcome: 'STARTED', jobs: [await this.summary(tx, jobId)], result: null };
+    });
+  }
+
+  /** The second step of a retry: the job goes back into the queue with the price that was just confirmed. */
+  private async startRetry(
+    tx: Tx,
+    actor: UserActor,
+    jobId: string,
+    cmd: GatewayCommand,
+    estimateToken: string,
+  ): Promise<void> {
+    const locked = await this.lockJob(tx, jobId);
+    // Somebody else has just started it again: the answer is the job as it is.
+    if (locked.status !== 'FAILED_NEEDS_REVIEW' && locked.manualRetryCount > 0 && !isFinal(locked.status)) {
       this.audit.record(tx, {
         action: 'ai.job.retry',
         entityType: 'generation_job',
         entityId: locked.id,
-        before: { status: locked.status },
-        after: { status: 'QUEUED', manualRetryCount: updated.manualRetryCount },
+        after: { repeated: true, status: locked.status },
       });
-      const people = await this.people([actor.userId]);
-      return { outcome: 'STARTED', jobs: [jobSummaryOf(updated, people)], result: null };
+      return;
+    }
+    this.requireRetryable(locked);
+    const confirmed = this.tokens.verify(estimateToken, actor.userId, tokenBody(cmd));
+    await this.requireSwitchOn(tx);
+    const plan = await this.plan(tx, actor, cmd);
+    if (plan.blockers.length > 0) throw plan.blockers[0]!.error;
+    EstimateTokens.samePrice(confirmed, pricedUntil(plan.jobs));
+    await this.useConfirmation(tx, actor, plan, estimateToken);
+    const planned = plan.jobs[0]!;
+    const now = this.clock.now();
+    const amount = planned.estimateMicros ?? 0n;
+    const held = roomOf(planned);
+    const budgets = await this.budgets.reserve(
+      tx,
+      this.budgets.scopesFor(actor.userId, locked.projectId, planned.price !== null),
+      held,
+      1,
+    );
+    const { price: _earlier, ...input } = locked.input as unknown as StoredInput;
+    const updated = await tx.generationJob.update({
+      where: { id: locked.id },
+      data: {
+        status: 'QUEUED',
+        manualRetryCount: { increment: 1 },
+        input: {
+          ...input,
+          // Another model can mean another size, and the price is the one that was just confirmed.
+          shape: planned.shape,
+          ...(planned.price ? { price: { ...planned.price, confirmedAt: now.toISOString() } } : {}),
+          // The attempt this retry starts at, so dispatch marks it and the ones after it as manual.
+          manualRetryFrom: locked.attemptCount + 1,
+        } as unknown as Prisma.InputJsonValue,
+        selectedModelId: planned.candidate.model.id,
+        estimateMicrosUsd: amount,
+        costCapMicrosUsd: amount,
+        reservedMicrosUsd: held,
+        budgetApprovalById: planned.price ? actor.userId : null,
+        budgetApprovedAt: planned.price ? now : null,
+        errorClass: null,
+        errorCode: null,
+        errorMessage: null,
+        finishedAt: null,
+        nextAttemptAt: null,
+        currentProviderRequestId: null,
+        updatedAt: now,
+      },
+    });
+    // A new reservation row per retry: the number after every earlier one (a job may never have reached a provider).
+    const last = await tx.aiBudgetReservation.aggregate({
+      where: { jobId: locked.id },
+      _max: { attemptNo: true },
+    });
+    const attemptNo = Math.max(locked.attemptCount, last._max.attemptNo ?? 0) + 1;
+    for (const budget of budgets) {
+      await tx.aiBudgetReservation.create({
+        data: {
+          budgetId: budget.id,
+          jobId: locked.id,
+          attemptNo,
+          amountMicrosUsd: held,
+        },
+      });
+    }
+    await this.enqueueDispatch(tx, updated);
+    if (planned.price) this.recordPaidStart(tx, 'ai.paid_job.retry', locked.id, planned);
+    this.audit.record(tx, {
+      action: 'ai.job.retry',
+      entityType: 'generation_job',
+      entityId: locked.id,
+      before: { status: locked.status },
+      after: { status: 'QUEUED', manualRetryCount: updated.manualRetryCount },
     });
   }
 
@@ -776,9 +802,19 @@ export class AiGatewayService {
     const total = jobs.some(({ estimateMicros }) => estimateMicros === null)
       ? null
       : jobs.reduce((sum, job) => sum + (job.estimateMicros ?? 0n), 0n);
+    if (total !== null && cmd.costCapMicrosUsd !== undefined && total > BigInt(cmd.costCapMicrosUsd)) {
+      // The caller said how much this action may cost at most. Never start above it.
+      const message = `Цена ${usdText(total)} выше предела этого действия ${usdText(BigInt(cmd.costCapMicrosUsd))}`;
+      blockers.push({
+        code: 'MODEL_NOT_ELIGIBLE',
+        message,
+        itemIndex: null,
+        error: new AppError('MODEL_NOT_ELIGIBLE', { reasons: [`cost-cap: ${message}`] }),
+      });
+    }
     if (total !== null && total > 0n) {
       // Paid work needs the limits the owner set (BR-1201). Both start at 0, so nothing paid starts before that.
-      for (const { scope, code } of this.budgets.shortOf(current, total)) {
+      for (const { scope, code } of this.budgets.shortOf(current, roomFor(jobs))) {
         blockers.push({
           code,
           message: `${SCOPE_LABEL[scope] ?? scope}: ${code === 'BUDGET_NOT_SET' ? 'владелец ещё не задал' : 'не хватает'}`,
@@ -831,7 +867,7 @@ export class AiGatewayService {
 
   private async budgetImpact(actor: UserActor, plan: Plan): Promise<AiEstimate['budgets']> {
     const paid = hasPaid(plan.jobs);
-    const total = plan.jobs.reduce((sum, job) => sum + (job.estimateMicros ?? 0n), 0n);
+    const room = roomFor(plan.jobs);
     const all = this.budgets.scopesFor(actor.userId, plan.projectId, paid);
     const rows = await this.prisma.inTransaction((tx) => this.budgets.peek(tx, all));
     // For money only the limits somebody set, and always the two of the owner.
@@ -846,13 +882,14 @@ export class AiGatewayService {
         label: SCOPE_LABEL[ref.scope] ?? ref.scope,
         limitMicrosUsd: Number(row.limitMicrosUsd),
         remainingMicrosUsd: Number(remaining),
-        remainingAfterMicrosUsd: Number(remaining - total),
+        remainingAfterMicrosUsd: Number(remaining - room),
       };
     });
   }
 
   /** Money is about to leave: who confirmed what, at which price, belongs into the audit log. */
-  private recordPaidStart(tx: Tx, action: string, jobId: string, { price, candidate }: PlannedJob): void {
+  private recordPaidStart(tx: Tx, action: string, jobId: string, planned: PlannedJob): void {
+    const { price, candidate } = planned;
     this.audit.record(tx, {
       action,
       entityType: 'generation_job',
@@ -865,9 +902,20 @@ export class AiGatewayService {
         seconds: price!.seconds,
         priceVersion: price!.priceVersion,
         taxPercent: price!.taxPercent,
-        reservedMicrosUsd: price!.totalMicrosUsd,
+        priceMicrosUsd: price!.totalMicrosUsd,
+        reservedMicrosUsd: Number(roomOf(planned)),
       },
     });
+  }
+
+  /**
+   * One confirmation starts one paid action (D-045). A repeat of the same request never comes here: its key answers it.
+   * Another request with a used confirmation gets GONE, so the screen asks for a new price and a new yes.
+   */
+  private async useConfirmation(tx: Tx, actor: UserActor, plan: Plan, token: string): Promise<void> {
+    if (!hasPaid(plan.jobs)) return;
+    const hash = EstimateTokens.tokenHash(token);
+    if (!(await this.operations.useOnce(tx, actor.userId, CONFIRMATIONS, hash))) throw new AppError('GONE');
   }
 
   /** Seconds until the last take of this action is done: the queue ahead on the same models, then these takes. */
@@ -1003,10 +1051,7 @@ export class AiGatewayService {
       : { outcome: 'STARTED', jobs, result: null };
   }
 
-  private retryCommand(
-    job: GenerationJob,
-    body: { modelId?: string | undefined; estimateToken?: string | undefined },
-  ): GatewayCommand {
+  private retryCommand(job: GenerationJob, body: RetryBody): GatewayCommand {
     const input = job.input as unknown as StoredInput;
     // Every take gets a seed of our own. A paid model knows none, so the price must not warn about a seed nobody typed.
     const { seed, ...chosen } = input.settings;
@@ -1034,6 +1079,7 @@ export class AiGatewayService {
       forPublication: job.forPublication,
       action: `ai.retryJob:${job.id}`,
       estimateToken: body.estimateToken,
+      costCapMicrosUsd: body.costCapMicrosUsd,
       targetChecked: true,
     };
   }
@@ -1107,9 +1153,13 @@ export const SCOPE_LABEL: Partial<Record<BudgetScope, string>> = {
 
 const hasPaid = (jobs: readonly PlannedJob[]): boolean => jobs.some(({ price }) => price !== null);
 
-/** What the budgets hold for a job: the exact price of a paid take, or the estimate with the reserve of BR-1203. */
+/** The room a job needs in the budgets: for a paid take its price and the margin of the seller's meter (`holdOf`). */
+const roomOf = (job: PlannedJob): bigint => (job.price ? holdOf(job.price) : (job.estimateMicros ?? 0n));
+const roomFor = (jobs: readonly PlannedJob[]): bigint => jobs.reduce((sum, job) => sum + roomOf(job), 0n);
+
+/** What the budgets hold for a job: the room of a paid take, or the estimate with the reserve of BR-1203. */
 const reservationOf = (job: PlannedJob, factor: number): bigint =>
-  job.price ? job.estimateMicros! : BigInt(Math.ceil(Number(job.estimateMicros ?? 0n) * factor));
+  job.price ? roomOf(job) : BigInt(Math.ceil(Number(job.estimateMicros ?? 0n) * factor));
 
 /** The paid prices of an action, for its token. Null when the action costs nothing. */
 function pricedUntil(jobs: readonly PlannedJob[]): PricedUntil | null {
@@ -1320,6 +1370,8 @@ function pricingOf(
 const needsPrompt = (taskType: string): boolean =>
   taskType === 'VIDEO_GENERATION' || taskType === 'IMAGE_GENERATION';
 const microsOfUsd = (usd: number): bigint => BigInt(Math.round(usd * 1_000_000));
+/** «0,125 $» for a Russian message. */
+const usdText = (micros: bigint): string => `${String(Number(micros) / 1_000_000).replace('.', ',')} $`;
 
 function compact<T extends Record<string, unknown>>(
   value: T,

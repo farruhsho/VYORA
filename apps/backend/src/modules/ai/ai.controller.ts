@@ -62,8 +62,8 @@ export class AiController {
     return this.queries.getJob(user, params.jobId);
   }
 
-  /** The job row shows whether a repeat already went through, so no key table is needed. */
-  @Route(ai.retryJob, { keyStore: 'row-state' })
+  /** The key is stored with the retry: a repeat must not buy another take, whatever became of the first one. */
+  @Route(ai.retryJob, { keyStore: 'staff_operations' })
   retryJob(@CurrentUser() user: UserActor, @Input() { params, body }: RouteInput<typeof ai.retryJob>) {
     return this.gateway.retry(user, params.jobId, body);
   }

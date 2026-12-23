@@ -37,6 +37,7 @@ import {
   type PollResult,
   type ProviderFile,
   type ProviderTestResult,
+  type SubmitContext,
   type SubmitResult,
 } from '../adapter.types';
 import { picturesAsDataUris, type PictureTools } from './pictures';
@@ -169,7 +170,7 @@ export abstract class HappyWanAdapter<A extends SellerAccount>
     };
   }
 
-  async submit(input: AdapterJobInput): Promise<SubmitResult> {
+  async submit(input: AdapterJobInput, ctx?: Partial<SubmitContext>): Promise<SubmitResult> {
     const account = await this.connected();
     const model = this.models[input.modelKey];
     const errors = problemsOf(input).filter(({ severity }) => severity === 'error');
@@ -197,6 +198,8 @@ export abstract class HappyWanAdapter<A extends SellerAccount>
       this.deps.tools,
     );
     const frames = uris.splice(0, (first ? 1 : 0) + (last ? 1 : 0));
+    // Preparing pictures can take minutes. Whoever cancelled or switched off in the meantime must not pay for it.
+    await ctx?.beforeSend?.();
     const id = await this.send(account, {
       model,
       prompt: stripPresetMarkers(input.prompt),
@@ -288,8 +291,8 @@ export abstract class HappyWanAdapter<A extends SellerAccount>
 /** The rules of the contracts package, with their Russian text. */
 function problemsOf(input: AdapterJobInput): LintFinding[] {
   const ask = input.cloud;
-  const sides = [input.startImage, input.endImage ?? null, ...input.refs].flatMap((image) =>
-    image?.width && image.height ? [Math.min(image.width, image.height)] : [],
+  const images = [input.startImage, input.endImage ?? null, ...input.refs].flatMap((image) =>
+    image?.width && image.height ? [{ width: image.width, height: image.height }] : [],
   );
   const prompt = stripPresetMarkers(input.prompt);
   return happyWanProblems({
@@ -303,7 +306,7 @@ function problemsOf(input: AdapterJobInput): LintFinding[] {
     firstFrame: input.startImage !== null,
     lastFrame: Boolean(input.endImage),
     referenceImages: input.refs.length,
-    imageSides: sides,
+    images,
   }).map((finding) => ({ ...finding, message: HAPPYWAN_MESSAGES_RU[finding.ruleId] }));
 }
 

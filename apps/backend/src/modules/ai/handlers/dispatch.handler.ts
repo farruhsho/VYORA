@@ -7,6 +7,7 @@ import { SettingsService } from '../../../kernel/settings/settings.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { ProviderError, isProviderError, type ModelRecipe } from '../adapters/adapter.types';
 import { AiAdapterRegistry } from '../ai-adapter.registry';
+import { AiBudgetsService } from '../ai-budgets.service';
 import { ERROR_CLASS, STAGE_TEXT, sellerTextFor, stageTextFor } from '../ai-errors';
 import { AiGatewayService } from '../ai-gateway.service';
 import { inForce, priceOfInput } from '../ai-prices';
@@ -20,6 +21,21 @@ const SLOT_WAIT_MS = 15_000;
 export const CONFIRMATION_TTL_MS = 2 * 60 * 60_000;
 /** The id of a paid task is written down again when the database did not take it: without it the money is lost. */
 const RECORD_RETRIES_MS = [200, 1_000, 3_000];
+
+/** Why a paid take is not sent, although it was confirmed. */
+interface Refusal {
+  errorClass: 'INVALID_INPUT' | 'AUTH_OR_QUOTA' | 'BUDGET' | 'TRANSIENT';
+  code: string;
+  stageText: string;
+}
+
+/** Thrown directly before the request: nothing has left, so nothing can have been charged. */
+class SendingStopped extends Error {
+  constructor(readonly reason: Refusal | 'CANCELLED' | 'CLOSED') {
+    super(`Not sent: ${typeof reason === 'string' ? reason : reason.code}`);
+    this.name = 'SendingStopped';
+  }
+}
 
 interface Claimed {
   job: GenerationJob;
@@ -44,6 +60,7 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
     private readonly attempts: AiAttemptsService,
     private readonly adapters: AiAdapterRegistry,
     private readonly settings: SettingsService,
+    private readonly budgets: AiBudgetsService,
   ) {}
 
   async handle({ generationJobId }: QueuePayloads['ai.dispatch'], context: JobContext): Promise<void> {
@@ -74,9 +91,23 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
       const result = await adapter.submit(input, {
         attemptKey: `${job.id}:${claimed.attemptNo}`,
         jobId: job.id,
+        beforeSend: () =>
+          this.lookAgain(job.id, attemptId).catch((error: unknown) => {
+            if (error instanceof SendingStopped) throw error;
+            // Our database did not answer. The request has not left, so this is no lost answer either.
+            throw new ProviderError('TRANSIENT', errorText(error), {
+              userText:
+                'Не удалось проверить задание перед отправкой. Ничего не отправлено, деньги не списаны',
+            });
+          }),
       });
       accepted = { providerRequestId: result.providerRequestId, pollAfterMs: result.pollAfterMs };
     } catch (error) {
+      if (error instanceof SendingStopped) {
+        await this.stopped(job.id, attemptId, error.reason);
+        context.logger.log({ jobId: job.id }, error.message);
+        return;
+      }
       await this.failedSubmit(job.id, attemptId, error, adapter.idempotentSubmit);
       context.logger.warn({ jobId: job.id, err: error }, 'An AI job was not accepted');
       return;
@@ -236,13 +267,54 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
   }
 
   /**
-   * The last look before money is spent (D-045): the price that was confirmed still applies, the confirmation is not old,
-   * the limits hold the full amount, and the owner has not switched generation off. Null: send it.
+   * The adapter calls it directly before the paid request. Between the claim and this moment the pictures were prepared,
+   * which can take minutes: a cancellation or a switched off generation of that time must still stop the take.
    */
-  private async paidRefusal(
-    tx: Prisma.TransactionClient,
-    job: GenerationJob,
-  ): Promise<{ errorClass: 'INVALID_INPUT' | 'AUTH_OR_QUOTA'; code: string; stageText: string } | null> {
+  private async lookAgain(jobId: string, attemptId: string): Promise<void> {
+    await this.prisma.inTransaction(async (tx) => {
+      const job = await tx.generationJob.findUniqueOrThrow({ where: { id: jobId } });
+      const attempt = await tx.generationAttempt.findUniqueOrThrow({ where: { id: attemptId } });
+      // The sweep gave this attempt up and counts it as lost: sending it now would be paid for a second time.
+      if (isFinal(job.status)) throw new SendingStopped('CLOSED');
+      if (job.cancelRequestedAt !== null) throw new SendingStopped('CANCELLED');
+      if (job.status !== 'SUBMITTING' || attempt.status !== 'SUBMITTING') {
+        throw new SendingStopped({
+          errorClass: 'TRANSIENT',
+          code: 'NOT_SENT',
+          stageText: STAGE_TEXT.notSent,
+        });
+      }
+      const refusal = await this.paidRefusal(tx, job);
+      if (refusal) throw new SendingStopped(refusal);
+    });
+  }
+
+  /** Ends a take that was stopped before its request left: its reservation goes back in full. */
+  private async stopped(jobId: string, attemptId: string, reason: SendingStopped['reason']): Promise<void> {
+    if (reason === 'CLOSED') return;
+    await this.prisma.inTransaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM generation_jobs WHERE id = ${jobId}::uuid FOR UPDATE`;
+      const job = await tx.generationJob.findUniqueOrThrow({ where: { id: jobId } });
+      if (isFinal(job.status)) return;
+      if (reason === 'CANCELLED') {
+        await this.attempts.cancelled(tx, job, attemptId);
+        return;
+      }
+      await this.attempts.fail(tx, job, attemptId, {
+        errorClass: reason.errorClass,
+        code: reason.code,
+        message: reason.stageText,
+        stageText: reason.stageText,
+      });
+    });
+  }
+
+  /**
+   * The last look before money is spent (D-045): the price that was confirmed still applies, the confirmation is not old,
+   * the limits hold the full amount and were not lowered since, and the owner has not switched generation off. Null: send
+   * it.
+   */
+  private async paidRefusal(tx: Prisma.TransactionClient, job: GenerationJob): Promise<Refusal | null> {
     const price = priceOfInput(job.input);
     if (!price) return null;
     const now = this.clock.now();
@@ -266,7 +338,10 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
     const holds = (scope: string) =>
       held.some((row) => row.budget.scope === scope && row.amountMicrosUsd >= BigInt(price.totalMicrosUsd));
     if (!holds('PLATFORM_DAILY') || !holds('PLATFORM_MONTHLY')) {
-      return { errorClass: 'AUTH_OR_QUOTA', code: 'NOT_RESERVED', stageText: STAGE_TEXT.notReserved };
+      return { errorClass: 'BUDGET', code: 'NOT_RESERVED', stageText: STAGE_TEXT.notReserved };
+    }
+    if (await this.budgets.isOverLimit(tx, job.id)) {
+      return { errorClass: 'BUDGET', code: 'LIMIT_LOWERED', stageText: STAGE_TEXT.limitLowered };
     }
     return null;
   }

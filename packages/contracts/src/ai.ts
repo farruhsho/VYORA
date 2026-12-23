@@ -222,7 +222,10 @@ const AiJobItemsSchema = z.array(AiJobItemSchema).min(1).max(AI_MAX_JOBS_PER_ACT
 export const AI_SPEND_SHAPE = {
   /** Omit to get the estimate and start nothing. */
   estimateToken: z.string().min(16).max(512).optional(),
-  /** Limit for the whole action. Required to start a job whose price is unknown (BR-1202). */
+  /**
+   * The most the whole action may cost, tax included. Above it the estimate has a blocker (MODEL_NOT_ELIGIBLE with the
+   * reason `cost-cap`) and nothing starts. Required to start a job whose price is unknown (BR-1202).
+   */
   costCapMicrosUsd: AiSpendLimitSchema.optional(),
   /** Shown to the approver when the action needs one. */
   approvalNote: text(1, 1000).optional(),
@@ -338,8 +341,9 @@ export const AiEstimateSchema = z.object({
   /** Null when one of the prices is unknown. */
   totalMicrosUsd: UsdMicrosSchema.nullable(),
   /**
-   * What the budgets hold until the result is there: total x `ai.reservation_factor` (BR-1203). A paid cloud model with an
-   * exact price per second reserves exactly its total, tax included.
+   * What the budgets hold until the result is there: total x `ai.reservation_factor` (BR-1203). A paid cloud model is
+   * billed by the seconds of the finished video, which may be a fraction longer than asked, so every take holds the price
+   * of one more second, tax included. What is not spent is given back.
    */
   reserveMicrosUsd: UsdMicrosSchema.nullable(),
   budgets: z.array(AiBudgetImpactSchema),
