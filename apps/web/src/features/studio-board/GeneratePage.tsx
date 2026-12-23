@@ -1,24 +1,24 @@
 'use client';
 
 /**
- * «Генератор» at /studio/generate (spec 5): the three panes of the expanded shot panel. Without `?shot=` it works in the
- * person's sandbox («Песочница — {name}», never publishable, created on first use); with `?shot=` the composer is filled
- * from that shot and Generate calls `studio.generateShot`, exactly like the board. Unlike the board it also works on a phone.
+ * «Снять клип» at /studio/generate (docs/design/SIMPLE_UI.md, «Clip»): the three panes of the expanded shot panel. Without
+ * `?shot=` the clip belongs to nothing: it goes to the person's sandbox project, which is made on first use and is never
+ * published. With `?shot=` the form is filled from that shot and starts `studio.generateShot`, exactly like the board. Unlike
+ * the board it also works on a phone.
  */
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMemo } from 'react';
-import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { HelpTip } from '@/components/ui/HelpTip';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { sessionDraft } from '@/features/video-studio/draft';
-import { GpuChip } from '@/features/video-studio/GpuChip';
 import { QueueDrawer } from '@/features/video-studio/QueueDrawer';
 import { useSession } from '@/lib/session/provider';
 import { useEpisodes, useProject, useSandboxProject, useScene, useShot } from './hooks';
 import { useScreensI18n } from './messages';
-import { ShotWorkspace, type WorkspaceContext } from './ShotWorkspace';
+import { ShotWorkspace, type WorkspaceContext, type WorkspacePane } from './ShotWorkspace';
 
 function Loading({ label }: { label: string }) {
   return (
@@ -30,24 +30,25 @@ function Loading({ label }: { label: string }) {
   );
 }
 
-function TopStrip({ context }: { context: React.ReactNode }) {
-  const { x } = useScreensI18n();
+/** The title with what the clip is for, and the takes that are being made. */
+function TopStrip({ help, children }: { help?: string; children?: React.ReactNode }) {
+  const { s } = useScreensI18n();
   return (
-    <header className="flex flex-wrap items-center gap-3">
-      <h1 className="sr-only">{x('title.generate')}</h1>
-      <div className="flex min-w-0 items-center gap-2" aria-label={x('generate.context')} role="group">
-        {context}
+    <header className="flex items-start gap-3">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 className="type-title-lg" data-testid="generate-title">
+          {s('clip.title')}
+        </h1>
+        {help && <HelpTip about={s('clip.title')}>{help}</HelpTip>}
+        {children}
       </div>
-      <span className="ms-auto flex flex-wrap items-center gap-2">
-        <GpuChip />
-        <QueueDrawer />
-      </span>
+      <QueueDrawer />
     </header>
   );
 }
 
 function SandboxGenerator() {
-  const { x } = useScreensI18n();
+  const { s } = useScreensI18n();
   const { me } = useSession();
   const sandbox = useSandboxProject();
   const [userId, projectId] = [me?.id, sandbox.data?.id];
@@ -56,44 +57,31 @@ function SandboxGenerator() {
     () => (userId && projectId ? sessionDraft(userId, projectId) : undefined),
     [userId, projectId],
   );
-  const label = (
-    <span className="type-title-lg" data-testid="generate-context">
-      {x('generate.sandboxOf', { name: me?.displayName ?? '' })}
-    </span>
-  );
   let body: React.ReactNode;
   if (sandbox.isError) body = <ErrorState error={sandbox.error} onRetry={() => void sandbox.refetch()} />;
-  else if (sandbox.isPending) body = <Loading label={x('generate.preparing')} />;
+  else if (sandbox.isPending) body = <Loading label={s('clip.preparing')} />;
   else if (sandbox.data === null)
     body = (
-      <EmptyState
-        variant="permission"
-        level={2}
-        title={x('generate.sandbox')}
-        body={x('generate.noCreate')}
-      />
+      <EmptyState variant="permission" level={2} title={s('clip.noCreateTitle')} body={s('clip.noCreate')} />
     );
   else
     body = (
-      <>
-        <p className="text-caption text-fg-muted">{x('generate.sandboxNote')}</p>
-        <ShotWorkspace
-          page
-          context={{ kind: 'sandbox', projectId: sandbox.data.id }}
-          {...(draft ? { draft } : {})}
-        />
-      </>
+      <ShotWorkspace
+        page
+        context={{ kind: 'sandbox', projectId: sandbox.data.id }}
+        {...(draft ? { draft } : {})}
+      />
     );
   return (
     <>
-      <TopStrip context={label} />
+      <TopStrip help={s('clip.help')} />
       {body}
     </>
   );
 }
 
-function ShotGenerator({ shotId }: { shotId: string }) {
-  const { x } = useScreensI18n();
+function ShotGenerator({ shotId, start }: { shotId: string; start: WorkspacePane }) {
+  const { s, x } = useScreensI18n();
   const shot = useShot(shotId);
   const scene = useScene(shot.data?.sceneId);
   const project = useProject(scene.data?.projectId ?? '');
@@ -101,28 +89,8 @@ function ShotGenerator({ shotId }: { shotId: string }) {
   const episodeNumber =
     episodes.data?.items.find((entry) => entry.id === scene.data?.episodeId)?.episodeNumber ?? null;
   const failed = shot.error ?? scene.error;
-  const ready = shot.data && scene.data;
-  const label = ready ? (
-    <>
-      <Link
-        href={`/studio/p/${scene.data!.projectId}/episodes/${scene.data!.episodeId}?shot=${shotId}`}
-        className="truncate type-title-lg text-link hover:underline"
-        data-testid="generate-context"
-        dir="auto"
-      >
-        {x('generate.contextShot', {
-          series: project.data?.title ?? x('board.series'),
-          episode: episodeNumber ?? '…',
-          shot: `${shot.data!.sceneNumber}.${shot.data!.shotNumber}`,
-        })}
-      </Link>
-      <Link href="/studio/generate" className="text-label-md text-link hover:underline">
-        {x('generate.toSandbox')}
-      </Link>
-    </>
-  ) : (
-    <Badge label={x('panel.loading')} />
-  );
+  // A shot from the memory of the page may be older than the last save: the form waits for the answer of the server.
+  const ready = shot.data && shot.isFetchedAfterMount && scene.data;
   let body: React.ReactNode;
   if (failed) body = <ErrorState error={failed} onRetry={() => void shot.refetch()} />;
   else if (!ready) body = <Loading label={x('panel.loading')} />;
@@ -134,21 +102,42 @@ function ShotGenerator({ shotId }: { shotId: string }) {
       shot: shot.data!,
       cast: scene.data!.characters,
     };
-    body = <ShotWorkspace page context={context} />;
+    body = <ShotWorkspace page context={context} start={start} />;
   }
   return (
     <>
-      <TopStrip context={label} />
+      <TopStrip>
+        {ready && (
+          <Link
+            href={`/studio/p/${scene.data!.projectId}/episodes/${scene.data!.episodeId}?shot=${shotId}`}
+            className="truncate text-label-md text-link hover:underline"
+            data-testid="generate-context"
+            dir="auto"
+          >
+            {x('generate.contextShot', {
+              series: project.data?.title ?? x('board.series'),
+              episode: episodeNumber ?? '…',
+              shot: `${shot.data!.sceneNumber}.${shot.data!.shotNumber}`,
+            })}
+          </Link>
+        )}
+        <Link href="/studio/generate" className="text-label-md text-link hover:underline">
+          {s('clip.single')}
+        </Link>
+      </TopStrip>
       {body}
     </>
   );
 }
 
 export function GeneratePage() {
-  const shotId = useSearchParams().get('shot');
+  const params = useSearchParams();
+  const shotId = params.get('shot');
+  // The board of a phone leads here also to choose a take.
+  const start = params.get('show') === 'takes' ? 'takes' : 'composer';
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="generate-page">
-      {shotId ? <ShotGenerator key={shotId} shotId={shotId} /> : <SandboxGenerator />}
+      {shotId ? <ShotGenerator key={shotId} shotId={shotId} start={start} /> : <SandboxGenerator />}
     </div>
   );
 }

@@ -54,7 +54,11 @@ export function Health() {
       header: s('dead'),
       align: 'end',
       cell: (row) =>
-        row.deadLetter > 0 ? <Badge variant="warning" label={format.number(row.deadLetter)} /> : format.number(0),
+        row.deadLetter > 0 ? (
+          <Badge variant="warning" label={format.number(row.deadLetter)} />
+        ) : (
+          format.number(0)
+        ),
     },
     {
       id: 'oldest',
@@ -72,6 +76,7 @@ export function Health() {
           id="health-components"
           title={s('componentsTitle')}
           body={data ? s('asOf', { at: format.date(data.asOf, 'dateTime') }) : undefined}
+          bodyVisible
         >
           {report.isError && !data ? (
             <ErrorState error={report.error} onRetry={() => void report.refetch()} />
@@ -138,7 +143,7 @@ export function Health() {
           />
         </Section>
 
-        <Section id="health-dead-letters" title={s('deadTitle')} body={s('deadBody')}>
+        <Section id="health-dead-letters" title={s('deadTitle')} body={s('deadBody')} bodyVisible>
           <DeadLetters queues={queues.data?.queues.map((queue) => queue.name) ?? []} />
         </Section>
       </div>
@@ -151,7 +156,10 @@ function ComponentCard({ item }: { item: HealthComponent }) {
   const { format } = useI18n();
   const detail = detailText(s, item.detail);
   return (
-    <li className="grid gap-1 rounded-card border border-line-subtle bg-surface-1 p-4" data-testid={`app-health-${item.component}`}>
+    <li
+      className="grid gap-1 rounded-card border border-line-subtle bg-surface-1 p-4"
+      data-testid={`app-health-${item.component}`}
+    >
       <span className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-label-lg">{word(s, 'component_', item.component)}</span>
         <Badge variant={HEALTH_VARIANT[item.status]} label={word(s, 'health_', item.status)} />

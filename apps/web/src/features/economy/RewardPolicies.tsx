@@ -26,6 +26,7 @@ import { Dialog, ReasonDialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { FormField } from '@/components/ui/FormField';
+import { HelpTip } from '@/components/ui/HelpTip';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
@@ -142,19 +143,20 @@ export function RewardPolicies() {
   return (
     <section aria-labelledby="reward-policies-title" className="grid gap-3" data-testid="app-reward-policies">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id="reward-policies-title" className="type-title-md">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1">
+          <h2 id="reward-policies-title" className="min-w-0 type-title-md">
             {e('policiesTitle')}
           </h2>
-          <p className="mt-1 max-w-reading text-body-sm text-fg-muted">
-            {data
-              ? e(placeOf(data.resetTimeZone) === data.resetTimeZone ? 'resetLineZone' : 'resetLine', {
-                  place: placeOf(data.resetTimeZone),
-                  zone: data.resetTimeZone,
-                  when: format.date(data.nextResetAt, 'dateTime', data.resetTimeZone),
-                })
-              : e('policiesBody')}
-          </p>
+          <HelpTip about={e('policiesTitle')}>{e('policiesBody')}</HelpTip>
+          {data && (
+            <p className="mt-1 max-w-reading basis-full text-body-sm text-fg-muted">
+              {e(placeOf(data.resetTimeZone) === data.resetTimeZone ? 'resetLineZone' : 'resetLine', {
+                place: placeOf(data.resetTimeZone),
+                zone: data.resetTimeZone,
+                when: format.date(data.nextResetAt, 'dateTime', data.resetTimeZone),
+              })}
+            </p>
+          )}
         </div>
         {canEdit && data && (
           <Button

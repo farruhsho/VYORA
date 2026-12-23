@@ -13,11 +13,11 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
+import { withoutActorLines } from '@/features/studio-actors/prompt';
 import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
 import { cloudLabelOf, isCloudJob, moneyOf, moneyValues, sellerOf } from './cloud';
@@ -112,7 +112,14 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
   });
 
   if (!take || !take.result) {
-    return <EmptyState compact variant="first-use" title={s('stage.empty')} body={s('stage.emptyBody')} />;
+    return (
+      <p
+        className="grid min-h-40 place-items-center rounded-card border border-dashed border-line-subtle p-4 text-center text-body-md text-fg-muted"
+        data-testid="studio-stage-empty"
+      >
+        {s('stage.empty')}
+      </p>
+    );
   }
   const { result } = take;
   const asset = result.asset;
@@ -156,12 +163,13 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
         await api.studio.setShotPrompt({
           params: { shotId: shot.id },
           body: {
-            prompt: shot.prompt?.trim() || prompt || '-',
+            // A video that starts with a frame takes no other pictures, so the lines about the actors go as well.
+            prompt: withoutActorLines(shot.prompt?.trim() || prompt || '') || '-',
             negativePrompt: shot.negativePrompt,
             settings: shot.settings,
             references: [
               ...shot.references
-                .filter((ref) => ref.kind !== 'FIRST_FRAME')
+                .filter(({ kind }) => kind === 'LAST_FRAME' || kind === 'VOICE_SAMPLE')
                 .map((ref) => ({ assetId: ref.asset.id, kind: ref.kind })),
               { assetId: asset.id, kind: 'FIRST_FRAME' as const },
             ],
@@ -210,7 +218,9 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
             size="sm"
             iconStart={Star}
             label={s('actions.select')}
-            onClick={() => setConfirmSelect(true)}
+            loading={selecting && !confirmSelect}
+            // The first choice of a shot changes nothing that is there, so it asks nothing.
+            onClick={() => (shot.selectedTake === null ? void select() : setConfirmSelect(true))}
           />
         )}
         {isVideo && (
@@ -321,21 +331,7 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
             disabled={!onReuse || !job.data}
           />
         )}
-        {isVideo && (
-          <Button
-            size="sm"
-            variant="ghost"
-            label={s('actions.lipsync')}
-            disabled
-            describedBy="studio-lipsync-reason"
-          />
-        )}
       </div>
-      {isVideo && (
-        <p id="studio-lipsync-reason" className="text-caption text-fg-subtle">
-          {s('actions.lipsyncDisabled')}
-        </p>
-      )}
 
       <ConfirmDialog
         open={confirmSelect}

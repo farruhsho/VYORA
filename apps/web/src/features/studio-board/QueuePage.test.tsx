@@ -1,7 +1,15 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { json } from '../../../test/network';
-import { STUDIO_PERMISSIONS, job, page, renderStudio } from '@/features/video-studio/testing';
+import {
+  STUDIO_PERMISSIONS,
+  falOption,
+  job,
+  modelOptions,
+  option,
+  page,
+  renderStudio,
+} from '@/features/video-studio/testing';
 import { ModelsPage } from './ModelsPage';
 import { QueuePage } from './QueuePage';
 import { stubStudio } from './testing';
@@ -25,6 +33,20 @@ describe('QueuePage', () => {
     const table = await screen.findByRole('table', { name: 'Задания генерации' });
     expect(within(table).getAllByRole('row').slice(1)).toHaveLength(2);
     expect(screen.queryByTestId('queue-platform')).not.toBeInTheDocument();
+  });
+
+  it('says that the free models are not connected only when nothing else makes the takes (ru)', async () => {
+    const show = (models: ReturnType<typeof option>[]) => {
+      stubStudio(({ route }) =>
+        route.startsWith('GET /api/v1/ai/models') ? json(modelOptions(models)) : undefined,
+      );
+      return renderStudio(<QueuePage />, { segment: 'ru' });
+    };
+    const local = show([option()]);
+    expect(await screen.findByTestId('studio-gpu-chip')).toBeInTheDocument();
+    local.unmount();
+    show([falOption()]);
+    await waitFor(() => expect(screen.queryByTestId('studio-gpu-chip')).not.toBeInTheDocument());
   });
 
   it('adds the platform counts for people who manage the queue (ru)', async () => {

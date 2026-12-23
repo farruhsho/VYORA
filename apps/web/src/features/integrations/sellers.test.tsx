@@ -74,13 +74,24 @@ describe('VideoSellers', () => {
     expect(rest).toEqual([]);
     expect(first).toHaveTextContent('fal.ai (HappyWan)');
     expect(second).toHaveTextContent('Alibaba Model Studio (HappyWan)');
-    expect(within(first!).getAllByTestId('app-integration-field')).toHaveLength(1);
-    expect(
-      within(second!)
-        .getAllByTestId('app-integration-field')
-        .map((row) => row.dataset.name),
-    ).toEqual(['region', 'workspaceId', 'apiKey']);
-    expect(within(first!).getByRole('button', { name: 'Проверить ключ' })).toBeDisabled();
+    expect(screen.getByText('Достаточно одного продавца. Проще начать с fal.ai.')).toBeVisible();
+    // Without a key a card says where the key is, and nothing about what is not there.
+    for (const card of [first!, second!]) {
+      expect(within(card).queryAllByTestId('app-integration-field')).toEqual([]);
+      expect(within(card).queryByRole('button', { name: 'Проверить ключ' })).toBeNull();
+      expect(card).not.toHaveTextContent('Интеграция готова');
+      expect(card).not.toHaveTextContent('Не задано');
+    }
+    // One main button, on the simpler of the two; the steps of Alibaba wait behind one press.
+    expect(within(first!).getByRole('button', { name: 'Ввести ключ' })).toHaveClass(
+      'bg-(--vy-button-primary-bg)',
+    );
+    expect(within(second!).getByRole('button', { name: 'Ввести ключ' })).toHaveClass(
+      'bg-(--vy-button-secondary-bg)',
+    );
+    expect(within(first!).getByTestId('app-seller-guide')).toBeVisible();
+    expect(within(second!).getByTestId('app-seller-guide')).not.toBeVisible();
+    expect(within(second!).getByText('Подробнее')).toBeVisible();
     const hosts = within(second!)
       .getAllByRole('link')
       .map((link) => new URL(link.getAttribute('href')!).hostname);
@@ -120,6 +131,29 @@ describe('VideoSellers', () => {
     expect(write.body).toEqual({ values: { apiKey: FAKE_KEY } });
   });
 
+  it('shows the values and the check of a seller that has a key, and hurries nobody to the other one (ru)', async () => {
+    const half = seller('alibaba-model-studio', [
+      field('region', false, 'ap-southeast-1'),
+      field('workspaceId', false),
+      field('apiKey', true),
+    ]);
+    api(({ route }) =>
+      route === 'GET /api/v1/admin/integrations' ? json({ items: [half, fal()] }) : undefined,
+    );
+    renderAs(owner(), <VideoSellers />, 'ru');
+    const [first, second] = await cards();
+    expect(
+      within(second!)
+        .getAllByTestId('app-integration-field')
+        .map((row) => row.dataset.name),
+    ).toEqual(['region', 'workspaceId', 'apiKey']);
+    expect(second).toHaveTextContent('Не задано');
+    expect(within(second!).getByRole('button', { name: 'Проверить ключ' })).toBeDisabled();
+    expect(within(first!).getByRole('button', { name: 'Ввести ключ' })).toHaveClass(
+      'bg-(--vy-button-secondary-bg)',
+    );
+  });
+
   it('starts Alibaba in Singapore and names the field that was refused (ru)', async () => {
     const calls = api(({ route }) =>
       route.startsWith('PUT')
@@ -157,7 +191,7 @@ describe('VideoSellers', () => {
     renderAs(owner(), <VideoSellers />, 'ru');
     const line = await screen.findByTestId('app-limits-line');
     expect(line).toHaveTextContent('Лимит: 5,00 $ в день и 5,00 $ в месяц. Сегодня потрачено 0,00 $.');
-    expect(within(line).getByRole('link', { name: 'Открыть видеостудию' })).toHaveAttribute(
+    expect(within(line).getByRole('link', { name: 'Снять клип' })).toHaveAttribute(
       'href',
       '/studio/generate',
     );

@@ -159,7 +159,7 @@ describe('TakesGrid', () => {
       return undefined;
     });
     renderStudio(<TakesGrid source={{ kind: 'sandbox', projectId: PROJECT_ID }} />);
-    expect(await screen.findByText('Sandbox · 2')).toBeInTheDocument();
+    expect(await screen.findByText('My clips · 2')).toBeInTheDocument();
     expect(calls[0]!.route).toContain(`projectId=${PROJECT_ID}`);
     const cards = screen.getAllByTestId('studio-take-card');
     const reconcile = cards.find((card) => card.dataset.status === 'UNKNOWN_NEEDS_RECONCILE')!;

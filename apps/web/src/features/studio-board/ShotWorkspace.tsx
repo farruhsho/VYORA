@@ -19,9 +19,11 @@ import {
   type Take,
   type TakesSource,
 } from '@/features/video-studio/TakesGrid';
+import { autoModel } from '@/features/video-studio/autoModel';
 import { useModelViews } from '@/features/video-studio/hooks';
-import { defaultModel } from '@/features/video-studio/logic';
+import { lastModelOf } from '@/features/video-studio/remembered';
 import { Tabs } from '@/components/ui/Tabs';
+import { useSession } from '@/lib/session/provider';
 import { useScreensI18n } from './messages';
 
 export type WorkspaceContext =
@@ -59,7 +61,7 @@ export function sourceOf(context: WorkspaceContext, shotLabel: string): TakesSou
     : { kind: 'sandbox', projectId: context.projectId };
 }
 
-type Pane = 'composer' | 'stage' | 'takes';
+export type WorkspacePane = 'composer' | 'stage' | 'takes';
 
 /**
  * The page scrolls, not the panes: the button that starts a take stays at the bottom of the screen, and the viewer beside
@@ -71,15 +73,19 @@ export function ShotWorkspace({
   page = false,
   draft,
   onBusy,
+  start = 'composer',
 }: {
   context: WorkspaceContext;
   page?: boolean;
   /** Keeps the form while the composer is gone. */
   draft?: DraftStore;
   onBusy?: (busy: boolean) => void;
+  /** The pane that a phone shows first. */
+  start?: WorkspacePane;
 }) {
   const { x } = useScreensI18n();
-  const [pane, setPane] = useState<Pane>('composer');
+  const { me } = useSession();
+  const [pane, setPane] = useState<WorkspacePane>(start);
   const shotLabel = context.kind === 'shot' ? `${context.shot.sceneNumber}.${context.shot.shotNumber}` : '';
   const source = sourceOf(context, shotLabel);
   const takes = useTakes(source);
@@ -88,7 +94,7 @@ export function ShotWorkspace({
   const [apply, setApply] = useState<ComposerApply | undefined>(undefined);
   const [etaPerTake, setEtaPerTake] = useState<number | null>(null);
   const { views } = useModelViews('VIDEO_GENERATION', context.projectId);
-  const currentModelKey = defaultModel(views)?.key ?? null;
+  const currentModelKey = autoModel(views, lastModelOf(me?.id, 'VIDEO'))?.key ?? null;
 
   const finished = takes.filter((take) => take.result !== null);
   const take = finished.find((entry) => entry.job.id === chosenId) ?? finished[0] ?? null;
@@ -101,7 +107,7 @@ export function ShotWorkspace({
     }));
 
   /** On a phone the pane that the person needs next comes to the front, from its top. */
-  const show = (next: Pane) => {
+  const show = (next: WorkspacePane) => {
     if (!page || next === pane) return;
     setPane(next);
     if (window.matchMedia?.('(max-width: 839.98px)').matches) window.scrollTo({ top: 0 });
@@ -110,7 +116,7 @@ export function ShotWorkspace({
     setApply((now) => ({ nonce: (now?.nonce ?? 0) + 1, values }));
     show('composer');
   };
-  const paneClass = (own: Pane, wide: string) =>
+  const paneClass = (own: WorkspacePane, wide: string) =>
     clsx('min-w-0', wide, page && pane !== own && 'max-md:hidden');
   // Below the line with the environment, and never higher than the screen.
   const beside = 'lg:sticky lg:top-9 lg:max-h-[calc(100dvh-4.25rem)] lg:self-start lg:overflow-y-auto';
@@ -132,7 +138,7 @@ export function ShotWorkspace({
             variant="segmented"
             label={x('workspace.parts')}
             value={pane}
-            onChange={(id) => setPane(id as Pane)}
+            onChange={(id) => setPane(id as WorkspacePane)}
             items={[
               { id: 'composer', label: x('workspace.composer') },
               { id: 'stage', label: x('workspace.stage') },

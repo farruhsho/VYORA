@@ -117,7 +117,7 @@ describe('ModelCatalog', () => {
     const paid = screen.getByTestId('studio-model-group-paid');
     expect(paid).toHaveTextContent('Платно · ожидает настройки');
     expect(paid).toHaveTextContent(/0,05\s?USD\/с/);
-    expect(paid).toHaveTextContent('Ожидает настройки · нет разрешения владельца (D-032)');
+    expect(paid).toHaveTextContent('Платная · не подключена');
     expect(paid).toHaveTextContent('Коммерческое использование: проверить');
     expect(screen.getByTestId('studio-model-group-noAdapter')).toHaveTextContent('Нет адаптера');
     expect(screen.getByTestId('studio-model-recommended')).toHaveTextContent(
@@ -164,6 +164,22 @@ describe('ModelCatalog', () => {
     await waitFor(() => expect(strip).toHaveTextContent(/Бесплатные модели .*не подключены/));
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(strip).not.toHaveTextContent('COMFYUI_URL');
+  });
+
+  it('studio: the name and the price in sight, the registry data behind «Подробнее» (ru)', async () => {
+    stubApi(({ route }) =>
+      route.startsWith('GET /api/v1/ai/models') ? json(modelOptions([falOption()])) : undefined,
+    );
+    renderStudio(<ModelCatalog mode="studio-read" />, { segment: 'ru' });
+    const more = await screen.findByTestId('studio-model-more');
+    expect(more).not.toHaveAttribute('open');
+    expect(within(more).getByText('Подробнее')).toBeInTheDocument();
+    // The registry key with its version stands only in there.
+    expect(more).toHaveTextContent('fal-ai.happywan@2026-12-07');
+    expect(screen.getAllByText(/fal-ai\.happywan@/)).toHaveLength(1);
+    const card = more.parentElement!;
+    expect(card).toHaveTextContent('HappyWan');
+    expect(card).toHaveTextContent('fal.ai');
   });
 
   it('never shows a model that only exists for tests, also when the server would recommend it', async () => {

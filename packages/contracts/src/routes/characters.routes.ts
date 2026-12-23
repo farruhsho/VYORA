@@ -160,7 +160,7 @@ export const charactersRoutes = defineRoutes('characters', {
     params: idParams('characterId'),
     body: UpdateCharacterRequestSchema,
     response: CharacterSchema,
-    errors: ['UNIQUE_CONSTRAINT'],
+    errors: ['UNIQUE_CONSTRAINT', 'PROMPT_BLOCKED', 'IDENTITY_LOCKED'],
   },
   deleteCharacter: {
     method: 'DELETE',
@@ -218,7 +218,7 @@ export const charactersRoutes = defineRoutes('characters', {
     body: AddCharacterReferenceRequestSchema,
     response: CharacterReferenceSchema,
     status: 201,
-    errors: ['IDENTITY_LOCKED', 'INVALID_STATE', 'UNIQUE_CONSTRAINT'],
+    errors: ['IDENTITY_LOCKED', 'INVALID_STATE', 'UNIQUE_CONSTRAINT', 'FILE_QUARANTINED'],
   },
   generateReferences: {
     method: 'POST',

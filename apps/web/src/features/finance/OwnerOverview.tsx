@@ -7,19 +7,21 @@ import Link from 'next/link';
 import { PageHeader } from '@/components/shell/StaffShell';
 import { Badge } from '@/components/ui/Badge';
 import { useReauth } from '@/features/account/useReauth';
+import { MoreDetails } from '@/features/economy/parts';
 import { useI18n } from '@/i18n/provider';
 import { api, financeKeys } from './api';
 import { financeWord } from './text';
 import { useFinanceText } from './useFinanceText';
 import {
-  MetaLine,
   MoneyCard,
   ReportFilters,
   ReportState,
   Section,
+  TestDataNotice,
   statusLabel,
   statusVariant,
   useReportFilters,
+  zoneCity,
 } from './report-parts';
 
 const GRID = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5';
@@ -30,21 +32,32 @@ const GRID = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5';
  */
 export function OwnerOverview() {
   const f = useFinanceText();
+  const { format } = useI18n();
   const filters = useReportFilters();
   const { confirmed, dialog } = useReauth();
   const overview = useQuery({
     queryKey: [...financeKeys.overview, filters.query],
-    queryFn: ({ signal }) => confirmed(() => api.finance.getOwnerOverview({ query: filters.query }, { signal })),
+    queryFn: ({ signal }) =>
+      confirmed(() => api.finance.getOwnerOverview({ query: filters.query }, { signal })),
     placeholderData: keepPreviousData,
     retry: false,
     refetchOnWindowFocus: false,
   });
+  const day = (value: string) => format.date(`${value}T12:00:00Z`, 'date', 'UTC');
+  const meta = overview.data?.meta;
+  // The filter line names the period already; its exact days and the rule of conversion wait behind the «?».
+  const period =
+    meta &&
+    f('dashboardPeriod', { from: day(meta.from), to: day(meta.to), city: zoneCity(f, meta.timeZone) });
   return (
     <>
-      <PageHeader title={f('dashboardTitle')} body={f('dashboardBody')} />
+      <PageHeader title={f('dashboardTitle')} body={[f('dashboardBody'), period].filter(Boolean).join(' ')} />
       <ReportFilters filters={filters} />
-      <ReportState query={overview}>{overview.data && <OverviewBody data={overview.data} sliced={Boolean(filters.query.countryCode)} />}</ReportState>
-      <WalletHealthBlock />
+      <ReportState query={overview}>
+        {overview.data && <OverviewBody data={overview.data} sliced={Boolean(filters.query.countryCode)} />}
+      </ReportState>
+      {/* Without the report itself (finance, who may not read it) the coins still have their place. */}
+      {!overview.data && <WalletHealthBlock />}
       {dialog}
     </>
   );
@@ -62,9 +75,15 @@ function OverviewBody({ data, sliced }: { data: FinanceOwnerOverview; sliced: bo
   ] as const;
   const { sales, expenses } = data.confirmed;
   const waiting = data.attention.filter((item) => item.count > 0);
+  /** Nobody has entered the expenses: that is a step to take, not a fault of the page. */
+  const needsExpenses = !sliced && data.confirmed.operatingProfitMicrosUsd === null;
   return (
     <div data-testid="app-owner-overview">
-      <MetaLine meta={data.meta} />
+      {data.meta.includesTest && (
+        <div className="mb-4">
+          <TestDataNotice meta={data.meta} />
+        </div>
+      )}
 
       <Section title={f('attentionTitle')}>
         {waiting.length === 0 ? (
@@ -89,14 +108,13 @@ function OverviewBody({ data, sliced }: { data: FinanceOwnerOverview; sliced: bo
         )}
       </Section>
 
-      <Section title={f('confirmedTitle')}>
+      <Section title={f('confirmedTitle')} basis="MEASURED">
         <div className={GRID}>
           {periods.map(([key, income]) => (
             <MoneyCard
               key={key}
               label={`${f(key)} · ${f('net')}`}
               micros={income.netMicrosUsd}
-              basis="MEASURED"
               note={`${f('gross')}: ${format.usdMicros(income.grossMicrosUsd)}`}
               emphasis
               testId={`app-period-${key}`}
@@ -105,108 +123,112 @@ function OverviewBody({ data, sliced }: { data: FinanceOwnerOverview; sliced: bo
         </div>
       </Section>
 
-      <Section title={f('salesTitle')}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <MoneyCard label={f('gross')} micros={sales.grossMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('taxes')} micros={sales.taxesMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('fees')} micros={sales.feesMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('refunds')} micros={sales.refundsMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('chargebacks')} micros={sales.chargebacksMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('net')} micros={sales.netMicrosUsd} basis="MEASURED" emphasis testId="app-sales-net" />
-        </div>
-      </Section>
-
-      <Section title={f('sourcesTitle')}>
-        <ul className="divide-y divide-(--vy-card-border) rounded-card border border-(--vy-card-border) bg-(--vy-card-bg)">
-          {data.confirmed.sources.map((row) => (
-            <li key={row.source} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <span className="text-body-md">{financeWord(f, 'source_', row.source)}</span>
-              <span className="flex flex-wrap items-center gap-2">
-                <Badge variant={statusVariant(row.status)} label={statusLabel(f, row.status)} />
-                {row.netMicrosUsd === null ? (
-                  <span className="text-body-md text-warning">{f('missingSource', { source: f('srcAdNetworks') })}</span>
-                ) : (
-                  <span className="type-title-md tabular-nums">{format.usdMicros(row.netMicrosUsd)}</span>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Section>
-
-      <Section title={f('settlementTitle')}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <MoneyCard label={f('pendingSettlement')} micros={data.confirmed.pendingSettlementMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('settled')} micros={data.confirmed.settledMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('cashIn')} micros={data.confirmed.cashIn} basis="MEASURED" missing={f('srcBank')} />
-          <MoneyCard label={f('cashOut')} micros={data.confirmed.cashOut} basis="MEASURED" missing={f('srcBank')} />
-        </div>
-      </Section>
-
       <Section
         title={f('expensesBlock')}
         aside={
-          <Link href="/admin/finance/expenses" className="text-label-lg text-link underline-offset-4 hover:underline">
-            {f('openReport')}
+          <Link
+            href="/admin/finance/expenses"
+            className="text-label-lg text-link underline-offset-4 hover:underline"
+          >
+            {f(needsExpenses ? 'addExpenses' : 'openReport')}
           </Link>
         }
       >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <MoneyCard label={f('expAi')} micros={expenses.aiProduction} basis="MEASURED" />
-          <MoneyCard label={f('expStorage')} micros={expenses.storageAndDelivery} basis="MEASURED" />
-          <MoneyCard label={f('expMarketing')} micros={expenses.marketing} basis="MEASURED" />
-          <MoneyCard label={f('expOperating')} micros={expenses.operating} basis="MEASURED" />
+          <MoneyCard label={f('expAi')} micros={expenses.aiProduction} />
+          <MoneyCard label={f('expStorage')} micros={expenses.storageAndDelivery} />
+          <MoneyCard label={f('expMarketing')} micros={expenses.marketing} />
+          <MoneyCard label={f('expOperating')} micros={expenses.operating} />
           <MoneyCard
             label={f('operatingProfit')}
             micros={data.confirmed.operatingProfitMicrosUsd}
-            basis="MEASURED"
-            missing={f('srcExpenses')}
-            missingText={sliced ? f('profitWholeOnly') : undefined}
+            missingText={f(sliced ? 'profitWholeOnly' : 'profitUnknown')}
             emphasis
           />
         </div>
       </Section>
 
-      <Section title={f('estimatedTitle')} aside={<span className="text-body-sm text-fg-muted">{f('estimatedNote')}</span>}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="app-estimated">
-          <MoneyCard
-            label={f('estAds')}
-            micros={data.estimated.advertising?.amountMicrosUsd ?? null}
-            basis="ESTIMATED"
-            missing={f('srcAdNetworks')}
-            method={f('methodAds')}
-            note={statusLabel(f, data.estimated.advertisingStatus)}
-          />
-          <MoneyCard
-            label={f('estRewardedAds')}
-            micros={data.estimated.rewardedAdvertising?.amountMicrosUsd ?? null}
-            basis="ESTIMATED"
-            missing={f('srcAdNetworks')}
-          />
-          <MoneyCard
-            label={f('estOpenExpenses')}
-            micros={data.estimated.openExpenses?.amountMicrosUsd ?? null}
-            basis="ESTIMATED"
-            missing={f('srcExpenses')}
-            method={f('methodExpenses')}
-          />
-          <MoneyCard
-            label={f('estTax')}
-            micros={data.estimated.taxLiability?.amountMicrosUsd ?? null}
-            basis="ESTIMATED"
-            missing={f('srcTaxRates')}
-            method={f('methodTax')}
-          />
-          <MoneyCard
-            label={f('estProfit')}
-            micros={data.estimated.operatingProfit?.amountMicrosUsd ?? null}
-            basis="ESTIMATED"
-            missing={f('srcExpenses')}
-            missingText={sliced ? f('profitWholeOnly') : undefined}
-            method={f('methodProfit')}
-          />
-        </div>
-      </Section>
+      <MoreDetails label={f('overviewMore')} testId="app-overview-more">
+        <Section title={f('salesTitle')}>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <MoneyCard label={f('gross')} micros={sales.grossMicrosUsd} />
+            <MoneyCard label={f('taxes')} micros={sales.taxesMicrosUsd} />
+            <MoneyCard label={f('fees')} micros={sales.feesMicrosUsd} />
+            <MoneyCard label={f('refunds')} micros={sales.refundsMicrosUsd} />
+            <MoneyCard label={f('chargebacks')} micros={sales.chargebacksMicrosUsd} />
+            <MoneyCard label={f('net')} micros={sales.netMicrosUsd} emphasis testId="app-sales-net" />
+          </div>
+        </Section>
+
+        <Section title={f('sourcesTitle')}>
+          <ul className="divide-y divide-(--vy-card-border) rounded-card border border-(--vy-card-border) bg-(--vy-card-bg)">
+            {data.confirmed.sources.map((row) => (
+              <li key={row.source} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <span className="text-body-md">{financeWord(f, 'source_', row.source)}</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge variant={statusVariant(row.status)} label={statusLabel(f, row.status)} />
+                  {row.netMicrosUsd === null ? (
+                    <span className="text-body-md text-warning">
+                      {f('missingSource', { source: f('srcAdNetworks') })}
+                    </span>
+                  ) : (
+                    <span className="type-title-md tabular-nums">{format.usdMicros(row.netMicrosUsd)}</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+
+        <Section title={f('settlementTitle')}>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <MoneyCard label={f('pendingSettlement')} micros={data.confirmed.pendingSettlementMicrosUsd} />
+            <MoneyCard label={f('settled')} micros={data.confirmed.settledMicrosUsd} />
+            <MoneyCard label={f('cashIn')} micros={data.confirmed.cashIn} missing={f('srcBank')} />
+            <MoneyCard label={f('cashOut')} micros={data.confirmed.cashOut} missing={f('srcBank')} />
+          </div>
+        </Section>
+
+        <Section
+          title={f('estimatedTitle')}
+          aside={<span className="text-body-sm text-fg-muted">{f('estimatedNote')}</span>}
+        >
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="app-estimated">
+            <MoneyCard
+              label={f('estAds')}
+              micros={data.estimated.advertising?.amountMicrosUsd ?? null}
+              missing={f('srcAdNetworks')}
+              method={f('methodAds')}
+              note={statusLabel(f, data.estimated.advertisingStatus)}
+            />
+            <MoneyCard
+              label={f('estRewardedAds')}
+              micros={data.estimated.rewardedAdvertising?.amountMicrosUsd ?? null}
+              missing={f('srcAdNetworks')}
+            />
+            <MoneyCard
+              label={f('estOpenExpenses')}
+              micros={data.estimated.openExpenses?.amountMicrosUsd ?? null}
+              missing={f('srcExpenses')}
+              method={f('methodExpenses')}
+            />
+            <MoneyCard
+              label={f('estTax')}
+              micros={data.estimated.taxLiability?.amountMicrosUsd ?? null}
+              missing={f('srcTaxRates')}
+              method={f('methodTax')}
+            />
+            <MoneyCard
+              label={f('estProfit')}
+              micros={data.estimated.operatingProfit?.amountMicrosUsd ?? null}
+              missing={f('srcExpenses')}
+              missingText={sliced ? f('profitWholeOnly') : undefined}
+              method={f('methodProfit')}
+            />
+          </div>
+        </Section>
+        <WalletHealthBlock />
+      </MoreDetails>
     </div>
   );
 }
@@ -234,7 +256,10 @@ export function WalletHealthBlock() {
     <Section title={f('walletHealth')}>
       <dl className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6" data-testid="app-wallet-health">
         {cells.map(([label, value]) => (
-          <div key={label} className="rounded-card border border-(--vy-card-border) bg-(--vy-card-bg) p-(--vy-card-padding)">
+          <div
+            key={label}
+            className="rounded-card border border-(--vy-card-border) bg-(--vy-card-bg) p-(--vy-card-padding)"
+          >
             <dt className="text-label-md text-fg-muted">{label}</dt>
             <dd className="mt-1 type-title-md tabular-nums">{value}</dd>
           </div>

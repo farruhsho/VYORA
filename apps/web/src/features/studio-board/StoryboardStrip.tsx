@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * The storyboard strip under the board (spec 4): every shot in order, as its chosen take, its key frame or a red gap,
- * with the chosen length against the plan. «Смотреть подряд» plays the chosen takes one after another in the browser,
- * each trimmed to its usable window with `currentTime`. It is a playlist, not a render.
+ * The storyboard strip under the board (spec 4): every shot in order, as its chosen take, its key frame or a gap, red while
+ * its takes wait for a choice, with the chosen length against the plan. «Смотреть подряд» plays the chosen takes one after
+ * another in the browser, each trimmed to its usable window with `currentTime`. It is a playlist, not a render.
  */
 import type { SceneSummary, Shot } from '@platform/contracts';
 import { Play, Square } from 'lucide-react';
@@ -12,7 +12,7 @@ import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { clock } from '@/features/video-studio/logic';
 import { useAccessUrl } from '@/features/video-studio/TakeCard';
-import { SCENE_TARGET_MS, usableWindow } from './logic';
+import { SCENE_TARGET_MS, needsChoice, usableWindow } from './logic';
 import { useScreensI18n } from './messages';
 
 export interface StripItem {
@@ -77,10 +77,16 @@ function Player({ items, onDone }: { items: readonly StripItem[]; onDone: () => 
 export function StoryboardStrip({
   scenes,
   shots,
+  takeCounts,
+  primary = true,
   onOpenShot,
 }: {
   scenes: readonly SceneSummary[];
   shots: readonly Shot[];
+  /** Finished takes per shot. */
+  takeCounts: ReadonlyMap<string, number>;
+  /** False while the board has another next step: one screen has one main button. */
+  primary?: boolean;
   onOpenShot: (shotId: string) => void;
 }) {
   const { x } = useScreensI18n();
@@ -109,7 +115,7 @@ export function StoryboardStrip({
         <span className="ms-auto">
           <Button
             size="sm"
-            variant={playing ? 'secondary' : 'primary'}
+            variant={playing || !primary ? 'secondary' : 'primary'}
             iconStart={playing ? Square : Play}
             label={playing ? x('strip.stop') : x('strip.play')}
             disabled={!playing && playable.length === 0}
@@ -126,6 +132,7 @@ export function StoryboardStrip({
           const key = item.shot.references.find((ref) => ref.kind === 'FIRST_FRAME')?.asset ?? null;
           const thumb = item.shot.selectedTake?.result.asset?.thumbnailUrl ?? null;
           const gap = item.shot.selectedTake === null;
+          const waits = needsChoice(item.shot, takeCounts.get(item.shot.id));
           const label = gap
             ? key
               ? x('strip.keyOnly', { n: number })
@@ -137,7 +144,7 @@ export function StoryboardStrip({
                 type="button"
                 className={clsx(
                   'block aspect-[9/16] w-10 overflow-hidden rounded-badge border-2 bg-surface-2',
-                  gap ? 'border-danger' : 'border-transparent',
+                  waits ? 'border-danger' : gap ? 'border-line-subtle' : 'border-transparent',
                 )}
                 aria-label={label}
                 title={label}

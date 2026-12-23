@@ -403,7 +403,7 @@ describe('CoinPacks, what stops a pack from going on sale', () => {
     const toggle = await dialog('app-toggle-product');
     fireEvent.click(within(toggle).getByRole('button', { name: 'Put on sale' }));
     expect(await within(toggle).findByRole('alert')).toHaveTextContent(
-      'Not put on sale. It needs a web price, and a product in every app store whose route sells coin packs',
+      'Not put on sale. It needs a web price, and a product in every app store that sells coin packs',
     );
     expect(calls.some(({ route }) => route === 'GET /api/v1/admin/payment-providers')).toBe(false);
   });

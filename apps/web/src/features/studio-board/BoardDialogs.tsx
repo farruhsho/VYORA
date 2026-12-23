@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Dialogs of the board: «+ Сцена» / «Изменить сцену», «Авто-шоты (2 на сцену)», «Снять сцену» with its free estimate,
- * and «Оставить» for a stale scene. Every start follows the two-step rule: the estimate first, then the same body with
+ * Dialogs of the board: «+ Сцена» / «Изменить сцену», «Сцены и шоты из сценария», «Авто-шоты (2 на сцену)», «Снять сцену»
+ * with its free estimate, and «Оставить» for a stale scene. Every start follows the two-step rule: the estimate first, then the same body with
  * the token and a NEW idempotency key. Above $0 nothing starts here (spec 1.1).
  */
 import type { AiEstimate, SceneSummary, Shot } from '@platform/contracts';
@@ -15,12 +15,13 @@ import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/features/video-studio/api';
-import { etaOf } from '@/features/video-studio/logic';
+import { AUTO_SHOT_MS, etaOf } from '@/features/video-studio/logic';
 import { isFreeEstimate, type RunAnswer } from '@/features/video-studio/spend';
 import { describeError } from '@/lib/api/errors';
 import { boardKeys, useScene } from './hooks';
-import { AUTO_SHOT_MS, AUTO_SHOTS_PER_SCENE, autoShotsPlan, etaKey, shotsToShoot } from './logic';
+import { AUTO_SHOTS_PER_SCENE, autoShotsPlan, etaKey, shotsToShoot, type ScriptBoardStep } from './logic';
 import { useScreensI18n } from './messages';
+import { useScriptRun, type ScriptRun } from './useScriptRun';
 
 const refresh = (client: ReturnType<typeof useQueryClient>) =>
   void client.invalidateQueries({ queryKey: boardKeys.all });
@@ -120,6 +121,95 @@ export function SceneDialog({
         </FormField>
         {error && <Banner variant="danger" body={error} />}
       </div>
+    </Dialog>
+  );
+}
+
+/** How far the board of a script is, and what went wrong. Shared with the card «Проверьте сценарий». */
+export function ScriptRunState({ run, refused }: { run: ScriptRun; refused: readonly string[] }) {
+  const { x } = useScreensI18n();
+  return (
+    <>
+      {run.busy && run.total > 0 && (
+        <p className="text-body-sm text-fg-muted" role="status">
+          {x('scene.scriptProgress', { done: run.done, total: run.total })}
+        </p>
+      )}
+      {!run.busy && run.error && (
+        <Banner variant="danger" title={x('scene.scriptStopped')} body={run.error} />
+      )}
+      {!run.busy && refused.length > 0 && (
+        <Banner
+          variant="warning"
+          title={x('scene.scriptRefusedTitle', { list: refused.join(', '), n: refused.length })}
+          body={x('scene.scriptRefusedBody')}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * «Сцены и шоты из сценария»: the board of the approved script in one press. Every scene of it is made, with the shots that
+ * are written in it («ШОТ 07 · 5 с · крупный · …») and their prompts. Nothing is generated and nothing costs money.
+ */
+export function ScriptBoardDialog({
+  episodeId,
+  plan,
+  cloud,
+  onClose,
+}: {
+  episodeId: string;
+  plan: readonly ScriptBoardStep[];
+  /** HappyWan is offered: the shots start with its cheapest quality and their own length. */
+  cloud: boolean;
+  onClose: () => void;
+}) {
+  const { x } = useScreensI18n();
+  const toast = useToast();
+  const run = useScriptRun(episodeId, cloud);
+  const [refused, setRefused] = useState<readonly string[]>([]);
+  // The plan of the moment the dialog opened: the board behind it fills up while this runs.
+  const [steps] = useState(plan);
+  const shots = steps.reduce((sum, step) => sum + step.shots.length, 0);
+  const scenes = steps.filter(({ existingId }) => existingId === null).length;
+  const isOver = run.error !== null || refused.length > 0;
+
+  const start = async () => {
+    const result = await run.start(steps);
+    setRefused(result.refused);
+    if (!result.ok) return;
+    toast.show({ variant: 'success', message: x('scene.scriptDone', { n: result.made }) });
+    if (result.refused.length === 0) onClose();
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      dismissible={!run.busy}
+      title={x('scene.scriptTitle')}
+      description={x('scene.scriptBody', { scenes, shots })}
+      secondaryAction={{
+        label: x(isOver ? 'common.close' : 'common.cancel'),
+        onClick: onClose,
+        disabled: run.busy,
+      }}
+      // After an error the board has a part of the plan: closing and opening the dialog counts what is left.
+      {...(isOver
+        ? {}
+        : {
+            primaryAction: {
+              label: x('scene.scriptConfirm'),
+              variant: 'primary' as const,
+              loading: run.busy,
+              onClick: () => void start(),
+              testId: 'board-script-confirm',
+            },
+          })}
+      testId="board-script-dialog"
+    >
+      <ScriptRunState run={run} refused={refused} />
     </Dialog>
   );
 }

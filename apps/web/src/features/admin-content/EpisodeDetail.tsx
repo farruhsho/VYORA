@@ -58,6 +58,7 @@ export function EpisodeDetail({ episodeId }: { episodeId: string }) {
       <PageHeader
         title={episode.title}
         body={`${episode.seriesTitle} · ${episode.kind === 'TRAILER' ? t('content.trailer') : episodeCode(episode)}`}
+        bodyVisible
         actions={<Actions episode={episode} />}
       />
       <div className="mb-6 flex flex-wrap gap-2">
@@ -232,6 +233,7 @@ function Quality({ episode }: { episode: AdminEpisodeDetail }) {
       id="quality"
       title={t('content.qcTitle')}
       body={qc ? t('content.qcCheckedAt', { when: format.date(qc.createdAt, 'dateTime') }) : undefined}
+      bodyVisible
     >
       {!qc ? (
         <EmptyState compact title={t('content.qcEmptyTitle')} body={t('content.qcEmptyBody')} />

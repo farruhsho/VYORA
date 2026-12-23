@@ -1,6 +1,6 @@
 # DASTOVIA — Project status
 
-_Last updated: 2026-12-23 (branch `feature/studio-happywan` joins the site work of 20 to 22 December, draft PR of `feature/player-reels-ads`, and the Video Studio MVP of `feature/video-studio`)._
+_Last updated: 2026-12-24 (branch `feature/studio-happywan` joins the site work of 20 to 22 December, draft PR of `feature/player-reels-ads`, and the Video Studio MVP of `feature/video-studio`)._
 
 ## Now (2026-12-22)
 
@@ -11,6 +11,7 @@ Branch `feature/player-reels-ads` (from `origin/main` plus the fixes of PR #2), 
 - **Stores:** listing pack and the founder's steps in `docs/store/`. **Launch:** [docs/LAUNCH_PLAN_RU.md](docs/LAUNCH_PLAN_RU.md).
 - **Film:** «Шестая башня» is written (40 episodes, branch `content/new-series-40`, PR #6), nothing is filmed. Video is made with Wan 2.2 14B only (D-038). Episode 1 of «РАНГ: ПЕПЕЛ» was shot again with it (30 shots, 69 s, RU and EN, lab folder `e01_v2`), finished and put on the stand on 2026-12-23; the recipe is `production/skills/shoot-shot.md`, the limits of the laptop are K-027.
 - **Video Studio (2026-12-23):** merged with the site branch in `feature/studio-happywan` (draft PR #8) and running on the founder's stand; 22 findings of the first walk are fixed (K-050 has the rest). The menu of the studio has the generator, the GPU queue and the models. The deleted Wan 2.2 5B is shown as not installed and is no default; no local video model is ready, stills of FLUX.2 klein are. The server part of the paid model HappyWan is built for two sellers, fal.ai and Alibaba (D-045): it needs the founder's key and his two spending limits, which are 0. Its screens are built: keys in «Интеграции», limits in «Лимиты расходов на ИИ», the paid rows in the generator, and «Видеостудия» in the admin menu. A review found 12 faults, all fixed (docs/DEVELOPMENT_LOG.md, last entry). The branch is local: not pushed, not merged, not on the stand. Nothing was generated or paid.
+- **Simple screens and actors (2026-12-24, in the working tree of `feature/studio-happywan`, not committed, not seen in a browser):** the answer to «очень много текста и головняк», rules in `docs/design/SIMPLE_UI.md`. A series goes «1 Актёры → 2 Сценарий → 3 Съёмка»; a script comes from Word, a text file or the clipboard; the clip form has a few fields, chooses the model itself (D-046) and takes the actors of the series with their photos; the menu has words; explanations stand behind «?»; Google ads are connected in three steps ([docs/GOOGLE_ADS_RU.md](docs/GOOGLE_ADS_RU.md)).
 - **Waits for the founder:** FreedomPay contract, lawyer, domain and server, guest ads in production (D-035), first button after the sign-up (K-028).
 
 ## Current milestone (text of 2026-12-19)

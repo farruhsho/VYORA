@@ -89,7 +89,7 @@ describe('limitEffect', () => {
 
   it('speaks Russian', () => {
     expect(limitEffect(economyText('ru'), 15, 12, 'Asia/Bishkek')).toBe(
-      'Сейчас 15. Новый лимит 12. Кто уже использовал 12, ждёт полуночи по местному времени (Bishkek).',
+      'Сейчас 15. Станет 12. Кто уже использовал 12, ждёт полуночи (Bishkek).',
     );
   });
 });

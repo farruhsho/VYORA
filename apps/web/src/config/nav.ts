@@ -204,12 +204,18 @@ export const ADMIN_NAV: readonly NavGroup[] = [
     items: [
       // The owner's money block, or the viewer block for staff who read the viewer reports (admin/page.tsx).
       admin('', 'nav.dashboard', LayoutDashboard, ['finance.report.read', 'analytics.platform.read'], true),
-      admin('/approvals', 'nav.approvals', ClipboardCheck, [
-        'ai.spend.approve',
-        'finance.refund.manage',
-        'marketing.campaign.approve',
-        'brand.corporate.approve',
-      ], true),
+      admin(
+        '/approvals',
+        'nav.approvals',
+        ClipboardCheck,
+        [
+          'ai.spend.approve',
+          'finance.refund.manage',
+          'marketing.campaign.approve',
+          'brand.corporate.approve',
+        ],
+        true,
+      ),
     ],
   },
   {
@@ -388,22 +394,33 @@ export const ADMIN_NAV: readonly NavGroup[] = [
 ];
 
 /**
- * Screens of the studio that the admin menu offers too, so the owner reaches the generator in one tap. They are not part
- * of ADMIN_NAV: their address belongs to the menu of the studio.
+ * Screens of the studio that the admin menu offers too, so the owner reaches his series in one tap. They are not part of
+ * ADMIN_NAV: their address belongs to the menu of the studio.
  */
-export const ADMIN_SHORTCUTS: readonly NavGroup[] = [
+export const ADMIN_SHORTCUTS: readonly NavItem[] = [
   {
-    label: 'nav.groupVideo',
-    items: [
-      {
-        href: '/studio/generate',
-        label: 'nav.videoStudio',
-        icon: Clapperboard,
-        permission: ['studio.generate'],
-        ready: true,
-      },
-    ],
+    href: '/studio',
+    label: 'nav.projects',
+    icon: Clapperboard,
+    permission: ['studio.project.read'],
+    ready: true,
   },
+  {
+    href: '/studio/generate',
+    label: 'nav.generator',
+    icon: Wand2,
+    permission: ['studio.generate'],
+    ready: true,
+  },
+];
+
+/**
+ * The menu of the admin: the overview and the studio shortcuts on top, always in sight, then the groups, which open with
+ * a press (SIMPLE_UI, Admin).
+ */
+export const ADMIN_MENU: readonly NavGroup[] = [
+  { items: [...ADMIN_NAV[0]!.items, ...ADMIN_SHORTCUTS] },
+  ...ADMIN_NAV.slice(1),
 ];
 
 /** Items of the groups this person may open. Empty groups disappear. */

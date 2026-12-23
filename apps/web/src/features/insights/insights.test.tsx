@@ -422,6 +422,16 @@ describe('ReportsScreen', () => {
     expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Unlocks and ads' })).not.toBeInTheDocument();
   });
+
+  it('shows the period as one line that opens', () => {
+    stubApi(() => json({ items: [], nextCursor: null }));
+    renderAs(staff(['analytics.content.read']), <ReportsScreen />, 'ru');
+    const line = screen.getByRole('button', { name: 'Фильтры: Последние 7 дней' });
+    expect(screen.queryByRole('combobox', { name: 'Период' })).toBeNull();
+    fireEvent.click(line);
+    expect(line).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('combobox', { name: 'Период' })).toBeVisible();
+  });
 });
 
 describe('InsightsHome', () => {

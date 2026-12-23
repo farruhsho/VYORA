@@ -38,7 +38,9 @@ import { useCursorPages } from '@/lib/utils/useCursorPages';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
 import { api, financeKeys } from './api';
 import { DateField } from './DateField';
+import { FilterLine } from './FilterLine';
 import {
+  chosenFilters,
   DAY,
   PAYMENT_STATUS_VARIANT,
   paymentEventLabel,
@@ -138,7 +140,7 @@ export function PaymentsScreen() {
   return (
     <>
       <PageHeader title={e('paymentsTitle')} body={e('paymentsBody')} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-3 max-w-reading">
         <FormField label={e('paySearch')} helper={e('paySearchHelper')}>
           <SearchBar
             variant="filter"
@@ -147,6 +149,13 @@ export function PaymentsScreen() {
             onChange={(value) => set({ q: value })}
           />
         </FormField>
+      </div>
+      <FilterLine
+        chosen={chosenFilters(e, format, values, [
+          values.status !== '' && paymentStatusLabel(e, values.status as PaymentStatus),
+          values.provider !== '' && storeLabel(e, values.provider as BillingStore),
+        ])}
+      >
         <FormField label={e('payStatus')}>
           <Select
             value={values.status}
@@ -175,7 +184,7 @@ export function PaymentsScreen() {
         </FormField>
         <DateField label={e('dateFrom')} value={values.from} onChange={(from) => set({ from })} />
         <DateField label={e('dateTo')} value={values.to} onChange={(to) => set({ to })} />
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-end gap-3 sm:col-span-2 lg:col-span-4">
           <Checkbox
             checked={values.test === '1'}
             onChange={(on) => set({ test: on ? '1' : '' })}
@@ -183,7 +192,7 @@ export function PaymentsScreen() {
           />
           {filtered && <Button variant="ghost" label={e('clearFilters')} onClick={clearAll} />}
         </div>
-      </div>
+      </FilterLine>
       <DataTable
         caption={e('paymentsTitle')}
         columns={columns}

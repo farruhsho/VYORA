@@ -106,6 +106,9 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 - [x] HappyWan at fal.ai and Alibaba, server part: adapters, keys, prices, limits, tests against a fake seller (D-045)
 - [x] HappyWan, screens: keys of both sellers, limits page, seller rows with today's price, VAT note, confirmation of the price, link to the studio in the admin menu
 - [x] HappyWan, fixes after the review: repeated retry, lost answers behind the proxy, single-use confirmations, one spare second in the limits, last look before sending, paid files on an unknown host, start without a free video model, honest failure and cancel texts
+- [x] Simple by default (`docs/design/SIMPLE_UI.md`, 2026-12-24): home with two cards, a series from a Word or text file, one card to approve the script, short clip form, menu with words, «?» instead of paragraphs, finance and ads with one next step
+- [x] «Актёры»: characters of a series on the server (9 routes) and their page, the row in the clip form, the path «1 Актёры → 2 Сценарий → 3 Съёмка»
+- [ ] The database specs of the actors (`apps/backend/test/studio-characters`) and one look at the new screens in a browser, about 1100 px and a phone
 - [ ] HappyWan, first real take by the founder: key, limits, 480p, a few seconds (K-043)
 - [ ] K-040 to K-042
 - [ ] Founder review of the draft PR

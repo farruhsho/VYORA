@@ -12,9 +12,10 @@ import {
   isHappyWanResolution,
   type StudioMode,
 } from '@platform/contracts/dist/video-studio';
+import type { CastActor } from '@/features/studio-actors/prompt';
 import { TAB_DRAFTS } from '@/lib/utils/storage';
 import { MAX_PICTURES } from './cloud';
-import { EMPTY_VALUES, type ComposerValues, type FrameRef } from './logic';
+import { EMPTY_VALUES, withoutFilmWords, type ComposerValues, type FrameRef } from './logic';
 
 /** The model of each mode, so switching to Кадр and back does not lose the choice. */
 export type ChosenModels = Record<StudioMode, { modelId: string | null; cloud: boolean }>;
@@ -63,6 +64,15 @@ function storage(): Storage | null {
 }
 
 const withoutLink = <T extends FrameRef>(frame: T): T => ({ ...frame, thumbnailUrl: null });
+/** Only what a take needs: an actor of the series carries much more. */
+const withoutLinks = ({ id, name, mainReferences }: CastActor): CastActor => ({
+  id,
+  name,
+  mainReferences: mainReferences.map(({ kind, asset }) => ({
+    kind,
+    asset: { id: asset.id, thumbnailUrl: null },
+  })),
+});
 
 export function sessionDraft(userId: string, projectId: string): DraftStore {
   const key = `${TAB_DRAFTS}${userId}.${projectId}`;
@@ -75,7 +85,7 @@ export function sessionDraft(userId: string, projectId: string): DraftStore {
       }
     },
     write: ({ values, chosen, base }) => {
-      const { firstFrame, lastFrame, refs, pictures } = values;
+      const { firstFrame, lastFrame, refs, pictures, actors } = values;
       try {
         storage()?.setItem(
           key,
@@ -86,6 +96,7 @@ export function sessionDraft(userId: string, projectId: string): DraftStore {
               lastFrame: lastFrame && withoutLink(lastFrame),
               refs: refs.map(withoutLink),
               pictures: pictures.map(withoutLink),
+              actors: actors.map(withoutLinks),
             },
             chosen,
             base,
@@ -116,6 +127,26 @@ function frame(value: unknown): FrameRef | null {
   return typeof assetId === 'string' ? { assetId, thumbnailUrl: null, name: textOrNull(name) } : null;
 }
 const frames = (value: unknown): FrameRef[] => list(value).flatMap((entry) => frame(entry) ?? []);
+// A wrong kind is refused by the server, never charged.
+const kindOf = (value: unknown): ReferenceKind =>
+  (textOrNull(record(value).kind) ?? 'STYLE') as ReferenceKind;
+
+function castActor(value: unknown): CastActor[] {
+  const { id, name, mainReferences } = record(value);
+  if (typeof name !== 'string') return [];
+  return [
+    {
+      id: textOrNull(id),
+      name,
+      mainReferences: list(mainReferences).flatMap((entry) => {
+        const { id: assetId } = record(record(entry).asset);
+        return typeof assetId === 'string'
+          ? [{ kind: kindOf(entry), asset: { id: assetId, thumbnailUrl: null } }]
+          : [];
+      }),
+    },
+  ];
+}
 
 function parseDraft(raw: unknown): ComposerDraft | null {
   const draft = record(raw);
@@ -131,10 +162,12 @@ function parseDraft(raw: unknown): ComposerDraft | null {
     values: {
       mode: from.mode === 'IMAGE' ? 'IMAGE' : 'VIDEO',
       modelId: textOrNull(from.modelId),
-      prompt: text(from.prompt),
+      // A draft of the earlier form had the film words in the text itself.
+      prompt: withoutFilmWords(text(from.prompt)),
       negativePrompt: text(from.negativePrompt),
+      filmWords: from.filmWords !== false,
       frames: from.frames === 81 || from.frames === 97 ? from.frames : EMPTY_VALUES.frames,
-      takes: whole(from.takes, 1, RECIPE.maxTakes, 1),
+      takes: from.takes === null ? null : whole(from.takes, 1, RECIPE.maxTakes, 1),
       sizeId: from.sizeId === 'draft' ? 'draft' : 'final',
       seed: text(from.seed),
       firstFrame: frame(from.firstFrame),
@@ -149,12 +182,10 @@ function parseDraft(raw: unknown): ComposerDraft | null {
       pictures: list(from.pictures)
         .flatMap((entry) => {
           const picture = frame(entry);
-          // A wrong kind is refused by the server, never charged.
-          return picture
-            ? [{ ...picture, kind: (textOrNull(record(entry).kind) ?? 'STYLE') as ReferenceKind }]
-            : [];
+          return picture ? [{ ...picture, kind: kindOf(entry) }] : [];
         })
         .slice(0, MAX_PICTURES),
+      actors: from.source === 'pictures' ? list(from.actors).flatMap(castActor).slice(0, MAX_PICTURES) : [],
     },
   };
 }

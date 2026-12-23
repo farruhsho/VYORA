@@ -14,7 +14,7 @@ import { VIDEO_SELLERS, isVideoSeller } from './sellers';
 export function VideoSellers() {
   const e = useEconomyText();
   return (
-    <Section id="video-sellers" title={e('sellersTitle')} body={e('sellersBody')}>
+    <Section id="video-sellers" title={e('sellersTitle')} body={e('sellersBody')} bodyVisible>
       <UnencryptedAddressWarning />
       <Integrations only={isVideoSeller} order={VIDEO_SELLERS} />
       <SpendLimitsLine />

@@ -10,6 +10,8 @@ import { Banner } from '@/components/ui/Banner';
 import { PageHeader } from '@/components/shell/StaffShell';
 import { api } from '@/features/video-studio/api';
 import { GpuChip } from '@/features/video-studio/GpuChip';
+import { useGpuStatus, useModelViews } from '@/features/video-studio/hooks';
+import { offersCloud } from '@/features/video-studio/logic';
 import { NowOnGpu } from '@/features/video-studio/QueueDrawer';
 import { QueueTable } from '@/features/video-studio/QueueTable';
 import { useSession } from '@/lib/session/provider';
@@ -48,9 +50,16 @@ function PlatformQueue() {
 export function QueuePage() {
   const { x } = useScreensI18n();
   const { can } = useSession();
+  const gpu = useGpuStatus();
+  // With HappyWan nobody misses a free model, so its warning is left out.
+  const paidOffered = offersCloud(useModelViews('VIDEO_GENERATION').views);
   return (
     <div className="grid gap-4" data-testid="queue-page">
-      <PageHeader title={x('title.queue')} body={x('queue.body')} actions={<GpuChip />} />
+      <PageHeader
+        title={x('title.queue')}
+        body={x('queue.body')}
+        actions={(!paidOffered || gpu.state === 'ready') && <GpuChip />}
+      />
       <NowOnGpu />
       {can('ai.queue.manage') && <PlatformQueue />}
       <QueueTable density="comfortable" />

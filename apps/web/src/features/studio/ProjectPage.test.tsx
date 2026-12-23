@@ -1,4 +1,5 @@
 import { HEADERS } from '@platform/contracts/dist/common';
+import { screenplayFromText } from '@platform/contracts/dist/script-text';
 import type { Script } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -44,12 +45,35 @@ describe('ProjectPage', () => {
       `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Новый эпизод' }));
+    expect(screen.getByTestId('path-actors')).toHaveAttribute('href', `/studio/p/${PROJECT_ID}/actors`);
+    expect(screen.getByTestId('path-shoot')).toHaveAttribute(
+      'href',
+      `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Эпизод из сценария' }));
+    expect(await screen.findByRole('dialog', { name: 'Эпизод 2 из сценария' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Пустой эпизод' }));
     expect(await screen.findByText('Эпизод 2 создан')).toBeInTheDocument();
     const create = calls.find(({ route }) => route === `POST ${BASE}/projects/${PROJECT_ID}/episodes`)!;
     expect(create.body).toEqual({ episodes: [{ episodeNumber: 2 }] });
     expect(create.headers.get(HEADERS.idempotencyKey)).toBeTruthy();
     await waitFor(() => expect(screen.getAllByTestId('project-episode')).toHaveLength(2));
+  });
+
+  it('opens the import of a script from the path of the series (ru)', async () => {
+    window.history.pushState({}, '', `/studio/p/${PROJECT_ID}?script=1`);
+    stubStudio(({ route }) => {
+      if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
+      if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`)) return json(page([]));
+      return undefined;
+    });
+    renderStudio(<ProjectPage projectId={PROJECT_ID} />, { segment: 'ru' });
+    expect(await screen.findByRole('dialog', { name: 'Эпизод 1 из сценария' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    window.history.pushState({}, '', '/');
   });
 
   it('runs the G1 flow: save the draft, freeze the version, approve the script (ru)', async () => {
@@ -100,14 +124,17 @@ describe('ProjectPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Сценарий' }));
     const sheet = await screen.findByTestId('script-sheet');
     const text = await within(sheet).findByTestId('script-text');
-    expect(within(sheet).getByText('Зафиксированной версии пока нет')).toBeInTheDocument();
-    expect(within(sheet).getByTestId('script-approve')).toBeDisabled();
+    expect(within(sheet).getByText('Ещё не отправлен на проверку')).toBeInTheDocument();
+    // One next step at a time.
+    const steps = () =>
+      ['script-save', 'script-freeze', 'script-approve'].filter((id) => within(sheet).queryByTestId(id));
+    expect(steps()).toEqual(['script-save']);
 
     fireEvent.change(text, {
       target: { value: 'ИНТ. КРЫША — НОЧЬ\nОна подходит к краю.\nЛЕНА: Не иди за мной.' },
     });
     fireEvent.click(within(sheet).getByTestId('script-save'));
-    expect(await screen.findByText('Черновик сохранён')).toBeInTheDocument();
+    expect(await screen.findByText('Сценарий сохранён')).toBeInTheDocument();
     const save = calls.find(({ route }) => route.endsWith('/script/draft'))!;
     expect(save.body).toEqual({
       revision: 0,
@@ -126,19 +153,21 @@ describe('ProjectPage', () => {
     });
 
     await waitFor(() => expect(within(sheet).getByTestId('script-freeze')).toBeEnabled());
+    expect(steps()).toEqual(['script-freeze']);
     fireEvent.click(within(sheet).getByTestId('script-freeze'));
-    // Toasts queue one after another; the version line shows the frozen state at once.
-    expect(await within(sheet).findByText('Версия 1 · Ждёт утверждения')).toBeInTheDocument();
+    // Toasts queue one after another; the line above the text shows the state at once.
+    expect(await within(sheet).findByText('Сценарий: Ждёт утверждения')).toBeInTheDocument();
     const freeze = calls.find(({ route }) => route.endsWith('/script/versions'))!;
     expect(freeze.body).toEqual({ revision: 1766224800000 });
     expect(freeze.headers.get(HEADERS.idempotencyKey)).toBeTruthy();
 
     await waitFor(() => expect(within(sheet).getByTestId('script-approve')).toBeEnabled());
+    expect(steps()).toEqual(['script-approve']);
     fireEvent.click(within(sheet).getByTestId('script-approve'));
     await waitFor(() =>
       expect(calls.some(({ route }) => route === `POST ${BASE}/gate-decisions`)).toBe(true),
     );
-    expect(await within(sheet).findByText('Версия 1 · Утверждён')).toBeInTheDocument();
+    expect(await within(sheet).findByText('Сценарий: Утверждён')).toBeInTheDocument();
     const decision = calls.find(({ route }) => route === `POST ${BASE}/gate-decisions`)!;
     expect(decision.body).toEqual({
       gate: 'G1_SCRIPT',
@@ -150,7 +179,7 @@ describe('ProjectPage', () => {
 
   it.each([
     ['a producer', [], 'Попросите коллегу с правом утверждать.'],
-    ['the owner', ['platform.settings.edit' as const], '«Сотрудники студии могут одобрять свою работу»'],
+    ['the owner', ['platform.settings.edit' as const], 'Правило изменится для всей студии'],
   ] as const)(
     'explains a refused self-approval to %s, and the notes of the check (ru)',
     async (_who, more, help) => {
@@ -198,15 +227,78 @@ describe('ProjectPage', () => {
       expect(sheet).toHaveTextContent('ЛЕНА говорит, но такого персонажа в проекте нет');
       expect(sheet).toHaveTextContent('Сценарий займёт примерно 12 с, а цель проекта — 60 с');
       fireEvent.click(within(sheet).getByTestId('script-approve'));
-      expect(
-        await within(sheet).findByText('Эту версию писали вы. Утвердить её должен другой человек.'),
-      ).toBeInTheDocument();
+      expect(await within(sheet).findByText('Этот сценарий писали вы')).toBeInTheDocument();
       const advice = within(sheet).getByTestId('studio-self-approval');
       expect(advice).toHaveTextContent(help);
-      const link = within(advice).queryByRole('link');
-      expect(link?.getAttribute('href') ?? null).toBe(
-        more.length > 0 ? '/admin/settings?tab=general&find=studio.allow_self_approval' : null,
-      );
+      expect(within(advice).queryAllByRole('button')).toHaveLength(more.length);
     },
   );
+
+  it('takes the text of a file after a yes, and names a shot without a prompt (ru)', async () => {
+    const own = script({
+      current: scriptVersion({
+        content: screenplayFromText('ИНТ. ЗАЛ\nШОТ 01 · 5 с · Вход', (n) => `Сцена ${n}`),
+      }),
+    });
+    stubStudio(({ route }) => {
+      if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
+      if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`)) return json(page([episode()]));
+      if (/^GET \/api\/v1\/studio\/episodes\/.+\/shots/.test(route)) return json({ items: [] });
+      if (route === `GET ${BASE}/episodes/${EPISODE_ID}/script`) return json(own);
+      return undefined;
+    });
+    renderStudio(<ProjectPage projectId={PROJECT_ID} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Сценарий' }));
+    const sheet = await screen.findByTestId('script-sheet');
+    expect(await within(sheet).findByTestId('script-remarks')).toHaveTextContent(
+      'Шот 01: нет текста для съёмки',
+    );
+    const choose = (text: string, name: string) =>
+      fireEvent.change(within(sheet).getByTestId('script-file'), {
+        target: { files: [new File([text], name)] },
+      });
+    choose('%PDF-1.7', 'a.pdf');
+    expect(await within(sheet).findByText(/PDF не подходит/)).toBeInTheDocument();
+    choose('ИНТ. КРЫША — НОЧЬ\nОна ждёт.', 'roof.txt');
+    const question = await screen.findByRole('dialog', { name: 'Заменить текст сценария?' });
+    expect(within(sheet).getByTestId('script-text')).toHaveValue('ИНТ. ЗАЛ\nШОТ 01 · 5 с · Вход');
+    fireEvent.click(within(question).getByRole('button', { name: 'Заменить' }));
+    expect((within(sheet).getByTestId('script-text') as HTMLTextAreaElement).value).toMatch(
+      /^ИНТ\. КРЫША — НОЧЬ\nОна ждёт\.\n\nШОТ 01 · 5 с · Она ждёт\n/,
+    );
+  });
+
+  it('asks before it closes a script that was changed, and keeps the text (ru)', async () => {
+    const own = script({
+      current: scriptVersion({
+        content: screenplayFromText('ИНТ. ЗАЛ\nОна ждёт.', (n) => `Сцена ${n}`),
+      }),
+    });
+    stubStudio(({ route }) => {
+      if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
+      if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`)) return json(page([episode()]));
+      if (/^GET \/api\/v1\/studio\/episodes\/.+\/shots/.test(route)) return json({ items: [] });
+      if (route === `GET ${BASE}/episodes/${EPISODE_ID}/script`) return json(own);
+      return undefined;
+    });
+    renderStudio(<ProjectPage projectId={PROJECT_ID} />, { segment: 'ru' });
+    const pressEscape = () =>
+      fireEvent(screen.getByTestId('script-sheet'), new Event('cancel', { cancelable: true }));
+    // Nothing was changed: it closes at once.
+    fireEvent.click(await screen.findByRole('button', { name: 'Сценарий' }));
+    await screen.findByTestId('script-text');
+    pressEscape();
+    await waitFor(() => expect(screen.queryByTestId('script-sheet')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сценарий' }));
+    const text = await screen.findByTestId('script-text');
+    fireEvent.change(text, { target: { value: 'ИНТ. ЗАЛ\nОна ждёт до утра.' } });
+    pressEscape();
+    const question = await screen.findByRole('dialog', { name: 'Закрыть без сохранения?' });
+    fireEvent.click(within(question).getByRole('button', { name: 'Отмена' }));
+    expect(screen.getByTestId('script-text')).toHaveValue('ИНТ. ЗАЛ\nОна ждёт до утра.');
+    pressEscape();
+    fireEvent.click(await screen.findByRole('button', { name: 'Закрыть и не сохранять' }));
+    await waitFor(() => expect(screen.queryByTestId('script-sheet')).not.toBeInTheDocument());
+  });
 });

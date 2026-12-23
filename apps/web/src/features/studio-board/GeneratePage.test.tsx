@@ -1,4 +1,6 @@
+import type { Shot } from '@platform/contracts';
 import { HEADERS } from '@platform/contracts/dist/common';
+import { useState } from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { json } from '../../../test/network';
@@ -7,7 +9,10 @@ import {
   SCENE_ID,
   SHOT_ID,
   STUDIO_PERMISSIONS,
+  falOption,
+  modelOptions,
   page,
+  paidEstimate,
   renderStudio,
   shot,
 } from '@/features/video-studio/testing';
@@ -21,6 +26,7 @@ const CREATE = [...STUDIO_PERMISSIONS, 'studio.project.create' as const];
 afterEach(() => {
   window.history.pushState({}, '', '/');
   sessionStorage.clear();
+  localStorage.clear();
 });
 
 describe('GeneratePage', () => {
@@ -32,7 +38,13 @@ describe('GeneratePage', () => {
       return undefined;
     });
     renderStudio(<GeneratePage />, { segment: 'ru', permissions: CREATE });
-    expect(await screen.findByTestId('generate-context')).toHaveTextContent('Песочница — Aida');
+    expect(screen.getByRole('heading', { level: 1, name: 'Снять клип' })).toBeVisible();
+    // What happens with the clip is said behind «?».
+    const help = screen.getByTestId('app-help');
+    expect(screen.getByTestId('app-help-text')).not.toBeVisible();
+    fireEvent.click(help);
+    expect(screen.getByTestId('app-help-text')).toHaveTextContent('к зрителям он не попадёт');
+    await screen.findByTestId('studio-workspace');
     const find = calls.find(({ route }) => route.startsWith('GET /api/v1/studio/projects?'))!;
     const query = new URL(find.route.split(' ')[1]!, 'http://x').searchParams;
     expect(query.get('q')).toBe(SANDBOX_TITLE);
@@ -56,7 +68,7 @@ describe('GeneratePage', () => {
       return undefined;
     });
     renderStudio(<GeneratePage />, { permissions: CREATE });
-    expect(await screen.findByTestId('generate-context')).toHaveTextContent('Sandbox — Aida');
+    expect(screen.getByRole('heading', { level: 1, name: 'Make a clip' })).toBeVisible();
     await screen.findByTestId('studio-workspace');
     expect(calls.some(({ route }) => route === 'POST /api/v1/studio/projects')).toBe(false);
   });
@@ -101,7 +113,7 @@ describe('GeneratePage', () => {
       route.startsWith('GET /api/v1/studio/projects?') ? json(page([])) : undefined,
     );
     renderStudio(<GeneratePage />, { segment: 'ru' });
-    expect(await screen.findByText(/нет права создавать проекты/)).toBeInTheDocument();
+    expect(await screen.findByText(/Попросите владельца/)).toBeInTheDocument();
     expect(calls.some(({ route }) => route === 'POST /api/v1/studio/projects')).toBe(false);
   });
 
@@ -119,8 +131,98 @@ describe('GeneratePage', () => {
     const context = await screen.findByTestId('generate-context');
     await waitFor(() => expect(context).toHaveTextContent('Ранг: Пепел › Эп. 1 › Шот 1.2'));
     expect(context).toHaveAttribute('href', `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}?shot=${SHOT_ID}`);
+    expect(screen.getByRole('link', { name: 'Снять отдельный клип' })).toHaveAttribute(
+      'href',
+      '/studio/generate',
+    );
     expect(((await screen.findByTestId('studio-prompt')) as HTMLTextAreaElement).value).toBe(
       'Она смотрит вниз.',
     );
+  });
+
+  /** The server keeps the shot, and prices and makes a take from what it keeps. */
+  function shotServer() {
+    const server = { shot: shot({ prompt: 'The first text.' }) as Shot };
+    const calls = stubStudio(({ route, body }) => {
+      if (route.startsWith('GET /api/v1/ai/models')) return json(modelOptions([falOption()]));
+      if (route === `GET /api/v1/studio/shots/${SHOT_ID}`) return json(server.shot);
+      if (route === `PUT /api/v1/studio/shots/${SHOT_ID}/prompt`) {
+        server.shot = { ...server.shot, prompt: (body as { prompt: string }).prompt };
+        return json(server.shot);
+      }
+      if (route === `POST /api/v1/studio/shots/${SHOT_ID}/generate`)
+        return json({ outcome: 'ESTIMATE', estimate: paidEstimate() });
+      if (route === `GET /api/v1/studio/scenes/${SCENE_ID}`) return json(scene());
+      if (route === `GET /api/v1/studio/projects/${PROJECT_ID}`) return json(project());
+      if (route.startsWith(`GET /api/v1/studio/projects/${PROJECT_ID}/episodes`))
+        return json(page([episode()]));
+      if (route.startsWith(`GET /api/v1/studio/projects/${PROJECT_ID}/characters`)) return json(page([]));
+      if (route === 'POST /api/v1/ai/estimates') return json(paidEstimate());
+      return undefined;
+    });
+    return { server, calls };
+  }
+  const prompt = async () => (await screen.findByTestId('studio-prompt')) as HTMLTextAreaElement;
+
+  it('comes back to the last words of a shot, and prices exactly the words on the screen', async () => {
+    window.history.pushState({}, '', `/studio/generate?shot=${SHOT_ID}`);
+    const { server, calls } = shotServer();
+    /** Leaves the page and comes back with the same memory, as the links of the app do. */
+    function Pages() {
+      const [here, setHere] = useState(true);
+      return (
+        <>
+          <button onClick={() => setHere(!here)}>go</button>
+          {here && <GeneratePage />}
+        </>
+      );
+    }
+    renderStudio(<Pages />);
+    const go = () => fireEvent.click(screen.getByRole('button', { name: 'go' }));
+    fireEvent.change(await prompt(), { target: { value: 'The second text.' } });
+    // Left before the autosave: the form saves on its way out.
+    go();
+    await waitFor(() => expect(server.shot.prompt).toContain('The second text.'));
+    go();
+    await waitFor(async () => expect((await prompt()).value).toBe('The second text.'));
+
+    // Back to the first words, which an old copy of the page would take for saved.
+    fireEvent.change(await prompt(), { target: { value: 'The first text.' } });
+    const create = screen.getByTestId('studio-generate');
+    await waitFor(() => expect(create).toBeEnabled());
+    fireEvent.click(create);
+    await screen.findByTestId('studio-cost-dialog');
+    const writes = calls.filter(({ route }) => !route.startsWith('GET ') && route.includes(SHOT_ID));
+    expect(writes.at(-1)!.route).toBe(`POST /api/v1/studio/shots/${SHOT_ID}/generate`);
+    expect(writes.at(-2)).toMatchObject({
+      route: `PUT /api/v1/studio/shots/${SHOT_ID}/prompt`,
+      body: { prompt: 'The first text.' },
+    });
+  });
+
+  it('saves the words again before a take, also when they look saved', async () => {
+    window.history.pushState({}, '', `/studio/generate?shot=${SHOT_ID}`);
+    const { server, calls } = shotServer();
+    renderStudio(<GeneratePage />);
+    expect((await prompt()).value).toBe('The first text.');
+    // Somebody else, or another window, changed the shot meanwhile.
+    server.shot = { ...server.shot, prompt: 'Other words.' };
+    const create = screen.getByTestId('studio-generate');
+    await waitFor(() => expect(create).toBeEnabled());
+    fireEvent.click(create);
+    await screen.findByTestId('studio-cost-dialog');
+    expect(server.shot.prompt).toBe('The first text.');
+    const put = calls.findIndex(({ route }) => route.startsWith('PUT '));
+    expect(put).toBeGreaterThan(-1);
+    expect(put).toBeLessThan(calls.findIndex(({ route }) => route.endsWith('/generate')));
+  });
+
+  it('opens on the takes when the board sends somebody to choose one (ru)', async () => {
+    window.history.pushState({}, '', `/studio/generate?shot=${SHOT_ID}&show=takes`);
+    shotServer();
+    renderStudio(<GeneratePage />, { segment: 'ru' });
+    await screen.findByTestId('studio-panes');
+    expect(screen.getByRole('region', { name: 'Дубли' })).not.toHaveClass('max-md:hidden');
+    expect(screen.getByRole('region', { name: 'Съёмка' })).toHaveClass('max-md:hidden');
   });
 });

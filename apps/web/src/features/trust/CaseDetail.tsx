@@ -1,6 +1,10 @@
 'use client';
 
-import type { ModerationActionRecord, ModerationCaseDetail, ModerationReverseRequest } from '@platform/contracts';
+import type {
+  ModerationActionRecord,
+  ModerationCaseDetail,
+  ModerationReverseRequest,
+} from '@platform/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
@@ -46,13 +50,17 @@ export function CaseDetail({ caseId }: { caseId: string }) {
   const [deciding, setDeciding] = useState(false);
   const [reversing, setReversing] = useState<ModerationActionRecord | null>(null);
   const assign = useOwnerChange({
-    run: (assigneeId: string | null) => api.moderation.assignCase({ params: { caseId }, body: { assigneeId } }),
+    run: (assigneeId: string | null) =>
+      api.moderation.assignCase({ params: { caseId }, body: { assigneeId } }),
     invalidate: trustKeys.cases,
     done: (_, assigneeId) => t(assigneeId ? 'trust.taken' : 'trust.released'),
   });
 
   const back = (
-    <Link href="/admin/moderation" className="mb-4 inline-flex min-h-11 items-center gap-2 text-body-sm text-fg-muted">
+    <Link
+      href="/admin/moderation"
+      className="mb-4 inline-flex min-h-11 items-center gap-2 text-body-sm text-fg-muted"
+    >
       <ArrowLeft className="size-4" aria-hidden />
       {t('trust.backToQueue')}
     </Link>
@@ -82,6 +90,7 @@ export function CaseDetail({ caseId }: { caseId: string }) {
       <PageHeader
         title={targetText(t, detail.target)}
         body={`${targetTypeText(t, detail.target)} · ${t('trust.reportsN', { n: detail.reportCount })}`}
+        bodyVisible
         actions={
           isOpen(detail) ? (
             <>
@@ -101,7 +110,11 @@ export function CaseDetail({ caseId }: { caseId: string }) {
                   testId="app-case-take"
                 />
               )}
-              <Button label={t('trust.decide')} onClick={() => setDeciding(true)} testId="app-case-decide-open" />
+              <Button
+                label={t('trust.decide')}
+                onClick={() => setDeciding(true)}
+                testId="app-case-decide-open"
+              />
             </>
           ) : undefined
         }
@@ -139,13 +152,20 @@ export function CaseDetail({ caseId }: { caseId: string }) {
             ) : (
               <ul className="grid gap-3" data-testid="app-case-reports">
                 {detail.reports.map((report) => (
-                  <li key={report.id} className="grid gap-1 border-b border-line-subtle pb-3 last:border-0 last:pb-0">
+                  <li
+                    key={report.id}
+                    className="grid gap-1 border-b border-line-subtle pb-3 last:border-0 last:pb-0"
+                  >
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="text-label-md">{categoryText(t, report.category)}</span>
                       <Badge variant="neutral" label={reportStatusText(t, report.status)} />
-                      {report.reporter.isDeprioritized && <Badge variant="warning" label={t('trust.deprioritized')} />}
+                      {report.reporter.isDeprioritized && (
+                        <Badge variant="warning" label={t('trust.deprioritized')} />
+                      )}
                     </span>
-                    {report.description && <p className="whitespace-pre-wrap text-body-sm">{report.description}</p>}
+                    {report.description && (
+                      <p className="whitespace-pre-wrap text-body-sm">{report.description}</p>
+                    )}
                     <span className="text-caption text-fg-muted">
                       {t(`trust.reporter_${report.reporter.kind}` as 'trust.reporter_USER')} ·{' '}
                       {format.date(report.createdAt, 'dateTime')}
@@ -232,13 +252,11 @@ export function CaseDetail({ caseId }: { caseId: string }) {
         </Card>
       </div>
       {deciding && (
-        <DecideDialog
-          detail={detail}
-          onClose={() => setDeciding(false)}
-          onDone={() => setDeciding(false)}
-        />
+        <DecideDialog detail={detail} onClose={() => setDeciding(false)} onDone={() => setDeciding(false)} />
       )}
-      {reversing && <ReverseDialog caseId={detail.id} action={reversing} onClose={() => setReversing(null)} />}
+      {reversing && (
+        <ReverseDialog caseId={detail.id} action={reversing} onClose={() => setReversing(null)} />
+      )}
       {assign.dialog}
     </>
   );
@@ -279,7 +297,9 @@ function ReverseDialog({
           variant: 'danger',
           disabled: !ready,
           loading: change.mutation.isPending,
-          onClick: () => ready && change.mutation.mutate({ actionId: action.id, facts: facts.trim() }, { onSuccess: onClose }),
+          onClick: () =>
+            ready &&
+            change.mutation.mutate({ actionId: action.id, facts: facts.trim() }, { onSuccess: onClose }),
         }}
         testId="app-case-reverse-dialog"
       >

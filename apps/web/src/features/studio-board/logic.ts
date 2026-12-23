@@ -2,14 +2,25 @@
  * Pure rules of the episode board (spec 4): what a shot card says, the filters, the scene length check, the stepper
  * counts, the auto-shot plan and the usable window of «Смотреть подряд». No React and no network here.
  */
-import type { AiJobSummary, GateStatus, SceneSummary, Shot } from '@platform/contracts';
+import type {
+  AiJobSummary,
+  GateStatus,
+  ProjectSummary,
+  SceneSummary,
+  Script,
+  Shot,
+  StudioEpisode,
+} from '@platform/contracts';
+import { boardOfScript, type ScriptScenePlan, type ScriptShot } from '@platform/contracts/dist/script-text';
 import {
   RECIPE,
   lintPrompt,
   type LintFinding,
   type StudioFraming,
 } from '@platform/contracts/dist/video-studio';
-import { clock } from '@/features/video-studio/logic';
+import { withoutActorLines } from '@/features/studio-actors/prompt';
+import { cloudValuesOf } from '@/features/video-studio/cloud';
+import { clock, isUnfinished } from '@/features/video-studio/logic';
 import type { ScreensKey } from './messages';
 
 // ---- shot card status ------------------------------------------------------------------------------
@@ -90,8 +101,25 @@ export function shotChipOf(shot: Shot, facts: ShotChipFacts = {}): ShotChip {
   return { key: 'shot.status.draft', tone: 'neutral' };
 }
 
-/** A red outline: the shot has no chosen take, so the episode has a gap there. */
-export const hasGap = (shot: Shot): boolean => shot.selectedTake === null;
+/**
+ * A red outline: takes are there and nobody has chosen one. A shot without any take is no mistake, it is simply next, so it
+ * stays quiet.
+ */
+export const needsChoice = (shot: Shot, takeCount = 0): boolean =>
+  shot.selectedTake === null && (takeCount > 0 || shot.status === 'GENERATED');
+
+/** The shot that a person goes on with: the first without a chosen take. One that is being shot now only needs time. */
+export const nextShotOf = (shots: readonly Shot[]): Shot | null =>
+  shots.find(
+    (shot) =>
+      shot.selectedTake === null &&
+      shot.status !== 'GENERATING' &&
+      !(shot.activeJob && isUnfinished(shot.activeJob.status)),
+  ) ?? null;
+
+/** What happens in the shot, in one line. The script puts its own number in front («03 · Рука»): the card has one already. */
+export const shotWords = (shot: Pick<Shot, 'description'>): string =>
+  (shot.description?.split('\n', 1)[0] ?? '').replace(/^\d+\s·\s/, '').trim();
 
 export const hasKey = (shot: Shot): boolean => shot.references.some((ref) => ref.kind === 'FIRST_FRAME');
 
@@ -101,11 +129,14 @@ export const framingOf = (shot: Pick<Shot, 'framing'>): StudioFraming | null =>
     ? (shot.framing as StudioFraming)
     : null;
 
-/** Lint warnings of the saved prompt, for the ⚠ badge of the card. */
+/**
+ * Lint warnings of the saved prompt, for the ⚠ badge of the card. The rules were measured on the local model only, so a shot
+ * of HappyWan has none: its form would not show them either.
+ */
 export function shotLint(shot: Shot): LintFinding[] {
-  if (!shot.prompt) return [];
+  if (!shot.prompt || cloudValuesOf(shot.settings) !== null) return [];
   return lintPrompt({
-    prompt: shot.prompt,
+    prompt: withoutActorLines(shot.prompt),
     negativePrompt: shot.negativePrompt,
     mode: 'VIDEO',
     framing: framingOf(shot),
@@ -152,8 +183,9 @@ export function sceneLength(
 ): { totalMs: number; targetMs: number; warning: 'short' | 'long' | null } {
   const totalMs = shots.reduce((sum, shot) => sum + shot.durationMs, 0);
   const targetMs = scene.durationTargetMs ?? SCENE_TARGET_MS;
-  const warning =
-    shots.length === 0 ? null : totalMs < SCENE_MIN_MS ? 'short' : totalMs > SCENE_MAX_MS ? 'long' : null;
+  // A scene of one place with several shots has a length of its own; without one, a scene is 4 to 6 seconds.
+  const [min, max] = scene.durationTargetMs ? [targetMs * 0.8, targetMs * 1.2] : [SCENE_MIN_MS, SCENE_MAX_MS];
+  const warning = shots.length === 0 ? null : totalMs < min ? 'short' : totalMs > max ? 'long' : null;
   return { totalMs, targetMs, warning };
 }
 
@@ -224,11 +256,10 @@ export function gpuLockOwner(jobs: readonly AiJobSummary[]): string | null {
 
 /** «Авто-шоты (2 на сцену)»: 2 shots of 2.5 s for each scene without shots. The server adds the 9:16 recipe. */
 export const AUTO_SHOTS_PER_SCENE = 2;
-export const AUTO_SHOT_MS = 2500;
 
 export function autoShotsPlan(scenes: readonly SceneSummary[]): { sceneId: string; sceneNumber: number }[] {
   return scenes
-    .filter((scene) => scene.shotCount === 0)
+    .filter((scene) => scene.shotCount === 0 && !isOfOldScript(scene))
     .map((scene) => ({ sceneId: scene.id, sceneNumber: scene.sceneNumber }));
 }
 
@@ -280,134 +311,100 @@ export function etaKey(etaSec: number | null | undefined): {
   return { key: 'common.etaMin', values: { n: Math.round(etaSec / 60) } };
 }
 
+// ---- the series -----------------------------------------------------------------------------------------
+
+/** The episode in work: the first that is not published, as the server says it. */
+export function currentEpisode(
+  project: Pick<ProjectSummary, 'currentEpisodeNumber'>,
+  episodes: readonly StudioEpisode[],
+): StudioEpisode | null {
+  const sorted = [...episodes].sort((a, b) => a.episodeNumber - b.episodeNumber);
+  return (
+    sorted.find(({ episodeNumber }) => episodeNumber === project.currentEpisodeNumber) ??
+    sorted.at(-1) ??
+    null
+  );
+}
+
 // ---- the sandbox ----------------------------------------------------------------------------------------
 
 /** The reserved title of a person's sandbox project (README of studio/story, `sandboxTitle`). */
 export const sandboxTitle = (userId: string): string => `sandbox-${userId.toLowerCase()}`;
 export const isSandboxTitle = (title: string): boolean => /^sandbox-/i.test(title.trim());
 
-// ---- script text ---------------------------------------------------------------------------------------
+// ---- scenes and shots from the script --------------------------------------------------------------------
 
-/** Heading of a scene: «INT. ROOF — NIGHT», «ИНТ. КРЫША — НОЧЬ», «NAT/EXT …». */
-const HEADING =
-  /^(INT\.?\/EXT|EXT\.?\/INT|INT|EXT|ИНТ\.?\/НАТ|НАТ\.?\/ИНТ|ИНТ|НАТ)\.?\s+(.+?)(?:\s+[—–-]\s+(.+))?$/i;
-/** «LENA: text» — a speaker written in capitals. */
-const DIALOGUE = /^([A-ZА-ЯЁ][A-ZА-ЯЁ0-9 .'-]{0,59}):\s+(.+)$/u;
-
-type Setting = 'INT' | 'EXT' | 'INT_EXT';
-interface TextScene {
-  id: string;
-  heading: { setting: Setting; locationId: null; locationName: string; timeOfDay: string };
-  blocks: (
-    | { id: string; type: 'ACTION'; text: string }
-    | { id: string; type: 'DIALOGUE'; characterId: null; speaker: string; text: string }
-  )[];
+export interface ScriptBoardStep {
+  scene: ScriptScenePlan;
+  /** The scene of this script version that is on the board already. */
+  existingId: string | null;
+  /**
+   * Shots of the script that the scene lacks, or has without their prompt because the last run broke off there. `isBlank`:
+   * the shot was added by hand and says nothing yet, so it takes the length and the words of the script.
+   */
+  shots: { shotNumber: number; shot: ScriptShot; existingId: string | null; isBlank: boolean }[];
 }
 
-const settingOf = (word: string): Setting => {
-  const upper = word.toUpperCase();
-  if (upper.includes('/')) return 'INT_EXT';
-  return upper.startsWith('EXT') || upper.startsWith('НАТ') ? 'EXT' : 'INT';
-};
+/** The approved version, or null while the newest version is not the approved one: only its text is known here. */
+export const approvedScript = (script: Script | undefined): NonNullable<Script['current']> | null =>
+  script?.current && script.current.version === script.approvedVersion ? script.current : null;
 
-const clip = (value: string, max: number) => (value.length > max ? value.slice(0, max) : value);
+/** The scene was made from another version of the script than the approved one, so it cannot be shot any more. */
+export const isOfOldScript = (scene: Pick<SceneSummary, 'staleReasons'>): boolean =>
+  scene.staleReasons.some((reason) => reason.startsWith('SCRIPT_VERSION_SUPERSEDED'));
 
 /**
- * The script textarea as a screenplay: a heading line starts a scene, «NAME: text» is dialogue, every other paragraph is
- * action. Text before the first heading goes into a first scene named by `untitled`.
+ * What the board still lacks of the approved script. Nothing that a person wrote is changed: a scene with the same number
+ * keeps its words, and only its missing shots are added, so the same button continues after a broken connection. A script
+ * without written shots gets them by rule (`withShotsByRule`), unless a person already made scenes of another kind for it.
  */
-export function screenplayFromText(text: string, untitled: (n: number) => string) {
-  const scenes: TextScene[] = [];
-  let action: string[] = [];
-  let blockNo = 0;
-  const current = (): TextScene => {
-    if (scenes.length === 0) {
-      scenes.push({
-        id: 's1',
-        heading: { setting: 'INT', locationId: null, locationName: clip(untitled(1), 120), timeOfDay: '-' },
-        blocks: [],
-      });
-    }
-    return scenes[scenes.length - 1]!;
-  };
-  const flush = () => {
-    const body = action.join(' ').trim();
-    action = [];
-    if (!body) return;
-    for (let at = 0; at < body.length; at += 4000) {
-      blockNo += 1;
-      current().blocks.push({ id: `b${blockNo}`, type: 'ACTION', text: body.slice(at, at + 4000) });
-    }
-  };
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) {
-      flush();
-      continue;
-    }
-    const heading = HEADING.exec(line);
-    if (heading) {
-      flush();
-      scenes.push({
-        id: `s${scenes.length + 1}`,
-        heading: {
-          setting: settingOf(heading[1]!),
-          locationId: null,
-          locationName: clip(heading[2]!.trim(), 120),
-          timeOfDay: clip((heading[3] ?? '-').trim() || '-', 32),
-        },
-        blocks: [],
-      });
-      continue;
-    }
-    const dialogue = DIALOGUE.exec(line);
-    if (dialogue) {
-      flush();
-      blockNo += 1;
-      current().blocks.push({
-        id: `b${blockNo}`,
-        type: 'DIALOGUE',
-        characterId: null,
-        speaker: dialogue[1]!.trim(),
-        text: clip(dialogue[2]!.trim(), 4000),
-      });
-      continue;
-    }
-    action.push(line);
-  }
-  flush();
-  return { scenes };
+export function scriptBoardPlan(
+  version: { id: string; content: Parameters<typeof boardOfScript>[0] },
+  scenes: readonly Pick<SceneSummary, 'id' | 'sceneNumber' | 'scriptVersionId' | 'heading'>[],
+  shots: readonly Pick<Shot, 'id' | 'sceneId' | 'shotNumber' | 'prompt' | 'description'>[],
+): ScriptBoardStep[] {
+  const { scenes: planned, byRule } = boardOfScript(version.content);
+  if (planned.every(({ shots: own }) => own.length === 0)) return [];
+  const onBoard = scenes.filter(({ scriptVersionId }) => scriptVersionId === version.id);
+  if (
+    byRule &&
+    onBoard.some(
+      ({ sceneNumber, heading }) =>
+        planned.find((scene) => scene.sceneNumber === sceneNumber)?.heading !== heading,
+    )
+  )
+    return [];
+  return planned.flatMap((scene) => {
+    const existing = onBoard.find(({ sceneNumber }) => sceneNumber === scene.sceneNumber);
+    const missing = scene.shots.flatMap((shot, index) => {
+      const shotNumber = index + 1;
+      const own = shots.find((one) => one.sceneId === existing?.id && one.shotNumber === shotNumber);
+      const isBlank = own !== undefined && !own.prompt && !own.description;
+      return own && !isBlank && (own.prompt || !shot.prompt)
+        ? []
+        : [{ shotNumber, shot, existingId: own?.id ?? null, isBlank }];
+    });
+    return existing && missing.length === 0
+      ? []
+      : [{ scene, existingId: existing?.id ?? null, shots: missing }];
+  });
 }
 
-const SETTING_TEXT: Record<Setting, { en: string; ru: string }> = {
-  INT: { en: 'INT.', ru: 'ИНТ.' },
-  EXT: { en: 'EXT.', ru: 'НАТ.' },
-  INT_EXT: { en: 'INT./EXT.', ru: 'ИНТ./НАТ.' },
-};
+/** A new scene goes behind the scenes of the script that are still to be made, so it never takes a number of theirs. */
+export const nextSceneNumber = (
+  scenes: readonly Pick<SceneSummary, 'sceneNumber'>[],
+  plan: readonly ScriptBoardStep[],
+): number =>
+  Math.max(0, ...scenes.map((one) => one.sceneNumber), ...plan.map(({ scene }) => scene.sceneNumber)) + 1;
 
-/** A stored screenplay as the textarea shows it. Blocks the textarea cannot express are kept as their text. */
-export function textFromScreenplay(
-  content: {
-    scenes: readonly {
-      heading: { setting: Setting; locationName: string; timeOfDay: string };
-      blocks: readonly { type: string; text?: string; speaker?: string }[];
-    }[];
-  },
-  localeCode: string,
-): string {
-  const lang = localeCode === 'ru' ? 'ru' : 'en';
-  return content.scenes
-    .map((scene) => {
-      const time =
-        scene.heading.timeOfDay && scene.heading.timeOfDay !== '-' ? ` — ${scene.heading.timeOfDay}` : '';
-      const heading = `${SETTING_TEXT[scene.heading.setting][lang]} ${scene.heading.locationName}${time}`;
-      // A blank line between blocks, so two action blocks stay two blocks when the text is read back.
-      const blocks = scene.blocks
-        .map((block) =>
-          block.type === 'DIALOGUE' ? `${block.speaker ?? ''}: ${block.text ?? ''}` : (block.text ?? ''),
-        )
-        .filter(Boolean);
-      return [heading, blocks.join('\n\n')].filter(Boolean).join('\n');
-    })
-    .join('\n\n');
+/** The same for a shot. Null when the script has nothing left for this scene: then the server gives the next number. */
+export function nextShotNumber(
+  sceneId: string,
+  shots: readonly Pick<Shot, 'sceneId' | 'shotNumber'>[],
+  plan: readonly ScriptBoardStep[],
+): number | null {
+  const step = plan.find(({ existingId }) => existingId === sceneId);
+  if (!step) return null;
+  const own = shots.filter((shot) => shot.sceneId === sceneId).map(({ shotNumber }) => shotNumber);
+  return Math.max(...own, ...step.shots.map(({ shotNumber }) => shotNumber)) + 1;
 }

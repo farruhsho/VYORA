@@ -16,7 +16,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
-import { Failure, useOwnerChange } from '@/features/economy/parts';
+import { Failure, MoreDetails, useOwnerChange } from '@/features/economy/parts';
 import { useEconomyText } from '@/features/economy/useEconomyText';
 import { api, keys } from '@/features/video-studio/api';
 import { useI18n } from '@/i18n/provider';
@@ -88,12 +88,6 @@ export function SpendLimits() {
             editable={editable}
           />
         </div>
-        <ul className="grid max-w-reading list-disc gap-1.5 ps-5 text-body-sm text-fg-muted">
-          <li>{e('limitsReservedNote')}</li>
-          <li>{e('limitsLowerNote')}</li>
-          <li>{e('limitsTaxNote')}</li>
-          <li>{e('limitsClockNote', { time: format.date(UTC_MIDNIGHT, 'time') })}</li>
-        </ul>
         <div className="flex flex-wrap gap-2">
           {can('ai.credential.manage') && (
             <Button label={e('sellerKeys')} href={KEYS_PAGE} iconStart={KeyRound} />
@@ -102,13 +96,22 @@ export function SpendLimits() {
             <Button label={e('openStudio')} href={STUDIO_PAGE} iconStart={Clapperboard} />
           )}
         </div>
+        <MoreDetails label={e('limitsMore')}>
+          <ul className="grid max-w-reading list-disc gap-1.5 ps-5 text-body-sm text-fg-muted">
+            <li>{e('limitsReservedNote')}</li>
+            <li>{e('limitsLowerNote')}</li>
+            <li>{e('limitsTaxNote')}</li>
+            <li>{e('limitsRefusedNote')}</li>
+            <li>{e('limitsClockNote', { time: format.date(UTC_MIDNIGHT, 'time') })}</li>
+          </ul>
+        </MoreDetails>
       </>
     );
   }
   const edited = editing === 'PLATFORM_DAILY' ? daily : editing === 'PLATFORM_MONTHLY' ? monthly : null;
   return (
     <>
-      <PageHeader title={e('limitsTitle')} body={e('limitsBody')} />
+      <PageHeader title={e('limitsTitle')} body={e('limitsBody')} bodyVisible />
       <div className="grid gap-6" data-testid="app-spend-limits">
         {content}
       </div>
@@ -239,6 +242,10 @@ function EditLimit({ scope, budget, onClose }: { scope: LimitScope; budget: AiBu
           >
             <Input value={amount} onChange={setAmount} inputMode="decimal" autoComplete="off" prefix="$" />
           </FormField>
+          {/* What a lower limit does to takes that already wait: said here, at the moment of the decision. */}
+          {limit !== null && limit < budget.limitMicrosUsd && (
+            <Banner variant="warning" live={false} body={e('limitsLowerNote')} />
+          )}
           <FormField label={e('limitReason')} helper={e('limitReasonHelp', { n: REASON_MIN })}>
             <Input value={reason} onChange={setReason} maxLength={500} autoComplete="off" />
           </FormField>

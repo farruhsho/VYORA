@@ -50,10 +50,7 @@ describe('SpendLimits', () => {
       'href',
       '/admin/settings?tab=integrations',
     );
-    expect(screen.getByRole('link', { name: 'Открыть видеостудию' })).toHaveAttribute(
-      'href',
-      '/studio/generate',
-    );
+    expect(screen.getByRole('link', { name: 'Снять клип' })).toHaveAttribute('href', '/studio/generate');
   });
 
   it('shows what is spent, on hold and left (ru)', async () => {
@@ -102,6 +99,33 @@ describe('SpendLimits', () => {
     await waitFor(() =>
       expect(screen.getByTestId('app-limits-closed')).toHaveTextContent('Осталось задать лимит на месяц'),
     );
+  });
+
+  it('says what a lower limit does to waiting takes, and only when it is lower (ru)', async () => {
+    api(budget('PLATFORM_DAILY', { limitMicrosUsd: 5_000_000 }), budget('PLATFORM_MONTHLY'));
+    renderAs(owner(), <SpendLimits />, 'ru');
+    fireEvent.click(await screen.findByRole('button', { name: /Лимит на день/ }));
+    const dialog = await screen.findByTestId('app-edit-limit');
+    const amount = within(dialog).getByLabelText('Сумма в долларах');
+    fireEvent.change(amount, { target: { value: '6' } });
+    expect(within(dialog).queryByText(/не помещаются в новый лимит, не отправятся/)).toBeNull();
+    fireEvent.change(amount, { target: { value: '2' } });
+    expect(within(dialog).getByText(/не помещаются в новый лимит, не отправятся/)).toBeVisible();
+  });
+
+  it('keeps the price rule in sight and the counting behind one press (ru)', async () => {
+    api();
+    renderAs(owner(), <SpendLimits />, 'ru');
+    expect(
+      await screen.findByText('Сколько можно потратить на съёмку. Лимит 0 $ её закрывает.'),
+    ).toBeVisible();
+    const note = await screen.findByText(/^«Отложено»/);
+    expect(note).not.toBeVisible();
+    // jsdom has no press on a summary, so the element is opened as the browser would do it.
+    const more = note.closest('details')!;
+    expect(within(more).getByText('Как это считается')).toBeVisible();
+    more.open = true;
+    expect(note).toBeVisible();
   });
 
   it('the month is not explained with the day (ru)', async () => {

@@ -1,17 +1,17 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ImagePlus, Sparkles, X } from 'lucide-react';
+import { ImagePlus, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { Dropzone, type DropzoneRejection } from '@/components/ui/Dropzone';
+import { Dropzone } from '@/components/ui/Dropzone';
 import { IconButton } from '@/components/ui/IconButton';
 import { Spinner } from '@/components/ui/Spinner';
 import { api, keys } from './api';
 import type { FrameRef } from './logic';
 import { useStudioI18n } from './messages';
-import { IMAGE_MAX_MB, type PictureInCheck, type SlotUpload } from './pictureUploads';
+import type { PictureInCheck, SlotUpload } from './pictureUploads';
 import { IMAGE_MAX_BYTES, IMAGE_TYPES } from './upload';
 
 /**
@@ -99,40 +99,86 @@ export function PictureCheck({ picture }: { picture: PictureInCheck }) {
   );
 }
 
-/** The refusal of the Dropzone as a reason of the upload. */
-export const refusalOf = (reason: DropzoneRejection) => (reason === 'size' ? 'size' : 'type');
+/** «Взять готовый кадр»: the finished frames of this shot or of the sandbox. Nothing while there are none. */
+export function FromTakes({
+  label,
+  imageTakes,
+  onPick,
+  cropped,
+}: {
+  label: string;
+  imageTakes: readonly FrameRef[];
+  onPick: (frame: FrameRef) => void;
+  cropped: boolean;
+}) {
+  const { s } = useStudioI18n();
+  const [picking, setPicking] = useState(false);
+  if (imageTakes.length === 0) return null;
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="ghost"
+        iconStart={ImagePlus}
+        label={label}
+        onClick={() => setPicking((now) => !now)}
+      />
+      {picking && (
+        <div role="group" aria-label={s('frames.pickTake')} className="flex basis-full flex-wrap gap-2">
+          {imageTakes.map((take) => (
+            <button
+              key={take.assetId}
+              type="button"
+              className="rounded-frame focus-visible:outline-2 focus-visible:outline-focus"
+              onClick={() => {
+                onPick(take);
+                setPicking(false);
+              }}
+            >
+              <FrameThumb frame={take} label={take.name ?? s('frames.pickTake')} cropped={cropped} />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 /**
- * One frame slot of the composer: «Загрузить» (Dropzone → media.uploads), «Из дублей-кадров» and «Сгенерировать кадр».
- * A disabled slot says why, for example «Модель не умеет конечный кадр».
+ * One picture of the form: an area to drop it on (Dropzone → media.uploads), then the picture itself with «Убрать». A
+ * disabled slot says why, for example «Модель не умеет конечный кадр».
  */
 export function FrameSlot({
   label,
+  hideLabel = false,
+  hint,
   upload,
   value,
   onChange,
+  onMany,
   imageTakes = [],
-  onGenerateFrame,
   disabledReason,
   cropped = true,
   testId,
 }: {
   label: string;
+  /** A heading above the slot says it already. */
+  hideLabel?: boolean;
+  hint?: string;
   /** The upload of this slot, which the composer keeps. */
   upload: SlotUpload;
   value: FrameRef | null;
   onChange: (frame: FrameRef | null) => void;
+  /** Several files at once. Without it the slot asks for one. */
+  onMany?: (files: readonly File[]) => void;
   /** Image takes the slot can use. */
   imageTakes?: readonly FrameRef[];
-  /** «Сгенерировать кадр»: the composer switches to Кадр mode with the same prompt. */
-  onGenerateFrame?: () => void;
   disabledReason?: string | null;
   /** False for a paid seller, which keeps the ratio of the picture. */
   cropped?: boolean;
   testId?: string;
 }) {
   const { s } = useStudioI18n();
-  const [picking, setPicking] = useState(false);
   const [inCheck] = upload.checking;
 
   if (disabledReason) {
@@ -148,13 +194,12 @@ export function FrameSlot({
 
   return (
     <div className="grid gap-2" data-testid={testId}>
-      <span className="text-label-md">{label}</span>
+      {!hideLabel && <span className="text-label-md">{label}</span>}
       {value ? (
         <div className="flex items-start gap-3">
           <FrameThumb key={value.assetId} frame={value} label={label} cropped={cropped} />
           <div className="grid gap-1">
             {cropped && <span className="text-caption text-fg-muted">{s('frames.crop')}</span>}
-            <span className="text-caption text-fg-muted">{s('frames.keyQc')}</span>
             <IconButton icon={X} label={s('frames.remove')} size="sm" onClick={() => onChange(null)} />
           </div>
         </div>
@@ -163,53 +208,23 @@ export function FrameSlot({
       ) : (
         <>
           <Dropzone
-            label={s('frames.upload')}
-            hint={s('frames.uploadHint', { mb: IMAGE_MAX_MB })}
+            label={s('photo.add')}
+            {...(hint ? { hint } : {})}
             accept={IMAGE_TYPES}
             maxBytes={IMAGE_MAX_BYTES}
-            onFiles={upload.start}
-            onReject={(reason) => upload.refuse(refusalOf(reason))}
+            multiple={Boolean(onMany)}
+            onFiles={(files) => (onMany && files.length > 1 ? onMany(files) : upload.start(files))}
+            onReject={upload.refuse}
             testId={testId ? `${testId}-drop` : undefined}
           />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              iconStart={ImagePlus}
+          <div className="flex flex-wrap gap-2 empty:hidden">
+            <FromTakes
               label={s('frames.fromTakes')}
-              onClick={() => setPicking((now) => !now)}
+              imageTakes={imageTakes}
+              cropped={cropped}
+              onPick={onChange}
             />
-            {onGenerateFrame && (
-              <Button
-                size="sm"
-                variant="ghost"
-                iconStart={Sparkles}
-                label={s('frames.generate')}
-                onClick={onGenerateFrame}
-              />
-            )}
           </div>
-          {picking && (
-            <div role="group" aria-label={s('frames.pickTake')} className="flex flex-wrap gap-2">
-              {imageTakes.length === 0 ? (
-                <span className="text-caption text-fg-subtle">{s('frames.noImageTakes')}</span>
-              ) : (
-                imageTakes.map((take) => (
-                  <button
-                    key={take.assetId}
-                    type="button"
-                    className={clsx('rounded-frame focus-visible:outline-2 focus-visible:outline-focus')}
-                    onClick={() => {
-                      onChange(take);
-                      setPicking(false);
-                    }}
-                  >
-                    <FrameThumb frame={take} label={take.name ?? s('frames.pickTake')} cropped={cropped} />
-                  </button>
-                ))
-              )}
-            </div>
-          )}
         </>
       )}
       {upload.error && (

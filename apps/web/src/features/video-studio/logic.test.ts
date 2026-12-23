@@ -1,4 +1,4 @@
-import { lintPrompt } from '@platform/contracts/dist/video-studio';
+import { PROMPT_SUFFIX, lintPrompt } from '@platform/contracts/dist/video-studio';
 import type { GenerationJobStatus } from '@platform/contracts';
 import { describe, expect, it } from 'vitest';
 import { lateCancelOf } from './cloud';
@@ -16,10 +16,12 @@ import {
   isUnfinished,
   modelView,
   offersCloud,
+  promptOf,
   queuePositions,
   referencesOf,
   settingsOf,
   valuesFromJobInput,
+  withoutFilmWords,
 } from './logic';
 import { estimate, falOption, job, option, paidOption, registryModel } from './testing';
 
@@ -297,10 +299,30 @@ describe('composer requests', () => {
       modelId: 'm1',
       prompt: 'p',
       negativePrompt: '',
+      filmWords: false,
       frames: 97,
       takes: 3,
       sizeId: 'draft',
       seed: '9',
+    });
+  });
+
+  it('adds the film words for the free model only, once, and hides them in the form', () => {
+    const full = `She turns. ${PROMPT_SUFFIX}`;
+    const form = (prompt: string, filmWords: boolean) => ({ ...EMPTY_VALUES, prompt, filmWords });
+    expect(promptOf(form(' She turns. ', true), false)).toBe(full);
+    // Pasted in or kept from an earlier form.
+    expect(promptOf(form(full, true), false)).toBe(full);
+    expect(promptOf(form('She turns.', false), false)).toBe('She turns.');
+    // HappyWan gets exactly what the form shows.
+    expect(promptOf(form('She turns.', true), true)).toBe('She turns.');
+    expect(withoutFilmWords(full)).toBe('She turns.');
+    expect(withoutFilmWords(PROMPT_SUFFIX)).toBe('');
+    expect(withoutFilmWords('She turns. ')).toBe('She turns. ');
+    // The same take again.
+    expect(valuesFromJobInput({ prompt: full }, 'VIDEO_GENERATION', null)).toMatchObject({
+      prompt: 'She turns.',
+      filmWords: true,
     });
   });
 });
@@ -336,15 +358,14 @@ describe('generate blockers', () => {
     expect(blockers[1]?.values).toEqual({ name: 'Lena' });
   });
 
-  it('names ComfyUI only for a model that runs in it, and asks for a model first when none is chosen', () => {
+  it('names ComfyUI only for a model that runs in it, and says first that there is no model', () => {
     const of = (change: Partial<Parameters<typeof generateBlockers>[0]>) =>
       generateBlockers({ ...base, gpu: 'unconfigured', ...change }).map(({ key }) => key);
     expect(of({ model: modelView(paidOption()) })).toEqual(['generate.blocked.paid']);
-    expect(of({ model: null, promptEmpty: true, offersCloud: true })).toEqual([
-      'generate.blocked.chooseModel',
+    expect(of({ model: null, promptEmpty: true })).toEqual([
+      'generate.blocked.noModel',
       'generate.blocked.prompt',
     ]);
-    expect(of({ model: null })).toEqual(['generate.blocked.noModel']);
     expect(of({ model: null, modelsLoading: true })).toEqual([]);
   });
 

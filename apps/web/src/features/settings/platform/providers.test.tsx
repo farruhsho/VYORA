@@ -95,7 +95,13 @@ describe('PaymentProviders', () => {
       json(
         list([
           provider(),
-          provider({ id: FINIK, key: 'finik', adapterKey: 'finik', displayName: 'Finik', methods: ['BANK_QR'] }),
+          provider({
+            id: FINIK,
+            key: 'finik',
+            adapterKey: 'finik',
+            displayName: 'Finik',
+            methods: ['BANK_QR'],
+          }),
         ]),
       ),
     );
@@ -104,7 +110,9 @@ describe('PaymentProviders', () => {
     const freedom = cards.find((card) => card.dataset.key === 'freedom-pay')!;
     const finik = cards.find((card) => card.dataset.key === 'finik')!;
     expect(within(freedom).queryByTestId('app-provider-not-built')).toBeNull();
-    expect(within(finik).getByTestId('app-provider-not-built')).toHaveTextContent('Not built in this version');
+    expect(within(finik).getByTestId('app-provider-not-built')).toHaveTextContent(
+      'Not built in this version',
+    );
     fireEvent.click(within(finik).getByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByTestId('app-edit-provider');
     fireEvent.click(within(dialog).getByRole('combobox', { name: 'Status' }));

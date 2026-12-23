@@ -5,11 +5,12 @@
  * - `picker`: inside the composer's side sheet, grouped, a usable model can be chosen;
  * - `studio-read`: `/studio/models`, read only;
  * - `admin`: `/admin/ai/models`, read only plus the provider strip with «Проверить подключение».
+ * On `studio-read` a card has the name, the state and the price in sight, and its key, version and licence behind «Подробнее».
  * There are no enable toggles and no key fields here. A paid model is shown greyed out with its price and reason, except
  * HappyWan (D-045): its rows show the seller and the price of today and can be chosen, also while the key is missing.
  */
 import type { AiTaskType } from '@platform/contracts';
-import { Check, Search } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
@@ -145,10 +146,40 @@ function ModelCard({
   selected: boolean;
   onSelect?: (view: ModelView) => void;
 }) {
-  const { s, format } = useStudioI18n();
+  const { s, t, format } = useStudioI18n();
   const reasons = view.reasons.map((key) => s(key)).join(' · ');
   // A model that waits for its key or a limit can be chosen: the composer says what is missing and links to it.
   const choosable = mode === 'picker' && (view.available || view.cloud) && onSelect;
+  const isSimple = mode === 'studio-read';
+  const key = (
+    <span className="block font-mono text-caption break-all text-fg-subtle">
+      {view.key}
+      {/* The keys of the registry already end with the version. */}
+      {view.version && !view.key.endsWith(`@${view.version}`) ? `@${view.version}` : ''}
+    </span>
+  );
+  const facts = (
+    <span className="grid gap-0.5 text-caption text-fg-muted">
+      {view.lastFrame !== null && (
+        <span>{s(view.lastFrame ? 'catalog.lastFrameYes' : 'catalog.lastFrameNo')}</span>
+      )}
+      {view.imagesMax !== null && view.imagesMax > 0 && (
+        // The model could take more than one job of our API can carry, and the composer stops at the same number.
+        <span>
+          {s('catalog.refs', { n: view.cloud ? Math.min(view.imagesMax, MAX_PICTURES) : view.imagesMax })}
+        </span>
+      )}
+      {view.license && <span>{s('catalog.license', { license: view.license })}</span>}
+      {view.commercialUse !== null && (
+        <span>
+          {s(view.commercialUse ? 'catalog.commercialYes' : 'catalog.commercialCheck')}
+          {view.commercialCheckedAt
+            ? ` · ${s('catalog.checkedAt', { date: format.date(view.commercialCheckedAt, 'date') })}`
+            : ''}
+        </span>
+      )}
+    </span>
+  );
   const body = (
     <>
       <span className="flex items-start justify-between gap-2">
@@ -156,44 +187,34 @@ function ModelCard({
           <span className="block type-title-sm wrap-anywhere" dir="auto">
             {view.name}
           </span>
-          {!(view.cloud && mode === 'picker') && (
-            <span className="block font-mono text-caption break-all text-fg-subtle">
-              {view.key}
-              {/* The keys of the registry already end with the version. */}
-              {view.version && !view.key.endsWith(`@${view.version}`) ? `@${view.version}` : ''}
-            </span>
-          )}
+          {!isSimple && !(view.cloud && mode === 'picker') && key}
         </span>
         {selected && <Check size={18} aria-label={s('model.selected')} className="shrink-0 text-accent" />}
       </span>
-      <ModelBadges view={view} />
+      <ModelBadges view={view} compact={isSimple} />
       {view.cloud && <SellerPrices view={view} />}
-      {mode !== 'picker' && (
-        <span className="grid gap-0.5 text-caption text-fg-muted">
-          {view.lastFrame !== null && (
-            <span>{s(view.lastFrame ? 'catalog.lastFrameYes' : 'catalog.lastFrameNo')}</span>
-          )}
-          {view.imagesMax !== null && view.imagesMax > 0 && (
-            // The model could take more than one job of our API can carry, and the composer stops at the same number.
-            <span>
-              {s('catalog.refs', { n: view.cloud ? Math.min(view.imagesMax, MAX_PICTURES) : view.imagesMax })}
-            </span>
-          )}
-          {view.license && <span>{s('catalog.license', { license: view.license })}</span>}
-          {view.commercialUse !== null && (
-            <span>
-              {s(view.commercialUse ? 'catalog.commercialYes' : 'catalog.commercialCheck')}
-              {view.commercialCheckedAt
-                ? ` · ${s('catalog.checkedAt', { date: format.date(view.commercialCheckedAt, 'date') })}`
-                : ''}
-            </span>
-          )}
-        </span>
-      )}
+      {mode === 'admin' && facts}
       {reasons && (
         <span className="text-caption text-fg-muted" data-testid="studio-model-reason">
           {reasons}
         </span>
+      )}
+      {isSimple && (
+        <details className="group/more" data-testid="studio-model-more">
+          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 text-label-md text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+            {t('nav.more')}
+            <ChevronDown size={16} aria-hidden className="shrink-0 group-open/more:rotate-180" />
+          </summary>
+          <div className="grid gap-1.5 pt-1">
+            {key}
+            {view.version && (
+              <span className="text-caption text-fg-muted">
+                {s('model.badge.pinned', { version: view.version })}
+              </span>
+            )}
+            {facts}
+          </div>
+        </details>
       )}
     </>
   );

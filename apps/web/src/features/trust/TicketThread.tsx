@@ -6,7 +6,10 @@ import type {
   AdminUpdateTicketRequest,
   SupportTicketStatus,
 } from '@platform/contracts';
-import { ModerationPrioritySchema, SupportTicketStatusSchema } from '@platform/contracts/dist/generated/enums';
+import {
+  ModerationPrioritySchema,
+  SupportTicketStatusSchema,
+} from '@platform/contracts/dist/generated/enums';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
@@ -47,7 +50,10 @@ export function TicketThread({ ticketId }: { ticketId: string }) {
   const [closing, setClosing] = useState(false);
 
   const back = (
-    <Link href="/admin/support" className="mb-4 inline-flex min-h-11 items-center gap-2 text-body-sm text-fg-muted">
+    <Link
+      href="/admin/support"
+      className="mb-4 inline-flex min-h-11 items-center gap-2 text-body-sm text-fg-muted"
+    >
       <ArrowLeft className="size-4" aria-hidden />
       {t('trust.backToTickets')}
     </Link>
@@ -77,6 +83,7 @@ export function TicketThread({ ticketId }: { ticketId: string }) {
       <PageHeader
         title={ticket.subject}
         body={`${ticket.reference} · ${ticketCategoryText(t, ticket.category)}`}
+        bodyVisible
         actions={
           closed ? (
             <Button
@@ -141,7 +148,10 @@ export function TicketThread({ ticketId }: { ticketId: string }) {
                   if (next === 'CLOSED') setClosing(true);
                   else update.mutation.mutate({ status: next as SupportTicketStatus });
                 }}
-                options={SupportTicketStatusSchema.options.map((value) => ({ value, label: ticketStatusText(t, value) }))}
+                options={SupportTicketStatusSchema.options.map((value) => ({
+                  value,
+                  label: ticketStatusText(t, value),
+                }))}
                 testId="app-ticket-status"
               />
             </FormField>
@@ -149,8 +159,13 @@ export function TicketThread({ ticketId }: { ticketId: string }) {
               <Select
                 value={ticket.priority}
                 disabled={closed || update.mutation.isPending}
-                onChange={(next) => update.mutation.mutate({ priority: next as AdminTicketDetail['priority'] })}
-                options={ModerationPrioritySchema.options.map((value) => ({ value, label: priorityText(t, value) }))}
+                onChange={(next) =>
+                  update.mutation.mutate({ priority: next as AdminTicketDetail['priority'] })
+                }
+                options={ModerationPrioritySchema.options.map((value) => ({
+                  value,
+                  label: priorityText(t, value),
+                }))}
               />
             </FormField>
             <dl className="grid gap-x-4 gap-y-2 text-body-sm">
@@ -207,7 +222,8 @@ export function TicketThread({ ticketId }: { ticketId: string }) {
             label: t('trust.closeTicket'),
             variant: 'danger',
             loading: update.mutation.isPending,
-            onClick: () => update.mutation.mutate({ status: 'CLOSED' }, { onSuccess: () => setClosing(false) }),
+            onClick: () =>
+              update.mutation.mutate({ status: 'CLOSED' }, { onSuccess: () => setClosing(false) }),
           }}
           testId="app-ticket-close"
         />
@@ -257,7 +273,8 @@ function ReplyForm({ ticket }: { ticket: AdminTicketDetail }) {
   const [isInternal, setInternal] = useState(false);
   const [after, setAfter] = useState('');
   const reply = useOwnerChange({
-    run: (request: AdminReplyTicketRequest) => api.admin.replyTicket({ params: { ticketId: ticket.id }, body: request }),
+    run: (request: AdminReplyTicketRequest) =>
+      api.admin.replyTicket({ params: { ticketId: ticket.id }, body: request }),
     invalidate: trustKeys.tickets,
     done: (_, request) => t(request.isInternal ? 'trust.noteSaved' : 'trust.replySent'),
   });
@@ -295,7 +312,10 @@ function ReplyForm({ ticket }: { ticket: AdminTicketDetail }) {
               onChange={setAfter}
               options={[
                 { value: '', label: t(isInternal ? 'trust.statusUnchanged' : 'trust.statusWaitsForPerson') },
-                ...(['IN_PROGRESS', 'RESOLVED'] as const).map((value) => ({ value, label: ticketStatusText(t, value) })),
+                ...(['IN_PROGRESS', 'RESOLVED'] as const).map((value) => ({
+                  value,
+                  label: ticketStatusText(t, value),
+                })),
               ]}
             />
           </FormField>

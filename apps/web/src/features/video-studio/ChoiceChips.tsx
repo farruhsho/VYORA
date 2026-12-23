@@ -1,0 +1,58 @@
+'use client';
+
+import { clsx } from 'clsx';
+import { useId } from 'react';
+
+export interface ChoiceChip {
+  value: string;
+  label: string;
+  testId?: string;
+}
+
+/**
+ * One choice of a few as small chips: length, quality. Native radio buttons inside, so the arrow keys move between them and
+ * the whole row is one stop for the Tab key.
+ */
+export function ChoiceChips({
+  legend,
+  options,
+  value,
+  onChange,
+}: {
+  legend: string;
+  options: readonly ChoiceChip[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-2 type-title-sm">{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            data-testid={option.testId}
+            className={clsx(
+              'hit-area inline-flex min-h-9 min-w-11 cursor-pointer items-center justify-center rounded-chip border px-3 text-label-md tabular-nums',
+              'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus',
+              option.value === value
+                ? 'border-transparent bg-(--vy-chip-selected-bg) text-(--vy-chip-selected-fg)'
+                : 'border-(--vy-chip-border) bg-(--vy-chip-bg) text-(--vy-chip-fg) hover:bg-(--vy-chip-bg-hover)',
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={option.value === value}
+              onChange={() => onChange(option.value)}
+              className="sr-only"
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}

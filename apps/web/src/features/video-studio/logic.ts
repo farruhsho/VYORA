@@ -25,11 +25,13 @@ import {
   type LintFinding,
   type StudioMode,
 } from '@platform/contracts/dist/video-studio';
+import { splitActorLines, withoutActorLines } from '@/features/studio-actors/prompt';
 import {
   CLOUD_DEFAULTS,
   SELLER_NAME,
   cloudFailureOf,
   cloudNameOf,
+  cloudPromptOf,
   cloudReferencesOf,
   cloudSettingsOf,
   cloudValuesOf,
@@ -213,7 +215,7 @@ export const GROUP_ORDER: readonly ModelGroup[] = [
 ];
 
 /** fal.ai first, then Alibaba, Prime last. The API lists models by key. */
-const sellerRank = (view: ModelView): number =>
+export const sellerRank = (view: ModelView): number =>
   sellerOf(view.key) === 'fal' ? 0 : view.name === 'HappyWan Prime' ? 2 : 1;
 
 export function groupModels(all: readonly ModelView[]): { group: ModelGroup; items: ModelView[] }[] {
@@ -231,10 +233,9 @@ export function groupModels(all: readonly ModelView[]): { group: ModelGroup; ite
 export const isMock = (view: Pick<ModelView, 'key'>): boolean => view.key.startsWith('dev-mock.');
 
 /**
- * The model the composer starts with: the routing choice, else the first usable one, else a local one that only waits for
- * ComfyUI. Only models on our own machine: a hosted one can cost money, also when its price is unknown here, so it is only
- * ever chosen by hand (D-045). Null when none is there, for example while the weights of the local video model are deleted:
- * the composer then asks to choose, instead of opening on a model that cannot work.
+ * The free model of this machine: the routing choice, else the first usable one, else one that only waits for ComfyUI. Null
+ * when none is there, for example while the weights of the local video model are deleted. What the form opens on, HappyWan
+ * included, is `autoModel`.
  */
 export function defaultModel(all: readonly ModelView[]): ModelView | null {
   const views = all.filter((view) => view.local && !isMock(view));
@@ -443,15 +444,35 @@ export function etaOf(estimate: AiEstimate | null | undefined): number | null {
 
 // ---- composer --------------------------------------------------------------------------------------
 
-/** Prompt without markers and without the fixed suffix: what the person wrote. */
+/** Prompt without markers, the lines about the actors and the fixed suffix: what the person wrote. */
 export const ownText = (prompt: string): string =>
-  stripPresetMarkers(prompt).replace(PROMPT_SUFFIX, '').trim();
+  stripPresetMarkers(withoutActorLines(prompt)).replace(PROMPT_SUFFIX, '').trim();
+
+/** The words of the person as the form shows them. The English words for the free model are added when it is used. */
+export function withoutFilmWords(prompt: string): string {
+  const text = prompt.trimEnd();
+  return text.endsWith(PROMPT_SUFFIX) ? text.slice(0, -PROMPT_SUFFIX.length).trimEnd() : prompt;
+}
+
+/**
+ * The prompt that is sent. The free model was measured with `PROMPT_SUFFIX` at the end, so it always gets it unless the
+ * person switched it off; HappyWan gets the lines about the actors and then the words of the form.
+ */
+export function promptOf(values: ComposerValues, cloud: boolean): string {
+  if (cloud) return cloudPromptOf(values);
+  const text = values.prompt.trim();
+  if (!values.filmWords) return text;
+  return `${withoutFilmWords(text)} ${PROMPT_SUFFIX}`.trim();
+}
 
 export interface FrameRef {
   assetId: string;
   thumbnailUrl: string | null;
   name: string | null;
 }
+
+/** The length of a shot that was added to the board by hand or by «Авто-шоты»: nobody planned it. */
+export const AUTO_SHOT_MS = 2500;
 
 export type SizeId = 'final' | 'draft';
 export type FrameCount = 73 | 81 | 97;
@@ -463,8 +484,11 @@ export interface ComposerValues extends CloudValues {
   modelId: string | null;
   prompt: string;
   negativePrompt: string;
+  /** `PROMPT_SUFFIX` goes along with the prompt. The free model only. */
+  filmWords: boolean;
   frames: FrameCount;
-  takes: number;
+  /** Null = as many as usual: one paid take, two free ones (`takesOf`). */
+  takes: number | null;
   sizeId: SizeId;
   /** Empty = auto. */
   seed: string;
@@ -481,8 +505,9 @@ export const EMPTY_VALUES: ComposerValues = {
   modelId: null,
   prompt: '',
   negativePrompt: '',
+  filmWords: true,
   frames: RECIPE.defaultFrames,
-  takes: RECIPE.defaultTakes,
+  takes: null,
   sizeId: 'final',
   seed: '',
   firstFrame: null,
@@ -491,6 +516,10 @@ export const EMPTY_VALUES: ComposerValues = {
   instruction: null,
   ...CLOUD_DEFAULTS,
 };
+
+/** Every take of a paid model costs money, so it starts with one. */
+export const takesOf = (values: Pick<ComposerValues, 'takes'>, cloud: boolean): number =>
+  values.takes ?? (cloud ? 1 : RECIPE.defaultTakes);
 
 export function sizeOf(values: Pick<ComposerValues, 'mode' | 'sizeId'>): { width: number; height: number } {
   const id = values.mode === 'IMAGE' ? 'key' : values.sizeId;
@@ -503,13 +532,13 @@ export function sizeOf(values: Pick<ComposerValues, 'mode' | 'sizeId'>): { width
  * `cloud` (HappyWan is chosen) whole seconds and 480p, 720p or 1080p instead (spec 9.10).
  */
 export function settingsOf(values: ComposerValues, cloud = false): GenerationSettings {
-  if (cloud) return cloudSettingsOf(values);
+  if (cloud) return cloudSettingsOf({ ...values, takes: takesOf(values, true) });
   const { width, height } = sizeOf(values);
   const seed = values.seed.trim() === '' ? null : Number(values.seed);
   const base: GenerationSettings = {
     aspectRatio: '9:16',
     resolution: `${width}x${height}`,
-    count: values.takes,
+    count: takesOf(values, false),
     ...(seed !== null && Number.isInteger(seed) && seed >= 0 ? { seed } : {}),
   };
   if (values.mode === 'IMAGE') return base;
@@ -553,20 +582,33 @@ export function valuesFromJobInput(
     ? framesFromDuration(settings.durationSec, settings.fps ?? RECIPE.fps)
     : null;
   const draft = RECIPE.sizes.find((size) => size.id === 'draft')!;
+  const prompt = typeof input.prompt === 'string' ? input.prompt : null;
   const texts = {
-    ...(typeof input.prompt === 'string' ? { prompt: input.prompt } : {}),
+    ...(prompt === null ? {} : { prompt: withoutFilmWords(prompt) }),
     negativePrompt: typeof input.negativePrompt === 'string' ? input.negativePrompt : '',
   };
   const cloud = mode === 'VIDEO' ? cloudValuesOf(settings) : null;
   if (cloud) {
     // One take, whatever the first action asked for: every take costs money. The pictures come back too, because a
     // refused one has to be changed.
-    return { mode, modelId, ...texts, ...cloud, ...picturesOf(input.references), takes: 1, seed: '' };
+    const { prompt: words, ...pictures } = picturesOf(prompt ?? '', input.references);
+    return {
+      mode,
+      modelId,
+      ...texts,
+      ...(prompt === null ? {} : { prompt: withoutFilmWords(words) }),
+      ...cloud,
+      ...pictures,
+      takes: 1,
+      seed: '',
+    };
   }
   return {
     mode,
     modelId,
     ...texts,
+    // The same take again: with the film words only if they were in it.
+    ...(prompt === null ? {} : { filmWords: withoutFilmWords(prompt) !== prompt }),
     ...(frames === 73 || frames === 81 || frames === 97 ? { frames } : {}),
     ...(settings.count ? { takes: Math.min(RECIPE.maxTakes, Math.max(1, settings.count)) } : {}),
     sizeId: settings.resolution === `${draft.width}x${draft.height}` ? 'draft' : 'final',
@@ -574,10 +616,11 @@ export function valuesFromJobInput(
   };
 }
 
-/** The pictures of an earlier job. The job keeps their ids only, so they come without a thumbnail. */
+/** Words, people and pictures of an earlier job. The job keeps the ids of the pictures only, so they have no thumbnail. */
 function picturesOf(
+  prompt: string,
   references: unknown,
-): Pick<ComposerValues, 'firstFrame' | 'lastFrame' | 'pictures' | 'source'> {
+): Pick<ComposerValues, 'prompt' | 'actors' | 'firstFrame' | 'lastFrame' | 'pictures' | 'source'> {
   const refs = Array.isArray(references) ? (references as { assetId: string; kind: ReferenceKind }[]) : [];
   const plain = ({ assetId }: { assetId: string }) => ({ assetId, thumbnailUrl: null, name: null });
   const frame = (kind: ReferenceKind): FrameRef | null => {
@@ -588,9 +631,9 @@ function picturesOf(
     .filter(({ kind }) => kind !== 'FIRST_FRAME' && kind !== 'LAST_FRAME' && kind !== 'VOICE_SAMPLE')
     .map((ref) => ({ ...plain(ref), kind: ref.kind }));
   return {
+    ...splitActorLines(prompt, pictures),
     firstFrame: frame('FIRST_FRAME'),
     lastFrame: frame('LAST_FRAME'),
-    pictures,
     source: pictures.length > 0 ? 'pictures' : 'frames',
   };
 }
@@ -607,13 +650,11 @@ export interface BlockerInput {
   promptEmpty: boolean;
   recipeErrors: readonly LintFinding[];
   modelsLoading: boolean;
-  /** HappyWan can be chosen instead (`offersCloud`). */
-  offersCloud?: boolean;
 }
 
 export type Blocker = CloudBlocker;
 
-/** Every reason the Generate button is disabled, in the order of spec 3.1(9). Empty = it may start. */
+/** Every reason the button is disabled, the most important first: the form shows that one. Empty = it may start. */
 export function generateBlockers(input: BlockerInput): Blocker[] {
   const out: Blocker[] = [];
   const codes = new Set(input.serverCodes);
@@ -625,9 +666,7 @@ export function generateBlockers(input: BlockerInput): Blocker[] {
       input.gpu === 'unconfigured' ||
       inComfy.runtimeDown ||
       codes.has('INTEGRATION_AWAITING_CONFIGURATION'));
-  if (!input.model && !input.modelsLoading) {
-    out.push({ key: input.offersCloud ? 'generate.blocked.chooseModel' : 'generate.blocked.noModel' });
-  }
+  if (!input.model && !input.modelsLoading) out.push({ key: 'generate.blocked.noModel' });
   if (comfyDown) out.push({ key: 'generate.blocked.comfyDown' });
   // Per model only: the provider test lists the missing files of EVERY model, so a global 'missingFiles'
   // must not block a model whose own files are present.
