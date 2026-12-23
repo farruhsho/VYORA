@@ -44,7 +44,8 @@ export interface ImporterOptions {
   reviewState?: 'IN_REVIEW' | 'APPROVED';
   /**
    * New footage replaces the video of an episode that was submitted or published already, which takes it offline until it
-   * is published again. Only the demo does that by itself; for real titles a person decides it in the panel.
+   * is published again, and new pictures replace the poster and the cover of the title. Only the demo does that by itself;
+   * for real titles a person decides it in the panel.
    */
   renewsFootage?: boolean;
 }
@@ -195,10 +196,15 @@ export class ContentImporter {
       );
       this.changed(`Title in ${languageCode}: ${texts.title}`);
     }
-    const pictures = {
-      ...(title.poster ? {} : { posterAssetId: await this.upload(folder, manifest, series.poster) }),
-      ...(title.cover ? {} : { coverAssetId: await this.upload(folder, manifest, series.cover) }),
+    // A demo takes new pictures of its folder like new footage. An unchanged file keeps its id, so nothing happens then.
+    const pictureOf = async (now: { assetId: string } | null, name: string) => {
+      if (now && !this.options.renewsFootage) return null;
+      const assetId = await this.upload(folder, manifest, name);
+      return assetId === now?.assetId ? null : assetId;
     };
+    const posterAssetId = await pictureOf(title.poster, series.poster);
+    const coverAssetId = await pictureOf(title.cover, series.cover);
+    const pictures = { ...(posterAssetId && { posterAssetId }), ...(coverAssetId && { coverAssetId }) };
     if (Object.keys(pictures).length > 0) {
       await this.desk.do(admin.updateSeries, pictures, (actor, body) => this.titles.update(actor, id, body));
       this.changed('Poster and cover');
@@ -580,7 +586,9 @@ export class ContentImporter {
 }
 
 /** The cut that viewers get or will get when its package is done: the newest one that did not fail or was replaced. */
-export function chosenCut(videoAssets: MediaEpisode['videoAssets']): MediaEpisode['videoAssets'][number] | null {
+export function chosenCut(
+  videoAssets: MediaEpisode['videoAssets'],
+): MediaEpisode['videoAssets'][number] | null {
   return (
     videoAssets
       .filter(({ status }) => status === 'PENDING' || status === 'PROCESSING' || status === 'READY')
