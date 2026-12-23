@@ -7,7 +7,7 @@
  */
 import type { AiJobSummary, AiResult, SceneSummary, Shot } from '@platform/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus, Sparkles } from 'lucide-react';
+import { FileText, Plus, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -36,7 +36,13 @@ import { useJobDetails } from '@/features/video-studio/TakesGrid';
 import { useNow } from '@/features/video-studio/TakeCard';
 import { describeError } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
-import { AutoShotsDialog, KeepStaleDialog, SceneDialog, ShootSceneDialog } from './BoardDialogs';
+import {
+  AutoShotsDialog,
+  KeepStaleDialog,
+  SceneDialog,
+  ScriptBoardDialog,
+  ShootSceneDialog,
+} from './BoardDialogs';
 import {
   boardKeys,
   useEpisodeJobs,
@@ -50,12 +56,15 @@ import {
 import {
   AUTO_SHOT_MS,
   BOARD_FILTERS,
+  approvedScript,
   autoShotsPlan,
   episodeCounts,
   gpuLockOwner,
+  isOfOldScript,
   matchesFilter,
   newestTakeJobs,
   sceneLength,
+  scriptBoardPlan,
   seconds,
   shotChipOf,
   shotLint,
@@ -72,9 +81,11 @@ type DialogState =
   | { kind: 'addScene' }
   | { kind: 'editScene'; scene: SceneSummary }
   | { kind: 'autoShots' }
+  | { kind: 'script' }
   | { kind: 'shoot'; scene: SceneSummary }
   | { kind: 'keep'; scene: SceneSummary }
   | { kind: 'deleteShot'; shot: Shot }
+  | { kind: 'deleteScene'; scene: SceneSummary }
   | null;
 
 const byOrder = (a: Shot, b: Shot) => a.sceneNumber - b.sceneNumber || a.shotNumber - b.shotNumber;
@@ -123,6 +134,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
   const [expanded, setExpanded] = useState(false);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [busyShot, setBusyShot] = useState<string | null>(null);
+  const [deletingScene, setDeletingScene] = useState(false);
   const cards = useRef(new Map<string, HTMLButtonElement>());
   const [draftOf] = useState(memoryDrafts);
 
@@ -151,6 +163,11 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
   const g1Approved = script.data ? script.data.approvedVersion !== null : true;
   const g1Gate =
     script.data?.current?.gate ?? episode?.gates.find((gate) => gate.gate === 'G1_SCRIPT') ?? null;
+  /** Scenes and shots of the approved script that are not on the board yet. */
+  const scriptPlan = useMemo(() => {
+    const version = approvedScript(script.data);
+    return version && scenesQuery.data && shotsQuery.data ? scriptBoardPlan(version, scenes, shots) : [];
+  }, [script.data, scenesQuery.data, shotsQuery.data, scenes, shots]);
   const lockOwner = gpuLockOwner(queue.data?.items ?? jobs);
   const counts = episodeCounts(scenes, shots, takeCounts);
   const mayEdit = can('studio.project.edit');
@@ -242,6 +259,21 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
       toast.show({ variant: 'error', message: describeError(t, error).message });
     } finally {
       setBusyShot(null);
+    }
+  };
+
+  const removeScene = async (scene: SceneSummary) => {
+    setDeletingScene(true);
+    try {
+      await api.studio.deleteScene({ params: { sceneId: scene.id } });
+      toast.show({ message: x('scene.deleted', { n: scene.sceneNumber }) });
+      if (openShot?.sceneId === scene.id) setShotId(null);
+      setDialog(null);
+      refresh();
+    } catch (error) {
+      toast.show({ variant: 'error', message: describeError(t, error).message });
+    } finally {
+      setDeletingScene(false);
     }
   };
 
@@ -408,6 +440,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
     const length = sceneLength(scene, all);
     const gap = all.some((shot) => shot.selectedTake === null);
     const stale = scene.status === 'STALE';
+    const old = isOfOldScript(scene);
     return (
       <section
         key={scene.id}
@@ -425,7 +458,11 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
               target: seconds(length.targetMs, locale.code),
             })}
             {length.warning &&
-              ` · ${x(length.warning === 'short' ? 'scene.durationShort' : 'scene.durationLong')}`}
+              ` · ${
+                scene.durationTargetMs
+                  ? x(length.warning === 'short' ? 'scene.durationShortPlan' : 'scene.durationLongPlan')
+                  : x(length.warning === 'short' ? 'scene.durationShort' : 'scene.durationLong')
+              }`}
           </span>
           {gap && all.length > 0 && <span className="text-caption text-danger">⚠ {x('scene.noTake')}</span>}
           {scene.heading && (
@@ -447,12 +484,28 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
                 size="sm"
                 variant="secondary"
                 label={x('scene.shoot')}
-                disabled={!g1Approved}
+                disabled={!g1Approved || old}
                 onClick={() => setDialog({ kind: 'shoot', scene })}
               />
             )}
           </span>
         </header>
+        {old && (
+          <Banner
+            variant="warning"
+            title={x('scene.oldTitle')}
+            body={x('scene.oldBody')}
+            live={false}
+            {...(mayEdit
+              ? {
+                  action: {
+                    label: x('scene.delete'),
+                    onClick: () => setDialog({ kind: 'deleteScene', scene }),
+                  },
+                }
+              : {})}
+          />
+        )}
         {stale && (
           <Banner
             variant="warning"
@@ -580,6 +633,16 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
               </div>
               {mayEdit && (
                 <div className="grid gap-2">
+                  {scriptPlan.length > 0 && scenes.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      iconStart={FileText}
+                      label={x('board.fromScript')}
+                      onClick={() => setDialog({ kind: 'script' })}
+                      testId="board-from-script"
+                    />
+                  )}
                   <Button
                     size="sm"
                     variant="secondary"
@@ -607,13 +670,19 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
                   variant="first-use"
                   level={2}
                   title={x('board.emptyTitle')}
-                  body={x('board.emptyBody')}
+                  body={x(scriptPlan.length > 0 ? 'board.emptyFromScript' : 'board.emptyBody')}
                   {...(mayEdit && g1Approved
                     ? {
-                        action: {
-                          label: x('board.emptyAction'),
-                          onClick: () => setDialog({ kind: 'addScene' }),
-                        },
+                        action:
+                          scriptPlan.length > 0
+                            ? {
+                                label: x('board.fromScript'),
+                                onClick: () => setDialog({ kind: 'script' }),
+                              }
+                            : {
+                                label: x('board.emptyAction'),
+                                onClick: () => setDialog({ kind: 'addScene' }),
+                              },
                       }
                     : {})}
                 />
@@ -663,6 +732,14 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog?.kind === 'script' && (
+        <ScriptBoardDialog
+          episodeId={episodeId}
+          plan={scriptPlan}
+          cloud={paidOffered}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'autoShots' && <AutoShotsDialog scenes={scenes} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shoot' && (
         <ShootSceneDialog
@@ -685,6 +762,16 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
         confirmLabel={x('shot.delete')}
         danger
         loading={dialog?.kind === 'deleteShot' && busyShot === dialog.shot.id}
+      />
+      <ConfirmDialog
+        open={dialog?.kind === 'deleteScene'}
+        onClose={() => setDialog(null)}
+        onConfirm={() => dialog?.kind === 'deleteScene' && void removeScene(dialog.scene)}
+        title={dialog?.kind === 'deleteScene' ? x('scene.deleteTitle', { n: dialog.scene.sceneNumber }) : ''}
+        body={x('scene.deleteBody')}
+        confirmLabel={x('scene.delete')}
+        danger
+        loading={deletingScene}
       />
     </WideOnly>
   );

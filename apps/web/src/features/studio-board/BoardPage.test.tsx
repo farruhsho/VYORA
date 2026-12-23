@@ -1,4 +1,5 @@
 import { HEADERS } from '@platform/contracts/dist/common';
+import { screenplayFromText } from '@platform/contracts/dist/script-text';
 import type { Shot } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -29,6 +30,7 @@ import {
   scene,
   sceneSummary,
   script,
+  scriptVersion,
   stubStudio,
 } from './testing';
 
@@ -262,6 +264,96 @@ describe('BoardPage', () => {
     ]);
     expect(creates.every(({ body }) => JSON.stringify(body) === JSON.stringify({ durationMs: 2500 }))).toBe(
       true,
+    );
+  });
+
+  const fromScript = (text: string) =>
+    script({ current: scriptVersion({ content: screenplayFromText(text, (n) => `Сцена ${n}`) }) });
+  const POOL =
+    'ИНТ. БАССЕЙН — НОЧЬ\nВода стоит.\n\nШОТ 01 · 5 с · крупный · Рука\nКапля падает.\nПРОМПТ: A wet hand.\n\nШОТ 02 · 7 с · Без промпта';
+
+  it('makes the scenes and shots of the approved script in one press, with prompts and no job (ru)', async () => {
+    const calls = world({
+      script: fromScript(POOL),
+      extra: ({ route }) => {
+        if (route === `POST ${BASE}/episodes/${EPISODE_ID}/scenes`) return json(scene(), 201);
+        if (route === `POST ${BASE}/scenes/${SCENE_ID}/shots`) return json(shot(), 201);
+        if (route === `PUT ${BASE}/shots/${SHOT_ID}/prompt`) return json(shot());
+        return undefined;
+      },
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Сцены и шоты из сценария' }));
+    const dialog = await screen.findByTestId('board-script-dialog');
+    expect(dialog).toHaveTextContent('Будет создано: 1 сцена и 2 шота. Это бесплатно');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Создать на доске' }));
+    await waitFor(() => expect(screen.getByText('Готово: 2 шота на доске')).toBeInTheDocument());
+    const writes = calls.filter(({ route }) => /^(POST|PUT) /.test(route) && route.includes('/studio/'));
+    expect(writes.map(({ route, body }) => [route, body])).toEqual([
+      [
+        `POST ${BASE}/episodes/${EPISODE_ID}/scenes`,
+        {
+          sceneNumber: 1,
+          heading: 'БАССЕЙН — НОЧЬ',
+          visualStyle: 'Вода стоит.',
+          durationTargetMs: 12_000,
+        },
+      ],
+      [
+        `POST ${BASE}/scenes/${SCENE_ID}/shots`,
+        {
+          shotNumber: 1,
+          durationMs: 5000,
+          description: '01 · Рука\nКапля падает.',
+          framing: 'CLOSE_UP',
+        },
+      ],
+      [`PUT ${BASE}/shots/${SHOT_ID}/prompt`, { prompt: 'A wet hand.' }],
+      [
+        `POST ${BASE}/scenes/${SCENE_ID}/shots`,
+        { shotNumber: 2, durationMs: 7000, description: '02 · Без промпта' },
+      ],
+    ]);
+    expect(calls.some(({ route }) => route.includes('/generate') || route.includes('/ai/jobs:'))).toBe(false);
+  });
+
+  it('names the shot at which making the board stopped (ru)', async () => {
+    world({
+      script: fromScript(POOL),
+      extra: ({ route }) => {
+        if (route === `POST ${BASE}/episodes/${EPISODE_ID}/scenes`) return json(scene(), 201);
+        if (route === `POST ${BASE}/scenes/${SCENE_ID}/shots`) return json(shot(), 201);
+        if (route === `PUT ${BASE}/shots/${SHOT_ID}/prompt`)
+          return apiError('PROMPT_BLOCKED', 422, { details: { rule: 'REAL_PERSON' } });
+        return undefined;
+      },
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Сцены и шоты из сценария' }));
+    const dialog = await screen.findByTestId('board-script-dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Создать на доске' }));
+    expect(await within(dialog).findByText(/Шот 1\.1:/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Создать на доске' })).not.toBeInTheDocument();
+  });
+
+  it('offers to delete a scene of an older script version, and never to shoot it (ru)', async () => {
+    const calls = world({
+      scenes: [sceneSummary({ staleReasons: ['SCRIPT_VERSION_SUPERSEDED:1'], scriptVersionId: 'old' })],
+      shots: [shot()],
+      extra: ({ route }) =>
+        route === `DELETE ${BASE}/scenes/${SCENE_ID}` ? new Response(null, { status: 204 }) : undefined,
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    expect(await screen.findByText('Сцена из старой версии сценария')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Снять сцену' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить сцену' }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Удалить сцену 1?' })).getByRole('button', {
+        name: 'Удалить сцену',
+      }),
+    );
+    await waitFor(() =>
+      expect(calls.some(({ route }) => route === `DELETE ${BASE}/scenes/${SCENE_ID}`)).toBe(true),
     );
   });
 

@@ -1,16 +1,19 @@
+import type { Script } from '@platform/contracts';
+import { screenplayFromText } from '@platform/contracts/dist/script-text';
 import { describe, expect, it } from 'vitest';
 import { job, result, shot } from '@/features/video-studio/testing';
 import {
+  approvedScript,
   autoShotsPlan,
   episodeCounts,
   gpuLockOwner,
+  isOfOldScript,
   matchesFilter,
   sceneLength,
-  screenplayFromText,
+  scriptBoardPlan,
   shotChipOf,
   shotsToShoot,
   takeCountsOf,
-  textFromScreenplay,
   usableWindow,
 } from './logic';
 import { storyMessageKey } from './messages';
@@ -175,32 +178,55 @@ describe('board rules', () => {
   });
 });
 
-describe('script text', () => {
-  it('reads headings, dialogue and action, and writes them back', () => {
-    const content = screenplayFromText(
-      'ИНТ. КРЫША — НОЧЬ\nОна подходит к краю.\nСмотрит вниз.\n\nЛЕНА: Не иди за мной.\n\nEXT. STREET - DAY\nRain.',
+describe('scenes and shots from the script', () => {
+  const version = {
+    id: 'v2',
+    content: screenplayFromText(
+      'ИНТ. ЗАЛ — НОЧЬ\nШОТ 01 · 5 с · крупный · Рука\nПРОМПТ: A hand.\n\nШОТ 02 · 5 с · Вода\n\nИНТ. КОРИДОР\nПусто.',
       (n) => `Сцена ${n}`,
-    );
-    expect(content.scenes).toHaveLength(2);
-    expect(content.scenes[0]!.heading).toEqual({
-      setting: 'INT',
-      locationId: null,
-      locationName: 'КРЫША',
-      timeOfDay: 'НОЧЬ',
-    });
-    expect(content.scenes[0]!.blocks).toEqual([
-      { id: 'b1', type: 'ACTION', text: 'Она подходит к краю. Смотрит вниз.' },
-      { id: 'b2', type: 'DIALOGUE', characterId: null, speaker: 'ЛЕНА', text: 'Не иди за мной.' },
-    ]);
-    expect(content.scenes[1]!.heading.setting).toBe('EXT');
-    const text = textFromScreenplay(content, 'ru');
-    expect(screenplayFromText(text, (n) => `Сцена ${n}`)).toEqual(content);
+    ),
+  };
+  const onBoard = (id: string, sceneNumber: number, scriptVersionId = 'v2') => ({
+    id,
+    sceneNumber,
+    scriptVersionId,
   });
 
-  it('puts text without a heading into a first scene', () => {
-    const content = screenplayFromText('Просто действие.', (n) => `Сцена ${n}`);
-    expect(content.scenes[0]!.heading.locationName).toBe('Сцена 1');
-    expect(content.scenes[0]!.blocks[0]).toEqual({ id: 'b1', type: 'ACTION', text: 'Просто действие.' });
+  it('makes everything on an empty board, and scenes of an older version do not count', () => {
+    for (const scenes of [[], [onBoard('old', 1, 'v1')]]) {
+      const plan = scriptBoardPlan(version, scenes, []);
+      expect(plan.map(({ existingId, shots }) => [existingId, shots.map((s) => s.shotNumber)])).toEqual([
+        [null, [1, 2]],
+        [null, []],
+      ]);
+      expect(plan[0]!.scene.heading).toBe('ЗАЛ — НОЧЬ');
+    }
+  });
+
+  it('continues where it stopped and offers nothing once all is there', () => {
+    const half = scriptBoardPlan(version, [onBoard('a', 1)], [{ sceneId: 'a', shotNumber: 1 }]);
+    expect(half.map(({ existingId, shots }) => [existingId, shots.map((s) => s.shotNumber)])).toEqual([
+      ['a', [2]],
+      [null, []],
+    ]);
+    const all = [1, 2].map((shotNumber) => ({ sceneId: 'a', shotNumber }));
+    expect(scriptBoardPlan(version, [onBoard('a', 1), onBoard('b', 2)], all)).toEqual([]);
+  });
+
+  it('knows only the approved text, and which scenes are of an older one', () => {
+    const current = { version: 2 } as NonNullable<Script['current']>;
+    expect(approvedScript({ current, approvedVersion: 2 } as Script)).toBe(current);
+    expect(approvedScript({ current, approvedVersion: 1 } as Script)).toBeNull();
+    expect(approvedScript(undefined)).toBeNull();
+    expect(isOfOldScript({ staleReasons: ['SCRIPT_VERSION_SUPERSEDED:1'] })).toBe(true);
+    expect(isOfOldScript({ staleReasons: ['SCENE_STALE'] })).toBe(false);
+  });
+
+  it('measures a scene of several shots against its own plan', () => {
+    const shots = [1, 2, 3].map(() => ({ durationMs: 5000 }));
+    expect(sceneLength({ durationTargetMs: 15_000 }, shots).warning).toBeNull();
+    expect(sceneLength({ durationTargetMs: 25_000 }, shots).warning).toBe('short');
+    expect(sceneLength({ durationTargetMs: null }, shots).warning).toBe('long');
   });
 });
 

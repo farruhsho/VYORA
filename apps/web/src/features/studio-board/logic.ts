@@ -2,7 +2,8 @@
  * Pure rules of the episode board (spec 4): what a shot card says, the filters, the scene length check, the stepper
  * counts, the auto-shot plan and the usable window of «Смотреть подряд». No React and no network here.
  */
-import type { AiJobSummary, GateStatus, SceneSummary, Shot } from '@platform/contracts';
+import type { AiJobSummary, GateStatus, SceneSummary, Script, Shot } from '@platform/contracts';
+import { scenesOfScript, type ScriptScenePlan, type ScriptShot } from '@platform/contracts/dist/script-text';
 import {
   RECIPE,
   lintPrompt,
@@ -152,8 +153,9 @@ export function sceneLength(
 ): { totalMs: number; targetMs: number; warning: 'short' | 'long' | null } {
   const totalMs = shots.reduce((sum, shot) => sum + shot.durationMs, 0);
   const targetMs = scene.durationTargetMs ?? SCENE_TARGET_MS;
-  const warning =
-    shots.length === 0 ? null : totalMs < SCENE_MIN_MS ? 'short' : totalMs > SCENE_MAX_MS ? 'long' : null;
+  // A scene of one place with several shots has a length of its own; without one, a scene is 4 to 6 seconds.
+  const [min, max] = scene.durationTargetMs ? [targetMs * 0.8, targetMs * 1.2] : [SCENE_MIN_MS, SCENE_MAX_MS];
+  const warning = shots.length === 0 ? null : totalMs < min ? 'short' : totalMs > max ? 'long' : null;
   return { totalMs, targetMs, warning };
 }
 
@@ -286,128 +288,49 @@ export function etaKey(etaSec: number | null | undefined): {
 export const sandboxTitle = (userId: string): string => `sandbox-${userId.toLowerCase()}`;
 export const isSandboxTitle = (title: string): boolean => /^sandbox-/i.test(title.trim());
 
-// ---- script text ---------------------------------------------------------------------------------------
+// ---- scenes and shots from the script --------------------------------------------------------------------
 
-/** Heading of a scene: «INT. ROOF — NIGHT», «ИНТ. КРЫША — НОЧЬ», «NAT/EXT …». */
-const HEADING =
-  /^(INT\.?\/EXT|EXT\.?\/INT|INT|EXT|ИНТ\.?\/НАТ|НАТ\.?\/ИНТ|ИНТ|НАТ)\.?\s+(.+?)(?:\s+[—–-]\s+(.+))?$/i;
-/** «LENA: text» — a speaker written in capitals. */
-const DIALOGUE = /^([A-ZА-ЯЁ][A-ZА-ЯЁ0-9 .'-]{0,59}):\s+(.+)$/u;
-
-type Setting = 'INT' | 'EXT' | 'INT_EXT';
-interface TextScene {
-  id: string;
-  heading: { setting: Setting; locationId: null; locationName: string; timeOfDay: string };
-  blocks: (
-    | { id: string; type: 'ACTION'; text: string }
-    | { id: string; type: 'DIALOGUE'; characterId: null; speaker: string; text: string }
-  )[];
+export interface ScriptBoardStep {
+  scene: ScriptScenePlan;
+  /** The scene of this script version that is on the board already. */
+  existingId: string | null;
+  /** Shots of the script that the scene does not have yet. */
+  shots: { shotNumber: number; shot: ScriptShot }[];
 }
 
-const settingOf = (word: string): Setting => {
-  const upper = word.toUpperCase();
-  if (upper.includes('/')) return 'INT_EXT';
-  return upper.startsWith('EXT') || upper.startsWith('НАТ') ? 'EXT' : 'INT';
-};
+/** The approved version, or null while the newest version is not the approved one: only its text is known here. */
+export const approvedScript = (script: Script | undefined): NonNullable<Script['current']> | null =>
+  script?.current && script.current.version === script.approvedVersion ? script.current : null;
 
-const clip = (value: string, max: number) => (value.length > max ? value.slice(0, max) : value);
+/** The scene was made from another version of the script than the approved one, so it cannot be shot any more. */
+export const isOfOldScript = (scene: Pick<SceneSummary, 'staleReasons'>): boolean =>
+  scene.staleReasons.some((reason) => reason.startsWith('SCRIPT_VERSION_SUPERSEDED'));
 
 /**
- * The script textarea as a screenplay: a heading line starts a scene, «NAME: text» is dialogue, every other paragraph is
- * action. Text before the first heading goes into a first scene named by `untitled`.
+ * What the board still lacks of the approved script. Nothing that exists is changed: a scene with the same number keeps its
+ * words, and only its missing shots are added, so the same button continues after a broken connection.
  */
-export function screenplayFromText(text: string, untitled: (n: number) => string) {
-  const scenes: TextScene[] = [];
-  let action: string[] = [];
-  let blockNo = 0;
-  const current = (): TextScene => {
-    if (scenes.length === 0) {
-      scenes.push({
-        id: 's1',
-        heading: { setting: 'INT', locationId: null, locationName: clip(untitled(1), 120), timeOfDay: '-' },
-        blocks: [],
-      });
-    }
-    return scenes[scenes.length - 1]!;
-  };
-  const flush = () => {
-    const body = action.join(' ').trim();
-    action = [];
-    if (!body) return;
-    for (let at = 0; at < body.length; at += 4000) {
-      blockNo += 1;
-      current().blocks.push({ id: `b${blockNo}`, type: 'ACTION', text: body.slice(at, at + 4000) });
-    }
-  };
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) {
-      flush();
-      continue;
-    }
-    const heading = HEADING.exec(line);
-    if (heading) {
-      flush();
-      scenes.push({
-        id: `s${scenes.length + 1}`,
-        heading: {
-          setting: settingOf(heading[1]!),
-          locationId: null,
-          locationName: clip(heading[2]!.trim(), 120),
-          timeOfDay: clip((heading[3] ?? '-').trim() || '-', 32),
-        },
-        blocks: [],
-      });
-      continue;
-    }
-    const dialogue = DIALOGUE.exec(line);
-    if (dialogue) {
-      flush();
-      blockNo += 1;
-      current().blocks.push({
-        id: `b${blockNo}`,
-        type: 'DIALOGUE',
-        characterId: null,
-        speaker: dialogue[1]!.trim(),
-        text: clip(dialogue[2]!.trim(), 4000),
-      });
-      continue;
-    }
-    action.push(line);
-  }
-  flush();
-  return { scenes };
-}
-
-const SETTING_TEXT: Record<Setting, { en: string; ru: string }> = {
-  INT: { en: 'INT.', ru: 'ИНТ.' },
-  EXT: { en: 'EXT.', ru: 'НАТ.' },
-  INT_EXT: { en: 'INT./EXT.', ru: 'ИНТ./НАТ.' },
-};
-
-/** A stored screenplay as the textarea shows it. Blocks the textarea cannot express are kept as their text. */
-export function textFromScreenplay(
-  content: {
-    scenes: readonly {
-      heading: { setting: Setting; locationName: string; timeOfDay: string };
-      blocks: readonly { type: string; text?: string; speaker?: string }[];
-    }[];
-  },
-  localeCode: string,
-): string {
-  const lang = localeCode === 'ru' ? 'ru' : 'en';
-  return content.scenes
-    .map((scene) => {
-      const time =
-        scene.heading.timeOfDay && scene.heading.timeOfDay !== '-' ? ` — ${scene.heading.timeOfDay}` : '';
-      const heading = `${SETTING_TEXT[scene.heading.setting][lang]} ${scene.heading.locationName}${time}`;
-      // A blank line between blocks, so two action blocks stay two blocks when the text is read back.
-      const blocks = scene.blocks
-        .map((block) =>
-          block.type === 'DIALOGUE' ? `${block.speaker ?? ''}: ${block.text ?? ''}` : (block.text ?? ''),
-        )
-        .filter(Boolean);
-      return [heading, blocks.join('\n\n')].filter(Boolean).join('\n');
-    })
-    .join('\n\n');
+export function scriptBoardPlan(
+  version: { id: string; content: Parameters<typeof scenesOfScript>[0] },
+  scenes: readonly Pick<SceneSummary, 'id' | 'sceneNumber' | 'scriptVersionId'>[],
+  shots: readonly Pick<Shot, 'sceneId' | 'shotNumber'>[],
+): ScriptBoardStep[] {
+  const planned = scenesOfScript(version.content);
+  // A script without written shots says too little for a board: its scenes are added by hand, as before.
+  if (planned.every(({ shots: own }) => own.length === 0)) return [];
+  return planned.flatMap((scene) => {
+    const existing = scenes.find(
+      ({ sceneNumber, scriptVersionId }) =>
+        sceneNumber === scene.sceneNumber && scriptVersionId === version.id,
+    );
+    const made = new Set(
+      shots.filter(({ sceneId }) => sceneId === existing?.id).map(({ shotNumber }) => shotNumber),
+    );
+    const missing = scene.shots
+      .map((shot, index) => ({ shotNumber: index + 1, shot }))
+      .filter(({ shotNumber }) => !made.has(shotNumber));
+    return existing && missing.length === 0
+      ? []
+      : [{ scene, existingId: existing?.id ?? null, shots: missing }];
+  });
 }

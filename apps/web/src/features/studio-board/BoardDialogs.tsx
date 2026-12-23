@@ -1,12 +1,13 @@
 'use client';
 
 /**
- * Dialogs of the board: «+ Сцена» / «Изменить сцену», «Авто-шоты (2 на сцену)», «Снять сцену» with its free estimate,
- * and «Оставить» for a stale scene. Every start follows the two-step rule: the estimate first, then the same body with
+ * Dialogs of the board: «+ Сцена» / «Изменить сцену», «Сцены и шоты из сценария», «Авто-шоты (2 на сцену)», «Снять сцену»
+ * with its free estimate, and «Оставить» for a stale scene. Every start follows the two-step rule: the estimate first, then the same body with
  * the token and a NEW idempotency key. Above $0 nothing starts here (spec 1.1).
  */
 import type { AiEstimate, SceneSummary, Shot } from '@platform/contracts';
 import { newIdempotencyKey } from '@platform/contracts/dist/client';
+import { HAPPYWAN } from '@platform/contracts/dist/video-studio';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Banner } from '@/components/ui/Banner';
@@ -19,7 +20,14 @@ import { etaOf } from '@/features/video-studio/logic';
 import { isFreeEstimate, type RunAnswer } from '@/features/video-studio/spend';
 import { describeError } from '@/lib/api/errors';
 import { boardKeys, useScene } from './hooks';
-import { AUTO_SHOT_MS, AUTO_SHOTS_PER_SCENE, autoShotsPlan, etaKey, shotsToShoot } from './logic';
+import {
+  AUTO_SHOT_MS,
+  AUTO_SHOTS_PER_SCENE,
+  autoShotsPlan,
+  etaKey,
+  shotsToShoot,
+  type ScriptBoardStep,
+} from './logic';
 import { useScreensI18n } from './messages';
 
 const refresh = (client: ReturnType<typeof useQueryClient>) =>
@@ -120,6 +128,131 @@ export function SceneDialog({
         </FormField>
         {error && <Banner variant="danger" body={error} />}
       </div>
+    </Dialog>
+  );
+}
+
+const { min: MIN_SECONDS, max: MAX_SECONDS } = HAPPYWAN.durationSec;
+
+/**
+ * «Сцены и шоты из сценария»: the board of the approved script in one press. Every scene of it is made, with the shots that
+ * are written in it («ШОТ 07 · 5 с · крупный · …») and their prompts. Nothing is generated and nothing costs money.
+ */
+export function ScriptBoardDialog({
+  episodeId,
+  plan,
+  cloud,
+  onClose,
+}: {
+  episodeId: string;
+  plan: readonly ScriptBoardStep[];
+  /** HappyWan is offered: the shots start with its cheapest quality and their own length. */
+  cloud: boolean;
+  onClose: () => void;
+}) {
+  const { x, t } = useScreensI18n();
+  const toast = useToast();
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  // The plan of the moment the dialog opened: the board behind it fills up while this runs.
+  const [steps] = useState(plan);
+  const shots = steps.reduce((sum, step) => sum + step.shots.length, 0);
+  const scenes = steps.filter(({ existingId }) => existingId === null).length;
+
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    let made = 0;
+    let at = '';
+    try {
+      for (const { scene, existingId, shots: missing } of steps) {
+        at = x('scene.title', { n: scene.sceneNumber });
+        const sceneId =
+          existingId ??
+          (
+            await api.studio.createScene({
+              params: { episodeId },
+              body: {
+                sceneNumber: scene.sceneNumber,
+                heading: scene.heading,
+                ...(scene.description ? { visualStyle: scene.description.slice(0, 1000) } : {}),
+                ...(scene.durationMs ? { durationTargetMs: scene.durationMs } : {}),
+              },
+            })
+          ).id;
+        for (const { shotNumber, shot } of missing) {
+          at = x('panel.title', { n: `${scene.sceneNumber}.${shotNumber}` });
+          const words = [[shot.label, shot.title].filter(Boolean).join(' · '), shot.description];
+          const created = await api.studio.createShot({
+            params: { sceneId },
+            body: {
+              shotNumber,
+              durationMs: shot.durationMs,
+              description: words.filter(Boolean).join('\n').slice(0, 2000),
+              ...(shot.framing ? { framing: shot.framing } : {}),
+            },
+          });
+          if (shot.prompt) {
+            const seconds = Math.round(shot.durationMs / 1000);
+            await api.studio.setShotPrompt({
+              params: { shotId: created.id },
+              body: {
+                prompt: shot.prompt,
+                ...(cloud
+                  ? {
+                      settings: {
+                        aspectRatio: HAPPYWAN.defaultAspectRatio,
+                        resolution: HAPPYWAN.defaultResolution,
+                        durationSec: Math.min(Math.max(seconds, MIN_SECONDS), MAX_SECONDS),
+                      },
+                    }
+                  : {}),
+              },
+            });
+          }
+          made += 1;
+          setDone(made);
+        }
+      }
+      toast.show({ variant: 'success', message: x('scene.scriptDone', { n: made }) });
+      onClose();
+    } catch (caught) {
+      setError(`${at}: ${describeError(t, caught).message}`);
+    } finally {
+      refresh(client);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={x('scene.scriptTitle')}
+      description={x('scene.scriptBody', { scenes, shots })}
+      secondaryAction={{ label: x(error ? 'common.close' : 'common.cancel'), onClick: onClose }}
+      // After an error the board has a part of the plan: closing and opening the dialog counts what is left.
+      {...(error
+        ? {}
+        : {
+            primaryAction: {
+              label: x('scene.scriptConfirm'),
+              variant: 'primary' as const,
+              loading: busy,
+              onClick: () => void run(),
+              testId: 'board-script-confirm',
+            },
+          })}
+      testId="board-script-dialog"
+    >
+      {busy && shots > 0 && (
+        <p className="text-body-sm text-fg-muted" role="status">
+          {x('scene.scriptProgress', { done, total: shots })}
+        </p>
+      )}
+      {error && <Banner variant="danger" title={x('scene.scriptStopped')} body={error} />}
     </Dialog>
   );
 }

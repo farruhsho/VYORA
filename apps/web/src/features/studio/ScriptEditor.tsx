@@ -3,10 +3,16 @@
 /**
  * «Сценарий» of an episode (spec 2, 8): a plain textarea saved as the draft (saveScriptDraft), frozen as the next version
  * (createScriptVersion) and approved by a person at gate G1 (decideGate). The textarea maps to the screenplay: a heading
- * line starts a scene, «ИМЯ: текст» is dialogue, everything else is action.
+ * line starts a scene, «ИМЯ: текст» is dialogue, «ШОТ 07 · 5 с · …» is a shot with its prompt, everything else is action.
  */
 import type { Script, StudioEpisode } from '@platform/contracts';
 import { ApiError, newIdempotencyKey } from '@platform/contracts/dist/client';
+import {
+  MAX_BLOCK_CHARS,
+  screenplayFromText,
+  shotsTooLong,
+  textFromScreenplay,
+} from '@platform/contracts/dist/script-text';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
@@ -20,7 +26,6 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/features/video-studio/api';
 import { boardKeys, useScript } from '@/features/studio-board/hooks';
-import { screenplayFromText, textFromScreenplay } from '@/features/studio-board/logic';
 import { useScreensI18n } from '@/features/studio-board/messages';
 import { SelfApprovalHelp } from '@/features/studio-board/SelfApprovalHelp';
 import { describeError } from '@/lib/api/errors';
@@ -67,6 +72,11 @@ function Editor({ episode, script }: { episode: StudioEpisode; script: Script })
     setError(null);
     try {
       const content = screenplayFromText(text, (n) => x('script.scene', { n }));
+      const [long] = shotsTooLong(content);
+      if (long !== undefined) {
+        setError({ body: x('script.shotTooLong', { n: long, max: MAX_BLOCK_CHARS }) });
+        return;
+      }
       const draft = await api.studio.saveScriptDraft({
         params: { episodeId: episode.id },
         body: { content, revision },
