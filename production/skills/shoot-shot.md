@@ -104,7 +104,7 @@ Memory, not the graphics card. ComfyUI with one expert takes 9-10 GB of commit m
 Reverse only what has no direction: no speech, no falling dust or cloth, no step. Slow a clip only in a part without lips in motion. A short stretch hides well; `speed=0.24` works only because almost nothing moves there. `retime.py` stops with an error if the source is too short. Its running time was not logged.
 
 ### Enlarge to 1080x1920 (last, after the lip sync)
-`{PYL} {T}/up_esr.py <in> <out> mix=0.55` through `locked.py`: Real-ESRGAN `realesr-general-x4v3` (BSD-3), mixed 0.55 with a plain enlargement and weaker where the picture is flat or out of focus, so that skin keeps its grain and does not turn to plastic. 39-80 s for clips of 36 to 96 frames (m, from the time stamps). Compare the frame count of input and output: the loop in `{SERIES}/e01_v2/_tmp/up.sh` does that, tries three times and skips finished files.
+`{PYL} {T}/up_esr.py <in> <out> mix=0.55` through `locked.py`: Real-ESRGAN `realesr-general-x4v3` (BSD-3), mixed 0.55 with a plain enlargement and weaker where the picture is flat or out of focus, so that skin keeps its grain and does not turn to plastic. 35-80 s for clips of 36 to 96 frames (m, from the time stamps). Compare the frame count of input and output: the loop in `{SERIES}/e01_v2/_tmp/up.sh` does that, tries three times and skips finished files.
 
 ## Prompt template (motion prompt)
 What was sent for every clip of e01 v2, 72-80 words in the ones counted:

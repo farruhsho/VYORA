@@ -5,6 +5,13 @@ Written 2026-12-18 (the work ran 2026-12-17 and 2026-12-18) after the review fix
 `docs/DECISIONS.md` D-032: **free only** ("Только бесплатно"). So no grant is written, `production/authorizations.json`
 has `"grants": []`, and nothing priced can run.
 
+**Update 2026-12-23: the local video model changed.** The founder had Wan 2.2 TI2V-5B and the LongLive LoRAs deleted on
+2026-12-22 (D-038). The pinned local model for `video.i2v` is now `local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step`, the model on
+the disk with which episode 1 v2 of "РАНГ: ПЕПЕЛ" was shot (30 shots). How to shoot with it:
+`production/skills/shoot-shot.md`. No local model is pinned for `video.t2v`. Benchmark pipelines A, B and B-local are
+blocked until they are built again for it (section 7). The web studio cannot run it yet (K-048). The rest of this file is
+the state of 2026-12-18 unless a line says otherwise.
+
 Each item has one of these states:
 
 | State | Meaning |
@@ -19,9 +26,9 @@ Each item has one of these states:
 | Command (from the repo root) | Result |
 |---|---|
 | `python -m unittest discover -s production/tests -t production` | 91 tests, OK (about 43 s) |
-| `python production/dp.py validate` | exit 0. Registry OK (59 models), profiles OK, authorizations OK, and the 7 tasks files OK (6 benchmark contracts and `jobs/rang-pepel/character-refs.json`). It also prints 3 warnings that list the non-pinned keys of each profile. |
+| `python production/dp.py validate` | exit 0 (again on 2026-12-23). Registry OK (60 models), profiles OK, authorizations OK, and the 7 tasks files OK (6 benchmark contracts and `jobs/rang-pepel/character-refs.json`). It also prints 3 warnings that list the non-pinned keys of each profile. |
 | `python production/dp.py hardware` | RTX 4070 Laptop 8.0 GB VRAM (4.07 GB free), RAM 15.63 GB (2.89 GB available), C: 9.84 GB free, D: 2.12 GB free; ffmpeg and claude are present, Ollama and llama-server are not |
-| `python production/dp.py models --task video.i2v` | 17 models. Only `local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step` is pinned. |
+| `python production/dp.py models --task video.i2v` | 2026-12-23: 19 models. Only `local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step` is pinned. |
 | `python production/dp.py route-test --dry-run --profile local-free --task text.reasoning` | A chain of 2 local Qwen3.5 GGUF candidates. Both report "awaiting configuration: LOCAL_LLM_BASE_URL is not set" and "skipped by the router: ... not pinned". Nothing was sent. |
 | `python -I production/skills/tools/check_skills.py` / `test_tools.py` | OK. 16 example contracts in 14 skills; 12 tests OK. |
 | `python -I production/benchmarks/2026-12-film/tools/test_bench.py`, `build_contracts.py --check`, `make_planner_briefs.py --check` | 17 tests OK; contracts up to date; briefs up to date |
@@ -54,9 +61,9 @@ Each item has one of these states:
 
 **Local (ComfyUI)**
 - `adapters/comfyui.py` covers queue, history, view and cancel, and holds the GPU lock with a unique owner.
-- The pinned local video model `local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step` reports `configured=yes`, and all its files are under `comfyui/models`.
-- It has produced the series footage through the lab scripts (`adapters/lab_scripts.py`).
-- Status: **waits for the GPU** before the runner drives it.
+- The pinned local video model is `local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step` (2026-12-23). All its files are under `comfyui/models` (names and sizes checked; no sha256 except the text encoder).
+- It runs through the lab script `tools-series/shoot14b.py`, not through a ComfyUI graph of the adapter: a task names the script in `params.labScript` and has `"gpu": false`, because the script takes `GPU_LOCK.txt` itself (example contract in `production/skills/shoot-shot.md`).
+- It has produced the footage of episode 1 v2 when started by hand. Status: **the runner has not driven it yet**; its contract is validated, not run.
 - A pinned model whose weights are missing now reports "awaiting files" instead of failing at queue time. ACE-Step 1.5, the music model, is in this state: its weights were deleted on 2026-12-17 to free disk.
 
 **Hosted**
@@ -148,15 +155,15 @@ The router is `production/dp.py` with the package `dastovia_production`, Python 
 **What is ready**
 - The fair film benchmark is fully specified and validated: `production/benchmarks/2026-12-film/`.
   - 3 scenes (dialogue, action, wide) with frozen inputs.
-  - Pipelines A, B, B-local, C and D, and planners P0-P3.
+  - Pipelines A, B, B-local, C and D, and planners P0-P3. Since 2026-12-23 the contracts hold only C and D; A, B and B-local are marked `blockedBy`.
   - 3 takes per cell, blind judging, a rubric, metrics, and an aggregator (`tools/aggregate.py`) that would write `results/REPORT.md`.
 - `results/` does not exist. **No take has been generated, judged or scored, and there are no benchmark numbers.**
 
 **Why it has not run**
-- Under D-032 only free arms may run. Of those, A (FLUX.2 klein + Wan 2.2 TI2V-5B, local) **waits for the GPU**.
+- Under D-032 only free arms may run. Of those, A (FLUX.2 klein + Wan 2.2 TI2V-5B, local) **is blocked: its video model was deleted** (D-038). It has to be built again for Wan 2.2 I2V A14B: the video stage in `pipelines.json`, `common.generate.local` in `scenes.json`, and `tools/run_local.py`.
 - B-local (Qwen-Image-2512 open weights) **does not fit this machine**: about 29.8 GB of weights against 9.84 GB free on C:.
-- So today only A could run. That is not a comparison.
-- C, D, B and the hosted planners P1-P2 are built and refused without a grant.
+- So today no free arm can run.
+- C, D and the hosted planners P1-P2 are built and refused without a grant.
 
 **Fixes applied in this review**
 - Video takes depend only on their own keyframe.
@@ -165,7 +172,7 @@ The router is `production/dp.py` with the package `dastovia_production`, Python 
 - The rubric states that sides are picture sides, with the brooch as an exception.
 - The README discloses A's home advantage, that P0's prompts feed every picture pipeline, Wan 3.0's 30 fps converted to 24, and D-032.
 
-**What it needs:** the GPU (A), more disk or a bigger machine (B-local), or a change to D-032 with a key and a grant (B, C, D, P1, P2). It also needs three human judges, one of them a native Russian speaker.
+**What it needs:** a new version of A for the present model and then the GPU, more disk or a bigger machine (B-local), or a change to D-032 with a key and a grant (B, C, D, P1, P2). It also needs three human judges, one of them a native Russian speaker.
 
 ### 8. Exact hardware requirements: done (measured, or null with a note)
 
@@ -198,7 +205,7 @@ The input-image rate above 1K is **null** (not published), so the keyframe figur
 
 ### 10. Licensing documentation: done
 
-**In the registry:** every one of the 58 entries has `license` (name and URL) and `weights` (`open`, `gated` or `hosted_only`).
+**In the registry:** every entry (60 on 2026-12-23) has `license` (name and URL) and `weights` (`open`, `gated` or `hosted_only`).
 - The hosted Wan 2.2 flash/plus/animate-move entries are now `hosted_only`, because no source links them to published weights.
 - For Wan 3.0 and HappyWan, speech, lip sync and languages are now `null`: their documentation does not state them.
 
@@ -211,7 +218,8 @@ The input-image rate above 1K is **null** (not published), so the keyframe figur
 
 | Blocker | Who can unblock it |
 |---|---|
-| The GPU is held by the series shoot (`GPU_LOCK.txt`). Benchmark arm A and the 40 reference jobs wait for it. | Whoever releases the shoot lock |
+| The GPU is held by the series shoot (`GPU_LOCK.txt`). The 40 reference jobs wait for it. | Whoever releases the shoot lock |
+| Benchmark arm A describes the deleted Wan 2.2 TI2V-5B (2026-12-23). | An agent: a new frozen version for Wan 2.2 I2V A14B |
 | D-032 "free only": no grant. Qwen4, Wan 3.0, HappyWan, Qwen-Image-3.0 and the C/D/P1/P2 arms cannot run. | Founder (a grant in `authorizations.json` and `DASHSCOPE_API_KEY` in the env or `.env.production.local`) |
 | The headless Claude CLI is not logged in on this machine (route test: `auth`). | Founder (`claude` login; keep extra usage off) |
 | No local LLM runtime (no llama.cpp, Ollama or LM Studio), and the Qwen3.5 GGUF files are not downloaded. So `local-free` has no working text model. | Founder's OK to install and download (disk) |
