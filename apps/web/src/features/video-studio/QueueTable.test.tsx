@@ -68,7 +68,8 @@ describe('QueueTable', () => {
     const rows = within(await screen.findByRole('table'))
       .getAllByRole('row')
       .slice(1);
-    expect(rows[1]).toHaveTextContent('Цена изменилась или подтверждение устарело');
+    // The long state is no badge: the words of the server say it in full.
+    expect(rows[1]).not.toHaveTextContent('Цена изменилась или подтверждение устарело');
     expect(rows[1]).toHaveTextContent('Цена изменилась, пока дубль ждал. Деньги не списаны.');
     expect(rows[1]).not.toHaveTextContent('Продавец не принял настройки');
     expect(within(rows[1]!).getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
@@ -76,6 +77,22 @@ describe('QueueTable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Отменить выбранные' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Отменить дубль' }));
     expect(await screen.findByText('Попросили остановить 1 задание')).toBeInTheDocument();
+  });
+
+  it('shows cards in the narrow drawer of a laptop, and a long state as a sentence below its badge', async () => {
+    const lost = job({
+      modelKey: 'fal-ai.happywan@2026-12-07',
+      shotId: null,
+      sceneId: null,
+      status: 'UNKNOWN_NEEDS_RECONCILE',
+    });
+    stubApi(({ route }) => (route.startsWith('GET /api/v1/ai/jobs?') ? json(page([lost])) : undefined));
+    renderStudio(<QueueTable cards />, { segment: 'ru' });
+    const card = await screen.findByTestId('studio-queue-card');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(within(card).getByTestId('studio-queue-reason')).toHaveTextContent(
+      'Ответ продавца потерялся. Проверяем задание, второй раз не отправляем',
+    );
   });
 
   it('filters by «Требуют проверки» and offers no retry for an unknown state', async () => {

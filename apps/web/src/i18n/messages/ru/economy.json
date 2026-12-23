@@ -40,7 +40,7 @@
   "newValue": "Новое значение",
   "nowValue": "Сейчас: {value}",
   "previewEffect": "Показать последствия",
-  "previewLine": "Сейчас {before}. Будет {after}.",
+  "previewLine": "Сейчас: {before} → будет: {after}",
   "previewVersion": "Сохранение создаст версию {version, number}. Старая останется в истории.",
   "affectedNone": "Старое значение напрямую не используют ни сериалы, ни эпизоды, ни пакеты.",
   "affected_SERIES": "{n, plural, one {# сериал использует} few {# сериала используют} many {# сериалов используют} other {# сериала используют}} старое значение.",

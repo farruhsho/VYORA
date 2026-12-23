@@ -174,7 +174,8 @@ export function ShotWorkspace({
           etaPerTakeSec={etaPerTake}
           onOpen={(opened) => {
             setChosenId(opened.job.id);
-            if (opened.result) show('stage');
+            // The result comes a moment after the status.
+            if (opened.result || opened.job.status === 'SUCCEEDED') show('stage');
           }}
           onReuse={reuse}
         />

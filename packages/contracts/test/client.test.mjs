@@ -103,6 +103,22 @@ test('fills path parameters, the idempotency key, the CSRF token and custom head
   assert.equal(body, '');
 });
 
+test('makes an idempotency key on a plain http address, where browsers have no crypto.randomUUID', () => {
+  Object.defineProperty(globalThis.crypto, 'randomUUID', {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+  try {
+    const keys = new Set(Array.from({ length: 50 }, newIdempotencyKey));
+    assert.equal(keys.size, 50);
+    for (const key of keys)
+      assert.match(key, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  } finally {
+    delete globalThis.crypto.randomUUID;
+  }
+});
+
 test('sends {} when an all-optional body is left out', async () => {
   handler = () => ({ body: {} });
   await client().auth.refresh();

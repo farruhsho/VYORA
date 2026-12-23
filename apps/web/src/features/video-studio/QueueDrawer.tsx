@@ -100,7 +100,7 @@ export function QueueDrawer({
         {open && (
           <div className="grid gap-4">
             <NowOnGpu etaPerTakeSec={etaPerTakeSec ?? null} {...(projectId ? { projectId } : {})} />
-            <QueueTable {...(projectId ? { projectId } : {})} />
+            <QueueTable cards {...(projectId ? { projectId } : {})} />
           </div>
         )}
       </Sheet>

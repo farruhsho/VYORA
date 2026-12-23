@@ -97,10 +97,10 @@ export function useGpuStatus(): {
     queryFn: ({ signal }) =>
       api.ai.testProvider({ params: { providerId: local!.id }, body: {} }, { signal, timeoutMs: 300_000 }),
     enabled: mayTest,
-    staleTime: 30_000,
-    gcTime: 30_000,
+    // Without an address on the server the answer stays the same until somebody sets one and presses the button.
+    staleTime: ({ state }) => (gpuStateOf(state.data) === 'unconfigured' ? Infinity : 30_000),
     // Re-test while mounted, so the chip and the Generate button follow ComfyUI starting or stopping.
-    refetchInterval: 30_000,
+    refetchInterval: ({ state }) => (gpuStateOf(state.data) === 'unconfigured' ? false : 30_000),
     refetchOnWindowFocus: false,
     retry: false,
   });

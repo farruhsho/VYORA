@@ -52,6 +52,7 @@ export function SettingsList({
   testId,
   groups,
   searchable = false,
+  find = '',
 }: {
   title: string;
   body?: string;
@@ -61,12 +62,14 @@ export function SettingsList({
   groups?: readonly SettingGroup[];
   /** A filter by name or key, for a list too long to scan on a phone. */
   searchable?: boolean;
+  /** What the filter starts with, for a link to one setting. */
+  find?: string;
 }) {
   const e = useEconomyText();
   const query = useAdminSettings();
   const [editing, setEditing] = useState<SettingKey | null>(null);
   const [history, setHistory] = useState<AdminSetting | null>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(find);
   const needle = search.trim().toLowerCase();
   const included = query.data?.items.filter(({ key }) => include(key));
   const items = included?.filter(

@@ -129,7 +129,7 @@ export function TakeCard({
     job.modelKey ??
     '';
   const explained = serverTextOf(job, locale.code);
-  const statusText = explained || s(state.key, state.values);
+  const statusText = s(state.key, state.values);
   const money = seller ? moneyOf(job) : null;
   const Icon = state.tone in ICON ? ICON[state.tone as keyof typeof ICON] : null;
 
@@ -142,7 +142,7 @@ export function TakeCard({
       )}
       data-testid="studio-take-card"
       data-status={job.status}
-      aria-label={`${s('takes.takeNo', { n: takeNo })} · ${statusText}`}
+      aria-label={`${s('takes.takeNo', { n: takeNo })} · ${explained || statusText}`}
     >
       <button
         ref={ref}
@@ -195,7 +195,7 @@ export function TakeCard({
             </span>
           )
         ) : (
-          <span className="grid size-full content-center justify-items-center gap-2 p-2 text-center text-caption">
+          <span className="grid size-full grid-cols-1 content-center justify-items-center gap-2 p-2 text-center text-caption">
             {state.tone === 'running' ? (
               <Spinner size={18} />
             ) : job.status === 'PENDING_APPROVAL' || job.status === 'BLOCKED_BUDGET' ? (
@@ -203,7 +203,9 @@ export function TakeCard({
             ) : Icon ? (
               <Icon size={18} aria-hidden />
             ) : null}
-            <span data-testid="studio-take-status">{statusText}</span>
+            <span className="max-w-full break-words" data-testid="studio-take-status">
+              {statusText}
+            </span>
             {state.elapsedSec !== null && (
               <span className="tabular-nums text-fg-muted" data-testid="studio-take-elapsed">
                 {/* The ETA of the last local estimate says nothing about a seller. */}
@@ -229,6 +231,12 @@ export function TakeCard({
         {modelShort && <span className={seller ? 'min-w-0' : 'truncate'}>{modelShort}</span>}
         {result?.seed && !seller && <span>{s('takes.seed', { seed: result.seed })}</span>}
       </span>
+      {/* The server's own words can be long and name an address: below the picture nothing cuts them. */}
+      {explained && (
+        <span className="text-caption [overflow-wrap:anywhere]" data-testid="studio-take-reason">
+          {explained}
+        </span>
+      )}
       {/* «Деньги не списаны» is already a part of the explanation. */}
       {money && !(explained && money.micros === 0) && (
         <span className="text-caption text-fg-muted" data-testid="studio-take-money">
