@@ -32,6 +32,8 @@ async function main(): Promise<void> {
   const email = one('as');
   if (!email) refuseProduction(process.env.NODE_ENV, 'A project of a test account');
   const text = await readFile(file, 'utf8');
+  // Word and the Windows shell also write Windows-1251 and UTF-16, which arrive here as broken letters.
+  if (/[\uFFFD\0]/.test(text)) throw new Error(`${file} is not UTF-8. Save it again with the encoding UTF-8`);
   const result = await withContentApp(async (app) =>
     loadScript(email ? await Desk.of(app, email) : await demoDesk(app, DEMO_PRODUCER), {
       text,

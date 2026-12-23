@@ -1,3 +1,4 @@
+import { routes } from '@platform/contracts';
 import { TestApp } from '../../../test/harness';
 import { StoryScriptsService } from '../../modules/studio/story/story-scripts.service';
 import { CONTENT_MODULES } from './content-cli.module';
@@ -78,6 +79,33 @@ describe('a script from the command line', () => {
 
     const next = await loadScript(desk, request({ text: TEXT.replace('Капля падает', 'Капля летит') }));
     expect(next).toEqual({ ...first, version: 2 });
+  });
+
+  it('does not put its old text on top of a version that a person made since', async () => {
+    const desk = await producer();
+    const loaded = await loadScript(desk, request({ title: 'Правка в студии' }));
+    const scripts = app.get(StoryScriptsService);
+    const { current } = await scripts.get(desk.actor, loaded.episodeId);
+    const content = { ...current!.content, scenes: current!.content.scenes.slice(0, 1) };
+    const { revision } = await scripts.saveDraft(desk.actor, loaded.episodeId, { content, revision: 0 });
+    await desk.do(routes.studio.createScriptVersion, { revision }, (actor, body) =>
+      scripts.freeze(actor, loaded.episodeId, body),
+    );
+    const before = await rows();
+    await expect(loadScript(desk, request({ title: 'Правка в студии' }))).rejects.toThrow(
+      'This text is version 1 already. Version 2 is newer',
+    );
+    expect(await rows()).toEqual(before);
+  });
+
+  it('recognises its own text when a long time of day is cut', async () => {
+    const desk = await producer();
+    const text = TEXT.replace('БАССЕЙН — НОЧЬ', 'БАССЕЙН — НОЧЬ, ДОЖДЬ, ЗА ЧАС ДО РАССВЕТА В ПОРТУ');
+    const first = await loadScript(desk, request({ title: 'Длинное время', text }));
+    expect(await loadScript(desk, request({ title: 'Длинное время', text }))).toEqual({
+      ...first,
+      isNew: false,
+    });
   });
 
   it('leaves the open draft of a person alone', async () => {

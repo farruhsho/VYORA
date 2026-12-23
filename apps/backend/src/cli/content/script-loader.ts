@@ -1,4 +1,4 @@
-import { routes, type Script } from '@platform/contracts';
+import { ScreenplaySchema, routes, type Script } from '@platform/contracts';
 import {
   scenesOfScript,
   screenplayFromText,
@@ -40,7 +40,8 @@ export interface LoadedScript {
  * gate G1 on purpose: a person reads the script and approves it in the studio.
  */
 export async function loadScript(desk: Desk, request: ScriptRequest): Promise<LoadedScript> {
-  const content = screenplayFromText(request.text, (n) => `${n}`);
+  // In the form in which it is stored, so that a second run recognises its own text.
+  const content = ScreenplaySchema.parse(screenplayFromText(request.text, (n) => `${n}`));
   const plan = scenesOfScript(content);
   const shots = plan.flatMap((scene) => scene.shots);
   await refuseUnusable(desk, content, shots);
@@ -53,9 +54,17 @@ export async function loadScript(desk: Desk, request: ScriptRequest): Promise<Lo
   const loaded = { projectId, episodeId, scenes: plan.length, shots: shots.length, seconds };
   if (before.current && isSame(before.current.content, content))
     return { ...loaded, version: before.current.version, isNew: false };
+  // A person has gone on from this text in the studio: the old words must not come back on top of theirs.
+  const older = await olderVersion(desk, episodeId, content);
+  if (older !== null)
+    throw new Error(
+      `This text is version ${older} already. Version ${before.current?.version} is newer: change that one in the studio`,
+    );
   // Somebody is writing: their words are not replaced. The same words are left from a run that broke off.
   if (before.draft && !isSame(before.draft.content, content))
-    throw new Error('The episode has an open draft of the script. Freeze or clear it in the studio first');
+    throw new Error(
+      'The episode has an open draft of the script. Freeze it as a version in the studio, then run this again',
+    );
   const { revision } =
     before.draft ??
     (await desk.do(routes.studio.saveScriptDraft, { content, revision: 0 }, (actor, body) =>
@@ -71,6 +80,16 @@ type Content = Parameters<typeof scenesOfScript>[0];
 
 const isSame = (a: Content, b: Content) =>
   contentHash(textFromScreenplay(a, 'en')) === contentHash(textFromScreenplay(b, 'en'));
+
+/** The newest frozen version with these words, or null. */
+async function olderVersion(desk: Desk, episodeId: string, content: Content): Promise<number | null> {
+  const frozen = await desk.get(PrismaService).scriptVersion.findMany({
+    where: { script: { episodeId }, status: { not: 'DRAFT' } },
+    select: { version: true, content: true },
+    orderBy: { version: 'desc' },
+  });
+  return frozen.find((row) => isSame(ScreenplaySchema.parse(row.content), content))?.version ?? null;
+}
 
 /** Every problem is named before anything is written, by the number of its shot. */
 async function refuseUnusable(

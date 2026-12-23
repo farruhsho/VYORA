@@ -39,7 +39,8 @@ node apps/backend/dist/cli/content/script.js docs/series/<slug>/e01.studio.txt -
 - **Checks first.** A shot without a prompt, a shot over 4000 characters and a prompt that the safety rules refuse are all named before anything is written.
 - **It stops at G1.** A person reads the script in the studio and approves it. Then «Сцены и шоты из сценария» on the board makes every scene and shot with its prompt. Neither step generates anything or costs money.
 - **Account.** Without `--as` the test account `demo-producer@dastovia.test` is the author, so a real person can approve; refused in production. With `--as` the author is that member of staff, and somebody else approves.
-- **Repeat.** The same text changes nothing. A changed text becomes the next version. An open draft that a person is writing is never replaced.
+- **Repeat.** The same text changes nothing. A changed text becomes the next version. When a person has frozen a newer version in the studio, the old text is refused. An open draft that a person is writing is never replaced.
+- **Encoding.** The file must be UTF-8. Windows-1251 and UTF-16 are refused.
 
 ## The folder
 
