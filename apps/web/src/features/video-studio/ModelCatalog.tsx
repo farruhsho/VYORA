@@ -153,7 +153,7 @@ function ModelCard({
     <>
       <span className="flex items-start justify-between gap-2">
         <span className="min-w-0">
-          <span className="block type-title-sm" dir="auto">
+          <span className="block type-title-sm wrap-anywhere" dir="auto">
             {view.name}
           </span>
           {!(view.cloud && mode === 'picker') && (
@@ -198,7 +198,7 @@ function ModelCard({
     </>
   );
   const frame = clsx(
-    'grid w-full gap-2 rounded-card border p-3 text-start',
+    'grid w-full grid-cols-1 gap-2 rounded-card border p-3 text-start',
     selected ? 'border-accent bg-surface-2' : 'border-line bg-surface-1',
     !view.available && !view.cloud && 'opacity-70',
   );

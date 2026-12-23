@@ -158,6 +158,13 @@ describe('takes of a paid seller', () => {
     expect(screen.queryByRole('button', { name: 'Отменить' })).toBeNull();
   });
 
+  it('asks before it cancels a paid take that still shows as waiting: the seller may have it by now (ru)', async () => {
+    const { calls } = grid(paid({ status: 'QUEUED' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Отменить' }));
+    expect(await screen.findByRole('button', { name: 'Отменить дубль' })).toBeInTheDocument();
+    expect(calls.filter(({ route }) => route.endsWith('/cancel'))).toEqual([]);
+  });
+
   it('tells that a cancellation came too late, also when the video is already there (ru)', async () => {
     const at = new Date().toISOString();
     grid(paid({ status: 'RUNNING', cancelRequestedAt: at, errorCode: 'CANCEL_TOO_LATE' }));

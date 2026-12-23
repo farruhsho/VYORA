@@ -62,8 +62,9 @@ export function sourceOf(context: WorkspaceContext, shotLabel: string): TakesSou
 type Pane = 'composer' | 'stage' | 'takes';
 
 /**
- * `page`: the workspace is the page itself, not a panel of the board. Then the page scrolls: the button that starts a take
- * stays at the bottom of the screen, and on a phone the three panes are tabs instead of one long column.
+ * The page scrolls, not the panes: the button that starts a take stays at the bottom of the screen, and the viewer beside
+ * the long form. `page`: the workspace is the page itself, not an opened shot of the board; on a phone its three panes are
+ * tabs instead of one long column.
  */
 export function ShotWorkspace({
   context,
@@ -110,7 +111,7 @@ export function ShotWorkspace({
     show('composer');
   };
   const paneClass = (own: Pane, wide: string) =>
-    page ? clsx('min-w-0', wide, pane !== own && 'max-md:hidden') : 'min-h-0 overflow-y-auto';
+    clsx('min-w-0', wide, page && pane !== own && 'max-md:hidden');
   // Below the line with the environment, and never higher than the screen.
   const beside = 'lg:sticky lg:top-9 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto';
 
@@ -142,7 +143,7 @@ export function ShotWorkspace({
       )}
       <section
         aria-label={x('workspace.composer')}
-        className={paneClass('composer', 'max-md:-mx-4 md:row-span-2 lg:row-span-1')}
+        className={paneClass('composer', page ? 'max-md:-mx-4 md:row-span-2 lg:row-span-1' : '')}
       >
         <Composer
           key={context.kind === 'shot' ? context.shot.id : context.projectId}

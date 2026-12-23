@@ -203,6 +203,16 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
           <Badge variant="warning" label={s('stage.modelChanged')} />
         )}
         {reject && <Badge variant="warning" label={s('stage.rejectedLocal')} />}
+        {/* The choice stands above the picture: below the player it would be under the edge of a laptop screen. */}
+        {shot && isVideo && !result.isSelected && (
+          <Button
+            variant="primary"
+            size="sm"
+            iconStart={Star}
+            label={s('actions.select')}
+            onClick={() => setConfirmSelect(true)}
+          />
+        )}
         {isVideo && (
           <Button
             size="sm"
@@ -273,15 +283,6 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
         aria-label={s('actions.title')}
         data-testid="studio-take-actions"
       >
-        {shot && isVideo && !result.isSelected && (
-          <Button
-            variant="primary"
-            size="sm"
-            iconStart={Star}
-            label={s('actions.select')}
-            onClick={() => setConfirmSelect(true)}
-          />
-        )}
         <Button
           size="sm"
           label={s('actions.repeat')}
