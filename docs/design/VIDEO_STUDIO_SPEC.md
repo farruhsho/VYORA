@@ -456,14 +456,15 @@ One model, two sellers. The person picks the seller by picking the row in the mo
 | Result files | `v3b.fal.media`, `v3.fal.media`, `fal.media` | the documented `dashscope-result*` buckets, and the same name in the region of the account |
 
 - **Code:** `modules/ai/adapters/happywan/`. `happywan.adapter.ts` holds what is the same, `fal.adapter.ts` and `alibaba.adapter.ts` speak the two protocols, `seller-http.ts` makes the calls through `SafeHttpClient`, `pictures.ts` turns input pictures into small data URIs (our site is not on the internet).
-- **What can be asked for** (`happyWanProblems()` in the contracts): 2 to 45 whole seconds; 480p, 720p or 1080p; 9:16, 16:9, 1:1 or 3:4; 24 fps; sound on or off (`nativeAudio`); text only, a first frame, a first and a last frame, or up to 50 reference pictures. Frames and reference pictures cannot be mixed. No seed and no negative prompt. Nothing is rounded or replaced: a shot with the size of the local model gets an error that says what to choose.
+- **What can be asked for** (`happyWanProblems()` in the contracts): 2 to 45 whole seconds; 480p, 720p or 1080p; 9:16, 16:9, 1:1 or 3:4; 24 fps; sound on or off (`nativeAudio`); text only, a first frame, a first and a last frame, or up to 50 reference pictures. Frames and reference pictures cannot be mixed. A picture needs 240 pixels on its short side and a ratio of at most 8:1; one that has not is refused before anything is sent, because fal.ai may bill a refusal. A side above 8000 pixels (the limit of Alibaba) is no reason to refuse: `pictures.ts` makes the picture smaller, never below 240 pixels on the short side. No seed and no negative prompt. Nothing is rounded or replaced: a shot with the size of the local model gets an error that says what to choose.
 - **Prices** are rows of `ai_model_prices` with `conditions {region, resolution}`, `effective_from` and `effective_to`, written by the seed from the `studio` block of the registry, with the source address and the date of the check. `ai-prices.ts` counts whole micro-dollars and rounds the total up. No price for the region and resolution: the take is blocked.
 - **Order of a paid take:**
-  1. `estimate`: the exact price with tax, the seller, the end of the price, both limits. Blocked for everybody but the owner, without a key, without a limit, or over a limit.
-  2. `submit` with the signed token: the price is counted again and must be the same (GONE otherwise). In one transaction: the full price is reserved on `PLATFORM_DAILY` and `PLATFORM_MONTHLY` (conditional UPDATE, so two requests cannot both take the last money), the job is created with its price, and the audit log gets `ai.paid_job.start`.
-  3. `ai.dispatch` looks once more: generation is switched on, the confirmation is younger than 2 hours, the price is still in force, the reservation is there. Then it sends the take once.
+  1. `estimate`: the exact price with tax, the seller, the end of the price, both limits. Blocked for everybody but the owner, without a key, without a limit, over a limit, or above the `costCapMicrosUsd` that the caller gave for this action.
+  2. `submit` with the signed token: the price is counted again and must be the same (GONE otherwise). In one transaction: the price and one second to spare are reserved on `PLATFORM_DAILY` and `PLATFORM_MONTHLY` (conditional UPDATE, so two requests cannot both take the last money), the job is created with its price, and the audit log gets `ai.paid_job.start`. The spare second (`METER_MARGIN_MS`) is there because the seller bills the seconds of the finished file: 5.04 for a take of 5.
+     A confirmation starts one paid action. Its hash is stored in `staff_operations` in the same transaction; a second use with another idempotency key gets GONE. A repeat with the same key gets the first answer, also for a manual retry (`ai.retryJob`), whatever became of the take since.
+  3. `ai.dispatch` looks once more: generation is switched on, the confirmation is younger than 2 hours, the price is still in force, the reservation is there, and the owner has not lowered a limit below what is spent and reserved (`LIMIT_LOWERED`). It then prepares the pictures and looks again directly before the request, also for a cancellation (`beforeSend`). Then it sends the take once.
   4. `ai.poll` asks every 5 to 30 seconds for up to 24 hours; `ai.import` fetches the file at once and tries again for 23 hours if the line breaks. The signed address is never stored.
-  5. The seconds the seller reports replace the reservation (cost line `METERED`).
+  5. The seconds the seller reports replace the reservation (cost line `METERED`), and the rest goes back. A take that costs more than was held for it is logged, and its card names both amounts.
 - **Failures:**
 
 | What happened | Sent again by itself | Money |
@@ -473,7 +474,8 @@ One model, two sellers. The person picks the seller by picking the row in the mo
 | Refused content | No | Alibaba: given back. fal.ai (422): booked in full |
 | No answer after sending | Never | Booked in full (`ANSWER_LOST`) |
 | The task is unknown after 15 minutes, or older than 24 hours | No | Booked in full (`TASK_EXPIRED`) |
-| The file is on a foreign host | No, and it is not fetched | The seconds that were made |
+| Stopped before the request left: price changed, confirmation too old, limit lowered, generation switched off, cancelled | No | Given back |
+| The file is on a foreign host | The file is asked for every 5 minutes for 23 hours, never from that host unless a release adds it (K-043) | The seconds that were made |
 | Cancelled before it ran / too late | - | Given back / the take still arrives and is paid |
 
 - **Connection test:** asks for a task that does not exist. A wrong key is told from a right one, and nothing is generated.
@@ -483,10 +485,12 @@ One model, two sellers. The person picks the seller by picking the row in the mo
   - **Limits:** `/admin/ai/settings` (`features/spend-limits/`): per day and per month, spent, on hold, left. Both start at 0, and the page says that nothing paid starts before both are set.
   - **Composer:** a paid row is marked «Платно» with its seller and today's prices. Choosing one replaces the local controls: seconds 2 to 45, 480p/720p/1080p with the price of a second, sound, and either frames or numbered pictures ("Image 1"). It starts with 5 seconds, 480p, one take. The button names the price («Создать, 0,125 $»); a dialog shows seller, seconds, quality, tax and total, and only its button spends.
   - **Never chosen for the person:** a paid row is no default, and a stored shot gets its seconds and quality back but not the paid model.
-  - **States:** no key, limit 0, limit too small, no price, refused key, refused picture. Each has a link to the screen that solves it (in a new tab, so the text stays) or the button «Изменить и снять снова». A lost answer has no repeat button.
+  - **No free video model:** the composer opens without a model, says that HappyWan is there and paid, and has a button to the list. It never opens on a paid model or on the test card of the mock provider, and names ComfyUI only for a model that runs in it.
+  - **States:** no key, limit 0, limit too small, no price, refused key, refused picture. Each has a link to the screen that solves it (in a new tab, so the text stays) or the button «Изменить и снять снова». A lost answer has no repeat button. What our own server stopped or could not fetch is told by its code, not by the class it shares with refusals of the seller: a changed price can be confirmed again, a paid video without its file has no button that would pay twice.
+  - **Cancel:** the question says that a video which is already being made cannot be stopped, is paid in full and arrives. After it the card says «Останавливаем…» and has no second cancel.
   - **Prompt:** the seller documents English and Chinese only. The field says so and warns about Russian text without stopping it.
   - **Phone:** the generator works on a narrow screen with three tabs («Съёмка», «Просмотр», «Дубли»). On a tablet the takes stand under the viewer.
-  - **Our own answer lost** (the browser does not hear from our server): the start is asked once more with the same token and idempotency key, so it cannot buy twice. After that the page says to look at the takes first.
+  - **Our own answer lost** (no connection, 500, 502, 503 or 504, or a cut answer: the web server answers 503 when the API breaks off): the start is asked once more with the same token and idempotency key, so it cannot buy twice. After that the page says to look at the takes first.
 - **Sources, read on 2026-12-23:** https://fal.ai/models/alibaba/happy-wan/image-to-video, …/reference-to-video, …/text-to-video; https://fal.ai/docs/documentation/model-apis/inference/queue, …/errors, …/fal-cdn; https://www.alibabacloud.com/help/en/model-studio/happywan-video-generation-api-reference, https://www.alibabacloud.com/help/en/model-studio/model-pricing, https://www.alibabacloud.com/help/en/model-studio/error-code; VAT: https://www.alibabacloud.com/en/notice/notice_of_tax_rule_changes_in_kyrgyzstan_814.
 
 ## 10. MVP scope (this build)
@@ -544,7 +548,7 @@ One model, two sellers. The person picks the seller by picking the row in the mo
 - HappyWan (D-045), always against a fake seller on 127.0.0.1:
   - `happywan.adapters.spec`: both protocols, the mapping of errors, hosts, the connection test, and that no key appears in a message;
   - `ai-prices.spec`: rounding, tax, the end of the sale;
-  - `test/ai/paid-sellers.spec`: limit 0, limit reached, two requests at once, wrong key, refused content, lost answer, expired task, foreign host, cancel, retry, price change;
+  - `test/ai/paid-sellers.spec`: limit 0, limit reached, two requests at once, wrong key, refused content, lost answer, expired task, foreign host, cancel, retry and its repeat, a confirmation used twice, a lowered limit, the last look before sending, cost cap, price change;
   - `shots.int.spec`: 45 seconds with sound for the owner and for nobody else.
 
 **Web**, Vitest, `renderApp` en and ru, network stub:
