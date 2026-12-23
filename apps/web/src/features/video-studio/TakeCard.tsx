@@ -148,7 +148,7 @@ export function TakeCard({
       className={clsx(
         'group relative grid grid-cols-1 gap-1.5 rounded-card border p-1.5 text-start',
         TONE[state.tone],
-        active && 'outline-2 outline-offset-2 outline-accent',
+        active && 'outline-2 -outline-offset-2 outline-accent',
       )}
       data-testid="studio-take-card"
       data-status={job.status}

@@ -113,7 +113,7 @@ export function ShotWorkspace({
   const paneClass = (own: Pane, wide: string) =>
     clsx('min-w-0', wide, page && pane !== own && 'max-md:hidden');
   // Below the line with the environment, and never higher than the screen.
-  const beside = 'lg:sticky lg:top-9 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto';
+  const beside = 'lg:sticky lg:top-9 lg:max-h-[calc(100dvh-4.25rem)] lg:self-start lg:overflow-y-auto';
 
   return (
     <div
@@ -122,7 +122,7 @@ export function ShotWorkspace({
         // On a laptop the width belongs to the viewer: at 1366 px the video gets about 370 px, and the two sides what is left.
         'lg:grid-cols-[20rem_minmax(18rem,1fr)_minmax(9rem,18rem)] xl:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)_minmax(16rem,22rem)]',
         // On a tablet the takes stand under the viewer, not below the whole form.
-        page && 'md:grid-rows-[auto_1fr] lg:grid-rows-none',
+        'md:grid-rows-[auto_1fr] lg:grid-rows-none',
       )}
       data-testid="studio-workspace"
     >
@@ -143,7 +143,7 @@ export function ShotWorkspace({
       )}
       <section
         aria-label={x('workspace.composer')}
-        className={paneClass('composer', page ? 'max-md:-mx-4 md:row-span-2 lg:row-span-1' : '')}
+        className={paneClass('composer', clsx('md:row-span-2 lg:row-span-1', page && 'max-md:-mx-4'))}
       >
         <Composer
           key={context.kind === 'shot' ? context.shot.id : context.projectId}
@@ -167,10 +167,7 @@ export function ShotWorkspace({
           onReuse={reuse}
         />
       </section>
-      <section
-        aria-label={x('workspace.takes')}
-        className={clsx(!page && 'md:col-span-2 lg:col-span-1', paneClass('takes', beside))}
-      >
+      <section aria-label={x('workspace.takes')} className={paneClass('takes', beside)}>
         <TakesGrid
           source={source}
           activeResultId={take?.result?.id ?? null}
