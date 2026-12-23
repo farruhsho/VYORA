@@ -9,7 +9,7 @@ import { ProviderError, type PollResult } from '../adapters/adapter.types';
 import { ERROR_CLASS, STAGE_TEXT, sellerTextFor, stageTextFor } from '../ai-errors';
 import { priceOfInput } from '../ai-prices';
 import { CANCEL_TOO_LATE, isFinal } from '../ai.views';
-import { AiAttemptsService, pollDelayMs } from './ai-attempts.service';
+import { AiAttemptsService, cancelCameLate, pollDelayMs } from './ai-attempts.service';
 
 /** Default wall time of a video take when the model row has none (BR-1229). */
 const DEFAULT_WALL_TIMEOUT_SEC = 1800;
@@ -83,7 +83,8 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
     const overtime = now.getTime() - startedAt.getTime() > wallSec * 1000;
 
     await this.prisma.inTransaction(async (tx) => {
-      const locked = await this.attempts.lock(tx, attemptId);
+      // Waits for a cancellation that writes its answer: this check plans the next one, so it must not give up its turn.
+      const locked = await this.attempts.lockWaiting(tx, attemptId);
       if (!locked || !['SUBMITTED', 'RUNNING'].includes(locked.status) || isFinal(locked.job.status)) return;
       const job = locked.job;
       const checks = { statusChecks: { increment: 1 }, lastStatusCheckAt: now, updatedAt: now };
@@ -235,6 +236,3 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
     });
   }
 }
-
-const cancelCameLate = (responseMeta: Prisma.JsonValue): boolean =>
-  (responseMeta as { cancel?: string } | null)?.cancel === 'TOO_LATE';

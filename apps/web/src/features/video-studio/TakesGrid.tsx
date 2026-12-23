@@ -66,6 +66,25 @@ export function useTakeJobs(source: TakesSource) {
   });
 }
 
+/**
+ * What a take held of the limits is spent or free again once it ends, so the price under the form is asked for again. It
+ * stands beside the form, not in the grid: in the side sheet of the board the grid is another tab.
+ */
+export function useLimitsAfterTakes(source: TakesSource) {
+  const client = useQueryClient();
+  const jobs = useTakeJobs(source).data?.items;
+  const seen = useRef<Map<string, AiJobSummary['status']> | null>(null);
+  useEffect(() => {
+    if (!jobs) return;
+    const before = seen.current;
+    seen.current = new Map(jobs.map((job) => [job.id, job.status]));
+    const ended = jobs.some(
+      (job) => !isUnfinished(job.status) && isUnfinished(before?.get(job.id) ?? job.status),
+    );
+    if (ended) void client.invalidateQueries({ queryKey: keys.estimates() });
+  }, [jobs, client]);
+}
+
 /** Results of finished jobs. A finished job does not change, so it is read once. */
 export function useJobDetails(jobIds: readonly string[]) {
   return useQueries({
@@ -136,7 +155,7 @@ export function TakesGrid({
   });
 
   // A take that finished since the last answer: a toast and «(n) Готово» in the tab title until the tab is looked at.
-  const seen = useRef<Map<string, AiJobSummary['status']> | null>(null);
+  const seen = useRef<Map<string, string> | null>(null);
   const openRef = useRef(onOpen);
   useEffect(() => {
     openRef.current = onOpen;
@@ -146,11 +165,6 @@ export function TakesGrid({
     const before = seen.current;
     seen.current = new Map(jobs.map((job) => [job.id, job.status]));
     if (!before) return;
-    // What a take held of the limits is spent or free again: the price under the form is asked for once more.
-    const ended = jobs.some(
-      (job) => !isUnfinished(job.status) && isUnfinished(before.get(job.id) ?? job.status),
-    );
-    if (ended) void client.invalidateQueries({ queryKey: keys.estimates() });
     const finished = jobs.filter(
       (job) => job.status === 'SUCCEEDED' && before.get(job.id) && before.get(job.id) !== 'SUCCEEDED',
     );

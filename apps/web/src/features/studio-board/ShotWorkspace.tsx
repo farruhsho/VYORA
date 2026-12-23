@@ -14,6 +14,7 @@ import { Stage } from '@/features/video-studio/Stage';
 import {
   TakesGrid,
   useJobDetails,
+  useLimitsAfterTakes,
   useTakeJobs,
   type Take,
   type TakesSource,
@@ -81,6 +82,7 @@ export function ShotWorkspace({
   const shotLabel = context.kind === 'shot' ? `${context.shot.sceneNumber}.${context.shot.shotNumber}` : '';
   const source = sourceOf(context, shotLabel);
   const takes = useTakes(source);
+  useLimitsAfterTakes(source);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [apply, setApply] = useState<ComposerApply | undefined>(undefined);
   const [etaPerTake, setEtaPerTake] = useState<number | null>(null);

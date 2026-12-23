@@ -443,7 +443,6 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
         [200, 'STOPPED'],
         [202, 'TOO_LATE'],
         [400, 'TOO_LATE'],
-        [404, 'TOO_LATE'],
       ];
       for (const [status, outcome] of outcomes) {
         sellers.answer = () => ({ status, json: { status: 'x' } });
@@ -453,6 +452,9 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
         method: 'PUT',
         path: `/alibaba/happy-wan/requests/${FAL_TASK}/cancel`,
       });
+      // Not known: perhaps not yet. That is no answer, and the caller asks again.
+      sellers.answer = () => ({ status: 404, json: { detail: 'Request not found' } });
+      await expect(fal().cancel(FAL_TASK)).rejects.toBeInstanceOf(ProviderError);
     });
 
     it('checks the key without a generation', async () => {
@@ -638,6 +640,8 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
       expect(sellers.requests[0]).toMatchObject({ method: 'POST', path: `/api/v1/tasks/${ALI_TASK}/cancel` });
       sellers.answer = () => ({ status: 400, json: { code: 'UnsupportedOperation', message: 'running' } });
       expect(await ali().cancel(id)).toBe('TOO_LATE');
+      sellers.answer = () => ({ status: 404, json: { code: 'InvalidParameter', message: 'not found' } });
+      await expect(ali().cancel(id)).rejects.toBeInstanceOf(ProviderError);
     });
 
     it('checks the key without a generation', async () => {

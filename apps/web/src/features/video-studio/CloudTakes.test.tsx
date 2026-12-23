@@ -163,7 +163,7 @@ describe('takes of a paid seller', () => {
     grid(paid({ status: 'RUNNING', cancelRequestedAt: at, errorCode: 'CANCEL_TOO_LATE' }));
     const card = await screen.findByTestId('studio-take-card');
     expect(card).toHaveTextContent('Отмена пришла поздно');
-    expect(within(card).getByTestId('studio-take-reason')).toHaveTextContent('Видео придёт и будет оплачено');
+    expect(within(card).getByTestId('studio-take-reason')).toHaveTextContent('видео придёт и будет оплачено');
     cleanup();
     grid(paid({ status: 'SUCCEEDED', cancelRequestedAt: at }));
     const done = await screen.findByTestId('studio-take-card');

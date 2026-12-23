@@ -2,6 +2,7 @@ import { routes, type AiJobItem } from '@platform/contracts';
 import { randomUUID } from 'node:crypto';
 import { seedAiRegistry } from '../../prisma/seed/ai-registry';
 import { SafeHttpClient } from '../../src/kernel/http-client/safe-http.client';
+import { JobsService } from '../../src/kernel/jobs/jobs.service';
 import { StorageService } from '../../src/kernel/storage/storage.service';
 import {
   ALIBABA_HAPPYWAN_KEY,
@@ -811,7 +812,7 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
         status: 'RUNNING',
         code: 'CANCEL_TOO_LATE',
         reserved: HOLD,
-        text: expect.stringContaining('Видео придёт и будет оплачено'),
+        text: expect.stringContaining('Отмена пришла поздно'),
       };
       expect(await money(jobId)).toMatchObject(running);
       expect(await planned(jobId)).toBe(1);
@@ -830,9 +831,10 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
       expect(summary.cancelRequestedAt).not.toBeNull();
     });
 
-    it('no answer: the next planned check asks again', async () => {
+    // 404: the seller does not know a task that was sent a moment ago.
+    it.each([500, 404])('no answer (%i): the next planned check asks again', async (status) => {
       const works = slowFal();
-      works.cancel = 500;
+      works.cancel = status;
       const jobId = await start([item('The seller does not answer the cancellation')]);
       expect(await now()).toEqual([]);
       await cancel(jobId);
@@ -844,6 +846,25 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
       expect(await money(jobId)).toMatchObject({ status: 'RUNNING' });
       expect(await settle(1)).toEqual([]);
       expect(await money(jobId)).toMatchObject({ status: 'CANCELLED', platform: givenBack, costs: [] });
+    });
+
+    it('too late, and the server was off for a while: the card still says so after the reconcile', async () => {
+      const works = slowFal();
+      works.cancel = 202;
+      const jobId = await start([item('Cancelled too late before a break')]);
+      expect(await now()).toEqual([]);
+      await cancel(jobId);
+      expect(await now()).toEqual([]);
+      const attempt = await app.prisma.generationAttempt.findFirstOrThrow({ where: { jobId } });
+      await app
+        .get(JobsService)
+        .enqueue('ai.reconcile', { attemptId: attempt.id }, { singletonKey: attempt.id });
+      expect(await now()).toEqual([]);
+      expect(await money(jobId)).toMatchObject({ status: 'RUNNING', code: 'CANCEL_TOO_LATE' });
+      expect(asked()).toBe(1);
+      works.done = true;
+      expect(await settle(2)).toEqual([]);
+      expect(await money(jobId)).toMatchObject({ status: 'SUCCEEDED', platform: spent(TAKE) });
     });
 
     it('while the request is on its way: asks as soon as the take has an id', async () => {

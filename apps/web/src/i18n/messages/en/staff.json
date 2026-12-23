@@ -30,7 +30,6 @@
   "progressValue": "{done, number} of {total, number}",
   "nextGate": "Next approval",
   "budget": "Budget",
-  "budgetNotSet": "Not set, paid generation blocked",
   "budgetValue": "{spent} of {limit}",
   "budgetSpent": "{spent} spent",
   "budgetReserved": "{amount} reserved",

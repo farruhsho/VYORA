@@ -6,8 +6,8 @@ import { JobsService } from '../../../kernel/jobs/jobs.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { STAGE_TEXT } from '../ai-errors';
 import { priceOfInput } from '../ai-prices';
-import { NOT_FOUND_AT_PROVIDER, isFinal } from '../ai.views';
-import { AiAttemptsService } from './ai-attempts.service';
+import { CANCEL_TOO_LATE, NOT_FOUND_AT_PROVIDER, isFinal } from '../ai.views';
+import { AiAttemptsService, cancelCameLate } from './ai-attempts.service';
 
 /**
  * `ai.reconcile {attemptId}` (spec 9.5): asks the provider what it has for this job and goes on polling when it has it.
@@ -80,9 +80,10 @@ export class AiReconcileHandler implements JobHandlerOf<'ai.reconcile'> {
         data: {
           status: 'RUNNING',
           currentProviderRequestId: found.providerRequestId,
-          errorClass: null,
-          errorCode: null,
-          errorMessage: null,
+          // The person who cancelled too late still has to know it.
+          ...(cancelCameLate(locked.responseMeta)
+            ? { errorClass: null, errorCode: CANCEL_TOO_LATE, errorMessage: STAGE_TEXT.cancelTooLate }
+            : { errorClass: null, errorCode: null, errorMessage: null }),
           updatedAt: now,
         },
       });

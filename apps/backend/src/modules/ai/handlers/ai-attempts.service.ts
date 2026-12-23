@@ -38,6 +38,10 @@ export type Charge = 'FULL' | { billedMs: number };
 /** How long until the next status check: 5 s, growing to 30 s (spec 9.5). */
 export const pollDelayMs = (poll: number): number => Math.min(30_000, 5_000 * Math.max(1, poll));
 
+/** The seller answered a cancellation with «I have already begun». */
+export const cancelCameLate = (responseMeta: Prisma.JsonValue): boolean =>
+  (responseMeta as { cancel?: string } | null)?.cancel === 'TOO_LATE';
+
 /**
  * The state changes that several AI handlers share. Every change of a job and its attempt happens in one transaction;
  * a final status always publishes `ai.job.finished` in it and gives back the unspent reservation.
