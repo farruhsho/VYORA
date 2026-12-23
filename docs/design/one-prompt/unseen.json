@@ -1,0 +1,1991 @@
+{
+  "about": "36 prompts the rules had not seen, in three batches of 12. ideal: written by hand before the run (which shots, which the studio adds). firstRun: what the rules of that moment gave, and how it compares (exact | extra-cuts | lost-or-merged). Batches 1 and 2 were used for repairs afterwards; after batch 3 only two slips, the signs of doubt, the place of the camera, the wording and the rule about children were changed.",
+  "prompts": [
+    {
+      "id": "h01",
+      "batch": 1,
+      "language": "en",
+      "prompt": "Ultra realistic cinematic shot. Interior of a private jet at sunset. Victoria, 32, sharp bob haircut, white silk blouse, signs a contract on a glass table. Her lawyer, an older man in a navy suit, slides a second folder toward her. She opens it, sees a photo of her brother, and stops breathing. Outside the window the clouds turn red. Negative prompt: blur, extra fingers, watermark.",
+      "ideal": {
+        "addedByStudio": [
+          1
+        ],
+        "shots": [
+          {
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "addedBy": "author",
+            "anchor": "signs a contract"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "slides a second folder"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "sees a photo"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 3,
+            "size": "detail",
+            "addedBy": "author",
+            "action": "Signs a contract on a glass table",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Slides a second folder toward her",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "She opens it",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "detail",
+            "addedBy": "author",
+            "action": "She sees a photo of her brother and stops breathing",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Outside the window the clouds turn red",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "h02",
+      "batch": 1,
+      "language": "en",
+      "prompt": "A man walks into a bar. He orders whiskey. The bartender puts a gun on the counter instead of the glass. The man smiles.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "walks into a bar"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "orders whiskey"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "puts a gun"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "The man smiles"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "A man walks into a bar",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "He orders whiskey",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "detail",
+            "addedBy": "author",
+            "action": "The bartender puts a gun on the counter instead of the glass",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "The man smiles",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "h03",
+      "batch": 1,
+      "language": "en",
+      "prompt": "Close-up of a woman's eyes filling with tears, candlelight, slow push in, film grain, 9:16",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "eyes filling"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 5,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Close-up of a woman's eyes filling with tears, candlelight, slow push in, film grain, 9:16",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "h04",
+      "batch": 1,
+      "language": "en",
+      "prompt": "scary story a nurse walks down hospital corridor at night lights flicker door opens by itself she goes in bed is empty she turns around and old patient stands behind her",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "walks down hospital"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "door opens"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "goes in"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "turns around"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Scary story a nurse walks down hospital corridor at night",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Nurse lights flicker door",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Nurse opens by itself",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "She goes in bed is empty",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "She turns around and old patient",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "She stands behind her",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "h05",
+      "batch": 1,
+      "language": "en",
+      "prompt": "1. A boxer wraps his hands in a dark locker room. 2. He walks through the tunnel toward the light. 3. The crowd roars as he enters the ring. Gritty, high contrast, 50mm.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "wraps his hands"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "walks through the tunnel"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "enters the ring"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "He walks through the tunnel toward the light",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "The crowd roars as he enters the ring",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "h06",
+      "batch": 1,
+      "language": "en",
+      "prompt": "On a yacht in the middle of the ocean, Lucas, 38, linen shirt, pours champagne for his wife Clara, 35, white linen dress. \"To our last trip,\" he says. Clara stops smiling. She looks at the second passport on the table. \"Whose is this?\" she asks.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "pours champagne"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "To our last trip"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "stops smiling"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "second passport"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "studio",
+            "action": "The yacht in the middle of the ocean, seen whole from outside",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Lucas pours champagne for his wife Clara",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "",
+            "line": "To our last trip,"
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Clara stops smiling",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Clara looks at the second passport on the table",
+            "line": "Whose is this?"
+          }
+        ]
+      }
+    },
+    {
+      "id": "h07",
+      "batch": 1,
+      "language": "ru",
+      "prompt": "Лифт в бизнес-центре. Двери закрываются. Анна, 31 год, бежевое пальто, нажимает на кнопку. Свет гаснет. Лифт останавливается. В темноте загорается экран её телефона: «Не оборачивайся». Она замирает.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "Двери закрываются"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "нажимает на кнопку"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Свет гаснет"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "загорается экран"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "замирает"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Двери закрываются",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Анна нажимает на кнопку",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Свет гаснет",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Лифт останавливается",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "detail",
+            "addedBy": "author",
+            "action": "Экран загорается, пришло новое сообщение",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Анна замирает",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "h08",
+      "batch": 1,
+      "language": "ru",
+      "prompt": "Сделай видео где красивая женщина идёт по красной дорожке, вспышки камер, все смотрят на неё, дорогой стиль, как реклама духов",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "идёт по красной дорожке"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 5,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Сделай видео где красивая женщина идёт по красной дорожке, вспышки камер, все смотрят на неё, как реклама духов",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "h09",
+      "batch": 1,
+      "language": "ru",
+      "prompt": "Зимний лес, снегопад. В старой избушке у печи сидит дед, 70 лет, белая борода, тулуп. Он слышит вой волков. Встаёт, берёт ружьё и открывает дверь. На пороге стоит замёрзшая девушка в красном платье.",
+      "ideal": {
+        "addedByStudio": [
+          1
+        ],
+        "shots": [
+          {
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "addedBy": "author",
+            "anchor": "слышит вой"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "берёт ружьё"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "На пороге стоит"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "studio",
+            "action": "Дом, снаружи; снегопад",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "В старой избушке у печи сидит дед, тулуп; он слышит вой волков",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Он встаёт и берёт ружьё",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Он открывает дверь, на пороге стоит замёрзшая девушка в красном платье",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "h10",
+      "batch": 1,
+      "language": "ru",
+      "prompt": "1 кадр: город сверху, ночь. 2 кадр: девушка в чёрном пальто идёт по мосту. 3 кадр: она бросает телефон в реку. 4 кадр: крупно лицо, она улыбается",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "город сверху"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "идёт по мосту"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "бросает телефон"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "она улыбается"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "2 Кадр: девушка в чёрном пальто идёт по мосту",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "detail",
+            "addedBy": "author",
+            "action": "3 Кадр: она бросает телефон в реку",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Девушка улыбается",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "h11",
+      "batch": 1,
+      "language": "ru-latn",
+      "prompt": "Devushka sidit v kafe i zhdet. Na ulitse idet sneg. Zahodit paren s rozoi. Ona smotrit na nego i plachet. \"Ya znala chto ty pridesh\", govorit ona.",
+      "ideal": {
+        "addedByStudio": [
+          1
+        ],
+        "shots": [
+          {
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Zahodit paren"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "smotrit na nego"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Девушка сидит в кафе и ждет",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Девушка заходит парен с розой",
+            "line": null
+          },
+          {
+            "seconds": 5,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Девушка смотрит на него и плачет",
+            "line": "Я знала что ты придеш"
+          }
+        ]
+      }
+    },
+    {
+      "id": "h12",
+      "batch": 1,
+      "language": "ru",
+      "prompt": "Мафиозный босс Рустам, 45 лет, шрам на щеке, чёрный костюм, сидит в ресторане у окна, за окном дождь. К нему подходит официант и ставит тарелку. Рустам поднимает крышку, а под ней — его собственное кольцо. Он медленно встаёт и смотрит на кухню. Все замолкают. Драма, дорогое кино, приглушённый свет.",
+      "ideal": {
+        "addedByStudio": [
+          1
+        ],
+        "shots": [
+          {
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "addedBy": "author",
+            "anchor": "подходит официант"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "поднимает крышку"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "медленно встаёт"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Все замолкают"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "studio",
+            "action": "Сидит в ресторане у окна, снаружи; за окном дождь",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Мафиозный босс Рустам сидит в ресторане у окна; к нему подходит официант и ставит тарелку",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Рустам поднимает крышку, а под ней — его собственное кольцо",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Рустам медленно встаёт и смотрит на кухню",
+            "line": null
+          },
+          {
+            "seconds": 2,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Все замолкают",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k01",
+      "batch": 2,
+      "language": "en",
+      "prompt": "A hyper-realistic cinematic crime drama. Late night in an abandoned factory, moonlight through broken windows. Detective Ray Cole, a 45-year-old man with a tired face, grey stubble and a long brown coat, crouches beside a chalk outline. His gloved hand picks up a broken watch. The second hand suddenly starts moving. He looks up in alarm. Volumetric light, dust particles, anamorphic lens, muted colors, HBO quality. 9:16. Negative prompt: cartoon, blurry face, extra limbs, logo.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "crouches beside"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "picks up a broken watch"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "starts moving"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "looks up in alarm"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Detective Ray Cole crouches beside a chalk outline",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "detail",
+            "addedBy": "author",
+            "action": "Detective’s gloved hand picks up a broken watch",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Detective looks up in alarm",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k02",
+      "batch": 2,
+      "language": "en",
+      "prompt": "Two sisters argue in a kitchen. The older one slams a plate on the table. The younger one starts to cry and runs out of the room.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "slams a plate"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "starts to cry"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 5,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "The younger one starts to cry and runs out of the room",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k03",
+      "batch": 2,
+      "language": "en",
+      "prompt": "Drone shot over a frozen lake at dawn, a lonely figure in a red coat stands in the center of the ice, mist, silence, epic, photorealistic",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "lonely figure"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 5,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "A lonely figure in a red coat stands in the center of the ice, silence",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k04",
+      "batch": 2,
+      "language": "en",
+      "prompt": "Inside a luxury penthouse above the city lights, Isabella, 29, long black hair, emerald dress, pours two glasses of wine. The elevator opens behind her. \"You're late,\" she says without turning. A man in a dark suit steps out holding a gun. She smiles and drinks from her glass.",
+      "ideal": {
+        "addedByStudio": [
+          1
+        ],
+        "shots": [
+          {
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "addedBy": "author",
+            "anchor": "pours two glasses"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "elevator opens"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "steps out holding"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "She smiles and drinks"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "studio",
+            "action": "The building, seen from outside",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Isabella pours two glasses of wine",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "The elevator opens behind her",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "",
+            "line": "You're late,"
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "A man in a dark suit steps out holding a gun",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Isabella smiles and drinks from her glass",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k05",
+      "batch": 2,
+      "language": "en",
+      "prompt": "Scene 1: a pilot walks across the runway toward an old plane. Scene 2: he climbs into the cockpit and puts on his helmet. Scene 3: the plane takes off into the storm.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "pilot walks across"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "climbs into the cockpit"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "takes off into"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "A pilot walks across the runway toward an old plane",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "He climbs into the cockpit and puts on his helmet",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "The plane takes off into the storm",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k06",
+      "batch": 2,
+      "language": "en",
+      "prompt": "old man sits alone on a park bench feeding birds a little dog comes and lies at his feet he smiles and gives him bread warm autumn light cinematic",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "feeding birds"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "he smiles and gives"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Old man sits alone on a park bench feeding birds a little; dog comes",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Man lies at his feet; he smiles",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "He gives him bread warm",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k07",
+      "batch": 2,
+      "language": "ru",
+      "prompt": "Реалистичный кинематографичный кадр. Ночь, пустая трасса, туман. Внутри старой машины за рулём сидит Данияр, 34 года, короткая стрижка, кожаная куртка. По радио звучит странный голос. Он выключает радио, но голос не исчезает. Он смотрит в зеркало заднего вида. На заднем сиденье сидит женщина в белом платье. Машина резко тормозит.",
+      "ideal": {
+        "addedByStudio": [
+          1
+        ],
+        "shots": [
+          {
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "addedBy": "author",
+            "anchor": "выключает радио"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "смотрит в зеркало"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "сидит женщина"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Машина резко тормозит"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "studio",
+            "action": "Машина медленно едет по улице, свет фонарей скользит по крыше; стёкла тёмные; туман",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Внутри старой машины за рулём сидит Данияр; по радио звучит странный голос",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Данияр выключает радио, но голос не исчезает, замерев",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Он смотрит в зеркало заднего вида, на заднем сиденье сидит женщина в белом платье",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Машина резко тормозит",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k08",
+      "batch": 2,
+      "language": "ru",
+      "prompt": "Девушка открывает подарок, внутри ключи от машины, она визжит от радости и обнимает мужа",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "открывает подарок"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "визжит от радости"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Девушка открывает подарок, внутри ключи от машины и она визжит от радости",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Девушка обнимает мужа",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k09",
+      "batch": 2,
+      "language": "ru",
+      "prompt": "Больничная палата, раннее утро. Медсестра раздвигает шторы. Пациент Олег, 52 года, бинт на голове, открывает глаза. Он видит у кровати дочь. — Кто вы? — спрашивает он. Дочь закрывает лицо руками.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "раздвигает шторы"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "открывает глаза"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Кто вы?"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "закрывает лицо руками"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Медсестра раздвигает шторы",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Пациент Олег открывает глаза",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Пациент видит у кровати дочь",
+            "line": "Кто вы?"
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Дочь закрывает лицо руками",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k10",
+      "batch": 2,
+      "language": "ru",
+      "prompt": "хочу видео как бизнесмен выходит из вертолёта на крыше небоскрёба ветер развевает пальто он снимает очки и смотрит на город сверху дорого богато",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "выходит из вертолёта"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "снимает очки"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Хочу видео как бизнесмен выходит из вертолёта на крыше небоскрёба",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Ветер развевает пальто",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Он снимает очки",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Он смотрит на город сверху дорого богато",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k11",
+      "batch": 2,
+      "language": "ru",
+      "prompt": "В подводной лодке мигает красная лампа. Капитан Громов, 48 лет, борода, чёрный свитер, смотрит на экран радара. Точка приближается. Матрос роняет кружку. Капитан поднимает руку: «Тишина!» Все замирают.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "смотрит на экран радара"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Точка приближается"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "роняет кружку"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Тишина"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Все замирают"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "В подводной лодке мигает красная лампа",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Капитан Громов смотрит на экран радара",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Точка приближается",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Матрос роняет кружку",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Капитан поднимает руку:.",
+            "line": "Тишина!"
+          },
+          {
+            "seconds": 2,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Все замирают",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "k12",
+      "batch": 2,
+      "language": "ru-latn",
+      "prompt": "Zima, derevnya, vecher. Babushka stavit na stol goryachii hleb. V dver stuchat. Ona otkryvaet dver i vidit soldata v snegu. Ona obnimaet ego i plachet.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "Babushka stavit"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "otkryvaet dver"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "obnimaet ego"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Бабушка ставит на стол горячии хлеб",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "В дверь стучат",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Она открывает дверь и видит солдата в снегу",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Она обнимает его и плачет",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m01",
+      "batch": 3,
+      "language": "en",
+      "prompt": "Cinematic romantic drama, golden hour, soft wind. On the balcony of an old Italian villa, Sofia, a 30-year-old woman with wavy brown hair and a red silk dress, reads a handwritten letter. Tears fill her eyes. She folds the letter, looks down at the courtyard and sees Marco waiting by the fountain. She drops the letter and runs inside. Ultra realistic, 85mm, shallow depth of field. Negative prompt: deformed hands, text, watermark.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "reads a handwritten letter"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Tears fill her eyes"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "sees Marco waiting"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "runs inside"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Sofia reads a handwritten letter",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "detail",
+            "addedBy": "author",
+            "action": "Sofia folds the letter and looks down at the courtyard",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Sofia sees Marco waiting by the fountain",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Sofia drops the letter and runs inside",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m02",
+      "batch": 3,
+      "language": "en",
+      "prompt": "Medium shot of a barista pouring milk into coffee, morning light through the window, steam, 4k, cozy atmosphere",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "pouring milk"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 5,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "A barista pouring milk into coffee, cozy atmosphere",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m03",
+      "batch": 3,
+      "language": "en",
+      "prompt": "Inside a moving subway car late at night. A tired nurse sleeps against the window. The lights go out for a second. When they come back, a pale man is sitting right in front of her. She opens her eyes and freezes. Dark, tense, handheld.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "sleeps against the window"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "lights go out"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "pale man is sitting"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "opens her eyes"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "A tired nurse sleeps against the window; when they come back, a pale man is sitting right in front of her",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "close",
+            "addedBy": "author",
+            "action": "She opens her eyes and freezes",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m04",
+      "batch": 3,
+      "language": "en",
+      "prompt": "A businessman gets out of a black Mercedes in front of a skyscraper in heavy rain. His assistant opens an umbrella. \"They are waiting for you,\" she whispers. He fixes his tie and walks to the entrance.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "gets out of a black"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "opens an umbrella"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "They are waiting"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "fixes his tie"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "A businessman gets out of a black dark premium car in front of a skyscraper in heavy rain",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "His assistant opens an umbrella",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "close",
+            "addedBy": "author",
+            "action": "",
+            "line": "They are waiting for you,"
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "He fixes his tie and walks to the entrance",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m05",
+      "batch": 3,
+      "language": "en",
+      "prompt": "a king sits on throne in dark hall messenger kneels gives him a scroll king reads it stands up and throws the crown on the floor epic fantasy torches",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "messenger kneels"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "king reads it"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "throws the crown"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "exact",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "A king sits on throne in hall messenger; kneels, gives him a scroll",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "King reads it",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "King stands up; throws the crown on the floor fantasy torches",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m06",
+      "batch": 3,
+      "language": "en",
+      "prompt": "The video starts with a close-up of a ringing old telephone. Then the camera pulls back and we see an empty hotel lobby covered in dust. Finally a woman in black walks up and answers the phone.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "ringing old telephone"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "empty hotel lobby"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "answers the phone"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "lost-or-merged",
+        "shots": [
+          {
+            "seconds": 5,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Finally a woman in black walks up and answers the phone",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m07",
+      "batch": 3,
+      "language": "ru",
+      "prompt": "Кинематографичная мелодрама, мягкий тёплый свет. Аэропорт, вечер. Камила, 27 лет, длинные русые волосы, белый свитер, стоит с чемоданом у выхода. Объявляют посадку. Она в последний раз оглядывается. В конце зала бежит Тимур, 30 лет, мокрые волосы, чёрная куртка. Он кричит: «Камила, подожди!» Она роняет чемодан и бежит к нему. Негативный промпт: мультик, искажённые лица, лишние люди.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "стоит с чемоданом"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "бежит Тимур"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Камила, подожди"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "роняет чемодан"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Камила стоит с чемоданом у выхода; объявляют посадку",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Камила в последний раз оглядывается",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "В конце зала бежит Тимур",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "",
+            "line": "Камила, подожди!"
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Камила роняет чемодан и бежит к нему",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m08",
+      "batch": 3,
+      "language": "ru",
+      "prompt": "Девушка в красном пальто стоит под дождём и улыбается, камера медленно приближается к её лицу, кинематографично",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "стоит под дождём"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Девушка в красном пальто стоит под дождём и улыбается",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Камера медленно приближается к её лицу",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m09",
+      "batch": 3,
+      "language": "ru",
+      "prompt": "В старом доме на краю деревни горит одно окно, метель. Внутри бабка Зейнеп, 75 лет, белый платок, раскладывает карты на столе. Свеча гаснет. В темноте кто-то садится напротив неё. Она зажигает спичку и видит саму себя.",
+      "ideal": {
+        "addedByStudio": [
+          1
+        ],
+        "shots": [
+          {
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "addedBy": "author",
+            "anchor": "раскладывает карты"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Свеча гаснет"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "садится напротив"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "зажигает спичку"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "studio",
+            "action": "Дом, снаружи; метель",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "В старом доме на краю деревни горит одно окно",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Внутри бабка Зейнеп раскладывает карты на столе",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "detail",
+            "addedBy": "author",
+            "action": "Свеча гаснет",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "В темноте кто-то садится напротив неё",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Она зажигает спичку и видит саму себя",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m10",
+      "batch": 3,
+      "language": "ru",
+      "prompt": "мужик едет на мотоцикле по пустыне солнце садится сзади появляется чёрный джип он газует джип догоняет он резко сворачивает и джип падает в овраг",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "едет на мотоцикле"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "появляется чёрный джип"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "он газует"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "резко сворачивает"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Мужик едет на мотоцикле по пустыне",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Солнце садится сзади, появляется чёрный джип",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Он газует джип",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Он догоняет",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Он резко сворачивает, джип падает в овраг",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m11",
+      "batch": 3,
+      "language": "ru",
+      "prompt": "Богатая свадьба в саду, всё в белых цветах. Официант несёт торт. Свекровь шепчет что-то на ухо жениху. Жених меняется в лице и отпускает руку невесты. Невеста снимает фату. Музыка останавливается.",
+      "ideal": {
+        "addedByStudio": [],
+        "shots": [
+          {
+            "addedBy": "author",
+            "anchor": "Официант несёт торт"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "шепчет что-то"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "меняется в лице"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "снимает фату"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 4,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Официант несёт торт",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Свекровь шепчет что-то на ухо жениху",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Жених меняется в лице и отпускает руку невесты",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Невеста снимает фату",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Музыка останавливается",
+            "line": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "m12",
+      "batch": 3,
+      "language": "ru-latn",
+      "prompt": "Krasivaya zhenshchina edet v limuzine noch'yu, za oknom ogni goroda. Ona dostaet iz sumki pistolet i kladet ego na sidenie. Voditel smotrit na nee v zerkalo. \"Vy uvereny?\" - sprashivaet on. Ona molcha kivaet.",
+      "ideal": {
+        "addedByStudio": [
+          1
+        ],
+        "shots": [
+          {
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "addedBy": "author",
+            "anchor": "dostaet iz sumki"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "Voditel smotrit"
+          },
+          {
+            "addedBy": "author",
+            "anchor": "molcha kivaet"
+          }
+        ]
+      },
+      "firstRun": {
+        "result": "extra-cuts",
+        "shots": [
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "studio",
+            "action": "Машина медленно едет по улице; стёкла тёмные",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Красивая женщина едет в лимузине ночью",
+            "line": null
+          },
+          {
+            "seconds": 4,
+            "size": "medium",
+            "addedBy": "author",
+            "action": "Она достает из сумки пистолет и кладет его на сидение",
+            "line": null
+          },
+          {
+            "seconds": 3,
+            "size": "wide",
+            "addedBy": "author",
+            "action": "Водител смотрит на нее в зеркало",
+            "line": "Вы уверены?"
+          },
+          {
+            "seconds": 3,
+            "size": "close",
+            "addedBy": "author",
+            "action": "Она молча кивает",
+            "line": null
+          }
+        ]
+      }
+    }
+  ]
+}

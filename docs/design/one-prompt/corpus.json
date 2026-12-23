@@ -1,0 +1,2604 @@
+{
+  "version": 1,
+  "made": "2026-12-24",
+  "about": "24 test prompts for the free division of one prompt into shots. The ideal was written by hand before the rules existed.",
+  "fields": {
+    "size": "wide | medium | close | detail (detail is stored as CLOSE_UP in the studio)",
+    "side": "where the camera stands: outside or inside the place",
+    "at": "id of the camera place in split.md, step 10",
+    "camera": "the English words the model gets",
+    "action": "in the language of the author: nothing is translated",
+    "join": "how this shot follows the one before: sound | movement | look; null for the first shot",
+    "addedBy": "author | studio",
+    "anchor": "words of the prompt that must land in this shot; null for a shot the studio added",
+    "moments": "shots that come from the author"
+  },
+  "tolerance": {
+    "seconds": 1
+  },
+  "prompts": [
+    {
+      "id": "p01",
+      "language": "en",
+      "about": "the founder’s own prompt",
+      "tags": [
+        "inside-car",
+        "outside-known",
+        "negative",
+        "style-list",
+        "camera-words",
+        "screen-text",
+        "brand",
+        "real-name"
+      ],
+      "prompt": "A photorealistic cinematic romantic thriller. Nighttime, heavy rain falling over a luxury European city. Inside a black luxury sedan, Alex Morgan, a handsome 27-year-old man with dark chestnut slightly messy hair, hazel-green eyes, sharp jawline and light stubble, wearing a tailored black suit and white shirt. Extreme close-up of his hand holding a modern smartphone. An anonymous message appears on the screen. Camera slowly pushes toward his eyes reflected in the glass. His expression changes from relaxed confidence to genuine shock. Realistic skin pores, natural facial microexpressions, cinematic lighting, shallow depth of field, 35mm film look, subtle handheld camera movement, premium Netflix drama aesthetic. Vertical 9:16. Negative prompt: cartoon, anime, CGI appearance, plastic skin, distorted hands, extra fingers, face morphing, changing hairstyle, inconsistent character, text artifacts, watermark.",
+      "ideal": {
+        "totalSeconds": 11,
+        "addedByStudio": [
+          1
+        ],
+        "shared": {
+          "style": "photorealistic cinematic romantic thriller, realistic skin pores, natural facial microexpressions, shallow depth of field, 35mm film look, subtle handheld camera movement, premium streaming drama look",
+          "place": "nighttime, heavy rain over a luxury European city; a black luxury sedan",
+          "light": "cinematic lighting: street lights through wet glass, the cold glow of the phone",
+          "people": [
+            {
+              "name": "Alex",
+              "look": "a handsome 27-year-old man with dark chestnut slightly messy hair, hazel-green eyes, sharp jawline and light stubble, wearing a tailored black suit and white shirt"
+            }
+          ],
+          "sound": "heavy rain through the whole clip, loud outside, muffled inside; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "car.outside",
+            "camera": "the camera is outside on the street, low above the wet asphalt, a few metres from the car",
+            "action": "The black sedan rolls slowly along the wet city street at night, street lights slide over its roof, its dark windows are covered with rain",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "heavy rain on the street and on the car roof, a low engine",
+            "join": null,
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "n": 2,
+            "seconds": 3,
+            "size": "detail",
+            "side": "inside",
+            "at": "car.front_passenger",
+            "camera": "the camera is inside the car, on the front passenger seat, turned back to Alex",
+            "action": "Alex holds a smartphone in his hand; the screen lights up with a new message, its glow falls on his fingers",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "the same rain, now muffled by the roof; one short vibration of the phone",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "An anonymous message appears"
+          },
+          {
+            "n": 3,
+            "seconds": 5,
+            "size": "close",
+            "side": "inside",
+            "at": "car.front_passenger",
+            "camera": "the camera is inside the car, on the front passenger seat, and slowly pushes in from his face to his eyes",
+            "action": "The light of the screen is reflected in his eyes; his relaxed confidence turns into genuine shock",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "muffled rain, his breath stops",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "His expression changes"
+          }
+        ],
+        "negative": {
+          "positive": [
+            "live-action footage of real people",
+            "natural skin with visible pores",
+            "natural hands",
+            "the same face and the same hairstyle in every shot"
+          ],
+          "short": [
+            "No on-screen text",
+            "no watermark"
+          ],
+          "dropped": []
+        },
+        "replaced": [
+          {
+            "from": "Netflix drama aesthetic",
+            "to": "premium streaming drama look",
+            "why": "brand"
+          },
+          {
+            "from": "Alex Morgan",
+            "to": "Alex",
+            "why": "real-name"
+          },
+          {
+            "from": "An anonymous message appears on the screen",
+            "to": "the screen lights up with a new message",
+            "why": "screen-text"
+          }
+        ],
+        "warnings": [
+          "real-name",
+          "brand",
+          "screen-text"
+        ]
+      },
+      "moments": 2
+    },
+    {
+      "id": "p02",
+      "language": "en",
+      "about": "one action",
+      "tags": [
+        "one-shot",
+        "style-list"
+      ],
+      "prompt": "A red fox trots across a snowy field at sunrise, soft golden light, breath visible in the cold air, cinematic, photorealistic, vertical 9:16, 4K.",
+      "ideal": {
+        "totalSeconds": 5,
+        "addedByStudio": [],
+        "shared": {
+          "style": "cinematic, photorealistic",
+          "place": "a snowy field at sunrise",
+          "light": "soft golden light",
+          "people": [],
+          "sound": "paws in snow, light wind; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 5,
+            "size": "wide",
+            "side": "outside",
+            "at": "open.wide",
+            "camera": "the camera is out in the field at the height of the fox, to its side",
+            "action": "A red fox trots across the snowy field, its breath is visible in the cold air",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "soft steps in the snow, light wind",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "fox trots"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 1
+    },
+    {
+      "id": "p03",
+      "language": "en",
+      "about": "one action inside, the street outside is mentioned: still one shot",
+      "tags": [
+        "one-shot",
+        "camera-words",
+        "outside-known"
+      ],
+      "prompt": "Slow motion macro shot of an old watchmaker's fingers placing a tiny gear into a pocket watch in his small shop on a snowy street. Warm desk lamp, dust in the light, shallow depth of field, 100mm lens. The camera slowly pushes in.",
+      "ideal": {
+        "totalSeconds": 5,
+        "addedByStudio": [],
+        "shared": {
+          "style": "slow motion, shallow depth of field, 100mm lens",
+          "place": "a small watchmaker’s shop on a snowy street",
+          "light": "warm desk lamp, dust in the light",
+          "people": [
+            {
+              "name": "the watchmaker",
+              "look": "an old man"
+            }
+          ],
+          "sound": "quiet ticking; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 5,
+            "size": "detail",
+            "side": "inside",
+            "at": "room.table",
+            "camera": "the camera is inside the shop, close above the table, and slowly pushes in",
+            "action": "The old watchmaker’s fingers place a tiny gear into a pocket watch",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "ticking, a small click of the gear",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "placing a tiny gear"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 1
+    },
+    {
+      "id": "p04",
+      "language": "en",
+      "about": "a talk of two people in a café, nothing known about the outside",
+      "tags": [
+        "dialogue",
+        "inside",
+        "outside-unknown"
+      ],
+      "prompt": "Romantic drama, soft evening light, a small empty cafe. Emma, 30, short blonde hair, beige coat, sits across from Daniel, 34, dark beard, grey sweater. She slowly takes off her ring and puts it on the table. \"I can't marry you,\" she says quietly. Daniel looks at the ring and does not move. \"Then why did you come?\" he asks. The silence between them is unbearable. Emma stands up and walks to the door.",
+      "ideal": {
+        "totalSeconds": 15,
+        "addedByStudio": [],
+        "shared": {
+          "style": "romantic drama, tense silence between them",
+          "place": "a small empty cafe",
+          "light": "soft evening light",
+          "people": [
+            {
+              "name": "Emma",
+              "look": "30, short blonde hair, beige coat"
+            },
+            {
+              "name": "Daniel",
+              "look": "34, dark beard, grey sweater"
+            }
+          ],
+          "sound": "quiet hum of an empty cafe; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.two",
+            "camera": "the camera is inside the cafe, at the side of the table, both of them in the frame",
+            "action": "Emma sits across from Daniel; she slowly takes off her ring and puts it on the table",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "the ring clicks on the wood",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "takes off her ring"
+          },
+          {
+            "n": 2,
+            "seconds": 3,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is over Daniel’s shoulder, at Emma’s eye level",
+            "action": "Emma speaks quietly, her eyes on him",
+            "line": "I can't marry you,",
+            "speaker": "Emma",
+            "manner": "quietly",
+            "sound": "only her voice",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "I can't marry you"
+          },
+          {
+            "n": 3,
+            "seconds": 4,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is over Emma’s shoulder, at Daniel’s eye level",
+            "action": "Daniel looks at the ring and stays still, then he speaks",
+            "line": "Then why did you come?",
+            "speaker": "Daniel",
+            "manner": null,
+            "sound": "his voice, the hum of the cafe",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "Daniel looks at the ring"
+          },
+          {
+            "n": 4,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.wide",
+            "camera": "the camera is inside the cafe, by the table, turned to the door",
+            "action": "Emma stands up and walks to the door",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "a chair, steps",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "stands up and walks"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 4
+    },
+    {
+      "id": "p05",
+      "language": "en",
+      "about": "inside a train, the mountains outside are named",
+      "tags": [
+        "inside-train",
+        "outside-known"
+      ],
+      "prompt": "Inside a night train crossing snowy mountains. A woman in a green velvet dress sits alone in the compartment. The door slides open and a man in a black hat steps in. He puts an old photograph on the table. She recognises herself in the photo and turns pale. Tension fills the air. 1930s mystery, film grain, warm lamp light.",
+      "ideal": {
+        "totalSeconds": 14,
+        "addedByStudio": [
+          1
+        ],
+        "shared": {
+          "style": "1930s mystery, film grain, tense",
+          "place": "a night train crossing snowy mountains, its compartment",
+          "light": "warm lamp light",
+          "people": [
+            {
+              "name": "the woman",
+              "look": "green velvet dress"
+            },
+            {
+              "name": "the man",
+              "look": "black hat"
+            }
+          ],
+          "sound": "the rhythm of the wheels; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "train.outside",
+            "camera": "the camera is outside, far beside the track, the whole train in the frame",
+            "action": "The night train crosses the snowy mountains, its windows glow warm",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "wheels on rails, wind",
+            "join": null,
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "n": 2,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "train.inside",
+            "camera": "the camera is inside the compartment, by the window, turned to the door",
+            "action": "The woman sits alone; the door slides open and the man in the black hat steps in",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "the same wheels, muffled; the door slides",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "slides open"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "detail",
+            "side": "inside",
+            "at": "train.table",
+            "camera": "the camera is inside the compartment, close above the small table",
+            "action": "He puts an old photograph on the table",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "paper on wood, muffled wheels",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "an old photograph"
+          },
+          {
+            "n": 4,
+            "seconds": 4,
+            "size": "close",
+            "side": "inside",
+            "at": "train.inside",
+            "camera": "the camera is inside the compartment, across the table, at her eye level",
+            "action": "She recognises herself in the photo and turns pale",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "her breath, muffled wheels",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "recognises herself"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 3
+    },
+    {
+      "id": "p06",
+      "language": "en",
+      "about": "the author has numbered the shots",
+      "tags": [
+        "explicit",
+        "negative",
+        "camera-words"
+      ],
+      "prompt": "Shot 1 (3s): wide shot, a lighthouse on a cliff in a storm, waves crash against the rocks.\nShot 2 (4s): medium shot, the keeper, a 60-year-old man in a yellow raincoat, climbs the spiral stairs with a lantern.\nShot 3 (3s): close-up, he looks through the glass and sees a small boat in the waves.\nShot 4 (5s): he pulls the lever and the light beam turns on.\nStyle: cinematic, moody, desaturated, 35mm. Negative prompt: cartoon, text, watermark, extra people.",
+      "ideal": {
+        "totalSeconds": 15,
+        "addedByStudio": [],
+        "shared": {
+          "style": "cinematic, moody, desaturated, 35mm",
+          "place": "a lighthouse on a cliff in a storm",
+          "light": "",
+          "people": [
+            {
+              "name": "the keeper",
+              "look": "a 60-year-old man in a yellow raincoat"
+            }
+          ],
+          "sound": "storm through the whole clip, muffled inside; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "open.wide",
+            "camera": "the camera is outside, on the next cliff, the whole lighthouse in the frame",
+            "action": "The lighthouse on the cliff in the storm, waves crash against the rocks",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "waves, wind",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "waves crash"
+          },
+          {
+            "n": 2,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "stairs",
+            "camera": "the camera is inside the lighthouse, on the stairs above him",
+            "action": "The keeper climbs the spiral stairs with a lantern",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "steps on metal, the storm muffled",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "climbs the spiral"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is inside, beside the window, at his eye level",
+            "action": "He looks through the glass and sees a small boat in the waves",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "rain on the glass",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "looks through the glass"
+          },
+          {
+            "n": 4,
+            "seconds": 5,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside the lamp room, two steps from him",
+            "action": "He pulls the lever and the light beam turns on",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "a heavy click, a rising hum",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "pulls the lever"
+          }
+        ],
+        "negative": {
+          "positive": [
+            "live-action footage of real people",
+            "only the people named here are in the frame"
+          ],
+          "short": [
+            "No on-screen text",
+            "no watermark"
+          ],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 4
+    },
+    {
+      "id": "p07",
+      "language": "en",
+      "about": "inside a house, the forest outside is named",
+      "tags": [
+        "inside-house",
+        "outside-known",
+        "camera-words"
+      ],
+      "prompt": "A horror scene in an old wooden house in the middle of a dark forest, heavy fog outside, midnight. Nora, a 29-year-old woman with long red hair and a grey wool sweater, wakes up in bed. She hears a slow knock downstairs. She takes a candle and walks down the creaking stairs. The front door is open and the wind moves the curtain. A shadow passes behind her. Realistic, dark, cold blue light, handheld camera.",
+      "ideal": {
+        "totalSeconds": 17,
+        "addedByStudio": [
+          1
+        ],
+        "shared": {
+          "style": "horror, realistic, dark, handheld camera",
+          "place": "an old wooden house in the middle of a dark forest, heavy fog outside, midnight",
+          "light": "cold blue light",
+          "people": [
+            {
+              "name": "Nora",
+              "look": "a 29-year-old woman with long red hair and a grey wool sweater"
+            }
+          ],
+          "sound": "wind, old wood; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "house.outside",
+            "camera": "the camera is outside, between the trees, the whole house in the frame",
+            "action": "The old wooden house stands in the dark forest, heavy fog moves around it",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "wind in the trees",
+            "join": null,
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "n": 2,
+            "seconds": 4,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is inside the bedroom, beside the bed, at the height of the pillow",
+            "action": "Nora wakes up in bed; a slow knock comes from downstairs and her eyes go to the door",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "the wind muffled, a slow knock downstairs",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "wakes up in bed"
+          },
+          {
+            "n": 3,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "stairs",
+            "camera": "the camera is inside, at the bottom of the stairs, looking up at her",
+            "action": "She takes a candle and walks down the creaking stairs",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "creaking steps",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "walks down the creaking"
+          },
+          {
+            "n": 4,
+            "seconds": 3,
+            "size": "wide",
+            "side": "inside",
+            "at": "room.wide",
+            "camera": "the camera is inside, behind Nora, turned to the front door",
+            "action": "The front door is open and the wind moves the curtain",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "wind, cloth",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "front door is open"
+          },
+          {
+            "n": 5,
+            "seconds": 3,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside, in front of Nora, the dark hall behind her",
+            "action": "A shadow passes behind her",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "the wind stops",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "shadow passes"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 4
+    },
+    {
+      "id": "p08",
+      "language": "en",
+      "about": "eight moments of a chase in the open",
+      "tags": [
+        "eight-moments",
+        "outside"
+      ],
+      "prompt": "Night chase in Tokyo, neon, rain, fast handheld camera. A courier in a red jacket runs out of a subway station. He jumps over a barrier. Two men in black suits follow him. He pushes through a crowd with umbrellas. He knocks over a fruit stand and oranges roll across the wet street. One of the men slips and falls. The courier turns into a narrow alley and hides behind a vending machine. He opens his hand and looks at a small silver key.",
+      "ideal": {
+        "totalSeconds": 23,
+        "addedByStudio": [],
+        "shared": {
+          "style": "fast handheld camera",
+          "place": "Tokyo at night, rain",
+          "light": "neon",
+          "people": [
+            {
+              "name": "the courier",
+              "look": "red jacket"
+            },
+            {
+              "name": "two men",
+              "look": "black suits"
+            }
+          ],
+          "sound": "rain, steps, city noise; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "open.wide",
+            "camera": "the camera is on the street in front of the station exit",
+            "action": "The courier runs out of the subway station",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "fast steps in the rain",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "runs out of a subway"
+          },
+          {
+            "n": 2,
+            "seconds": 2,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.low",
+            "camera": "the camera is low beside the barrier",
+            "action": "He jumps over the barrier",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "shoes hit metal",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "jumps over a barrier"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.front",
+            "camera": "the camera is on the street in front of the two men and moves back before them",
+            "action": "Two men in black suits follow him",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "heavier steps",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "Two men in black"
+          },
+          {
+            "n": 4,
+            "seconds": 3,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.follow",
+            "camera": "the camera follows right behind his shoulder",
+            "action": "He pushes through a crowd with umbrellas",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "voices, rain on umbrellas",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "pushes through a crowd"
+          },
+          {
+            "n": 5,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "open.low",
+            "camera": "the camera is low on the street, beside the stand",
+            "action": "He knocks over a fruit stand and oranges roll across the wet street",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "wood falls, oranges roll",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "fruit stand"
+          },
+          {
+            "n": 6,
+            "seconds": 2,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.low",
+            "camera": "the camera is low on the street in front of the men",
+            "action": "One of the men slips and falls",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "a body hits the wet ground",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "slips and falls"
+          },
+          {
+            "n": 7,
+            "seconds": 4,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.eye",
+            "camera": "the camera is inside the alley, turned to the street",
+            "action": "The courier turns into a narrow alley and hides behind a vending machine",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "the street gets quieter, his breath",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "hides behind a vending"
+          },
+          {
+            "n": 8,
+            "seconds": 3,
+            "size": "detail",
+            "side": "outside",
+            "at": "hand",
+            "camera": "the camera is over his shoulder, close to his hand",
+            "action": "He opens his hand and looks at a small silver key",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "his breath, rain far away",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "silver key"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 8
+    },
+    {
+      "id": "p09",
+      "language": "en",
+      "about": "messy, not one point or comma",
+      "tags": [
+        "messy",
+        "no-punctuation"
+      ],
+      "prompt": "girl runs through wet night market looks back sees man in grey coat following her she hides behind fish stall he walks past she breathes out cinematic neon lights 9:16 realistic",
+      "ideal": {
+        "totalSeconds": 16,
+        "addedByStudio": [],
+        "shared": {
+          "style": "cinematic, realistic",
+          "place": "a wet night market",
+          "light": "neon lights",
+          "people": [
+            {
+              "name": "the woman",
+              "look": "an adult woman"
+            },
+            {
+              "name": "the man",
+              "look": "grey coat"
+            }
+          ],
+          "sound": "market noise, wet steps; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 4,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.front",
+            "camera": "the camera is in the market in front of her and moves back before her",
+            "action": "The woman runs through the wet night market and looks back",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "wet steps, voices of the market",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "runs through wet"
+          },
+          {
+            "n": 2,
+            "seconds": 3,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.eye",
+            "camera": "the camera is where she stands, turned back to him",
+            "action": "A man in a grey coat follows her",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "the market gets quieter",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "man in grey coat"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.eye",
+            "camera": "the camera is behind the fish stall",
+            "action": "She hides behind the fish stall",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "ice and boxes",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "hides behind fish"
+          },
+          {
+            "n": 4,
+            "seconds": 3,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.eye",
+            "camera": "the camera is behind the stall, beside her, turned to the passage",
+            "action": "He walks past",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "slow steps pass by",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "he walks past"
+          },
+          {
+            "n": 5,
+            "seconds": 3,
+            "size": "close",
+            "side": "outside",
+            "at": "face",
+            "camera": "the camera is behind the stall, at her eye level",
+            "action": "She breathes out",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "one long breath",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "breathes out"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [
+          {
+            "from": "girl",
+            "to": "an adult woman",
+            "why": "age"
+          }
+        ],
+        "warnings": [
+          "age"
+        ]
+      },
+      "moments": 5
+    },
+    {
+      "id": "p10",
+      "language": "en",
+      "about": "a list of style words around one action",
+      "tags": [
+        "one-shot",
+        "style-list"
+      ],
+      "prompt": "cinematic, photorealistic, golden hour, 35mm film, soft bokeh, pastel colors, woman in a white linen dress walking barefoot along the shore, gentle waves, wind in her hair, slow motion, dreamy mood, high detail, 8k",
+      "ideal": {
+        "totalSeconds": 5,
+        "addedByStudio": [],
+        "shared": {
+          "style": "cinematic, photorealistic, 35mm film, soft bokeh, pastel colors, slow motion, dreamy mood",
+          "place": "the shore, gentle waves",
+          "light": "golden hour",
+          "people": [
+            {
+              "name": "the woman",
+              "look": "white linen dress"
+            }
+          ],
+          "sound": "waves, wind; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 5,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.follow",
+            "camera": "the camera is on the shore, in front of her, and moves back slowly at her pace",
+            "action": "The woman walks barefoot along the shore, wind in her hair",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "gentle waves, wind",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "walking barefoot"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": [
+            "8k",
+            "high detail"
+          ]
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 1
+    },
+    {
+      "id": "p11",
+      "language": "en",
+      "about": "a club; the author shows the street himself, so nothing is added",
+      "tags": [
+        "inside-club",
+        "outside-shown"
+      ],
+      "prompt": "Exterior, a neon street at 2 am, a long queue outside the club Aurora. Maya, 26, silver jacket, short black hair, walks past the queue and the bouncer lets her in. Inside, strobe lights and smoke, the crowd is dancing. She sees her ex on the stage behind the DJ desk. He stops the music. Everyone turns to look at her. Maya takes off her jacket and walks toward the stage.",
+      "ideal": {
+        "totalSeconds": 20,
+        "addedByStudio": [],
+        "shared": {
+          "style": "",
+          "place": "a neon street at 2 am outside the club Aurora; inside the club smoke and a crowd",
+          "light": "neon outside, strobe lights inside",
+          "people": [
+            {
+              "name": "Maya",
+              "look": "26, silver jacket, short black hair"
+            }
+          ],
+          "sound": "club music that stops when he stops it"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 4,
+            "size": "wide",
+            "side": "outside",
+            "at": "open.wide",
+            "camera": "the camera is on the street, across from the entrance",
+            "action": "A long queue outside the club; Maya walks past the queue and the bouncer lets her in",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "muffled bass, voices",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "walks past the queue"
+          },
+          {
+            "n": 2,
+            "seconds": 3,
+            "size": "wide",
+            "side": "inside",
+            "at": "room.wide",
+            "camera": "the camera is inside the club, at the entrance, above the crowd",
+            "action": "The crowd is dancing in strobe lights and smoke",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "the same bass, now loud",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "crowd is dancing"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is inside the club, in front of Maya, at her eye level",
+            "action": "She sees her ex on the stage behind the DJ desk",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "loud music",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "sees her ex"
+          },
+          {
+            "n": 4,
+            "seconds": 3,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is in front of the stage, turned to him",
+            "action": "He stops the music",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "the music stops at once",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "stops the music"
+          },
+          {
+            "n": 5,
+            "seconds": 3,
+            "size": "wide",
+            "side": "inside",
+            "at": "room.wide",
+            "camera": "the camera is on the stage, turned to the crowd",
+            "action": "Everyone turns to look at her",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "silence, clothes rustle",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "Everyone turns"
+          },
+          {
+            "n": 6,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is by the stage, turned to her",
+            "action": "Maya takes off her jacket and walks toward the stage",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "her steps in the silence",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "takes off her jacket"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 6
+    },
+    {
+      "id": "p12",
+      "language": "en",
+      "about": "brands, a real actor and words on a screen",
+      "tags": [
+        "brand",
+        "real-name",
+        "screen-text",
+        "outside-shown"
+      ],
+      "prompt": "A guy who looks like Ryan Gosling drives a red Ferrari through Dubai at night. His iPhone rings on the seat, the screen says \"I know what you did\". He hits the brakes. Netflix thriller look, 4k.",
+      "ideal": {
+        "totalSeconds": 10,
+        "addedByStudio": [],
+        "shared": {
+          "style": "thriller, premium streaming look",
+          "place": "Dubai at night; a red sports car",
+          "light": "city lights",
+          "people": [
+            {
+              "name": "the man",
+              "look": "an adult man"
+            }
+          ],
+          "sound": "a strong engine; no music"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 4,
+            "size": "wide",
+            "side": "outside",
+            "at": "car.outside",
+            "camera": "the camera is outside on the road, in front of the car",
+            "action": "A man drives a red sports car through Dubai at night",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "a strong engine",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "drives a red Ferrari"
+          },
+          {
+            "n": 2,
+            "seconds": 3,
+            "size": "detail",
+            "side": "inside",
+            "at": "car.seat",
+            "camera": "the camera is inside the car, above the passenger seat",
+            "action": "His smartphone rings on the seat, the screen lights up with a new message",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "the engine, now muffled; the phone vibrates",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "rings on the seat"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "medium",
+            "side": "inside",
+            "at": "car.driver",
+            "camera": "the camera is inside the car, on the front passenger seat, turned to the driver",
+            "action": "He hits the brakes",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "tyres scream",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "hits the brakes"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": [
+            "4k"
+          ]
+        },
+        "replaced": [
+          {
+            "from": "who looks like Ryan Gosling",
+            "to": "",
+            "why": "real-name"
+          },
+          {
+            "from": "Ferrari",
+            "to": "sports car",
+            "why": "brand"
+          },
+          {
+            "from": "iPhone",
+            "to": "smartphone",
+            "why": "brand"
+          },
+          {
+            "from": "Netflix thriller look",
+            "to": "premium streaming thriller look",
+            "why": "brand"
+          },
+          {
+            "from": "the screen says \"I know what you did\"",
+            "to": "the screen lights up with a new message",
+            "why": "screen-text"
+          }
+        ],
+        "warnings": [
+          "real-name",
+          "brand",
+          "screen-text"
+        ]
+      },
+      "moments": 3
+    },
+    {
+      "id": "p13",
+      "language": "ru",
+      "about": "одно действие",
+      "tags": [
+        "one-shot",
+        "style-list"
+      ],
+      "prompt": "Старик кормит голубей на пустой площади ранним утром. Лёгкий туман, мягкий свет, спокойное настроение, кино, реализм, вертикально 9:16.",
+      "ideal": {
+        "totalSeconds": 5,
+        "addedByStudio": [],
+        "shared": {
+          "style": "спокойное настроение, кино, реализм",
+          "place": "пустая площадь ранним утром, лёгкий туман",
+          "light": "мягкий свет",
+          "people": [
+            {
+              "name": "старик",
+              "look": ""
+            }
+          ],
+          "sound": "голуби, тихий город; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 5,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.eye",
+            "camera": "the camera is on the square, a few steps from him, at eye level",
+            "action": "Старик кормит голубей на пустой площади",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "крылья и воркование",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "кормит голубей"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 1
+    },
+    {
+      "id": "p14",
+      "language": "ru",
+      "about": "такси; автор сам начал с улицы, добавлять нечего",
+      "tags": [
+        "inside-car",
+        "outside-shown",
+        "dialogue"
+      ],
+      "prompt": "Ночь, ливень, мокрый город. По мосту едет жёлтое такси. Внутри, на заднем сиденье, Алина, 28 лет, тёмные волосы до плеч, бежевый плащ. Она читает сообщение в телефоне и резко поднимает глаза. «Остановите машину!» — говорит она водителю. Такси тормозит у самых перил.",
+      "ideal": {
+        "totalSeconds": 11,
+        "addedByStudio": [],
+        "shared": {
+          "style": "",
+          "place": "ночь, ливень, мокрый город; жёлтое такси, заднее сиденье",
+          "light": "",
+          "people": [
+            {
+              "name": "Алина",
+              "look": "28 лет, тёмные волосы до плеч, бежевый плащ"
+            }
+          ],
+          "sound": "ливень; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "car.outside",
+            "camera": "the camera is outside on the bridge, a few metres from the taxi",
+            "action": "По мосту едет жёлтое такси",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "ливень, шины по воде",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "едет жёлтое такси"
+          },
+          {
+            "n": 2,
+            "seconds": 5,
+            "size": "close",
+            "side": "inside",
+            "at": "car.front_passenger",
+            "camera": "the camera is inside the taxi, on the front passenger seat, turned back to Алина",
+            "action": "Алина читает сообщение в телефоне и резко поднимает глаза, потом говорит",
+            "line": "Остановите машину!",
+            "speaker": "Алина",
+            "manner": null,
+            "sound": "дождь глухо, её голос",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "читает сообщение"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "car.outside",
+            "camera": "the camera is outside, by the railing of the bridge",
+            "action": "Такси тормозит у самых перил",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "визг тормозов, ливень",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "тормозит у самых перил"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 3
+    },
+    {
+      "id": "p15",
+      "language": "ru",
+      "about": "кухня; что снаружи, не сказано, поэтому ничего не добавлено",
+      "tags": [
+        "inside",
+        "outside-unknown",
+        "camera-words"
+      ],
+      "prompt": "Тесная кухня в старой квартире, вечер, тёплый жёлтый свет. Крупно: на плите закипает чайник. Марина, 45 лет, усталое лицо, синий халат, стоит у окна и смотрит на телефон. Телефон звонит. Она не берёт трубку. Чайник свистит всё громче. Она выключает газ и садится на пол.",
+      "ideal": {
+        "totalSeconds": 14,
+        "addedByStudio": [],
+        "shared": {
+          "style": "",
+          "place": "тесная кухня в старой квартире, вечер",
+          "light": "тёплый жёлтый свет",
+          "people": [
+            {
+              "name": "Марина",
+              "look": "45 лет, усталое лицо, синий халат"
+            }
+          ],
+          "sound": "чайник; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "detail",
+            "side": "inside",
+            "at": "room.table",
+            "camera": "the camera is inside the kitchen, close to the stove",
+            "action": "На плите закипает чайник",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "вода закипает",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "закипает чайник"
+          },
+          {
+            "n": 2,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside the kitchen, two steps from her",
+            "action": "Марина стоит у окна и смотрит на телефон, телефон звонит",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "звонок телефона",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "смотрит на телефон"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is inside the kitchen, at her eye level",
+            "action": "Она не берёт трубку, смотрит и не двигается",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "звонок, чайник свистит всё громче",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "не берёт трубку"
+          },
+          {
+            "n": 4,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside the kitchen, low, by the stove",
+            "action": "Она выключает газ и садится на пол",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "щелчок, свист стихает",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "выключает газ"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 4
+    },
+    {
+      "id": "p16",
+      "language": "ru",
+      "about": "автор сам разделил: Сцена 1, 2, 3, 4",
+      "tags": [
+        "explicit",
+        "inside-bus",
+        "outside-shown"
+      ],
+      "prompt": "Сцена 1. Рассвет, горная дорога, по серпантину едет старый красный автобус. Сцена 2. В автобусе у окна сидит Тимур, 32 года, борода, джинсовая куртка, держит на коленях закрытую коробку. Сцена 3. Автобус резко останавливается, коробка падает и открывается. Сцена 4. Внутри коробки лежит пачка писем, перевязанная красной лентой. Стиль: реалистичное кино, тёплые цвета.",
+      "ideal": {
+        "totalSeconds": 13,
+        "addedByStudio": [],
+        "shared": {
+          "style": "реалистичное кино, тёплые цвета",
+          "place": "рассвет, горная дорога; старый красный автобус",
+          "light": "",
+          "people": [
+            {
+              "name": "Тимур",
+              "look": "32 года, борода, джинсовая куртка"
+            }
+          ],
+          "sound": "мотор автобуса; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "bus.outside",
+            "camera": "the camera is outside, above the road, the whole bus in the frame",
+            "action": "По серпантину едет старый красный автобус",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "мотор, ветер",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "едет старый красный"
+          },
+          {
+            "n": 2,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "bus.inside",
+            "camera": "the camera is inside the bus, in the aisle, turned to his seat",
+            "action": "У окна сидит Тимур, держит на коленях закрытую коробку",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "мотор глухо",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "сидит Тимур"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "medium",
+            "side": "inside",
+            "at": "bus.inside",
+            "camera": "the camera is inside the bus, low in the aisle",
+            "action": "Автобус резко останавливается, коробка падает и открывается",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "тормоза, удар коробки",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "коробка падает"
+          },
+          {
+            "n": 4,
+            "seconds": 3,
+            "size": "detail",
+            "side": "inside",
+            "at": "object",
+            "camera": "the camera is inside the bus, close above the box",
+            "action": "Внутри коробки лежит пачка писем, перевязанная красной лентой",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "тишина, капает остывающий мотор",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "пачка писем"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 4
+    },
+    {
+      "id": "p17",
+      "language": "ru",
+      "about": "без единого знака препинания",
+      "tags": [
+        "messy",
+        "no-punctuation"
+      ],
+      "prompt": "парень заходит в темный подъезд лампочка мигает он поднимается по лестнице слышит шаги сзади оборачивается никого нет только на ступеньке лежит его собственная фотография страшно реалистично 9 на 16",
+      "ideal": {
+        "totalSeconds": 15,
+        "addedByStudio": [],
+        "shared": {
+          "style": "страшно, реалистично",
+          "place": "темный подъезд",
+          "light": "мигающая лампочка",
+          "people": [
+            {
+              "name": "парень",
+              "look": "взрослый мужчина"
+            }
+          ],
+          "sound": "гулкие шаги; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside the entrance hall, turned to the door",
+            "action": "Парень заходит в темный подъезд, лампочка мигает",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "дверь, треск лампочки",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "заходит в темный"
+          },
+          {
+            "n": 2,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "stairs",
+            "camera": "the camera is inside, on the stairs above him",
+            "action": "Он поднимается по лестнице, слышит шаги сзади",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "его шаги и чужие шаги сзади",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "поднимается по лестнице"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is inside, in front of him, at his eye level",
+            "action": "Он оборачивается",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "шаги стихли",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "оборачивается"
+          },
+          {
+            "n": 4,
+            "seconds": 4,
+            "size": "detail",
+            "side": "inside",
+            "at": "object",
+            "camera": "the camera is on the stairs, close to the step",
+            "action": "Никого нет, только на ступеньке лежит его собственная фотография",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "треск лампочки",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "собственная фотография"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [
+          {
+            "from": "парень",
+            "to": "взрослый мужчина",
+            "why": "age"
+          }
+        ],
+        "warnings": [
+          "age"
+        ]
+      },
+      "moments": 4
+    },
+    {
+      "id": "p18",
+      "language": "ru-latn",
+      "about": "транслитом и без знаков",
+      "tags": [
+        "messy",
+        "no-punctuation",
+        "translit"
+      ],
+      "prompt": "noch dozhd devushka stoit na ostanovke k nei podezzhaet chernaya mashina okno opuskaetsya ona vidit svoego muzha i othodit nazad on vyhodit iz mashiny s buketom kino realistichno krasivyi svet",
+      "ideal": {
+        "totalSeconds": 14,
+        "addedByStudio": [],
+        "shared": {
+          "style": "кино, реалистично",
+          "place": "ночь, дождь, остановка",
+          "light": "красивый свет",
+          "people": [
+            {
+              "name": "девушка",
+              "look": "взрослая женщина"
+            },
+            {
+              "name": "муж",
+              "look": ""
+            }
+          ],
+          "sound": "дождь; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 4,
+            "size": "wide",
+            "side": "outside",
+            "at": "open.wide",
+            "camera": "the camera is across the road from the bus stop",
+            "action": "Девушка стоит на остановке, к ней подъезжает черная машина",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "дождь, мотор",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "podezzhaet chernaya"
+          },
+          {
+            "n": 2,
+            "seconds": 3,
+            "size": "close",
+            "side": "outside",
+            "at": "open.eye",
+            "camera": "the camera is beside her shoulder, turned to the window of the car",
+            "action": "Окно опускается, она видит своего мужа",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "стекло опускается",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "okno opuskaetsya"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.eye",
+            "camera": "the camera is by the car, turned to her",
+            "action": "Она отходит назад",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "шаг по воде",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "othodit nazad"
+          },
+          {
+            "n": 4,
+            "seconds": 4,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.eye",
+            "camera": "the camera is on the pavement, behind her shoulder",
+            "action": "Он выходит из машины с букетом",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "дверь машины, дождь по цветам",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "vyhodit iz mashiny"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [
+          {
+            "from": "девушка",
+            "to": "взрослая женщина",
+            "why": "age"
+          }
+        ],
+        "warnings": [
+          "age"
+        ]
+      },
+      "moments": 4
+    },
+    {
+      "id": "p19",
+      "language": "ru",
+      "about": "разговор через тире, кабинет ночью, за стеклом город",
+      "tags": [
+        "dialogue",
+        "dash-dialogue",
+        "inside",
+        "outside-known"
+      ],
+      "prompt": "Пустой офис ночью, за стеклом огни города. Вера, 35 лет, строгий чёрный костюм, собранные волосы, складывает вещи в коробку. В дверях стоит Игорь, 40 лет, седые виски, серый пиджак. — Ты обещал не приходить, — говорит Вера. Игорь молча кладёт на стол ключи. — Это от нашего дома, — отвечает он. Вера берёт ключи и бросает их в коробку.",
+      "ideal": {
+        "totalSeconds": 19,
+        "addedByStudio": [
+          1
+        ],
+        "shared": {
+          "style": "",
+          "place": "пустой офис ночью, за стеклом огни города",
+          "light": "огни города",
+          "people": [
+            {
+              "name": "Вера",
+              "look": "35 лет, строгий чёрный костюм, собранные волосы"
+            },
+            {
+              "name": "Игорь",
+              "look": "40 лет, седые виски, серый пиджак"
+            }
+          ],
+          "sound": "тихий гул офиса; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "building.outside",
+            "camera": "the camera is outside, across the street, the whole building in the frame",
+            "action": "Офисное здание ночью среди огней города, светится одно окно",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "ночной город",
+            "join": null,
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "n": 2,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.two",
+            "camera": "the camera is inside the office, both of them in the frame",
+            "action": "Вера складывает вещи в коробку, в дверях стоит Игорь",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "город глухо, шорох бумаги",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "складывает вещи"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is over Игорь’s shoulder, at Вера’s eye level",
+            "action": "Вера говорит, глядя на Игоря",
+            "line": "Ты обещал не приходить,",
+            "speaker": "Вера",
+            "manner": null,
+            "sound": "её голос",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "Ты обещал не приходить"
+          },
+          {
+            "n": 4,
+            "seconds": 3,
+            "size": "detail",
+            "side": "inside",
+            "at": "room.table",
+            "camera": "the camera is inside the office, close above the table",
+            "action": "Игорь молча кладёт на стол ключи",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "звон ключей",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "кладёт на стол ключи"
+          },
+          {
+            "n": 5,
+            "seconds": 3,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is over Вера’s shoulder, at Игорь’s eye level",
+            "action": "Игорь отвечает",
+            "line": "Это от нашего дома,",
+            "speaker": "Игорь",
+            "manner": null,
+            "sound": "его голос",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "Это от нашего дома"
+          },
+          {
+            "n": 6,
+            "seconds": 3,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside the office, beside the table",
+            "action": "Вера берёт ключи и бросает их в коробку",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "ключи падают на дно коробки",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "бросает их в коробку"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 5
+    },
+    {
+      "id": "p20",
+      "language": "ru",
+      "about": "клуб, а на улице снег",
+      "tags": [
+        "inside-club",
+        "outside-known"
+      ],
+      "prompt": "Ночной клуб в центре Бишкека, на улице идёт снег. Внутри красный свет и дым. Аида, 29 лет, длинные чёрные волосы, красное платье, танцует одна. К ней подходит мужчина в белой рубашке. Он протягивает ей бокал. Она смотрит на его руку и видит знакомое кольцо. Музыка обрывается. Она выливает бокал на пол и уходит.",
+      "ideal": {
+        "totalSeconds": 21,
+        "addedByStudio": [
+          1
+        ],
+        "shared": {
+          "style": "",
+          "place": "ночной клуб в центре Бишкека, на улице идёт снег, внутри дым",
+          "light": "красный свет",
+          "people": [
+            {
+              "name": "Аида",
+              "look": "29 лет, длинные чёрные волосы, красное платье"
+            },
+            {
+              "name": "мужчина",
+              "look": "белая рубашка"
+            }
+          ],
+          "sound": "клубная музыка, которая обрывается"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "building.outside",
+            "camera": "the camera is outside, across the street, the entrance of the club in the frame",
+            "action": "Вход в ночной клуб, идёт снег, из двери красный свет",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "глухой бас из-за двери",
+            "join": null,
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "n": 2,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside the club, a few steps from her",
+            "action": "Аида танцует одна",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "та же музыка, теперь громко",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "танцует одна"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside the club, behind her shoulder",
+            "action": "К ней подходит мужчина в белой рубашке",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "музыка",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "подходит мужчина"
+          },
+          {
+            "n": 4,
+            "seconds": 3,
+            "size": "detail",
+            "side": "inside",
+            "at": "hand",
+            "camera": "the camera is inside the club, close to his hand",
+            "action": "Он протягивает ей бокал",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "лёд в бокале",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "протягивает ей бокал"
+          },
+          {
+            "n": 5,
+            "seconds": 4,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is inside the club, at her eye level",
+            "action": "Она смотрит на его руку и видит знакомое кольцо",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "музыка обрывается",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "знакомое кольцо"
+          },
+          {
+            "n": 6,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.wide",
+            "camera": "the camera is inside the club, turned to the exit",
+            "action": "Она выливает бокал на пол и уходит",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "вода по полу, её шаги в тишине",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "выливает бокал"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 5
+    },
+    {
+      "id": "p21",
+      "language": "ru",
+      "about": "негативный промпт и список слов о стиле по-русски, башня в грозу",
+      "tags": [
+        "inside",
+        "outside-known",
+        "negative",
+        "style-list"
+      ],
+      "prompt": "Кинематографичный триллер, фотореализм, холодные синие тона, 35 мм, малая глубина резкости. Кабинет на сороковом этаже стеклянной башни, за окнами гроза. Виктор, 50 лет, седой, в дорогом сером костюме, наливает виски. Молния освещает комнату, и он видит в отражении чужой силуэт. Он медленно оборачивается. Стакан падает и разбивается. Негативный промпт: мультяшность, пластиковая кожа, лишние пальцы, текст, водяной знак, размытие.",
+      "ideal": {
+        "totalSeconds": 17,
+        "addedByStudio": [
+          1
+        ],
+        "shared": {
+          "style": "кинематографичный триллер, фотореализм, 35 мм, малая глубина резкости",
+          "place": "кабинет на сороковом этаже стеклянной башни, за окнами гроза",
+          "light": "холодные синие тона, молнии",
+          "people": [
+            {
+              "name": "Виктор",
+              "look": "50 лет, седой, в дорогом сером костюме"
+            }
+          ],
+          "sound": "гроза, внутри глухо; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "building.outside",
+            "camera": "the camera is outside, at the height of the upper floors, the whole tower in the frame",
+            "action": "Стеклянная башня в грозу, наверху светится одно окно",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "гром, ливень",
+            "join": null,
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "n": 2,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside the office, two steps from him, his back to the window",
+            "action": "Виктор наливает виски",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "гром глухо, виски льётся в стакан",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "наливает виски"
+          },
+          {
+            "n": 3,
+            "seconds": 4,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is inside the office, at his eye level, close to the glass of the window",
+            "action": "Молния освещает комнату, и он видит в отражении чужой силуэт",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "гром",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "Молния освещает"
+          },
+          {
+            "n": 4,
+            "seconds": 3,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is inside the office, where the stranger stands, at his eye level",
+            "action": "Он медленно оборачивается",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "тишина после грома",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "медленно оборачивается"
+          },
+          {
+            "n": 5,
+            "seconds": 3,
+            "size": "detail",
+            "side": "inside",
+            "at": "object",
+            "camera": "the camera is inside the office, at the height of the floor",
+            "action": "Стакан падает и разбивается",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "звон стекла",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "Стакан падает"
+          }
+        ],
+        "negative": {
+          "positive": [
+            "live-action footage of real people",
+            "natural skin with visible pores",
+            "natural hands"
+          ],
+          "short": [
+            "No on-screen text",
+            "no watermark"
+          ],
+          "dropped": [
+            "размытие"
+          ]
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 4
+    },
+    {
+      "id": "p22",
+      "language": "ru-latn",
+      "about": "транслит со знаками, два кадра",
+      "tags": [
+        "translit",
+        "camera-words",
+        "inside",
+        "outside-unknown"
+      ],
+      "prompt": "Krupnyi plan: ruki povara rezhut luk. On podnimaet glaza i ulybaetsya v kameru. Kuhnya restorana, teplyi svet, par.",
+      "ideal": {
+        "totalSeconds": 6,
+        "addedByStudio": [],
+        "shared": {
+          "style": "",
+          "place": "кухня ресторана, пар",
+          "light": "теплый свет",
+          "people": [
+            {
+              "name": "повар",
+              "look": ""
+            }
+          ],
+          "sound": "нож по доске, шум кухни; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "detail",
+            "side": "inside",
+            "at": "hand",
+            "camera": "the camera is inside the kitchen, close above the board",
+            "action": "Руки повара режут лук",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "нож по доске",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "ruki povara"
+          },
+          {
+            "n": 2,
+            "seconds": 3,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is inside the kitchen, at his eye level",
+            "action": "Он поднимает глаза и улыбается в камеру",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "шум кухни",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "podnimaet glaza"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 2
+    },
+    {
+      "id": "p23",
+      "language": "ru",
+      "about": "свадьба: семь событий внутри, церковь на холме снаружи",
+      "tags": [
+        "inside",
+        "outside-known",
+        "seven-moments"
+      ],
+      "prompt": "Летний день, старая церковь на холме. Невеста Соня, 27 лет, светлые волосы, кружевное платье, стоит у алтаря. Жених Марк, 31 год, тёмный костюм, надевает ей кольцо. Вдруг двери распахиваются, на пороге стоит женщина в чёрном. Гости оборачиваются. Женщина идёт по проходу и протягивает Марку конверт. Марк открывает конверт и бледнеет. Соня снимает кольцо. Она бросает букет и выбегает из церкви.",
+      "ideal": {
+        "totalSeconds": 27,
+        "addedByStudio": [
+          1
+        ],
+        "shared": {
+          "style": "",
+          "place": "летний день, старая церковь на холме",
+          "light": "",
+          "people": [
+            {
+              "name": "Соня",
+              "look": "невеста, 27 лет, светлые волосы, кружевное платье"
+            },
+            {
+              "name": "Марк",
+              "look": "жених, 31 год, тёмный костюм"
+            },
+            {
+              "name": "женщина",
+              "look": "в чёрном"
+            }
+          ],
+          "sound": "эхо церкви; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 3,
+            "size": "wide",
+            "side": "outside",
+            "at": "building.outside",
+            "camera": "the camera is outside, at the foot of the hill, the whole church in the frame",
+            "action": "Старая церковь на холме летним днём",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "ветер, птицы, далёкий колокол",
+            "join": null,
+            "addedBy": "studio",
+            "anchor": null
+          },
+          {
+            "n": 2,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.two",
+            "camera": "the camera is inside the church, by the altar, both of them in the frame",
+            "action": "Соня стоит у алтаря, Марк надевает ей кольцо",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "тихое эхо",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "надевает ей кольцо"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "wide",
+            "side": "inside",
+            "at": "room.wide",
+            "camera": "the camera is inside the church, at the altar, turned to the doors",
+            "action": "Двери распахиваются, на пороге стоит женщина в чёрном",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "удар дверей",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "двери распахиваются"
+          },
+          {
+            "n": 4,
+            "seconds": 2,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside the church, in the aisle, turned to the guests",
+            "action": "Гости оборачиваются",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "шёпот, шорох одежды",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "Гости оборачиваются"
+          },
+          {
+            "n": 5,
+            "seconds": 4,
+            "size": "medium",
+            "side": "inside",
+            "at": "room.eye",
+            "camera": "the camera is inside the church, in the aisle, and moves back before her",
+            "action": "Женщина идёт по проходу и протягивает Марку конверт",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "её шаги",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "идёт по проходу"
+          },
+          {
+            "n": 6,
+            "seconds": 4,
+            "size": "close",
+            "side": "inside",
+            "at": "room.face",
+            "camera": "the camera is inside the church, at Марк’s eye level",
+            "action": "Марк открывает конверт и бледнеет",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "бумага",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "открывает конверт"
+          },
+          {
+            "n": 7,
+            "seconds": 3,
+            "size": "detail",
+            "side": "inside",
+            "at": "hand",
+            "camera": "the camera is inside the church, close to her hand",
+            "action": "Соня снимает кольцо",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "её дыхание",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "снимает кольцо"
+          },
+          {
+            "n": 8,
+            "seconds": 4,
+            "size": "wide",
+            "side": "inside",
+            "at": "room.wide",
+            "camera": "the camera is inside the church, at the altar, turned to the open doors",
+            "action": "Она бросает букет и выбегает из церкви",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "быстрые шаги, эхо",
+            "join": "movement",
+            "addedBy": "author",
+            "anchor": "бросает букет"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [],
+        "warnings": []
+      },
+      "moments": 7
+    },
+    {
+      "id": "p24",
+      "language": "ru",
+      "about": "мысли, прошлое и отрицания: трудный для правил",
+      "tags": [
+        "flashback",
+        "hard"
+      ],
+      "prompt": "Мужчина сидит у моря и думает о том, как всё могло быть иначе. Десять лет назад он не сел в тот поезд, и она уехала одна. Теперь у него в руках её письмо, а волны смывают их имена на песке. Грустно, красиво, как в старом кино.",
+      "ideal": {
+        "totalSeconds": 16,
+        "addedByStudio": [],
+        "shared": {
+          "style": "грустно, красиво, как в старом кино",
+          "place": "берег моря; в прошлом перрон вокзала",
+          "light": "",
+          "people": [
+            {
+              "name": "мужчина",
+              "look": ""
+            },
+            {
+              "name": "она",
+              "look": ""
+            }
+          ],
+          "sound": "волны; без музыки"
+        },
+        "shots": [
+          {
+            "n": 1,
+            "seconds": 4,
+            "size": "medium",
+            "side": "outside",
+            "at": "open.eye",
+            "camera": "the camera is on the beach, at his side, the sea behind him",
+            "action": "Мужчина сидит у моря и смотрит на воду",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "волны",
+            "join": null,
+            "addedBy": "author",
+            "anchor": "сидит у моря"
+          },
+          {
+            "n": 2,
+            "seconds": 5,
+            "size": "wide",
+            "side": "outside",
+            "at": "train.platform",
+            "camera": "the camera is on the platform behind him, ten years ago",
+            "action": "Он стоит на перроне, поезд уходит, она смотрит из окна",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "шум волн становится шумом колёс",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "не сел в тот поезд"
+          },
+          {
+            "n": 3,
+            "seconds": 3,
+            "size": "detail",
+            "side": "outside",
+            "at": "hand",
+            "camera": "the camera is on the beach, close to his hands",
+            "action": "У него в руках её письмо",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "снова волны, бумага на ветру",
+            "join": "sound",
+            "addedBy": "author",
+            "anchor": "её письмо"
+          },
+          {
+            "n": 4,
+            "seconds": 4,
+            "size": "detail",
+            "side": "outside",
+            "at": "object",
+            "camera": "the camera is low above the wet sand",
+            "action": "Волна смывает следы букв на песке",
+            "line": null,
+            "speaker": null,
+            "manner": null,
+            "sound": "волна уходит с песка",
+            "join": "look",
+            "addedBy": "author",
+            "anchor": "волны смывают"
+          }
+        ],
+        "negative": {
+          "positive": [],
+          "short": [],
+          "dropped": []
+        },
+        "replaced": [
+          {
+            "from": "имена на песке",
+            "to": "следы букв на песке",
+            "why": "screen-text"
+          }
+        ],
+        "warnings": [
+          "screen-text",
+          "past"
+        ]
+      },
+      "moments": 4
+    }
+  ]
+}
