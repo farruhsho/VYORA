@@ -220,7 +220,7 @@
   "preview.loading": "Загружаем видео…",
   "preview.error": "Не удалось открыть видео",
   "actions.title": "Действия с дублем",
-  "actions.select": "★ Выбрать этот дубль",
+  "actions.select": "Выбрать этот дубль",
   "actions.selectConfirmTitle": "Выбрать этот дубль?",
   "actions.selectConfirmBody": "Он станет основным дублем шота. Одобрение G4 будет снято, монтаж шота отметится как устаревший.",
   "actions.selectConfirm": "Выбрать",

@@ -220,7 +220,7 @@
   "preview.loading": "Loading the video…",
   "preview.error": "The video could not be opened",
   "actions.title": "Take actions",
-  "actions.select": "★ Use this take",
+  "actions.select": "Use this take",
   "actions.selectConfirmTitle": "Use this take?",
   "actions.selectConfirmBody": "It becomes the shot's main take. The G4 approval is voided and the shot's cut is marked out of date.",
   "actions.selectConfirm": "Use this take",

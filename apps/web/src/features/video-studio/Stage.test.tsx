@@ -46,7 +46,7 @@ describe('Stage', () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '★ Выбрать этот дубль' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать этот дубль' }));
     const dialog = await screen.findByTestId('app-dialog-confirm');
     expect(dialog).toHaveTextContent('Одобрение G4 будет снято');
     expect(calls.some(({ route }) => route.endsWith('/select'))).toBe(false);
@@ -70,7 +70,7 @@ describe('Stage', () => {
     stub(current);
     const onReuse = vi.fn();
     renderStudio(<Stage context={{ kind: 'sandbox' }} take={current} onReuse={onReuse} />, { segment: 'ru' });
-    expect(screen.queryByRole('button', { name: '★ Выбрать этот дубль' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Выбрать этот дубль' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Брак…' }));
     const dialog = await screen.findByTestId('studio-reject-dialog');
     expect(dialog).toHaveTextContent('не сохраняется на сервере');
