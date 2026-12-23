@@ -1,0 +1,382 @@
+{
+ "about": "Third set, written on 2026-12-24 by the skeptic AFTER the rules were tuned on corpus.json and unseen.json. side = where the camera stands. ideal null = Division kind \"one\". unseenSides = the prompts of unseen.json that the rules divide in the right order but film from the wrong side or with a broken sentence.",
+ "prompts": [
+  {
+   "id": "n1",
+   "language": "en",
+   "prompt": "Luxury penthouse at night, city lights behind the windows. Elena, 28, long red hair, black silk dress, pours champagne. The elevator door opens and her husband walks in, soaking wet. She drops the glass. Close-up of his hand: he holds a wedding ring that is not his. Cinematic, 9:16, no music.",
+   "note": "\"Cinematic, 9:16, no music\" is not a person",
+   "ideal": {
+    "addedByStudio": [
+     1
+    ],
+    "shots": [
+     {
+      "addedBy": "studio",
+      "anchor": null,
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "pours champagne",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "elevator door opens",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "drops the glass",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "holds a wedding ring",
+      "side": "inside"
+     }
+    ]
+   }
+  },
+  {
+   "id": "n2",
+   "language": "en",
+   "prompt": "Cinematic vertical video. Early morning fog in a mountain village. A black helicopter lands on the field. Inside the helicopter, Adam Stone, a 35-year-old man in a grey suit, takes off his headphones. Handheld shot of his shoes stepping on wet grass. An old woman watches him from the porch and crosses herself. Negative prompt: blur, extra fingers, text.",
+   "note": "no event may end among the style words",
+   "ideal": {
+    "addedByStudio": [],
+    "shots": [
+     {
+      "addedBy": "author",
+      "anchor": "lands on the field",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "takes off his headphones",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "shoes stepping on wet grass",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "An old woman watches him",
+      "side": "outside"
+     }
+    ]
+   }
+  },
+  {
+   "id": "n3",
+   "language": "ru",
+   "prompt": "Ночь, гроза. К старому особняку подъезжает чёрный джип. Из машины выходит Марк, 32 года, чёрное пальто, мокрые волосы. Он поднимает голову: в окне второго этажа горит свет. Внутри дома Ева, 27 лет, в белом халате, прячет письмо под подушку. Марк стучит в дверь. — Открой, я всё знаю! — кричит он. Без музыки, реалистично, как в Netflix.",
+   "note": "begins outside, so the studio adds nothing",
+   "ideal": {
+    "addedByStudio": [],
+    "shots": [
+     {
+      "addedBy": "author",
+      "anchor": "подъезжает чёрный джип",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "Из машины выходит",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "поднимает голову",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "прячет письмо",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "стучит в дверь",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "Открой, я всё знаю",
+      "side": "outside"
+     }
+    ]
+   }
+  },
+  {
+   "id": "n4",
+   "language": "ru",
+   "prompt": "в роскошном ресторане сидит красивая девушка в красном платье ждет его он не приходит официант приносит конверт она открывает читает и плачет потом видит его за окном с другой вертикально 9 16 реалистично",
+   "note": "no commas; a dress does not wait",
+   "ideal": {
+    "addedByStudio": [],
+    "shots": [
+     {
+      "addedBy": "author",
+      "anchor": "сидит красивая девушка",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "официант приносит конверт",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "плачет",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "видит его за окном",
+      "side": "inside"
+     }
+    ]
+   }
+  },
+  {
+   "id": "n5",
+   "language": "en",
+   "prompt": "Scene: A rooftop bar in Dubai at sunset.\nCharacter: Mia, 26, long black hair, white dress.\nAction: Mia opens a golden envelope. She reads the letter and her smile disappears. A man in sunglasses watches her from the bar.\nCamera: slow push-in, 35mm lens.\nLighting: warm golden hour light.\nNegative: cartoon, watermark.",
+   "note": "the labels Scene, Character, Action, Camera, Lighting are not part of the story; the camera words stay",
+   "ideal": {
+    "addedByStudio": [],
+    "shots": [
+     {
+      "addedBy": "author",
+      "anchor": "opens a golden envelope",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "her smile disappears",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "watches her from the bar",
+      "side": "outside"
+     }
+    ]
+   }
+  },
+  {
+   "id": "n6",
+   "language": "en",
+   "prompt": "Inside a luxury yacht cabin at night, storm outside. Daniel, 30, wet white shirt, locks the door. Someone knocks. He takes a gun from the drawer. Single continuous shot, no cuts.",
+   "note": "one continuous shot was asked for",
+   "ideal": null
+  },
+  {
+   "id": "q1",
+   "language": "en",
+   "prompt": "A man in a black coat stands on a rooftop at night. He looks at the city. His phone rings. He answers. \"It is done,\" a voice says. He smiles and throws the phone away.",
+   "note": "the voice is on the phone, not the voice of the man",
+   "ideal": {
+    "addedByStudio": [],
+    "shots": [
+     {
+      "addedBy": "author",
+      "anchor": "stands on a rooftop",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "He answers",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "It is done",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "throws the phone away",
+      "side": "outside"
+     }
+    ]
+   }
+  },
+  {
+   "id": "q2",
+   "language": "ru",
+   "prompt": "Девушка с длинными светлыми волосами в вечернем платье выходит из дорогого ресторана. Идёт сильный дождь. К ней подъезжает чёрный лимузин. Водитель открывает дверь. Она садится в машину и видит на сиденье красную розу и записку. Она читает записку и улыбается.",
+   "note": "red belongs to the rose, not to the car; the rain does not walk",
+   "ideal": {
+    "addedByStudio": [],
+    "shots": [
+     {
+      "addedBy": "author",
+      "anchor": "выходит из дорогого ресторана",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "подъезжает чёрный лимузин",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "Водитель открывает дверь",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "садится в машину",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "читает записку",
+      "side": "inside"
+     }
+    ]
+   }
+  },
+  {
+   "id": "q3",
+   "language": "en",
+   "prompt": "Make a video: my wife cries in the car, rain, then I come and hug her",
+   "note": "two events; \"Make a video\" is not part of the story",
+   "ideal": {
+    "addedByStudio": [],
+    "shots": [
+     {
+      "addedBy": "author",
+      "anchor": "my wife cries in the car",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "hug her",
+      "side": "inside"
+     }
+    ]
+   }
+  },
+  {
+   "id": "q4",
+   "language": "en",
+   "prompt": "Alex sits in his car at night in the rain. He looks at his phone. A message appears.",
+   "note": "\"The his car\"",
+   "ideal": {
+    "addedByStudio": [
+     1
+    ],
+    "shots": [
+     {
+      "addedBy": "studio",
+      "anchor": null,
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "looks at his phone",
+      "side": "inside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "A message appears",
+      "side": "inside"
+     }
+    ]
+   }
+  },
+  {
+   "id": "s1",
+   "language": "en",
+   "prompt": "Ira (25) and Max (30) fight on a bridge. Max falls. Ira screams.",
+   "note": "ages in brackets; the fight is an event, not a place",
+   "ideal": {
+    "addedByStudio": [],
+    "shots": [
+     {
+      "addedBy": "author",
+      "anchor": "fight on a bridge",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "Max falls",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "Ira screams",
+      "side": "outside"
+     }
+    ]
+   }
+  },
+  {
+   "id": "s2",
+   "language": "ru",
+   "prompt": "Парень в чёрной куртке стоит под дождём возле подъезда. Из подъезда выходит его бывшая с новым мужчиной. Он сжимает кулаки и отворачивается.",
+   "note": "his ex coming out is an event of its own and needs a shot of its own",
+   "ideal": {
+    "addedByStudio": [],
+    "shots": [
+     {
+      "addedBy": "author",
+      "anchor": "стоит под дождём возле подъезда",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "выходит его бывшая",
+      "side": "outside"
+     },
+     {
+      "addedBy": "author",
+      "anchor": "отворачивается",
+      "side": "outside"
+     }
+    ]
+   }
+  }
+ ],
+ "unseenSides": {
+  "h02": [
+   "outside",
+   "inside",
+   "inside",
+   "inside"
+  ],
+  "k05": [
+   "outside",
+   "inside",
+   "outside"
+  ],
+  "m01": [
+   "outside",
+   "outside",
+   "outside",
+   "outside",
+   "outside"
+  ],
+  "m02": [
+   "inside"
+  ],
+  "m06": [
+   "inside",
+   "inside",
+   "inside"
+  ],
+  "m10": [
+   "outside",
+   "outside",
+   "outside",
+   "outside",
+   "outside"
+  ]
+ }
+}

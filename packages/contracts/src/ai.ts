@@ -52,6 +52,8 @@ import {
   SafetyStatusSchema,
 } from './generated/enums';
 import { MediaAssetSummarySchema } from './media';
+import { ONE_PROMPT } from './one-prompt-limits';
+import { ClipPlanSchema } from './one-prompt-schema';
 
 // ---- shared ------------------------------------------------------------------------------------
 
@@ -162,6 +164,15 @@ export const GenerationSettingsSchema = z
     // audio files
     sampleRateHz: z.int().min(8000).max(192_000),
     instrumental: z.boolean(),
+    /**
+     * One prompt that became several shots of one clip. `text` is what he wrote, `prompt` of the job is what is sent; `plan` is
+     * null when the text goes out undivided. Read a stored plan back with `checkPlan` of one-prompt.ts.
+     */
+    onePrompt: z.strictObject({
+      text: text(1, ONE_PROMPT.maxTextChars),
+      how: z.enum(['shots', 'story', 'single']),
+      plan: ClipPlanSchema.nullable(),
+    }),
   })
   .partial();
 export type GenerationSettings = z.infer<typeof GenerationSettingsSchema>;
