@@ -7,11 +7,16 @@ Python standard library only. Read-only: it never changes a file.
 Exit code 0 = no errors (warnings may remain), 1 = errors, 2 = the file could not be read.
 Errors break a rule of the founder or of the recipe. Warnings are soft rules: read them, then decide. Notes (--notes) are style hints.
 
+Two formats exist (shot-list.md, "Two formats of shots.json"). A shot with keyPrompt has the tool format of e01_v2:
+ids like a07 or a08b, the scene in the field "scene", the length in "frames". Every other shot has the story format.
+
 What it checks (codes in brackets; L-codes are the lint table of shot-list.md):
-- [F01] required fields of every shot are present
-- [F02] shot ids look like s01a, s01b, s02a ...
+- [F01] required fields of every shot are present (tool format: the fields that keys.py, clips.py, make_edl.py and
+  build_mix.py of e01_v2 read; a spoken line needs a voice file, a time and an English text)
+- [F02] shot ids look like s01a, s01b, s02a ... (tool format: a07, a08b)
 - [B01] every character in a shot whose block is in series.json has that block WORD FOR WORD in keyframePrompt
-- [S01] a scene (shots with the same sNN prefix) lasts 4.5-5.5 s (scenes are 5 seconds)
+  (story format only: the blocks of series.json describe the first cast, not cast_v2)
+- [S01] a scene (shots with the same sNN prefix) lasts 4.5-5.5 s (scenes are 5 seconds; story format only)
 - [S02] the episode lasts 45-65 s
 - [S03] a clip is not longer than a render gives (73 frames = 3.04 s at 24 fps), or 96 frames when it is slowed (4.0 s)
 - [D01] a spoken line has at most 9 words
@@ -33,7 +38,11 @@ from collections import OrderedDict
 
 REQUIRED = ["id", "seconds", "location", "characters", "framing", "action", "camera", "speaker", "lineRu",
             "delivery", "lipVisible", "keyframePrompt", "motionPrompt", "graphics", "sound"]
+TOOL_REQUIRED = ["id", "scene", "frames", "faceHeightPct", "characters", "refFiles", "framing", "keyPrompt", "keyFile",
+                 "keyVariants", "motionPrompt", "renderFrames", "takes", "lipVisible", "transition"]
+TOOL_LINE_REQUIRED = ["speaker", "lineEn", "voiceAt"]
 ID_RE = re.compile(r"^s(\d{2})([a-z])$")
+TOOL_ID_RE = re.compile(r"^[a-z]\d{2}[a-z]?$")
 NEG_RE = re.compile(r"\b(no|not|never|without|don't|doesn't|nobody|nothing)\b", re.I)
 FROZEN_RE = re.compile(r"\b(frozen|motionless|perfectly still|stands still|standing still|nothing moves)\b", re.I)
 GROTESQUE_RE = re.compile(r"\b(jaw drops|jaw dropping|eyes snap wide|mouth gapes|gaping mouth)\b", re.I)
@@ -74,28 +83,38 @@ def lint(doc, blocks, min_age=25):
             elif age < min_age:
                 W("A01", c.get("id", "?"), f"age {age}: this series asks {min_age}+ for every character")
 
-    scenes = OrderedDict()
+    scenes, tool_scenes = OrderedDict(), set()
     lines, lip_lines = 0, 0
     total = 0.0
     for s in shots:
         sid = s.get("id", "?")
-        missing = [k for k in REQUIRED if k not in s]
+        tool = "keyPrompt" in s
+        missing = [k for k in (TOOL_REQUIRED if tool else REQUIRED) if k not in s]
+        if tool and s.get("lineRu"):
+            missing += [k for k in TOOL_LINE_REQUIRED if s.get(k) is None]
+            if not (s.get("reuseVoice") or s.get("newVoiceFile")):
+                missing.append("newVoiceFile (or reuseVoice)")
         if missing:
             E("F01", sid, "missing fields: " + ", ".join(missing))
         m = ID_RE.match(sid)
-        if not m:
+        if tool and not TOOL_ID_RE.match(sid):
+            E("F02", sid, "id must look like a07 or a08b (clips.py cuts the take off at _t)")
+        elif not tool and not m:
             E("F02", sid, "id must look like s01a")
-        sec = float(s.get("seconds") or 0)
+        sec = float(s.get("frames") or 0) / 24 if tool else float(s.get("seconds") or 0)
         total += sec
-        scenes.setdefault(m.group(1) if m else sid, []).append(sec)
+        if tool:
+            tool_scenes.add(s.get("scene"))
+        else:
+            scenes.setdefault(m.group(1) if m else sid, []).append(sec)
         if sec > MAX_CLIP_SEC:
             E("S03", sid, f"{sec} s is longer than the longest clip made so far (73 frames slowed to 96 = {MAX_CLIP_SEC:.2f} s): split the shot")
         elif sec > WARN_CLIP_SEC:
             W("S03", sid, f"{sec} s is longer than one render (73 frames = {WARN_CLIP_SEC:.2f} s): split it, or slow a part without moving lips (retime.py)")
 
-        kp = s.get("keyframePrompt") or ""
+        kp = s.get("keyframePrompt") or s.get("keyPrompt") or ""
         for who in s.get("characters") or []:
-            if who in blocks and blocks[who] not in kp:
+            if not tool and who in blocks and blocks[who] not in kp:
                 E("B01", sid, f"keyframePrompt does not contain the series.json block of '{who}' word for word")
 
         line = s.get("lineRu") or ""
@@ -104,7 +123,7 @@ def lint(doc, blocks, min_age=25):
             lines += 1
             if s.get("lipVisible"):
                 lip_lines += 1
-                kp = (s.get("keyframePrompt") or "").lower()
+                kp = kp.lower()
                 if OPEN_LIPS_RE.search(kp):
                     W("L23", sid, "lip-sync shot: the keyframe asks for open or parting lips; LatentSync needs the "
                       "first frame with the lips closed (RECIPE.md section 5)")
@@ -137,7 +156,7 @@ def lint(doc, blocks, min_age=25):
     if not 8 <= lines <= 12:
         W("D03", "episode", f"{lines} spoken lines; 8-12")
 
-    return {"shots": len(shots), "scenes": len(scenes), "seconds": round(total, 2), "lines": lines,
+    return {"shots": len(shots), "scenes": len(scenes) + len(tool_scenes), "seconds": round(total, 2), "lines": lines,
             "lipVisibleLines": lip_lines, "errors": errors, "warnings": warnings, "notes": notes}
 
 

@@ -114,11 +114,16 @@ def validate_tasks_doc(doc: Any, registry: Registry | None = None, profiles: Pro
         if rec is None and kind in STEP_KINDS and not (isinstance(needs, dict) and needs.get("task") in TASKS):
             warnings.append(f"{w}: no command, labScript or adapter: a manual step (outputs are made by hand, "
                             "then the checks run)")
-        if not t.get("gpu"):
-            from .adapters.lab_scripts import GPU_SCRIPTS
-            words = [str(x) for x in (params.get("command") or [])] + [str(params.get("script") or "")] + \
-                [str((ls or {}).get("script") or "") if isinstance(ls, dict) else ""]
-            hits = sorted({Path(x).name for x in words if Path(x).name in GPU_SCRIPTS})
+        from .adapters.lab_scripts import GPU_SCRIPTS, SELF_LOCKING_SCRIPTS
+        cmd = params.get("command")
+        words = {Path(str(x)).name for x in [*(cmd if isinstance(cmd, list) else []), params.get("script") or "",
+                                             (ls.get("script") or "") if isinstance(ls, dict) else ""]}
+        own_lock = sorted(words & SELF_LOCKING_SCRIPTS)
+        if t.get("gpu") and own_lock:
+            errors.append(f"{w}: runs {', '.join(own_lock)}, which takes the GPU lock itself, with \"gpu\": true: it "
+                          "would wait for its own runner; set \"gpu\": false")
+        if not t.get("gpu") and not own_lock:
+            hits = sorted(words & GPU_SCRIPTS)
             if hits:
                 errors.append(f"{w}: runs {', '.join(hits)} (GPU) with \"gpu\": false; set \"gpu\": true so the "
                               "runner takes the GPU lock")
