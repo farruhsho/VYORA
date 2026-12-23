@@ -109,6 +109,20 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - Stand: the switch was turned on through SettingsService (audited, reason TEST). Production keeps it off until the founder decides (D-035).
 - Tests: backend `guest-rewarded-unlocks.spec.ts` 6/6, related ads/access specs 50/50, rewarded-unlocks spec green; web `media.test.tsx` and `features/access` 45/45. `users.spec.ts` data export (zip parsing) fails independently of this change.
 
+## 2026-12-20: local test stand, QA pass and the Video Studio MVP (branch feature/video-studio)
+
+- **Local stand** on the founder's PC from main + PR #2 (worktree `C:/project/dastovia-local`, outside the repo): embedded Postgres 17 in UTF-8 (ru-RU), API on 4000, web on 3000 (dev mode because of K-031). 11 published titles (7 series, 4 films) imported through the real upload path. QA pass by 12 agents with a second verifying run: 19 bugs, recorded as K-030 to K-039. ADMIN-1 (studio projects 404) is fixed by this branch.
+- **Tears reshoot of РАНГ: ПЕПЕЛ e01** with free local models (FLUX.2 klein keys, Wan 2.2 5B, LatentSync): shots s11a, s10a, s03b; cut 3 in the lab.
+- **Video Studio design** (workflow `wf_2496223a-cb3`): scouts, 3 designs, judge, spec and 6 work packages: `docs/design/VIDEO_STUDIO_SPEC.md`, `docs/design/VIDEO_STUDIO_PACKAGES.json`. Decisions D-041 to D-044.
+- **Video Studio build** (workflow `wf_929c9ebc-dee`, 18 agents, each package implemented, reviewed adversarially and fixed):
+  - WP-1 `apps/backend/src/modules/ai`: registry, gateway (estimate token, one job per take, budget reservation, quota, kill switch), prompt safety (real-person list, minors in en and ru), dispatch/poll/import/reconcile/sweep handlers, dev-mock adapter, routes, `prisma/seed/ai-registry.ts`.
+  - WP-2 `ai/adapters/comfyui`: local ComfyUI adapter (FLUX.2 klein and Wan 2.2 5B graphs, GPU lock, error mapping) and `packages/contracts/src/video-studio.ts` (recipe, presets incl. safe tears, prompt lint).
+  - WP-3 `modules/studio/story`: projects, episodes, script versions, scenes, G1/G4 decisions, pipeline counts.
+  - WP-4 `modules/studio/shots`: shots, prompt, generateShot/generateScene with G1/G2 checks, takes, selectTake.
+  - WP-5 `apps/web/src/features/video-studio`: Composer, ModelPicker/ModelCatalog, Stage, TakesGrid, QueueDrawer, GpuChip, Dropzone, i18n `studio`.
+  - WP-6 screens: episode board, project page, `/studio/generate`, `/studio/queue`, `/studio/models`, `/admin/ai/models`, i18n `studioScreens`.
+- **Wiring (orchestrator):** AppModule imports AiModule, StudioStoryModule and StudioShotsModule; seed calls seedAiRegistry; env `COMFYUI_GPU_LOCK_PATH`; contracts `AiEstimate.etaSec` and `StudioPipeline.counts` (optional); nav (Генератор, Очередь GPU, Модели, admin AI models ready); namespaces studio and studioScreens; dev kit section.
+
 ## 2026-12-21: store listing pack (track LISTING, D-037)
 
 - `docs/store/`: README.md (every field and file, ru then en), GOOGLE_PLAY.md, APP_STORE.md, STORE_RELEASE_CHECKLIST.md (owner steps: accounts, D-U-N-S, agreements, where each key goes). Graphics in `docs/store/assets/` made by `docs/store/tools/*.mjs` from the stand as a guest on phone viewports: Play icon 512, feature graphic 1024x500 ru/en from real frames of «РАНГ: ПЕПЕЛ», 7 phone shots 1080x1920 per language, Apple icon 1024 without alpha, 7 shots per language at 1206x2622, 1320x2868 and 1284x2778, captions in Playfair Display and Inter.
@@ -166,3 +180,41 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **Account optional:** `LockedEpisodeSheet`, guest card of `Profile` (D-040).
 - **Casting v2** in the lab, `episodes/rang-pepel/cast_v2` (D-039): 22 portraits, two looks per hero, FLUX.2 klein. `gpu.py` holds the lock and guards memory and disk. With `--fast-disk --reserve-vram 6 --disable-all-custom-nodes` ComfyUI needs about 5.5 GB of commit instead of 13, but the disk dips by about 8 GB while it runs.
 - Tests: backend 97 suites, 1095 tests; web 80 files, 691 tests; tsc and eslint clean.
+
+## 2026-12-23: the Video Studio joins the site branch (branch `feature/studio-happywan`)
+
+- **Why:** the founder asked for HappyWan (Alibaba Cloud Model Studio, paid) in the Video Studio of the admin. The studio lived on `feature/video-studio`, without the site work of 20 to 22 December. The new branch is `feature/player-reels-ads` with `feature/video-studio` merged into it. This step holds no HappyWan code yet.
+- **Numbers:** both branches had used the same ones. The site keeps D-035 to D-040 and K-027 to K-029. The studio's D-035 to D-038 are now D-041 to D-044, its K-027 to K-039 are K-030 to K-042.
+- **Wan 2.2 TI2V-5B is gone from the laptop (D-038):** `installed: false` in `production/models/registry.json`. The seed switches such a model off also in a database that was seeded earlier, and takes it out of the default routing (`prisma/seed/ai-registry.ts`). There is no default video model now.
+- **Found by reading, not by git:** the ComfyUI adapter was ready only with the files of both local models, so without the 5B weights the stills of FLUX.2 klein would have stopped too. Readiness is now asked per model (`adapter.types.ts`, `ai-adapter.registry.ts`, `ai-registry.service.ts`, `comfyui.adapter.ts`, `graphs.ts`).
+- **QA issues of the studio branch** checked against the merged code: K-032 is fixed by the site branch, the sign-in buttons of K-035 exist; K-031, K-033 and K-037 are still open by reading.
+
+### HappyWan at two sellers, server part (D-045)
+
+- **Built:** adapters for fal.ai and Alibaba Model Studio (`modules/ai/adapters/happywan/`), the integrations `fal-ai` and `alibaba-model-studio` with a connection test that costs nothing, prices with a start and an end per region and resolution (`ai-prices.ts`, `studio` blocks in `production/models/registry.json`, the seed), the owner's limits per day and month (`ai-spend-limits.service.ts`, `ai.setBudget`), and the way of a paid take through estimate, reservation, dispatch, poll, import and settlement. Rules: `docs/design/VIDEO_STUDIO_SPEC.md` 9.10. No migration was needed.
+- **Contracts:** `pricing` on the estimate items and on the model options, `HAPPYWAN` limits and `happyWanProblems()` (2 to 45 whole seconds, sound). The local models keep their rules.
+- **Nothing was sent to a seller and nothing was paid.** The tests use a server on the same machine. Open points that only a real take can answer: K-043.
+- **Tests** (first run of the merged branch as well, on a PostgreSQL of their own, port 54359): typecheck of backend and web, eslint, route check, contracts tests: clean. Backend, 29 suites of the AI gateway, the studio, the admin, the configuration and the money guards: 374 of 375 tests passed. The one failure was a wrong field name in a new test; it was fixed and passed in the next run. Last run of `test/ai` and `test/studio-shots`: 58 of 58. Web, 19 files: 255 of 255. Python runner: 91 of 91. Not run: the rest of the backend and web suites, the production builds, the browser tests, and the seed on a database with data of the founder.
+- **Broken by the merge, fixed in 304e166:** the gateway tests relied on the 5B model as the default for video; they now bring their own.
+
+### HappyWan at two sellers, screens (D-045)
+
+- **Built** (`apps/web`): the keys of fal.ai and Alibaba in «Настройки платформы» → «Интеграции» (`features/integrations/VideoSellers.tsx`, `SellerParts.tsx`), the owner's limits per day and month at `/admin/ai/settings` (`features/spend-limits/`), HappyWan and HappyWan Prime in the generator and the shot composer (`features/video-studio/cloud.ts`, `CloudSections.tsx`, `CostDialog.tsx`, `FixLink.tsx`), honest states of paid takes in the cards and the queue, and «Видеостудия» in the menu of the admin. The generator now works on a phone. Rules: `docs/design/VIDEO_STUDIO_SPEC.md` 9.10, "Screens".
+- **Found by the typecheck, not by a test:** the form of the limits sent no idempotency key, which the route requires. Fixed, and a test asks for the key now.
+- **Found in the browser:** the registry keys already end with the version, so the list of models showed it twice; the same version tells HappyWan Prime apart in the take cards. Fixed; the test fixtures use the real keys now.
+- **Walked** in Chrome on a stand of its own (the API and web server of this branch on ports 4110 and 3410, a fresh PostgreSQL on 54359, an owner made for the walk): menu, both keys forms (not filled in), limits set for real to 5 and 30 dollars, models, composer without a key and with a price, the question about the price, takes, queue; at 1366, 900 and 390 px. The last run found no error in the console, no refused request and no page wider than the screen. Two layout faults were found and fixed on the way: the takes were wider than a phone, and on a tablet they stood below the whole form.
+- **Nothing was sent to a seller and nothing was paid.** No key was entered. The states "a key is there" and the takes were changed in the browser only.
+- **Tests:** typecheck and eslint of the touched folders clean. Vitest: 29 files, 330 of 330 (studio, board, integrations, limits, settings, shell, navigation, i18n, economy); after the last layout fixes the studio, the board and i18n again, 16 files, 171 of 171. Not run: the other web suites, `next build`, the backend suites (no backend file changed), the page over plain http in a browser (unit test only).
+
+### HappyWan at two sellers, fixes after the review (D-045)
+
+Reviewers read the merged branch and named 12 faults. All 12 were real and are fixed.
+
+- **No second payment from one click:** a manual retry stores its idempotency key with the retry (`staff_operations`), so a repeat gets the job as it is, also when the retried take has failed again. A paid confirmation works once: its hash is stored with the jobs, and another key with the same confirmation gets GONE. The browser repeats a paid start with the same key after 500, 502, 503, 504 and a cut answer too, not only after no connection: our web server says 503 when the API breaks off.
+- **Limits:** one more second than the price is held for every take, because the seller bills the seconds of the finished file (5.04 for 5); the rest comes back. `costCapMicrosUsd` of a request now really blocks. A take that waits is not sent when the owner has lowered a limit below what is spent and reserved (`LIMIT_LOWERED`).
+- **Last look:** the server looks at a cancellation, the switch, the price and the limits again after the pictures are prepared and directly before the request.
+- **A paid video on an unknown host** is no longer given up at the first try: it is asked for every 5 minutes for 23 hours, and the card names the host. The check of the host stays as strict as it was (K-043).
+- **Pictures:** a ratio above 8:1 is refused for free: before the price when the size is known, else before anything is sent. A side above 8000 pixels is made smaller instead of refused, and no step goes below 240 pixels on the short side.
+- **Screens:** without a free video model the generator opens on no model and leads to HappyWan, instead of opening on a paid stranger or the test card and asking for ComfyUI. Failures are told by their code in the cards and in the queue. The question before a cancel says what the server does: a video that is already being made arrives and is paid.
+- **Tests:** contracts 66 of 66 and the route check; backend 26 suites, 354 of 354 (AI, admin with the integrations, studio, kernel; on a PostgreSQL of their own on port 54359); web first run 294 of 296: one old test still expected a model without files as the default, and one new test showed that a hosted model without a known price could become the default. The composer now starts only with a model on our own machine; second run 25 files, 301 of 301. Typecheck of backend and web, eslint of the touched folders, `nest build` and `next build`: clean. `next build` ran for the first time on this branch. Not run: the other backend and web suites, the browser tests, a new walk in the browser. The four edited documents do not pass `prettier --check`; they did not before either.
+- **Nothing was sent to a seller and nothing was paid.** The sellers in the tests are a server on the same machine.

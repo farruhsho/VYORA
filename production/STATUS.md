@@ -19,7 +19,7 @@ Each item has one of these states:
 | Command (from the repo root) | Result |
 |---|---|
 | `python -m unittest discover -s production/tests -t production` | 91 tests, OK (about 43 s) |
-| `python production/dp.py validate` | exit 0. Registry OK (58 models), profiles OK, authorizations OK, and the 7 tasks files OK (6 benchmark contracts and `jobs/rang-pepel/character-refs.json`). It also prints 3 warnings that list the non-pinned keys of each profile. |
+| `python production/dp.py validate` | exit 0. Registry OK (59 models), profiles OK, authorizations OK, and the 7 tasks files OK (6 benchmark contracts and `jobs/rang-pepel/character-refs.json`). It also prints 3 warnings that list the non-pinned keys of each profile. |
 | `python production/dp.py hardware` | RTX 4070 Laptop 8.0 GB VRAM (4.07 GB free), RAM 15.63 GB (2.89 GB available), C: 9.84 GB free, D: 2.12 GB free; ffmpeg and claude are present, Ollama and llama-server are not |
 | `python production/dp.py models --task video.i2v` | 17 models. Only `local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step` is pinned. |
 | `python production/dp.py route-test --dry-run --profile local-free --task text.reasoning` | A chain of 2 local Qwen3.5 GGUF candidates. Both report "awaiting configuration: LOCAL_LLM_BASE_URL is not set" and "skipped by the router: ... not pinned". Nothing was sent. |

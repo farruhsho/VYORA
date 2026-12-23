@@ -11,6 +11,8 @@ import type { EconomyKey, EconomyText } from '@/features/economy/text';
 import { Section } from '@/features/economy/parts';
 import { useEconomyText } from '@/features/economy/useEconomyText';
 import { Integrations } from '@/features/integrations/Integrations';
+import { isVideoSeller } from '@/features/integrations/sellers';
+import { VideoSellers } from '@/features/integrations/VideoSellers';
 import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
@@ -23,6 +25,9 @@ const ELSEWHERE = ['access.', 'economy.', 'rewards.', 'referral.', 'ads.', 'paym
 // The guest ad switch is on the ads page, where the owner looks for it.
 const MOVED = new Set<string>(['guest.rewarded_unlocks_enabled']);
 const isGeneral = (key: SettingKey) => !MOVED.has(key) && !ELSEWHERE.some((prefix) => key.startsWith(prefix));
+
+/** The sellers of HappyWan have a section of their own, for the owner only. */
+const OTHER_INTEGRATIONS = ADMIN_INTEGRATION_PERMISSIONS.filter((name) => name !== 'ai.credential.manage');
 
 interface Tab {
   id: string;
@@ -124,9 +129,14 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
               </Section>
             )}
             {current.id === 'integrations' && (
-              <Section id="integrations" title={e('tabIntegrations')} body={e('integrationsBody')}>
-                <Integrations />
-              </Section>
+              <>
+                {can('ai.credential.manage') && <VideoSellers />}
+                {can(OTHER_INTEGRATIONS) && (
+                  <Section id="integrations" title={e('tabIntegrations')} body={e('integrationsBody')}>
+                    <Integrations only={(key) => !isVideoSeller(key)} />
+                  </Section>
+                )}
+              </>
             )}
             {current.id === 'testers' && (
               <Section id="testers" title={t('legalAdmin.testersTitle')} body={t('legalAdmin.testersBody')}>

@@ -12,6 +12,8 @@ import people from './people.json';
 import player from './player.json';
 import staff from './staff.json';
 import staffRoles from './staffRoles.json';
+import studio from './studio.json';
+import studioScreens from './studioScreens.json';
 import trust from './trust.json';
 import viewer from './viewer.json';
 
@@ -30,6 +32,8 @@ const messages = {
   player,
   staff,
   staffRoles,
+  studio,
+  studioScreens,
   trust,
   viewer,
 };

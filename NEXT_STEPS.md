@@ -1,6 +1,8 @@
 # DASTOVIA — Next steps (exact, in order)
 
-_Last updated: 2026-12-22._
+_Last updated: 2026-12-23 (branch `feature/studio-happywan`: the Video Studio joined the site branch)._
+
+**Video Studio (branch `feature/studio-happywan` = `feature/player-reels-ads` + `feature/video-studio`, local, not pushed):** no local video model is ready: the weights of Wan 2.2 5B are deleted (D-038), and the ComfyUI adapter has no graph for 14B. Stills of FLUX.2 klein work. 0) HappyWan (paid, D-045): server part, screens and the fixes after the review are done. Next: bring the branch to the stand (build, no new migration), run `npm run db:seed` on the database of the stand (prices and the rows of the sellers); the screens were walked on a stand of their own, not there; then the founder opens an account at fal.ai, enters the key at `http://localhost:3000/admin` («Настройки платформы» → «Интеграции»), sets the limits per day and month («Лимиты расходов на ИИ»), and makes one short 480p take without a picture (K-043). Watch that take: when its card names an unknown address of the file, add the host to `RESULT_HOSTS` of the seller's adapter within 23 hours, or the paid video is lost; 1) start ComfyUI (`C:/project/vyora-lab/comfyui`), set `COMFYUI_URL=http://127.0.0.1:8188` and `COMFYUI_GPU_LOCK_PATH` in `apps/backend/.env`, run `npm run db:seed`, and walk sandbox → key frame → video take (needs step 0 or 3) → board → select take → G4 against the real GPU; 2) fix what the walk finds and K-040 to K-042; 3) add the Wan 2.2 A14B GGUF graph and recipe (D-038 made 14B the only local video model); 4) the founder reviews the PR. Never merge into main without his yes.
 
 ## Next, in this order (2026-12-22)
 

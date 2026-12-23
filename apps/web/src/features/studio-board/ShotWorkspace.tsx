@@ -1,0 +1,168 @@
+'use client';
+
+/**
+ * The Higgsfield layout (spec 3, 5): Composer | Stage | Takes, three panes side by side. The expanded shot panel of the
+ * board and the generator at /studio/generate use this same component, so the composer is learned once.
+ */
+import type { AiJob, CharacterContinuity, Shot } from '@platform/contracts';
+import { clsx } from 'clsx';
+import { useMemo, useState } from 'react';
+import { Composer, type ComposerApply } from '@/features/video-studio/Composer';
+import type { ComposerValues, FrameRef } from '@/features/video-studio/logic';
+import { Stage } from '@/features/video-studio/Stage';
+import {
+  TakesGrid,
+  useJobDetails,
+  useTakeJobs,
+  type Take,
+  type TakesSource,
+} from '@/features/video-studio/TakesGrid';
+import { useModelViews } from '@/features/video-studio/hooks';
+import { defaultModel } from '@/features/video-studio/logic';
+import { Tabs } from '@/components/ui/Tabs';
+import { useScreensI18n } from './messages';
+
+export type WorkspaceContext =
+  | { kind: 'sandbox'; projectId: string }
+  | {
+      kind: 'shot';
+      projectId: string;
+      episodeId?: string;
+      shot: Shot;
+      cast?: readonly CharacterContinuity[];
+    };
+
+/** The takes of a shot or of the sandbox, numbered like the takes grid numbers them (oldest is take 1). */
+export function useTakes(source: TakesSource): Take[] {
+  const jobsQuery = useTakeJobs(source);
+  const jobs = useMemo(() => jobsQuery.data?.items ?? [], [jobsQuery.data]);
+  const doneIds = jobs.filter((job) => job.status === 'SUCCEEDED').map((job) => job.id);
+  const details = useJobDetails(doneIds);
+  const detailById = new Map<string, AiJob>();
+  details.forEach((query, index) => {
+    if (query.data) detailById.set(doneIds[index]!, query.data);
+  });
+  const chronological = [...jobs].sort((a, b) => Date.parse(a.queuedAt) - Date.parse(b.queuedAt));
+  const numberOf = new Map(chronological.map((job, index) => [job.id, index + 1]));
+  return jobs.map((job) => ({
+    job,
+    result: detailById.get(job.id)?.results[0] ?? null,
+    takeNo: numberOf.get(job.id) ?? 0,
+  }));
+}
+
+export function sourceOf(context: WorkspaceContext, shotLabel: string): TakesSource {
+  return context.kind === 'shot'
+    ? { kind: 'shot', shotId: context.shot.id, label: shotLabel }
+    : { kind: 'sandbox', projectId: context.projectId };
+}
+
+type Pane = 'composer' | 'stage' | 'takes';
+
+/**
+ * `page`: the workspace is the page itself, not a panel of the board. Then the page scrolls: the button that starts a take
+ * stays at the bottom of the screen, and on a phone the three panes are tabs instead of one long column.
+ */
+export function ShotWorkspace({ context, page = false }: { context: WorkspaceContext; page?: boolean }) {
+  const { x } = useScreensI18n();
+  const [pane, setPane] = useState<Pane>('composer');
+  const shotLabel = context.kind === 'shot' ? `${context.shot.sceneNumber}.${context.shot.shotNumber}` : '';
+  const source = sourceOf(context, shotLabel);
+  const takes = useTakes(source);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [apply, setApply] = useState<ComposerApply | undefined>(undefined);
+  const [etaPerTake, setEtaPerTake] = useState<number | null>(null);
+  const { views } = useModelViews('VIDEO_GENERATION', context.projectId);
+  const currentModelKey = defaultModel(views)?.key ?? null;
+
+  const finished = takes.filter((take) => take.result !== null);
+  const take = finished.find((entry) => entry.job.id === chosenId) ?? finished[0] ?? null;
+  const imageTakes: FrameRef[] = finished
+    .filter((entry) => entry.result?.asset?.kind === 'IMAGE')
+    .map((entry) => ({
+      assetId: entry.result!.asset!.id,
+      thumbnailUrl: entry.result!.asset!.thumbnailUrl,
+      name: entry.result!.asset!.originalFilename,
+    }));
+
+  /** On a phone the pane that the person needs next comes to the front, from its top. */
+  const show = (next: Pane) => {
+    if (!page || next === pane) return;
+    setPane(next);
+    if (window.matchMedia?.('(max-width: 839.98px)').matches) window.scrollTo({ top: 0 });
+  };
+  const reuse = (values: Partial<ComposerValues>) => {
+    setApply((now) => ({ nonce: (now?.nonce ?? 0) + 1, values }));
+    show('composer');
+  };
+  const paneClass = (own: Pane, wide: string) =>
+    page ? clsx('min-w-0', wide, pane !== own && 'max-md:hidden') : 'min-h-0 overflow-y-auto';
+  // Below the line with the environment, and never higher than the screen.
+  const beside = 'lg:sticky lg:top-9 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto';
+
+  return (
+    <div
+      className={clsx(
+        'grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)_minmax(16rem,22rem)] md:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]',
+        // On a tablet the takes stand under the viewer, not below the whole form.
+        page && 'md:grid-rows-[auto_1fr] lg:grid-rows-none',
+      )}
+      data-testid="studio-workspace"
+    >
+      {page && (
+        <div className="md:hidden" data-testid="studio-panes">
+          <Tabs
+            variant="segmented"
+            label={x('workspace.parts')}
+            value={pane}
+            onChange={(id) => setPane(id as Pane)}
+            items={[
+              { id: 'composer', label: x('workspace.composer') },
+              { id: 'stage', label: x('workspace.stage') },
+              { id: 'takes', label: x('workspace.takesCount', { n: takes.length }) },
+            ]}
+          />
+        </div>
+      )}
+      <section
+        aria-label={x('workspace.composer')}
+        className={paneClass('composer', 'max-md:-mx-4 md:row-span-2 lg:row-span-1')}
+      >
+        <Composer
+          key={context.kind === 'shot' ? context.shot.id : context.projectId}
+          context={context}
+          {...(apply ? { apply } : {})}
+          imageTakes={imageTakes}
+          onSubmitted={(result) => {
+            if (result.etaSec && result.jobs.length > 0) setEtaPerTake(result.etaSec / result.jobs.length);
+            show('takes');
+          }}
+        />
+      </section>
+      <section aria-label={x('workspace.stage')} className={paneClass('stage', beside)}>
+        <Stage
+          context={context.kind === 'shot' ? { kind: 'shot', shot: context.shot } : { kind: 'sandbox' }}
+          take={take}
+          takes={finished}
+          currentModelKey={currentModelKey}
+          onReuse={reuse}
+        />
+      </section>
+      <section
+        aria-label={x('workspace.takes')}
+        className={clsx(!page && 'md:col-span-2 lg:col-span-1', paneClass('takes', beside))}
+      >
+        <TakesGrid
+          source={source}
+          activeResultId={take?.result?.id ?? null}
+          etaPerTakeSec={etaPerTake}
+          onOpen={(opened) => {
+            setChosenId(opened.job.id);
+            if (opened.result) show('stage');
+          }}
+          onReuse={reuse}
+        />
+      </section>
+    </div>
+  );
+}

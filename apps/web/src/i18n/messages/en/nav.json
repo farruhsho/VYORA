@@ -52,7 +52,7 @@
   "aiProviders": "Providers",
   "aiModels": "Models",
   "aiKeys": "API keys",
-  "aiSettings": "Generation settings",
+  "aiSettings": "AI spending limits",
   "aiPrompts": "Prompt templates",
   "aiJobs": "Production jobs",
   "aiBenchmarks": "Benchmarks",
@@ -89,7 +89,7 @@
   "projects": "Projects",
   "newSeries": "New series",
   "quality": "Quality",
-  "queue": "Queue",
+  "queue": "GPU queue",
   "history": "History",
   "costs": "Costs",
   "voices": "Voices",
@@ -97,5 +97,9 @@
   "support": "Help",
   "privacyRequests": "Privacy requests",
   "supportTickets": "Support tickets",
-  "refundRequests": "Refund requests"
+  "refundRequests": "Refund requests",
+  "generator": "Generator",
+  "models": "Models",
+  "groupVideo": "Video",
+  "videoStudio": "Video studio"
 }

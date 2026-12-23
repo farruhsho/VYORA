@@ -1,0 +1,143 @@
+{
+ "te": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "type": "wan",
+   "device": "default"
+  }
+ },
+ "pos": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "te",
+    0
+   ],
+   "text": "PROMPT"
+  }
+ },
+ "neg": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "te",
+    0
+   ],
+   "text": "child, teen, minor, young-looking, deformed hands, extra fingers, distorted face, morphing face, warped features, crossed eyes, bad teeth, cartoon, illustration, painting, 3d render, oversaturated, overexposed, static, frozen, blurry, low quality, jpeg artifacts, subtitles, text, watermark, worst quality, flickering, jitter, camera shake"
+  }
+ },
+ "unet": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "wan2.2_ti2v_5B_fp16.safetensors",
+   "weight_dtype": "fp8_e4m3fn"
+  }
+ },
+ "ms": {
+  "class_type": "ModelSamplingSD3",
+  "inputs": {
+   "model": [
+    "unet",
+    0
+   ],
+   "shift": 8.0
+  }
+ },
+ "vae": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "wan2.2_vae.safetensors"
+  }
+ },
+ "img": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "START.png"
+  }
+ },
+ "scale": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "img",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": 704,
+   "height": 1280,
+   "crop": "center"
+  }
+ },
+ "lat": {
+  "class_type": "Wan22ImageToVideoLatent",
+  "inputs": {
+   "vae": [
+    "vae",
+    0
+   ],
+   "width": 704,
+   "height": 1280,
+   "length": 121,
+   "batch_size": 1,
+   "start_image": [
+    "scale",
+    0
+   ]
+  }
+ },
+ "ks": {
+  "class_type": "KSampler",
+  "inputs": {
+   "model": [
+    "ms",
+    0
+   ],
+   "positive": [
+    "pos",
+    0
+   ],
+   "negative": [
+    "neg",
+    0
+   ],
+   "latent_image": [
+    "lat",
+    0
+   ],
+   "seed": 1,
+   "steps": 20,
+   "cfg": 5.0,
+   "sampler_name": "uni_pc",
+   "scheduler": "simple",
+   "denoise": 1.0
+  }
+ },
+ "dec": {
+  "class_type": "VAEDecodeTiled",
+  "inputs": {
+   "samples": [
+    "ks",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ],
+   "tile_size": 256,
+   "overlap": 64,
+   "temporal_size": 32,
+   "temporal_overlap": 8
+  }
+ },
+ "save": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "dec",
+    0
+   ],
+   "filename_prefix": "kit/wan"
+  }
+ }
+}

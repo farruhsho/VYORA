@@ -1,0 +1,140 @@
+'use client';
+
+/**
+ * Data of the studio screens. Every key starts with `video-studio`, so when the shared composer or the takes grid
+ * invalidate their cache (after a start, a cancel or a chosen take), the board refreshes too.
+ */
+import type { Project } from '@platform/contracts';
+import { newIdempotencyKey } from '@platform/contracts/dist/client';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/features/video-studio/api';
+import { POLL_MS, isUnfinished } from '@/features/video-studio/logic';
+import { useSession } from '@/lib/session/provider';
+import { sandboxTitle } from './logic';
+
+export const boardKeys = {
+  all: ['video-studio', 'screens'] as const,
+  projects: () => ['video-studio', 'screens', 'projects'] as const,
+  project: (projectId: string) => ['video-studio', 'screens', 'project', projectId] as const,
+  episodes: (projectId: string) => ['video-studio', 'screens', 'episodes', projectId] as const,
+  pipeline: (episodeId: string) => ['video-studio', 'screens', 'pipeline', episodeId] as const,
+  script: (episodeId: string) => ['video-studio', 'screens', 'script', episodeId] as const,
+  scenes: (episodeId: string) => ['video-studio', 'screens', 'scenes', episodeId] as const,
+  scene: (sceneId: string) => ['video-studio', 'screens', 'scene', sceneId] as const,
+  shots: (episodeId: string) => ['video-studio', 'screens', 'shots', episodeId] as const,
+  shot: (shotId: string) => ['video-studio', 'screens', 'shot', shotId] as const,
+  episodeJobs: (episodeId: string) => ['video-studio', 'screens', 'episode-jobs', episodeId] as const,
+  sandbox: (userId: string) => ['video-studio', 'screens', 'sandbox', userId] as const,
+  gateDecisions: (artifactId: string) => ['video-studio', 'screens', 'gate-decisions', artifactId] as const,
+};
+
+export function useProject(projectId: string) {
+  return useQuery({
+    queryKey: boardKeys.project(projectId),
+    queryFn: ({ signal }) => api.studio.getProject({ params: { projectId } }, { signal }),
+    enabled: Boolean(projectId),
+  });
+}
+
+export function useEpisodes(projectId: string, enabled = true) {
+  return useQuery({
+    queryKey: boardKeys.episodes(projectId),
+    queryFn: ({ signal }) =>
+      api.studio.listEpisodes({ params: { projectId }, query: { limit: 100 } }, { signal }),
+    enabled: enabled && Boolean(projectId),
+  });
+}
+
+/** The episode with its gates. There is no getEpisode route; the pipeline carries the episode. */
+export function usePipeline(episodeId: string) {
+  return useQuery({
+    queryKey: boardKeys.pipeline(episodeId),
+    queryFn: ({ signal }) => api.studio.getPipeline({ params: { episodeId } }, { signal }),
+  });
+}
+
+export function useScript(episodeId: string, enabled = true) {
+  return useQuery({
+    queryKey: boardKeys.script(episodeId),
+    queryFn: ({ signal }) => api.studio.getScript({ params: { episodeId } }, { signal }),
+    enabled,
+  });
+}
+
+export function useScenes(episodeId: string) {
+  return useQuery({
+    queryKey: boardKeys.scenes(episodeId),
+    queryFn: ({ signal }) => api.studio.listScenes({ params: { episodeId } }, { signal }),
+  });
+}
+
+export function useScene(sceneId: string | null | undefined) {
+  return useQuery({
+    queryKey: boardKeys.scene(sceneId ?? ''),
+    queryFn: ({ signal }) => api.studio.getScene({ params: { sceneId: sceneId! } }, { signal }),
+    enabled: Boolean(sceneId),
+  });
+}
+
+/** Every shot of the episode, polled every 3 s while one of them is being shot. */
+export function useShots(episodeId: string) {
+  return useQuery({
+    queryKey: boardKeys.shots(episodeId),
+    queryFn: ({ signal }) => api.studio.listShots({ params: { episodeId }, query: {} }, { signal }),
+    refetchInterval: (query) =>
+      (query.state.data?.items ?? []).some(
+        (shot) => shot.status === 'GENERATING' || (shot.activeJob && isUnfinished(shot.activeJob.status)),
+      )
+        ? POLL_MS
+        : false,
+  });
+}
+
+export function useShot(shotId: string | null | undefined) {
+  return useQuery({
+    queryKey: boardKeys.shot(shotId ?? ''),
+    queryFn: ({ signal }) => api.studio.getShot({ params: { shotId: shotId! } }, { signal }),
+    enabled: Boolean(shotId),
+  });
+}
+
+/** The generation jobs of an episode: take counts, the newest take per shot and a foreign GPU lock. */
+export function useEpisodeJobs(episodeId: string) {
+  return useQuery({
+    queryKey: boardKeys.episodeJobs(episodeId),
+    queryFn: ({ signal }) =>
+      api.ai.listJobs({ query: { episodeId, limit: 100, sort: '-queuedAt' } }, { signal }),
+    refetchInterval: (query) =>
+      (query.state.data?.items ?? []).some((job) => isUnfinished(job.status)) ? POLL_MS : false,
+  });
+}
+
+/**
+ * The person's sandbox project («Песочница»), found by its reserved title or created on first use (README of
+ * studio/story). The server answers a second create with the existing project, so two tabs never make two.
+ */
+export function useSandboxProject() {
+  const { me, can } = useSession();
+  const userId = me?.id ?? '';
+  const mayCreate = can('studio.project.create');
+  return useQuery({
+    queryKey: boardKeys.sandbox(userId),
+    enabled: Boolean(userId),
+    staleTime: Infinity,
+    queryFn: async ({ signal }): Promise<{ id: string; title: string } | null> => {
+      const title = sandboxTitle(userId);
+      const found = await api.studio.listProjects(
+        { query: { q: title, ownerId: userId, limit: 5 } },
+        { signal },
+      );
+      const own = found.items.find((project) => project.title.toLowerCase() === title);
+      if (own) return { id: own.id, title: own.title };
+      if (!mayCreate) return null;
+      const created: Project = await api.studio.createProject({
+        body: { title, originalLanguageCode: 'ru', publishable: false },
+        idempotencyKey: newIdempotencyKey(),
+      });
+      return { id: created.id, title: created.title };
+    },
+  });
+}

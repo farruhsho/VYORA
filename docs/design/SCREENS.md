@@ -1149,6 +1149,7 @@ V30-V33 are the server-rendered public layer of V07, V08 and V10: same URL, same
 - **Route:** `/admin/ai/settings`. **Perm:** 32, 33.
 - **Purpose:** budgets, limits and safety for all AI work (BR-1200..1232, AIE-007, AIE-012).
 - **Layout:** sections: **Budgets** (platform monthly USD: default 0 with danger Banner "Paid generation is blocked" (BR-1201); per-provider monthly caps; project and episode defaults; job approval threshold USD 5 (BR-1204); alerts at 50/80/100 %) · **Non-production budget** (BR-808) · **Retry and fallback** (policy shown read-only; wall-time limits per class, BR-1229) · **Concurrency** per model (BR-1209) · **Quality defaults** per task (resolution, duration) · **Safety** (protected-franchise list, real-person list, safety classifier on/off where available) · **Limits** (max jobs per user action 50, BR-1232).
+- **Built on 2026-12-23 (D-045):** the two spending limits of the platform, per day and per month in US dollars, with spent, on hold and left (owner only, `ai.budget.edit`). The other sections are not built.
 - **Controls → action:** C-BUDGETS, C-ROUTING (defaults), C-SETTINGS (safety lists). Raising the platform budget from 0 needs G-REAUTH.
 - **Audited:** all; budget changes alert owners (BR-1210).
 

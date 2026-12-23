@@ -1,0 +1,377 @@
+/**
+ * Rules of the paid cloud model HappyWan in the studio (D-045, spec 9.10): what a take sends, what it costs by the price list
+ * and why it cannot start. No React and no I/O. The server counts the price that is reserved; the numbers here only fill the
+ * button until its answer arrives.
+ */
+import type {
+  AiEstimate,
+  AiJobSummary,
+  AiSellerPricing,
+  GenerationSettings,
+  ReferenceKind,
+} from '@platform/contracts';
+import {
+  HAPPYWAN,
+  happyWanProblems,
+  isHappyWanAspectRatio,
+  isHappyWanResolution,
+  type HappyWanAspectRatio,
+  type HappyWanFinding,
+  type HappyWanResolution,
+} from '@platform/contracts/dist/video-studio';
+import type { StudioKey } from './messages';
+
+export type { HappyWanAspectRatio, HappyWanResolution };
+export type SellerRate = AiSellerPricing['rates'][number];
+
+/** The API takes 30 pictures per take; the model itself would take 50. */
+export const MAX_PICTURES = Math.min(30, HAPPYWAN.maxReferenceImages);
+/** Price region of Alibaba that is shown while no account is connected, and the default of the integration. */
+const DEFAULT_REGION = 'ap-southeast-1';
+
+// ---- which jobs and models are HappyWan ----------------------------------------------------------------
+
+export type SellerId = 'fal' | 'alibaba';
+
+/** The seller of a model or job by its registry key; null for everything that is not a paid cloud take. */
+export function sellerOf(modelKey: string | null | undefined): SellerId | null {
+  if (modelKey?.startsWith('fal-ai.')) return 'fal';
+  if (modelKey?.startsWith('alibaba.happywan')) return 'alibaba';
+  return null;
+}
+export const SELLER_NAME: Record<SellerId, string> = { fal: 'fal.ai', alibaba: 'Alibaba Model Studio' };
+/** The registry key ends with the version, which is what tells Prime apart: `alibaba.happywan@prime-2026-12-07`. */
+export const cloudNameOf = (modelKey: string | null | undefined): string =>
+  /@prime/i.test(modelKey ?? '') ? 'HappyWan Prime' : 'HappyWan';
+/** «HappyWan Prime · Alibaba Model Studio», or null for a model that no seller runs. */
+export function cloudLabelOf(modelKey: string | null | undefined): string | null {
+  const seller = sellerOf(modelKey);
+  return seller && `${cloudNameOf(modelKey)} · ${SELLER_NAME[seller]}`;
+}
+export const isCloudJob = (job: Pick<AiJobSummary, 'modelKey'>): boolean => sellerOf(job.modelKey) !== null;
+
+// ---- values of the composer ----------------------------------------------------------------------------
+
+export interface PictureRef {
+  assetId: string;
+  thumbnailUrl: string | null;
+  name: string | null;
+  /** Kept from the shot, so a face stays a face. A new picture is a STYLE reference, like in Кадр mode. */
+  kind: ReferenceKind;
+}
+
+/** Frames and other pictures cannot go together, so the person chooses one of the two. */
+export type PictureSource = 'frames' | 'pictures';
+
+export interface CloudValues {
+  seconds: number;
+  resolution: HappyWanResolution;
+  ratio: HappyWanAspectRatio;
+  sound: boolean;
+  source: PictureSource;
+  pictures: PictureRef[];
+}
+
+export const CLOUD_DEFAULTS: CloudValues = {
+  seconds: HAPPYWAN.durationSec.default,
+  resolution: HAPPYWAN.defaultResolution,
+  ratio: HAPPYWAN.defaultAspectRatio,
+  sound: true,
+  source: 'frames',
+  pictures: [],
+};
+
+type Frames = { firstFrame: { assetId: string } | null; lastFrame: { assetId: string } | null };
+type CloudTake = CloudValues & Frames & { takes: number };
+
+export const usesFrames = (values: Pick<CloudValues, 'source'> & Frames): boolean =>
+  values.source === 'frames' && (values.firstFrame !== null || values.lastFrame !== null);
+
+/** Resolution, ratio, seconds and sound are always sent: the seller's own default is 1080p at four times the price. */
+export function cloudSettingsOf(values: CloudTake): GenerationSettings {
+  return {
+    // With a frame the ratio of the picture is kept, so a leftover choice is not sent.
+    aspectRatio: usesFrames(values) ? HAPPYWAN.defaultAspectRatio : values.ratio,
+    resolution: values.resolution,
+    durationSec: values.seconds,
+    fps: HAPPYWAN.fps,
+    nativeAudio: values.sound,
+    count: values.takes,
+  };
+}
+
+export function cloudReferencesOf(values: CloudValues & Frames): { assetId: string; kind: ReferenceKind }[] {
+  if (values.source === 'pictures') return values.pictures.map(({ assetId, kind }) => ({ assetId, kind }));
+  return [
+    ...(values.firstFrame ? [{ assetId: values.firstFrame.assetId, kind: 'FIRST_FRAME' as const }] : []),
+    ...(values.lastFrame ? [{ assetId: values.lastFrame.assetId, kind: 'LAST_FRAME' as const }] : []),
+  ];
+}
+
+/** Cloud values stored with a shot or an earlier job. Null when they belong to a local model. */
+export function cloudValuesOf(settings: GenerationSettings): Partial<CloudValues> | null {
+  if (!isHappyWanResolution(settings.resolution)) return null;
+  const { min, max } = HAPPYWAN.durationSec;
+  const seconds = settings.durationSec;
+  return {
+    resolution: settings.resolution,
+    ...(seconds !== undefined && Number.isInteger(seconds) && seconds >= min && seconds <= max
+      ? { seconds }
+      : {}),
+    ...(isHappyWanAspectRatio(settings.aspectRatio) ? { ratio: settings.aspectRatio } : {}),
+    sound: settings.nativeAudio === true,
+  };
+}
+
+export function cloudProblems(
+  values: CloudTake & { prompt: string; negativePrompt: string },
+): HappyWanFinding[] {
+  const settings = cloudSettingsOf(values);
+  return happyWanProblems({
+    prompt: values.prompt,
+    negativePrompt: values.negativePrompt,
+    resolution: settings.resolution,
+    durationSec: settings.durationSec,
+    aspectRatio: settings.aspectRatio,
+    fps: settings.fps,
+    firstFrame: values.source === 'frames' && values.firstFrame !== null,
+    lastFrame: values.source === 'frames' && values.lastFrame !== null,
+    referenceImages: values.source === 'pictures' ? values.pictures.length : 0,
+  });
+}
+
+/** The API reference names English and Chinese only, so a prompt with Cyrillic letters gets a hint. */
+export const hasCyrillic = (text: string): boolean => /\p{Script=Cyrillic}/u.test(text);
+
+// ---- price -----------------------------------------------------------------------------------------------
+
+/** The prices of the connected account, or of Singapore while no key is entered. */
+export function ratesOf(pricing: AiSellerPricing | null | undefined): SellerRate[] {
+  const rates = pricing?.rates ?? [];
+  const region =
+    pricing?.region ??
+    (rates.some((rate) => rate.region === DEFAULT_REGION) ? DEFAULT_REGION : rates[0]?.region);
+  const order = (rate: SellerRate) => HAPPYWAN.resolutions.indexOf(rate.resolution as HappyWanResolution);
+  return rates.filter((rate) => rate.region === region).sort((a, b) => order(a) - order(b));
+}
+
+export const rateOf = (
+  pricing: AiSellerPricing | null | undefined,
+  resolution: HappyWanResolution,
+): SellerRate | null => ratesOf(pricing).find((rate) => rate.resolution === resolution) ?? null;
+
+const hasEnded = (rate: SellerRate, now: number): boolean =>
+  rate.validUntil !== null && Date.parse(rate.validUntil) <= now;
+
+/** One output second at `now`, tax included. The next price takes over by itself when the current one ends. */
+export const perSecondAt = (rate: SellerRate, now = Date.now()): number | null =>
+  hasEnded(rate, now) ? rate.nextPerSecondMicrosUsd : rate.perSecondMicrosUsd;
+
+/** What the takes cost by the price list, tax included. Null while no price is known. */
+export function listPriceOf(
+  pricing: AiSellerPricing | null | undefined,
+  values: Pick<CloudValues, 'resolution' | 'seconds'> & { takes: number },
+  now = Date.now(),
+): number | null {
+  const rate = rateOf(pricing, values.resolution);
+  if (!rate) return null;
+  if (hasEnded(rate, now)) {
+    return rate.nextPerSecondMicrosUsd === null
+      ? null
+      : rate.nextPerSecondMicrosUsd * values.seconds * values.takes;
+  }
+  const net = rate.netPerSecondMicrosUsd * values.seconds * values.takes;
+  return net + Math.ceil((net * (pricing?.tax?.percent ?? 0)) / 100);
+}
+
+// ---- why a take cannot start -------------------------------------------------------------------------------
+
+/** Screens that solve a problem (limits.ts and the settings own these addresses). */
+export const FIX_KEYS = { href: '/admin/settings?tab=integrations', key: 'cloud.fix.keys' } as const;
+export const FIX_LIMITS = { href: '/admin/ai/settings', key: 'cloud.fix.limits' } as const;
+/** The two scopes that hold the owner's money back. */
+export const LIMITS = { day: 'PLATFORM_DAILY', month: 'PLATFORM_MONTHLY' } as const;
+
+/** Codes that `cloudBlockers` turns into a line of its own. The message of any other code is shown as it came. */
+export const EXPLAINED_CODES: ReadonlySet<string> = new Set([
+  'INTEGRATION_AWAITING_CONFIGURATION',
+  'BUDGET_NOT_SET',
+  'BUDGET_EXCEEDED',
+  'FEATURE_DISABLED',
+  'GENERATION_LIMIT_REACHED',
+  'MODEL_NOT_ELIGIBLE',
+  'PROMPT_BLOCKED',
+]);
+
+export interface CloudBlocker {
+  key: StudioKey;
+  values?: Record<string, string>;
+  /** The screen that solves it. */
+  fix?: { href: string; key: StudioKey };
+}
+
+export interface CloudBlockerInput {
+  /** Name of the seller, for the text about its key. */
+  seller: string;
+  /** Reasons of the model list that stop this model. */
+  reasons: readonly StudioKey[];
+  unlockedCast: readonly string[];
+  promptEmpty: boolean;
+  problems: readonly HappyWanFinding[];
+  /** Blockers of the estimate, or the error code of the last call. */
+  server: readonly { code: string; message: string | null }[];
+  budgets: AiEstimate['budgets'];
+  /** Formats micro-dollars. */
+  usd: (micros: number) => string;
+}
+
+/** Every reason why a paid take cannot start, the most basic one first. Empty = it may start. */
+export function cloudBlockers(input: CloudBlockerInput): CloudBlocker[] {
+  const out: CloudBlocker[] = [];
+  const codes = new Set(input.server.map(({ code }) => code));
+  if (input.reasons.includes('model.reason.noKey') || codes.has('INTEGRATION_AWAITING_CONFIGURATION')) {
+    out.push({ key: 'generate.blocked.noKey', values: { seller: input.seller }, fix: FIX_KEYS });
+  }
+  if (input.reasons.includes('model.reason.ownerOnly')) out.push({ key: 'generate.blocked.ownerOnly' });
+  if (input.reasons.includes('model.reason.noPrice')) out.push({ key: 'generate.blocked.noPrice' });
+  for (const key of ['model.reason.circuitOpen', 'model.reason.notEligible'] as const) {
+    if (input.reasons.includes(key)) out.push({ key });
+  }
+  if (codes.has('BUDGET_NOT_SET')) out.push({ key: 'generate.blocked.limitZero', fix: FIX_LIMITS });
+  else if (codes.has('BUDGET_EXCEEDED')) out.push({ ...limitFull(input), fix: FIX_LIMITS });
+  if (codes.has('FEATURE_DISABLED')) out.push({ key: 'generate.blocked.killSwitch' });
+  if (codes.has('GENERATION_LIMIT_REACHED')) out.push({ key: 'generate.blocked.limit' });
+  if (input.unlockedCast.length > 0) {
+    out.push({ key: 'generate.blocked.identity', values: { name: input.unlockedCast.join(', ') } });
+  }
+  if (input.promptEmpty) out.push({ key: 'generate.blocked.prompt' });
+  for (const { severity, ruleId } of input.problems) {
+    // An empty prompt has its own line above.
+    if (severity === 'error' && ruleId !== 'cloud-prompt-empty') out.push({ key: `lint.${ruleId}` });
+  }
+  for (const { code, message } of input.server) {
+    // The server explains these in its own words. What the form already names is not said twice.
+    if ((code === 'MODEL_NOT_ELIGIBLE' || code === 'PROMPT_BLOCKED') && message && out.length === 0) {
+      out.push({ key: 'generate.blocked.server', values: { message } });
+    }
+  }
+  return out;
+}
+
+/** Which of the two limits is too small, and what is left in it. */
+function limitFull({ budgets, usd }: CloudBlockerInput): CloudBlocker {
+  const short = budgets
+    .filter(({ remainingAfterMicrosUsd: after }) => after !== null && after < 0)
+    .sort((a, b) => a.remainingMicrosUsd - b.remainingMicrosUsd)[0];
+  if (!short) return { key: 'generate.blocked.limitFull' };
+  const values = { left: usd(Math.max(0, short.remainingMicrosUsd)) };
+  if (short.scope === LIMITS.day) return { key: 'generate.blocked.limitDay', values };
+  if (short.scope === LIMITS.month) return { key: 'generate.blocked.limitMonth', values };
+  return { key: 'generate.blocked.limitFull' };
+}
+
+// ---- a take after it started --------------------------------------------------------------------------------
+
+/** What the person can do about a failed take: change it, or open the screen of the key or the limits. */
+export type CloudFix = 'edit' | 'keys' | 'limits';
+
+/** Codes of a video that was made and paid for, and whose file we could not fetch. */
+const FILE_CODES: ReadonlySet<string> = new Set(['FOREIGN_HOST', 'IMPORT_FAILED', 'UPLOAD_REJECTED']);
+
+/** The seller has finished and the server keeps trying to fetch the file: nothing is left to cancel. */
+export const isFileWaiting = (job: Pick<AiJobSummary, 'status' | 'errorCode' | 'modelKey'>): boolean =>
+  isCloudJob(job) && job.status === 'RUNNING' && FILE_CODES.has(job.errorCode ?? '');
+
+/**
+ * The server explains in Russian why a paid take failed or is late, with the reason of the seller and what happened to the
+ * money. Null for other languages and other jobs: they show the text of the code.
+ */
+export function serverTextOf(
+  job: Pick<AiJobSummary, 'status' | 'errorCode' | 'errorMessage' | 'modelKey'>,
+  language: string,
+): string | null {
+  if (!isCloudJob(job) || language !== 'ru') return null;
+  return job.status === 'FAILED_NEEDS_REVIEW' || isFileWaiting(job) ? job.errorMessage || null : null;
+}
+
+export function cloudFailureOf(job: Pick<AiJobSummary, 'errorClass' | 'errorCode'>): {
+  key: StudioKey;
+  canRetry: boolean;
+  fix?: CloudFix;
+} {
+  // One class covers very different cases, so our own codes come first. Up to NOT_SENT nothing has left our server.
+  switch (job.errorCode) {
+    case 'PRICE_CHANGED':
+    case 'CONFIRMATION_OLD':
+      return { key: 'job.cloud.priceChanged', canRetry: true };
+    case 'SWITCHED_OFF':
+      return { key: 'job.cloud.switchedOff', canRetry: true };
+    case 'NOT_RESERVED':
+    case 'LIMIT_LOWERED':
+      return { key: 'job.cloud.limitLowered', canRetry: true, fix: 'limits' };
+    case 'NOT_SENT':
+      return { key: 'job.cloud.notSent', canRetry: true };
+    case 'FOREIGN_HOST':
+    case 'IMPORT_FAILED':
+    case 'UPLOAD_REJECTED':
+      // Neither the picture nor the settings were wrong, and a repeat would be paid for again.
+      return { key: 'job.cloud.noFile', canRetry: false };
+  }
+  switch (job.errorClass) {
+    // The same picture or text would be refused again, and a refusal can cost money. So it is changed first.
+    case 'CONTENT_REJECTED':
+      return { key: 'job.cloud.rejected', canRetry: false, fix: 'edit' };
+    case 'INVALID_INPUT':
+      return { key: 'job.cloud.input', canRetry: false, fix: 'edit' };
+    case 'AUTH_OR_QUOTA':
+      return { key: 'job.cloud.auth', canRetry: true, fix: 'keys' };
+    case 'PROVIDER_CAPACITY':
+      return { key: 'job.cloud.busy', canRetry: true };
+    case 'TRANSIENT':
+      return { key: 'job.cloud.unavailable', canRetry: true };
+    case 'BUDGET':
+      return { key: 'job.cloud.budget', canRetry: true, fix: 'limits' };
+    case 'UNKNOWN_STATE':
+      // Never offered as a repeat: the seller may have made and billed the take. A new take is a new decision.
+      return { key: 'job.cloud.lost', canRetry: false };
+    default:
+      return { key: 'job.cloud.failed', canRetry: true };
+  }
+}
+
+/** The money of one take in words: held back, spent, counted in full after a lost answer, or nothing. */
+export function moneyOf(
+  job: Pick<AiJobSummary, 'status' | 'reservedMicrosUsd' | 'actualCostMicrosUsd' | 'estimateMicrosUsd'>,
+): { key: StudioKey; micros: number; confirmed?: number } | null {
+  const spent = job.actualCostMicrosUsd ?? 0;
+  const confirmed = job.estimateMicrosUsd ?? 0;
+  switch (job.status) {
+    case 'SUCCEEDED':
+    case 'FAILED_NEEDS_REVIEW':
+    case 'REJECTED_SAFETY':
+    case 'CANCELLED':
+      if (spent === 0) return { key: 'job.cloud.notCharged', micros: 0 };
+      // The seller bills the seconds of the finished video, and an earlier try may have been billed too.
+      if (job.status === 'SUCCEEDED' && spent > confirmed) {
+        return { key: 'job.cloud.spentOver', micros: spent, confirmed };
+      }
+      // Without a video the seller may or may not have charged it, so the text only says what counts in the limit.
+      return {
+        key: job.status === 'SUCCEEDED' ? 'job.cloud.spent' : 'job.cloud.countedInFull',
+        micros: spent,
+      };
+    default: {
+      const held = job.reservedMicrosUsd || job.estimateMicrosUsd || 0;
+      return held > 0 ? { key: 'job.cloud.held', micros: held } : null;
+    }
+  }
+}
+
+/** The numbers of `moneyOf` for its text. */
+export const moneyValues = (
+  money: NonNullable<ReturnType<typeof moneyOf>>,
+  usd: (micros: number) => string,
+): Record<string, string> => ({
+  ...(money.micros > 0 ? { price: usd(money.micros) } : {}),
+  ...(money.confirmed === undefined ? {} : { confirmed: usd(money.confirmed) }),
+});

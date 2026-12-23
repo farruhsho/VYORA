@@ -52,7 +52,7 @@
   "aiProviders": "Провайдеры",
   "aiModels": "Модели",
   "aiKeys": "Ключи API",
-  "aiSettings": "Настройки генерации",
+  "aiSettings": "Лимиты расходов на ИИ",
   "aiPrompts": "Шаблоны промптов",
   "aiJobs": "Задания",
   "aiBenchmarks": "Сравнение моделей",
@@ -89,7 +89,7 @@
   "projects": "Проекты",
   "newSeries": "Новый сериал",
   "quality": "Качество",
-  "queue": "Очередь",
+  "queue": "Очередь GPU",
   "history": "История",
   "costs": "Расходы",
   "voices": "Голоса",
@@ -97,5 +97,9 @@
   "support": "Помощь",
   "privacyRequests": "Запросы о данных",
   "supportTickets": "Обращения",
-  "refundRequests": "Запросы на возврат"
+  "refundRequests": "Запросы на возврат",
+  "generator": "Генератор",
+  "models": "Модели",
+  "groupVideo": "Видео",
+  "videoStudio": "Видеостудия"
 }

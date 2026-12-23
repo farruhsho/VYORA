@@ -46,4 +46,24 @@ export class StaffOperationsService {
     });
     return response;
   }
+
+  /**
+   * Marks something that is good for one use, for example the confirmation of a price, as used by this person, in the
+   * transaction of the caller. False when it was used before. `hash` is the SHA-256 of the thing, never the thing itself.
+   * Of two uses at the same time the second waits for the first, and is refused only when that one has committed.
+   */
+  async useOnce(tx: Tx, actorId: string, name: string, hash: string): Promise<boolean> {
+    const { count } = await tx.staffOperation.createMany({
+      data: {
+        actorId,
+        routeId: name,
+        idempotencyKey: hash,
+        requestHash: hash,
+        response: {},
+        createdAt: this.clock.now(),
+      },
+      skipDuplicates: true,
+    });
+    return count === 1;
+  }
 }

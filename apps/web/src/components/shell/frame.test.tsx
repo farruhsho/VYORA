@@ -4,6 +4,8 @@ import { apiError, json, stubApi } from '../../../test/network';
 import { setOnline } from '../../../test/offline';
 import { renderApp } from '../../../test/render';
 import { SessionProvider } from '@/lib/session/provider';
+import { person, renderAs } from '@/features/account/testing';
+import { StaffFrame } from './StaffFrame';
 import { ViewerFrame } from './ViewerFrame';
 
 const visit = (offline = false) =>
@@ -14,6 +16,31 @@ const visit = (offline = false) =>
       </ViewerFrame>
     </SessionProvider>,
   );
+
+describe('StaffFrame', () => {
+  const menu = (roles: string[], permissions: NonNullable<Parameters<typeof person>[0]>['permissions']) => {
+    stubApi(() => undefined);
+    renderAs(
+      person({ roles: roles as never, permissions }),
+      <StaffFrame app="admin" environment="DEV">
+        <h1>Page</h1>
+      </StaffFrame>,
+      'ru',
+    );
+    return screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+  };
+
+  it('gives the owner the video studio near the top of the admin menu', () => {
+    const links = menu(['owner'], ['studio.generate', 'platform.settings.edit', 'ai.budget.edit']);
+    expect(links).toContain('/studio/generate');
+    expect(links.indexOf('/studio/generate')).toBeLessThan(links.indexOf('/admin/ai/settings'));
+    expect(screen.getByRole('link', { name: 'Видеостудия' })).toBeVisible();
+  });
+
+  it('does not offer it to somebody who may not generate', () => {
+    expect(menu(['finance'], ['ai.budget.edit'])).not.toContain('/studio/generate');
+  });
+});
 
 describe('ViewerFrame', () => {
   it('says that the service is not open in this country, without a useless second try', async () => {

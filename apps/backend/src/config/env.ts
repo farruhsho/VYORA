@@ -133,6 +133,8 @@ export const envSchema = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   ENABLE_DEV_MOCK_PROVIDERS: bool.default(false),
   COMFYUI_URL: z.url().optional(),
+  /** Shared GPU lock file of the local lab (production/dastovia_production/adapters/gpu_lock.py). Local ComfyUI only. */
+  COMFYUI_GPU_LOCK_PATH: z.string().min(1).optional(),
   CHARACTER_ENGINE_URL: z.url().optional(),
 
   // Limit over all routes, per person or guest; per IP address for unknown callers

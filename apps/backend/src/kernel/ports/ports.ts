@@ -70,6 +70,7 @@ export type OwnerAlertKind =
   | 'PROVIDER_CHANGED'
   | 'ROLES_CHANGED'
   | 'SECOND_FACTOR_RESET'
+  | 'SPEND_LIMIT_CHANGED'
   | 'AUDIT_CHAIN_BROKEN';
 
 /**
