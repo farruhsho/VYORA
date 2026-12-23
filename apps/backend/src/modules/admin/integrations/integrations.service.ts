@@ -233,8 +233,10 @@ export class IntegrationsService {
     const values = await this.vault.get(key);
     return spec.fields.map((field) => {
       const name = vaultName(field.name);
-      const row = stored.get(name);
-      const fromEnv = !row && field.env !== undefined && hasValue(this.config.get(field.env));
+      const saved = stored.get(name);
+      // A value that can no longer be decrypted has to be entered again.
+      const row = values?.[name] === undefined ? undefined : saved;
+      const fromEnv = !saved && field.env !== undefined && hasValue(this.config.get(field.env));
       const value = row ? values?.[name] : undefined;
       return {
         name: field.name,

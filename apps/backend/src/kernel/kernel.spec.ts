@@ -338,6 +338,21 @@ describe('secrets and files', () => {
     expect(() => app.get(CryptoService).open(sealed, 'place-b')).toThrow();
   });
 
+  it('counts a value sealed with another master key as not set, so it can be entered again', async () => {
+    const vault = app.get(IntegrationVault);
+    const reason = { reasonCode: 'TEST' as const, reasonText: 'Vault test' };
+    const save = (fields: Record<string, string>) =>
+      app.asSystem(() => app.prisma.inTransaction((tx) => vault.set(tx, 'test-lost-key', fields, reason)));
+    await save({ api_key: 'first', region: 'eu' });
+    await app.prisma.integrationCredential.updateMany({
+      where: { integrationKey: 'test-lost-key', name: 'api_key' },
+      data: { authTag: new Uint8Array(16) },
+    });
+    expect(await vault.get('test-lost-key')).toEqual({ region: 'eu' });
+    await save({ api_key: 'second' });
+    expect(await vault.get('test-lost-key')).toEqual({ api_key: 'second', region: 'eu' });
+  });
+
   it('keeps files inside their bucket', async () => {
     const storage = app.get(StorageService);
     const ref = { bucket: 'private' as const, key: 'tests/a.txt' };

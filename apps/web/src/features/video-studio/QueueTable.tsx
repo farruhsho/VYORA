@@ -50,6 +50,9 @@ const JOB_STATE: Record<GenerationJobStatus, JobState> = {
   CANCELLED: 'cancelled',
 };
 
+/** A longer state does not fit a badge: the badge says the state in a word, and the sentence stands below it. */
+const BADGE_LENGTH = 30;
+
 /** Jobs of one queue filter, polled every 3 s while one is unfinished. */
 export function useQueueJobs(filter: QueueFilter, projectId?: string) {
   const statuses = QUEUE_FILTERS[filter].statuses;
@@ -89,13 +92,16 @@ export function QueueTable({
   projectId,
   initialFilter = 'active',
   density = 'compact',
+  cards = false,
 }: {
   projectId?: string;
   initialFilter?: QueueFilter;
   density?: 'compact' | 'comfortable';
+  /** In the side sheet, which is too narrow for the table. */
+  cards?: boolean;
 }) {
   const { s, t, format, locale } = useStudioI18n();
-  const phone = useMediaQuery(PHONE);
+  const asCards = useMediaQuery(PHONE) || cards;
   const toast = useToast();
   const client = useQueryClient();
   const [filter, setFilter] = useState<QueueFilter>(initialFilter);
@@ -176,18 +182,23 @@ export function QueueTable({
   const modelOf = (job: AiJobSummary) => cloudLabelOf(job.modelKey) ?? job.modelKey ?? '—';
   const statusCell = (job: AiJobSummary) => {
     const state = cardStateOf(job, { position: positions.get(job.id) ?? null, now });
-    const explained = serverTextOf(job, locale.code);
+    const text = s(state.key, state.values);
+    const fits = text.length <= BADGE_LENGTH;
+    const explained = serverTextOf(job, locale.code) ?? (fits ? null : text);
     return (
       <span className="grid gap-0.5">
         <JobStatus
           state={JOB_STATE[job.status]}
-          label={s(state.key, state.values)}
+          {...(fits ? { label: text } : {})}
           {...(job.maxAttempts > 1 && job.attemptCount > 0
             ? { attempt: { n: job.attemptCount, max: job.maxAttempts } }
             : {})}
         />
         {explained && (
-          <span className="max-w-80 text-caption text-fg-muted" data-testid="studio-queue-reason">
+          <span
+            className="max-w-64 text-caption [overflow-wrap:anywhere] text-fg-muted"
+            data-testid="studio-queue-reason"
+          >
             {explained}
           </span>
         )}
@@ -234,7 +245,6 @@ export function QueueTable({
         positions.get(job.id) ?? (job.status === 'RUNNING' || job.status === 'SUBMITTING' ? '▶' : '—'),
     },
     { id: 'context', header: s('queue.col.context'), cell: jobCell },
-    // Before the model: in the narrow side sheet only the first columns are on the screen.
     { id: 'status', header: s('queue.col.status'), cell: statusCell },
     { id: 'model', header: s('queue.col.model'), mono: true, cell: modelOf },
     {
@@ -250,7 +260,7 @@ export function QueueTable({
     },
     { id: 'actions', header: s('queue.col.actions'), cell: actionsCell },
   ];
-  /** On a phone. Every card has its own buttons, so there is nothing to select. */
+  /** On a phone and in the side sheet. Every card has its own buttons, so there is nothing to select. */
   const card = (job: AiJobSummary) => (
     <div className="grid justify-items-start gap-2" data-testid="studio-queue-card">
       {jobCell(job)}
@@ -289,7 +299,8 @@ export function QueueTable({
         rowLabel={(job) => job.label || job.id}
         density={density}
         renderCard={card}
-        {...(phone
+        cards={cards}
+        {...(asCards
           ? {}
           : {
               selected,

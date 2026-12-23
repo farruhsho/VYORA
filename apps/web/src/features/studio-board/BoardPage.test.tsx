@@ -316,7 +316,10 @@ describe('BoardPage', () => {
     await waitFor(() => expect(within(panel).getByTestId('board-g4-approve')).toBeEnabled());
     fireEvent.click(within(panel).getByTestId('board-g4-approve'));
     const help = await within(panel).findByTestId('studio-self-approval');
-    expect(within(help).getByRole('link')).toHaveAttribute('href', '/admin/settings?tab=general');
+    expect(within(help).getByRole('link')).toHaveAttribute(
+      'href',
+      '/admin/settings?tab=general&find=studio.allow_self_approval',
+    );
   });
 
   it('shoots a scene only after its free estimate, with the token and a new key (ru)', async () => {

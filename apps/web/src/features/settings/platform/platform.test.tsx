@@ -76,7 +76,7 @@ describe('SettingsList', () => {
     type('New value', '50', dialog);
     press('Preview the effect', dialog);
     const preview = await within(dialog).findByTestId('app-setting-preview');
-    expect(preview).toHaveTextContent('Now 40. New 50.');
+    expect(preview).toHaveTextContent('Now: 40 → new: 50');
     expect(preview).toHaveTextContent('4 series use the old value.');
     expect(preview).toHaveTextContent('Saving creates version 4.');
     press('Save new version', dialog);

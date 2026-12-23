@@ -40,7 +40,7 @@
   "newValue": "New value",
   "nowValue": "Now: {value}",
   "previewEffect": "Preview the effect",
-  "previewLine": "Now {before}. New {after}.",
+  "previewLine": "Now: {before} → new: {after}",
   "previewVersion": "Saving creates version {version, number}. The old one stays in the history.",
   "affectedNone": "No series, episodes or packs use the old value directly.",
   "affected_SERIES": "{n, plural, one {# series uses} other {# series use}} the old value.",

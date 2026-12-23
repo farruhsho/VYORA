@@ -55,6 +55,16 @@ describe('Stage', () => {
     expect(await screen.findByText('Дубль выбран')).toBeInTheDocument();
   });
 
+  it('starts and pauses the take with a press on the picture (ru)', async () => {
+    const current = take();
+    stub(current);
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    renderStudio(<Stage context={{ kind: 'sandbox' }} take={current} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByTestId('studio-preview-surface'));
+    expect(play).toHaveBeenCalledTimes(1);
+    play.mockRestore();
+  });
+
   it('keeps a reject only in this tab and turns it into a positive reshoot instruction', async () => {
     const current = take();
     stub(current);

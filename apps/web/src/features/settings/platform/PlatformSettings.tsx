@@ -74,7 +74,7 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
   const e = useEconomyText();
   const { t } = useI18n();
   const { can } = useSession();
-  const { values, set } = useUrlFilters(['tab']);
+  const { values, set } = useUrlFilters(['tab', 'find']);
   const tabs = TABS.filter((tab) => can(tab.needs));
   const current = tabs.find((tab) => tab.id === values.tab) ?? tabs[0];
   // A link to a tab this person may not open: say so instead of quietly showing another tab.
@@ -97,7 +97,7 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
           label={e('settingsTitle')}
           items={tabs.map((tab) => ({ id: tab.id, label: e(tab.label) }))}
           value={current.id}
-          onChange={(tab) => set({ tab })}
+          onChange={(tab) => set({ tab, find: '' })}
         >
           <div className="grid grid-cols-1 gap-10 pt-2">
             {current.id === 'general' && (
@@ -109,6 +109,7 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
                   include={isGeneral}
                   groups={generalGroups(e)}
                   searchable
+                  find={values.find}
                 />
                 <SettingsList
                   testId="app-protection-settings"

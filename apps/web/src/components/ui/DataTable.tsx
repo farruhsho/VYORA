@@ -54,6 +54,8 @@ export interface DataTableProps<Row> {
    * elements only (`span`, no `div`). Without it the phone scrolls the table sideways.
    */
   renderCard?: (row: Row) => ReactNode;
+  /** Cards on every screen: for a narrow place such as a side sheet. */
+  cards?: boolean;
   loading?: boolean;
   error?: unknown;
   onRetry?: () => void;
@@ -79,6 +81,7 @@ export function DataTable<Row>({
   bulkActions,
   onRowOpen,
   renderCard,
+  cards = false,
   loading,
   error,
   onRetry,
@@ -103,10 +106,14 @@ export function DataTable<Row>({
     );
   }
 
-  if (phone && renderCard && !selectable) {
+  if ((phone || cards) && renderCard && !selectable) {
     return (
       <div className="overflow-hidden rounded-card border border-line-subtle bg-surface-1">
-        <ul aria-label={caption} aria-busy={loading || undefined} className={clsx('grid', loading && 'opacity-60')}>
+        <ul
+          aria-label={caption}
+          aria-busy={loading || undefined}
+          className={clsx('grid', loading && 'opacity-60')}
+        >
           {rows.map((row) => (
             <li key={rowKey(row)} className="border-b border-line-subtle last:border-0">
               {onRowOpen ? (

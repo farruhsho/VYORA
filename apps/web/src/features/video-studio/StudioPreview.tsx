@@ -116,7 +116,8 @@ export function StudioPreview({
 
   return (
     <div className="grid gap-2" data-testid="studio-preview" onKeyDown={onKeyDown}>
-      <div className="relative mx-auto aspect-[9/16] w-full max-w-sm overflow-hidden rounded-frame bg-black">
+      {/* On a laptop the height of the window sets the size, so the slider and the buttons below stay on the screen. */}
+      <div className="relative mx-auto aspect-[9/16] w-full max-w-sm overflow-hidden rounded-frame bg-black lg:w-[min(100%,max(15rem,(100dvh-21.5rem)*9/16))]">
         {url.data && !failed ? (
           <video
             ref={video}
@@ -149,6 +150,21 @@ export function StudioPreview({
           <span className="grid size-full place-items-center p-4 text-center text-caption text-media-fg-muted">
             {url.isError || failed ? s('preview.error') : <Spinner label={s('preview.loading')} />}
           </span>
+        )}
+        {url.data && !failed && (
+          <button
+            type="button"
+            className="absolute inset-0 grid place-items-center outline-offset-[-2px]!"
+            aria-label={s('preview.surface')}
+            onClick={toggle}
+            data-testid="studio-preview-surface"
+          >
+            {!playing && (
+              <span className="grid size-14 place-items-center rounded-full bg-black/60 text-white">
+                <Play size={26} aria-hidden />
+              </span>
+            )}
+          </button>
         )}
       </div>
       <div className="relative" dir="ltr">
