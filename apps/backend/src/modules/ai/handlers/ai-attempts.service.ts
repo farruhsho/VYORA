@@ -69,6 +69,12 @@ export class AiAttemptsService {
     return rows.length === 0 ? null : this.load(attemptId, tx);
   }
 
+  /** The same, but waits for the other run: for an answer that a provider gives only once and that must not be lost. */
+  async lockWaiting(tx: Tx, attemptId: string): Promise<AttemptRow | null> {
+    await tx.$queryRaw`SELECT id FROM generation_attempts WHERE id = ${attemptId}::uuid FOR UPDATE`;
+    return this.load(attemptId, tx);
+  }
+
   adapterOf(attempt: Pick<AttemptRow, 'provider' | 'job'>): AiAdapter | null {
     return this.adapters.forTask(attempt.provider.adapterKey, attempt.job.taskType);
   }
@@ -180,6 +186,7 @@ export class AiAttemptsService {
         status: 'CANCELLED',
         finishedAt: now,
         errorClass: 'CANCELLED',
+        errorCode: null,
         errorMessage: charged > 0n ? STAGE_TEXT.cancelledLate : STAGE_TEXT.cancelled,
         reservedMicrosUsd: 0n,
         actualCostMicrosUsd: { increment: charged },

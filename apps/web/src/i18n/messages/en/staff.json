@@ -32,6 +32,7 @@
   "budget": "Budget",
   "budgetNotSet": "Not set, paid generation blocked",
   "budgetValue": "{spent} of {limit}",
+  "budgetSpent": "{spent} spent",
   "budgetReserved": "{amount} reserved",
   "owner": "Owner",
   "updated": "Updated",

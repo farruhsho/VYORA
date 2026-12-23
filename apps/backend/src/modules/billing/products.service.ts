@@ -473,7 +473,7 @@ export function translationFor<T extends { languageCode: string }>(rows: readonl
   return (
     rows.find((row) => row.languageCode === locale) ??
     rows.find((row) => row.languageCode.split('-')[0] === language) ??
-    rows.find((row) => row.languageCode === 'en') ??
+    rows.find((row) => row.languageCode.split('-')[0] === 'en') ??
     rows[0] ??
     null
   );

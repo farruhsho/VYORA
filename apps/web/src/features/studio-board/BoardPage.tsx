@@ -530,7 +530,8 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
     <WideOnly>
       <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="board-page">
         {header}
-        <Stepper label={x('board.stepper')} steps={steps} />
+        {/* An opened shot needs the height for its picture. */}
+        {!(expanded && openShot) && <Stepper label={x('board.stepper')} steps={steps} />}
         {banners}
         {expanded && openShot ? (
           <ShotPanel

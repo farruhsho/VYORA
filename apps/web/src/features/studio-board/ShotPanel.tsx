@@ -76,7 +76,7 @@ export function ShotPanel({
   if (expanded) {
     return (
       <section
-        className="flex min-h-0 flex-1 flex-col gap-3"
+        className="flex min-h-0 flex-1 flex-col gap-3 [--studio-around:26rem]"
         aria-label={x('panel.title', { n: number })}
         data-testid="board-shot-expanded"
       >

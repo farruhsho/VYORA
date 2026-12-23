@@ -1,5 +1,5 @@
 import type { AiJobSummary } from '@platform/contracts';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { json, stubApi, type Call } from '../../../test/network';
 import { ModelCatalog } from './ModelCatalog';
@@ -152,10 +152,22 @@ describe('takes of a paid seller', () => {
     expect(cancels()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Отменить дубль' }));
     await waitFor(() => expect(cancels()).toHaveLength(1));
-    expect(await screen.findByText(/Попросили продавца остановить/)).toBeInTheDocument();
+    expect(await screen.findByText(/Просим продавца остановить/)).toBeInTheDocument();
     expect(screen.queryByText('Задание отменено')).toBeNull();
     expect(await screen.findByText('Останавливаем…')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Отменить' })).toBeNull();
+  });
+
+  it('tells that a cancellation came too late, also when the video is already there (ru)', async () => {
+    const at = new Date().toISOString();
+    grid(paid({ status: 'RUNNING', cancelRequestedAt: at, errorCode: 'CANCEL_TOO_LATE' }));
+    const card = await screen.findByTestId('studio-take-card');
+    expect(card).toHaveTextContent('Отмена пришла поздно');
+    expect(within(card).getByTestId('studio-take-reason')).toHaveTextContent('Видео придёт и будет оплачено');
+    cleanup();
+    grid(paid({ status: 'SUCCEEDED', cancelRequestedAt: at }));
+    const done = await screen.findByTestId('studio-take-card');
+    expect(within(done).getByTestId('studio-take-reason')).toHaveTextContent('видео пришло и оплачено');
   });
 
   it('a paid video on an unknown address waits with the text of the server, without a button to pay again (ru)', async () => {

@@ -298,6 +298,18 @@ export function serverTextOf(
   return job.status === 'FAILED_NEEDS_REVIEW' || isFileWaiting(job) ? job.errorMessage || null : null;
 }
 
+/** Code of a running take: the seller was asked to stop and answered that it had already begun. */
+const CANCEL_TOO_LATE = 'CANCEL_TOO_LATE';
+
+/** A paid take that was cancelled too late: it still comes and is paid for, and its card says so in every language. */
+export function lateCancelOf(
+  job: Pick<AiJobSummary, 'status' | 'errorCode' | 'modelKey' | 'cancelRequestedAt'>,
+): StudioKey | null {
+  if (!isCloudJob(job) || job.cancelRequestedAt === null) return null;
+  if (job.status === 'SUCCEEDED') return 'job.cloud.lateDone';
+  return job.status === 'RUNNING' && job.errorCode === CANCEL_TOO_LATE ? 'job.cloud.lateRunning' : null;
+}
+
 export function cloudFailureOf(job: Pick<AiJobSummary, 'errorClass' | 'errorCode'>): {
   key: StudioKey;
   canRetry: boolean;

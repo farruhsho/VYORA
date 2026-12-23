@@ -28,7 +28,8 @@ export interface QueuePayloads {
   'media.render': { renderJobId: string };
   'media.purge': { assetId: string };
   'ai.dispatch': { generationJobId: string };
-  'ai.poll': { attemptId: string; poll: number };
+  /** `cancel`: only asks the seller to stop, beside the checks that are already planned. It plans no check itself. */
+  'ai.poll': { attemptId: string; poll: number; cancel?: true };
   'ai.import': { attemptId: string };
   'ai.reconcile': { attemptId: string };
   'studio.stage': { stageRunId: string };

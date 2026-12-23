@@ -90,7 +90,7 @@
   "board.step.soon": "soon",
   "board.step.approved": "approved",
   "board.step.missing": "not approved",
-  "board.addScene": "+ Scene",
+  "board.addScene": "Scene",
   "board.autoShots": "Auto shots (2 per scene)",
   "board.emptyTitle": "The episode has no scenes yet",
   "board.emptyBody": "Add a scene, then let auto shots split it into two shots of 2.5 s.",

@@ -136,7 +136,7 @@ export function TakesGrid({
   });
 
   // A take that finished since the last answer: a toast and «(n) Готово» in the tab title until the tab is looked at.
-  const seen = useRef<Map<string, string> | null>(null);
+  const seen = useRef<Map<string, AiJobSummary['status']> | null>(null);
   const openRef = useRef(onOpen);
   useEffect(() => {
     openRef.current = onOpen;
@@ -146,6 +146,11 @@ export function TakesGrid({
     const before = seen.current;
     seen.current = new Map(jobs.map((job) => [job.id, job.status]));
     if (!before) return;
+    // What a take held of the limits is spent or free again: the price under the form is asked for once more.
+    const ended = jobs.some(
+      (job) => !isUnfinished(job.status) && isUnfinished(before.get(job.id) ?? job.status),
+    );
+    if (ended) void client.invalidateQueries({ queryKey: keys.estimates() });
     const finished = jobs.filter(
       (job) => job.status === 'SUCCEEDED' && before.get(job.id) && before.get(job.id) !== 'SUCCEEDED',
     );

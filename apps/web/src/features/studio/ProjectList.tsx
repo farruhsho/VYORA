@@ -106,12 +106,15 @@ export function ProjectList() {
       header: t('staff.budget'),
       align: 'end',
       cell: (row) =>
-        row.budget
-          ? t('staff.budgetValue', {
-              spent: format.usdMicros(row.budget.spentMicrosUsd),
-              limit: format.usdMicros(row.budget.limitMicrosUsd),
-            })
-          : t('staff.budgetNotSet'),
+        // A limit of 0 is none that anybody set: «0,13 из 0,00» would look like an overrun.
+        row.budget && row.budget.limitMicrosUsd === 0
+          ? t('staff.budgetSpent', { spent: format.usdMicros(row.budget.spentMicrosUsd) })
+          : row.budget
+            ? t('staff.budgetValue', {
+                spent: format.usdMicros(row.budget.spentMicrosUsd),
+                limit: format.usdMicros(row.budget.limitMicrosUsd),
+              })
+            : t('staff.budgetNotSet'),
     },
     {
       id: 'blockers',

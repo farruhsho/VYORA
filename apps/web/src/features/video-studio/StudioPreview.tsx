@@ -116,8 +116,9 @@ export function StudioPreview({
 
   return (
     <div className="grid gap-2" data-testid="studio-preview" onKeyDown={onKeyDown}>
-      {/* On a laptop the height of the window sets the size, so the slider and the buttons below stay on the screen. */}
-      <div className="relative mx-auto aspect-[9/16] w-full max-w-sm overflow-hidden rounded-frame bg-black lg:w-[min(100%,max(15rem,(100dvh-21.5rem)*9/16))]">
+      {/* On a laptop the height of the window sets the size, so the slider and the buttons below stay on the screen. What
+          stands around the picture there is higher in an opened shot, which sets the variable. */}
+      <div className="relative mx-auto aspect-[9/16] w-full max-w-sm overflow-hidden rounded-frame bg-black lg:w-[min(100%,max(11rem,(100dvh-var(--studio-around,23rem))*9/16))]">
         {url.data && !failed ? (
           <video
             ref={video}

@@ -8,7 +8,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { ProviderError, type PollResult } from '../adapters/adapter.types';
 import { ERROR_CLASS, STAGE_TEXT, sellerTextFor, stageTextFor } from '../ai-errors';
 import { priceOfInput } from '../ai-prices';
-import { isFinal } from '../ai.views';
+import { CANCEL_TOO_LATE, isFinal } from '../ai.views';
 import { AiAttemptsService, pollDelayMs } from './ai-attempts.service';
 
 /** Default wall time of a video take when the model row has none (BR-1229). */
@@ -23,6 +23,9 @@ const YOUNG_TASK_MS = 15 * 60_000;
  *
  * A paid take is different where money is involved (D-045): a cancellation that comes too late still brings the take that
  * was paid for, a failure is never sent again, and a task the seller no longer knows is booked at its full price.
+ *
+ * With `cancel` it only asks the seller to stop, at the moment of the cancellation. The planned checks go on beside it, so
+ * it plans none, and a seller that did not answer is asked again by the next of them.
  */
 @Injectable()
 @JobHandler('ai.poll')
@@ -34,7 +37,10 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
     private readonly attempts: AiAttemptsService,
   ) {}
 
-  async handle({ attemptId, poll }: QueuePayloads['ai.poll'], context: JobContext): Promise<void> {
+  async handle(
+    { attemptId, poll, cancel: onlyCancel }: QueuePayloads['ai.poll'],
+    context: JobContext,
+  ): Promise<void> {
     const attempt = await this.attempts.load(attemptId);
     if (!attempt || !attempt.providerRequestId) return;
     if (!['SUBMITTED', 'RUNNING'].includes(attempt.status) || isFinal(attempt.job.status)) return;
@@ -43,7 +49,7 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
     const requestId = attempt.providerRequestId;
     const paid = priceOfInput(attempt.job.input) !== null;
     const cancelAsked = attempt.job.cancelRequestedAt !== null;
-    let tooLate = (attempt.responseMeta as { cancel?: string } | null)?.cancel === 'TOO_LATE';
+    let tooLate = cancelCameLate(attempt.responseMeta);
 
     if (cancelAsked && !tooLate) {
       const outcome = await adapter.cancel(requestId).catch((error: unknown) => {
@@ -52,13 +58,16 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
       });
       if (!paid || outcome === 'STOPPED') {
         await this.prisma.inTransaction(async (tx) => {
-          const locked = await this.attempts.lock(tx, attemptId);
+          // Another check may hold the row. The seller says «stopped» once, so this waits for it.
+          const locked = await this.attempts.lockWaiting(tx, attemptId);
           if (locked && !isFinal(locked.job.status)) await this.attempts.cancelled(tx, locked.job, attemptId);
         });
         return;
       }
       tooLate = outcome === 'TOO_LATE';
+      if (tooLate) await this.prisma.inTransaction((tx) => this.cameLate(tx, attemptId));
     }
+    if (onlyCancel) return;
 
     let result: PollResult;
     try {
@@ -101,7 +110,8 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
               status: 'RUNNING',
               responseMeta: {
                 progress: result.progress,
-                ...(tooLate ? { cancel: 'TOO_LATE' } : {}),
+                // The answer to a cancellation may have come while this check was on its way.
+                ...(tooLate || cancelCameLate(locked.responseMeta) ? { cancel: 'TOO_LATE' } : {}),
               } as Prisma.InputJsonValue,
             },
           });
@@ -147,6 +157,29 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
           await this.failed(tx, job, attemptId, result.error);
           return;
       }
+    });
+  }
+
+  /** The seller had already begun: the take goes on, and the person who cancelled it learns that at once. */
+  private async cameLate(tx: Prisma.TransactionClient, attemptId: string): Promise<void> {
+    const locked = await this.attempts.lockWaiting(tx, attemptId);
+    if (!locked || isFinal(locked.job.status)) return;
+    const now = this.clock.now();
+    await tx.generationAttempt.update({
+      where: { id: attemptId },
+      data: {
+        responseMeta: {
+          ...(locked.responseMeta as Prisma.JsonObject | null),
+          cancel: 'TOO_LATE',
+        } as Prisma.InputJsonValue,
+        updatedAt: now,
+      },
+    });
+    // A finished take that waits for its file already has a more important text.
+    if (locked.job.errorCode !== null) return;
+    await tx.generationJob.update({
+      where: { id: locked.jobId },
+      data: { errorCode: CANCEL_TOO_LATE, errorMessage: STAGE_TEXT.cancelTooLate, updatedAt: now },
     });
   }
 
@@ -202,3 +235,6 @@ export class AiPollHandler implements JobHandlerOf<'ai.poll'> {
     });
   }
 }
+
+const cancelCameLate = (responseMeta: Prisma.JsonValue): boolean =>
+  (responseMeta as { cancel?: string } | null)?.cancel === 'TOO_LATE';

@@ -9,7 +9,16 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { api, keys } from './api';
-import { FIX_KEYS, FIX_LIMITS, cloudLabelOf, moneyOf, moneyValues, sellerOf, serverTextOf } from './cloud';
+import {
+  FIX_KEYS,
+  FIX_LIMITS,
+  cloudLabelOf,
+  lateCancelOf,
+  moneyOf,
+  moneyValues,
+  sellerOf,
+  serverTextOf,
+} from './cloud';
 import { FixLink } from './FixLink';
 import { cardStateOf, clock, isUnfinished, type CardTone } from './logic';
 import { useStudioI18n } from './messages';
@@ -128,7 +137,8 @@ export function TakeCard({
     (job.modelKey ?? '').split(/[./@]/).filter(Boolean).slice(-1)[0] ??
     job.modelKey ??
     '';
-  const explained = serverTextOf(job, locale.code);
+  const late = lateCancelOf(job);
+  const explained = serverTextOf(job, locale.code) ?? (late ? s(late) : null);
   const statusText = s(state.key, state.values);
   const money = seller ? moneyOf(job) : null;
   const Icon = state.tone in ICON ? ICON[state.tone as keyof typeof ICON] : null;
@@ -147,7 +157,9 @@ export function TakeCard({
       <button
         ref={ref}
         type="button"
-        className="relative block aspect-[9/16] w-full overflow-hidden rounded-frame bg-surface-2 text-start focus-visible:outline-2 focus-visible:outline-focus"
+        // The clip takes the place of the picture under the finger. A press that began on an element that is gone is no
+        // click, so only the button itself is pressed.
+        className="relative block aspect-[9/16] w-full overflow-hidden rounded-frame bg-surface-2 text-start focus-visible:outline-2 focus-visible:outline-focus [&_*]:pointer-events-none"
         onClick={onOpen}
         onPointerEnter={() => setHover(true)}
         onPointerLeave={() => setHover(false)}

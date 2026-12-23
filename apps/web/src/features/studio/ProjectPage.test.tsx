@@ -204,7 +204,9 @@ describe('ProjectPage', () => {
       const advice = within(sheet).getByTestId('studio-self-approval');
       expect(advice).toHaveTextContent(help);
       const link = within(advice).queryByRole('link');
-      expect(link?.getAttribute('href') ?? null).toBe(more.length > 0 ? '/admin/settings?tab=general' : null);
+      expect(link?.getAttribute('href') ?? null).toBe(
+        more.length > 0 ? '/admin/settings?tab=general&find=studio.allow_self_approval' : null,
+      );
     },
   );
 });

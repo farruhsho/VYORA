@@ -39,8 +39,10 @@ import type { EconomyText } from './text';
 import { Subscribers } from '@/features/finance/Subscribers';
 import { useEconomyText } from './useEconomyText';
 
+/** The code of English in the list of languages: a bare «en» is not in it, and the API refuses it. */
+const ENGLISH = 'en-US';
 /** Languages whose plan names the owner types here; the others follow in the translation work. */
-const LANGUAGES = ['en', 'ru'] as const;
+const LANGUAGES = [ENGLISH, 'ru'] as const;
 const QUALITIES = [360, 540, 720, 1080] as const;
 
 /** A21, the plans: Free, Basic, Standard, Premium and the owner's own. Subscribers keep what they paid for. */
@@ -115,8 +117,8 @@ export function PlansScreen() {
 /** The typed name of the plan; without one, its tier and period in words ("Premium · Year"), never the raw code. */
 function planName(plan: AdminPlan, language: string, e: EconomyText): string {
   const typed =
-    plan.translations.find((item) => item.languageCode === language)?.name ??
-    plan.translations.find((item) => item.languageCode === 'en')?.name;
+    plan.translations.find((item) => item.languageCode.split('-')[0] === language)?.name ??
+    plan.translations.find((item) => item.languageCode === ENGLISH)?.name;
   if (typed) return typed;
   if (plan.period === 'NONE') return e(`tier_${plan.tier}`);
   const period =
@@ -401,7 +403,7 @@ function PlanDialog({ plan, onClose }: { plan: AdminPlan | undefined; onClose: (
     ...(plan?.translations.filter((item) => !(LANGUAGES as readonly string[]).includes(item.languageCode)) ??
       []),
   ];
-  const namesOk = names.en!.name.trim() !== '';
+  const namesOk = names[ENGLISH]!.name.trim() !== '';
   // The API refuses a paid plan on sale without a product on sale; say so before it does.
   const activeOk = !plan || !isActive || plan.isActive || plan.tier === 'FREE' || sellable(plan);
   const edit: Required<Omit<AdminUpdatePlanRequest, 'note'>> = {
@@ -527,11 +529,13 @@ function PlanDialog({ plan, onClose }: { plan: AdminPlan | undefined; onClose: (
           )}
           {LANGUAGES.map((language) => (
             <fieldset key={language} className="grid gap-3">
-              <legend className="mb-2 text-label-lg">{e(`language_${language}`)}</legend>
+              <legend className="mb-2 text-label-lg">
+                {e(language === ENGLISH ? 'language_en' : 'language_ru')}
+              </legend>
               <FormField
                 label={e('planName')}
-                required={language === 'en'}
-                error={checked && language === 'en' && !namesOk ? e('planNameError') : undefined}
+                required={language === ENGLISH}
+                error={checked && language === ENGLISH && !namesOk ? e('planNameError') : undefined}
               >
                 <Input
                   value={names[language]!.name}

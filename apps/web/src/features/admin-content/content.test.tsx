@@ -296,6 +296,41 @@ describe('content admin', () => {
     expect(dialog).not.toHaveTextContent('The rights checklist');
   });
 
+  it('shows the stored English name of a genre and saves it under the same language', async () => {
+    const genre = {
+      id: '0192f0c1-0000-7000-8000-0000000000a9',
+      slug: 'drama',
+      isActive: true,
+      sortOrder: 0,
+      seriesCount: 0,
+      names: [
+        { languageCode: 'en-US', name: 'Drama' },
+        { languageCode: 'kk', name: 'Драма (kk)' },
+        { languageCode: 'ru', name: 'Драма' },
+      ],
+    };
+    const calls = stubApi(({ route }) => {
+      if (route.startsWith('GET /api/v1/admin/genres')) return json({ items: [genre], nextCursor: null });
+      if (route === `PATCH /api/v1/admin/genres/${genre.id}`) return json(genre);
+      return apiError('NOT_FOUND', 404);
+    });
+    renderAs(staff(), <Categories />, 'ru');
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Переименовать/ }))[0]!);
+    const dialog = await screen.findByRole('dialog');
+    const english = within(dialog).getByDisplayValue('Drama');
+    fireEvent.change(english, { target: { value: 'Dramas' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    const saved = () => calls.filter(({ route }) => route.startsWith('PATCH'));
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    expect(saved()[0]!.body).toEqual({
+      names: [
+        { languageCode: 'ru', name: 'Драма' },
+        { languageCode: 'en-US', name: 'Dramas' },
+        { languageCode: 'kk', name: 'Драма (kk)' },
+      ],
+    });
+  });
+
   it('turns a typed or Russian genre address into its final form only when done', () => {
     expect(slugOf('Sci-Fi ')).toBe('sci-fi');
     expect(slugOf('Боевик драма')).toBe('boevik-drama');

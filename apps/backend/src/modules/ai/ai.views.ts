@@ -101,6 +101,9 @@ export function jobSummaryOf(job: JobRow, people: ReadonlyMap<string, string> = 
   };
 }
 
+/** Set while a paid take still runs: the seller was asked to stop and answered that it had already begun. */
+export const CANCEL_TOO_LATE = 'CANCEL_TOO_LATE';
+
 /** Set by reconcile when the provider confirmed it has no request for the job: nothing runs, so a resend is safe. */
 export const NOT_FOUND_AT_PROVIDER = 'NOT_FOUND_AT_PROVIDER';
 
