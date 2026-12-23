@@ -21,9 +21,9 @@ import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { Tabs } from '@/components/ui/Tabs';
 import { useSession } from '@/lib/session/provider';
 import { ProviderStrip } from './GpuChip';
-import { perSecondAt, ratesOf } from './cloud';
+import { MAX_PICTURES, perSecondAt, ratesOf } from './cloud';
 import { useModelViews } from './hooks';
-import { groupModels, type ModelGroup, type ModelView } from './logic';
+import { groupModels, isMock, type ModelGroup, type ModelView } from './logic';
 import { useStudioI18n, type StudioKey } from './messages';
 import { useNow } from './TakeCard';
 
@@ -174,7 +174,10 @@ function ModelCard({
             <span>{s(view.lastFrame ? 'catalog.lastFrameYes' : 'catalog.lastFrameNo')}</span>
           )}
           {view.imagesMax !== null && view.imagesMax > 0 && (
-            <span>{s('catalog.refs', { n: view.imagesMax })}</span>
+            // The model could take more than one job of our API can carry, and the composer stops at the same number.
+            <span>
+              {s('catalog.refs', { n: view.cloud ? Math.min(view.imagesMax, MAX_PICTURES) : view.imagesMax })}
+            </span>
           )}
           {view.license && <span>{s('catalog.license', { license: view.license })}</span>}
           {view.commercialUse !== null && (
@@ -259,7 +262,7 @@ export function ModelCatalog({
     });
   }, [views, search, filters]);
   const groups = groupModels(shown);
-  const recommended = views.find((view) => view.recommended);
+  const recommended = views.find((view) => view.recommended && !isMock(view));
 
   const toggle = (filter: Filter) =>
     setFilters((now) => {

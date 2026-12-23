@@ -1,6 +1,6 @@
 # Skill: model benchmark (the fair film comparison of brief 7)
 
-Version 1, 2026-12-17. Sources: founder brief 7 ("Run a fair film production benchmark", "Model discovery must be dynamic", "Final requirement"); `docs/research/models-video-image-2026-12.md` sections 5-7 (why public leaderboards decide nothing, the questions only our benchmark answers); the shared formats of the production runner (registry, profiles, task contract, journal, authorizations).
+Version 2, 2026-12-23 (pipelines A, B and B-local blocked: their video model was deleted). Sources: founder brief 7 ("Run a fair film production benchmark", "Model discovery must be dynamic", "Final requirement"); `docs/research/models-video-image-2026-12.md` sections 5-7 (why public leaderboards decide nothing, the questions only our benchmark answers); the shared formats of the production runner (registry, profiles, task contract, journal, authorizations).
 
 ## Purpose
 Choose the best cost-quality combination of models for future films **from our own evidence**, never from marketing claims or a single generation. The same screenplay, references, wardrobe, locations, shot list, 9:16 frame, target duration and quality criteria go into every pipeline. The scores are blind, and the results go back into the model registry.
@@ -35,12 +35,14 @@ Choose the best cost-quality combination of models for future films **from our o
 ## Pipelines (brief 7)
 | Pipeline | Planning | Stills / references | Video |
 |---|---|---|---|
-| A | existing production (these skills) | FLUX.2 klein 4B + cast references | Wan 2.2 TI2V-5B + LongLive LoRAs, our lip sync |
-| B | Qwen4 | Qwen-Image-3.0 | Wan 2.2 (local) |
-| B-local | Qwen4 | Qwen-Image open weights, only if it fits this machine | Wan 2.2 (local) |
+| A | existing production (these skills) | FLUX.2 klein 4B + cast references | today Wan 2.2 I2V A14B GGUF + lightx2v LoRAs (shoot-shot.md), our lip sync. **The contracts still describe Wan 2.2 TI2V-5B: blocked** |
+| B | Qwen4 | Qwen-Image-3.0 | Wan 2.2 (local), as A: **blocked** |
+| B-local | Qwen4 | Qwen-Image open weights, only if it fits this machine | Wan 2.2 (local), as A: **blocked** |
 | C | Qwen4 | Qwen-Image-3.0 | Wan 3.0 (hosted) |
 | D | Qwen4 | Qwen-Image-3.0 | HappyWan or HappyWan Prime, where available |
 The registry says which of these exist, which are callable, and at what price. A model with `availability` other than `callable`, or with no key, makes its pipeline "awaiting configuration". That is reported, not faked.
+
+**Before the benchmark can run, pipeline A has to be built again** on the present recipe, because the weights of Wan 2.2 TI2V-5B were deleted on 2026-12-22 (D-038). `pipelines.json` marks A, B and B-local `blockedBy`, so the contracts hold only C and D. What has to change, as a new frozen version and not as a quiet edit: `common.generate.local` in `scenes.json` (576x1024, 49 frames at 16 fps, the lightx2v LoRAs), the video stage in `pipelines.json`, and `tools/run_local.py`, which calls `wan_batch.py` and has to call `shoot14b.py`, lip sync the 576x1024 clip and enlarge it with `up_esr.py`. A clip gives 73 frames, one more than the judged 72.
 
 ## Steps
 1. **Freeze the inputs**: scenes, prompts (identical text for every pipeline), references, seeds where a model takes them, 9:16, and the target duration. Record their sha256 (`tools/freeze_inputs.py` → `inputs.lock.json`). Nothing changes between pipelines except the models.

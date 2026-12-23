@@ -2,6 +2,7 @@ import { routes, type AiJobItem } from '@platform/contracts';
 import { randomUUID } from 'node:crypto';
 import { seedAiRegistry } from '../../prisma/seed/ai-registry';
 import { SafeHttpClient } from '../../src/kernel/http-client/safe-http.client';
+import { StorageService } from '../../src/kernel/storage/storage.service';
 import {
   ALIBABA_HAPPYWAN_KEY,
   ALIBABA_HAPPYWAN_PRIME_KEY,
@@ -17,6 +18,7 @@ import { FAL_HAPPYWAN_KEY } from '../../src/modules/ai/adapters/happywan/fal.ada
 import { AiGatewayService } from '../../src/modules/ai/ai-gateway.service';
 import { AiModule } from '../../src/modules/ai/ai.module';
 import { Clips } from '../../src/modules/media/clips.fixture-spec';
+import { pictureObject } from '../../src/modules/media/upload/intake.service';
 import { TestApp, type SignedIn } from '../harness';
 
 const { ai, admin } = routes;
@@ -131,6 +133,13 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
     };
   };
 
+  /** What the strip of the model pages says about the key of a seller. */
+  const keyOf = async (key: string) => {
+    const { items } = await boss.client.call(ai.listProviders, { query: {} });
+    const { activeKeyCount, status } = items.find((provider) => provider.key === key)!;
+    return [activeKeyCount, status];
+  };
+
   /** A take that waits in the queue while `act` happens between its claim and its request. */
   const whilePreparing = async (prompt: string, act: (jobId: string) => Promise<unknown>) => {
     const jobId = await start([item(prompt)]);
@@ -204,6 +213,7 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
     const waiting = await estimate([item('Before the key')]);
     expect(waiting.estimateToken).toBeNull();
     expect(waiting.blockers.map(({ code }) => code)).toContain('INTEGRATION_AWAITING_CONFIGURATION');
+    expect(await keyOf('fal-ai')).toEqual([0, 'AWAITING_CONFIGURATION']);
     expect(sellers.requests).toEqual([]);
   });
 
@@ -214,6 +224,9 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
       boss.client.call(admin.testIntegration, { params: { integrationKey } });
 
     const saved = await save('fal-ai', { apiKey: FAKE_FAL_KEY });
+    // The model pages know the key of the integration, and only of the seller that has one.
+    expect(await keyOf('fal-ai')).toEqual([1, 'ACTIVE']);
+    expect(await keyOf('alibaba')).toEqual([0, 'AWAITING_CONFIGURATION']);
     sellers.answer = () => ({ status: 401, json: { detail: `Invalid key ${FAKE_FAL_KEY}` } });
     const wrong = await test('fal-ai');
     expect(wrong.ok).toBe(false);
@@ -232,6 +245,7 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
     });
     sellers.answer = () => ({ json: { output: { task_status: 'UNKNOWN' } } });
     expect((await test('alibaba-model-studio')).ok).toBe(true);
+    expect(await keyOf('alibaba')).toEqual([1, 'ACTIVE']);
     expect(sellers.submissions()).toEqual([]);
 
     const listed = await boss.client.call(admin.listIntegrations);
@@ -399,7 +413,11 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
     expect(after.reservedMicrosUsd).toBe(before.reservedMicrosUsd);
     expect(after.spentMicrosUsd).toBe(before.spentMicrosUsd + 100_000);
     const job = await boss.client.call(ai.getJob, { params: { jobId } });
-    expect(job.results[0]!.asset).toMatchObject({ kind: 'VIDEO', status: 'READY', isTest: false });
+    const { asset } = job.results[0]!;
+    expect(asset).toMatchObject({ kind: 'VIDEO', status: 'READY', isTest: false });
+    // The grid of takes shows a picture of the video, which the import has stored beside it.
+    expect(asset!.thumbnailUrl).toEqual(expect.stringMatching(/^http/));
+    expect(await app.get(StorageService).head(pictureObject('private', asset!.id, 360))).not.toBeNull();
     // Neither the signed address nor the key is stored anywhere in the job.
     const stored = await app.prisma.generationAttempt.findMany({ where: { jobId } });
     expect(JSON.stringify(stored, (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v))).not.toMatch(
@@ -663,6 +681,55 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
     await settle(2);
     expect(await money(jobId)).toMatchObject({ status: 'SUCCEEDED', platform: spent(TAKE) });
     expect(sellers.submissions()).toHaveLength(1);
+  });
+
+  it('gives the place of a finished take without its file to the next one, and never runs more than two', async () => {
+    const prompts = new Map<string, string>();
+    let isForeign = true;
+    let isBusy = true;
+    sellers.answer = ({ method, host, path, json }) => {
+      if (host === 'v3b.fal.media') return { body: video };
+      if (method === 'POST') {
+        const id = randomUUID();
+        prompts.set(id, String(json!.prompt));
+        return { json: { request_id: id, status: 'IN_QUEUE' } };
+      }
+      const isDone = prompts.get(/requests\/([^/]+)/.exec(path)![1]!)!.startsWith('Finished');
+      if (path.endsWith('/status'))
+        return { json: { status: isDone || !isBusy ? 'COMPLETED' : 'IN_PROGRESS' } };
+      const url = isDone && isForeign ? 'https://evil.example/take.mp4' : RESULT;
+      return { json: { video: { url }, duration: 5 } };
+    };
+    const startAll = async (names: string[]) => {
+      const ids: string[] = [];
+      for (const name of names) ids.push(await start([item(name)]));
+      return ids;
+    };
+    const statuses = async (ids: string[]) =>
+      (await Promise.all(ids.map(money))).map(({ status }) => status).sort();
+
+    const finished = await startAll(['Finished, file one', 'Finished, file two']);
+    expect(await settle(3)).toEqual([]);
+    for (const jobId of finished) {
+      expect(await money(jobId)).toMatchObject({ status: 'RUNNING', code: 'FOREIGN_HOST', reserved: HOLD });
+    }
+
+    const next = await startAll(['Next one', 'Next two', 'Next three']);
+    expect(await settle(3)).toEqual([]);
+    // Both places are free for the next takes, and the third one waits: two is what the seller runs at once.
+    expect(sellers.submissions()).toHaveLength(4);
+    expect(await statuses(next)).toEqual(['QUEUED', 'RUNNING', 'RUNNING']);
+    // The money of the two without a file stays held.
+    for (const jobId of finished) expect((await money(jobId)).reserved).toBe(HOLD);
+
+    isForeign = false;
+    isBusy = false;
+    app.clock.advance(6 * 60_000);
+    expect(await settle(6)).toEqual([]);
+    for (const jobId of [...finished, ...next]) {
+      expect(await money(jobId)).toMatchObject({ status: 'SUCCEEDED', attempts: 1, platform: spent(TAKE) });
+    }
+    expect(sellers.submissions()).toHaveLength(5);
   });
 
   it('gives the money back for a cancellation in time, and brings the take when it was too late', async () => {

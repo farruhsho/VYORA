@@ -193,7 +193,8 @@ describe('cloudBlockers', () => {
     const short = { ...month!, remainingMicrosUsd: 40_000, remainingAfterMicrosUsd: -85_000 };
     expect(ask({ server: server('BUDGET_EXCEEDED'), budgets: [day!, short] })[0]).toMatchObject({
       key: 'generate.blocked.limitMonth',
-      values: { left: '$0.04' },
+      // What this take needs is the price and the second to spare, so the sum explains the refusal.
+      values: { need: '$0.125', left: '$0.04' },
     });
     expect(ask({ server: server('BUDGET_EXCEEDED') })[0]!.key).toBe('generate.blocked.limitFull');
   });

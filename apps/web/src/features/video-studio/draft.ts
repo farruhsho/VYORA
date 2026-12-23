@@ -1,0 +1,160 @@
+/**
+ * What a person typed and chose in the composer, kept while the composer itself is gone: on the board while the panel of a
+ * shot changes its size or is closed for a moment (memory of the page), in the sandbox through a reload (sessionStorage of this
+ * tab, under the id of the person, until the sign-out). Only words, settings and ids of files are kept: no signed link, no
+ * price and no confirmation, so a kept draft can start nothing by itself.
+ */
+import type { ReferenceKind } from '@platform/contracts';
+import {
+  HAPPYWAN,
+  RECIPE,
+  isHappyWanAspectRatio,
+  isHappyWanResolution,
+  type StudioMode,
+} from '@platform/contracts/dist/video-studio';
+import { TAB_DRAFTS } from '@/lib/utils/storage';
+import { MAX_PICTURES } from './cloud';
+import { EMPTY_VALUES, type ComposerValues, type FrameRef } from './logic';
+
+/** The model of each mode, so switching to Кадр and back does not lose the choice. */
+export type ChosenModels = Record<StudioMode, { modelId: string | null; cloud: boolean }>;
+export const NO_MODELS: ChosenModels = {
+  VIDEO: { modelId: null, cloud: false },
+  IMAGE: { modelId: null, cloud: false },
+};
+
+export interface ComposerDraft {
+  values: ComposerValues;
+  chosen: ChosenModels;
+  /** The shot as the server had it. Once that is another one, the draft is older than the shot and is not used. */
+  base: string;
+}
+
+export interface DraftStore {
+  read: () => ComposerDraft | null;
+  write: (draft: ComposerDraft) => void;
+}
+
+/** One store per key, for as long as the page is open. */
+export function memoryDrafts(): (key: string) => DraftStore {
+  const stores = new Map<string, DraftStore>();
+  return (key) => {
+    let store = stores.get(key);
+    if (!store) {
+      let kept: ComposerDraft | null = null;
+      store = {
+        read: () => kept,
+        write: (draft) => {
+          kept = draft;
+        },
+      };
+      stores.set(key, store);
+    }
+    return store;
+  };
+}
+
+function storage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+const withoutLink = <T extends FrameRef>(frame: T): T => ({ ...frame, thumbnailUrl: null });
+
+export function sessionDraft(userId: string, projectId: string): DraftStore {
+  const key = `${TAB_DRAFTS}${userId}.${projectId}`;
+  return {
+    read: () => {
+      try {
+        return parseDraft(JSON.parse(storage()?.getItem(key) ?? 'null'));
+      } catch {
+        return null;
+      }
+    },
+    write: ({ values, chosen, base }) => {
+      const { firstFrame, lastFrame, refs, pictures } = values;
+      try {
+        storage()?.setItem(
+          key,
+          JSON.stringify({
+            values: {
+              ...values,
+              firstFrame: firstFrame && withoutLink(firstFrame),
+              lastFrame: lastFrame && withoutLink(lastFrame),
+              refs: refs.map(withoutLink),
+              pictures: pictures.map(withoutLink),
+            },
+            chosen,
+            base,
+          }),
+        );
+      } catch {
+        // A full or blocked storage: the draft lives only as long as the page, like before.
+      }
+    },
+  };
+}
+
+// ---- reading: the storage belongs to the browser, so nothing in it is taken as it is ---------------------------
+
+type Loose = Record<string, unknown>;
+const record = (value: unknown): Loose =>
+  typeof value === 'object' && value !== null ? (value as Loose) : {};
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+const whole = (value: unknown, min: number, max: number, otherwise: number): number =>
+  Number.isInteger(value) && (value as number) >= min && (value as number) <= max
+    ? (value as number)
+    : otherwise;
+
+function frame(value: unknown): FrameRef | null {
+  const { assetId, name } = record(value);
+  return typeof assetId === 'string' ? { assetId, thumbnailUrl: null, name: textOrNull(name) } : null;
+}
+const frames = (value: unknown): FrameRef[] => list(value).flatMap((entry) => frame(entry) ?? []);
+
+function parseDraft(raw: unknown): ComposerDraft | null {
+  const draft = record(raw);
+  if (typeof draft.values !== 'object' || draft.values === null) return null;
+  const from = record(draft.values);
+  const model = (mode: StudioMode) => {
+    const { modelId, cloud } = record(record(draft.chosen)[mode]);
+    return { modelId: textOrNull(modelId), cloud: cloud === true };
+  };
+  return {
+    base: text(draft.base),
+    chosen: { VIDEO: model('VIDEO'), IMAGE: model('IMAGE') },
+    values: {
+      mode: from.mode === 'IMAGE' ? 'IMAGE' : 'VIDEO',
+      modelId: textOrNull(from.modelId),
+      prompt: text(from.prompt),
+      negativePrompt: text(from.negativePrompt),
+      frames: from.frames === 81 || from.frames === 97 ? from.frames : EMPTY_VALUES.frames,
+      takes: whole(from.takes, 1, RECIPE.maxTakes, 1),
+      sizeId: from.sizeId === 'draft' ? 'draft' : 'final',
+      seed: text(from.seed),
+      firstFrame: frame(from.firstFrame),
+      lastFrame: frame(from.lastFrame),
+      refs: frames(from.refs).slice(0, RECIPE.maxRefs),
+      instruction: textOrNull(from.instruction),
+      seconds: whole(from.seconds, HAPPYWAN.durationSec.min, HAPPYWAN.durationSec.max, EMPTY_VALUES.seconds),
+      resolution: isHappyWanResolution(from.resolution) ? from.resolution : EMPTY_VALUES.resolution,
+      ratio: isHappyWanAspectRatio(from.ratio) ? from.ratio : EMPTY_VALUES.ratio,
+      sound: from.sound !== false,
+      source: from.source === 'pictures' ? 'pictures' : 'frames',
+      pictures: list(from.pictures)
+        .flatMap((entry) => {
+          const picture = frame(entry);
+          // A wrong kind is refused by the server, never charged.
+          return picture
+            ? [{ ...picture, kind: (textOrNull(record(entry).kind) ?? 'STYLE') as ReferenceKind }]
+            : [];
+        })
+        .slice(0, MAX_PICTURES),
+    },
+  };
+}

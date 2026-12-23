@@ -5,6 +5,9 @@ import { readReject } from './rejects';
 import { Stage } from './Stage';
 import { SHOT_ID, job, jobDetail, renderStudio, result, shot } from './testing';
 
+/** `stage.usableHint` */
+const HINT = /Берите 1,5/;
+
 const take = () => {
   const summary = job({ status: 'SUCCEEDED' });
   return { job: summary, result: result({ jobId: summary.id }), takeNo: 3 };
@@ -78,6 +81,40 @@ describe('Stage', () => {
     );
     expect(screen.getByRole('button', { name: 'В липсинк' })).toBeDisabled();
     expect(screen.getByText('Локальный раннер не подключён')).toBeInTheDocument();
+  });
+
+  it('opens the video on the whole screen, also on an iPhone', async () => {
+    const current = take();
+    stub(current);
+    renderStudio(<Stage context={{ kind: 'sandbox' }} take={current} />, { segment: 'ru' });
+    const video: HTMLVideoElement & { webkitEnterFullscreen?: () => void } = await screen.findByLabelText(
+      'Дубль 3',
+      { selector: 'video' },
+    );
+    const button = screen.getByRole('button', { name: 'Во весь экран' });
+    const onPhone = vi.fn();
+    video.webkitEnterFullscreen = onPhone;
+    fireEvent.click(button);
+    expect(onPhone).toHaveBeenCalledTimes(1);
+    const everywhere = vi.fn(() => Promise.resolve());
+    video.requestFullscreen = everywhere;
+    fireEvent.click(button);
+    expect(everywhere).toHaveBeenCalledTimes(1);
+    expect(onPhone).toHaveBeenCalledTimes(1);
+  });
+
+  it('speaks of cut edges only for the local model: the seconds of a paid take are all usable', async () => {
+    const local = take();
+    stub(local);
+    const first = renderStudio(<Stage context={{ kind: 'sandbox' }} take={local} />, { segment: 'ru' });
+    expect(await screen.findByText(HINT)).toBeInTheDocument();
+    first.unmount();
+    const summary = job({ status: 'SUCCEEDED', modelKey: 'fal-ai.happywan@2026-12-07' });
+    const paid = { job: summary, result: result({ jobId: summary.id }), takeNo: 3 };
+    stub(paid);
+    renderStudio(<Stage context={{ kind: 'sandbox' }} take={paid} />, { segment: 'ru' });
+    await screen.findByLabelText('Дубль 3', { selector: 'video' });
+    expect(screen.queryByText(HINT)).toBeNull();
   });
 
   it('«Новый сид» repeats the settings with an automatic seed', async () => {

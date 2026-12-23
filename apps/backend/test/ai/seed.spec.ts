@@ -1,3 +1,4 @@
+import { HAPPYWAN } from '@platform/contracts/dist/video-studio';
 import { PrismaClient } from '@prisma/client';
 import { readFileSync } from 'node:fs';
 import {
@@ -122,7 +123,11 @@ describe('seedAiRegistry', () => {
     expect(rows.map(({ provider }) => provider.adapterKey)).toEqual(['alibaba', 'alibaba', 'fal-ai']);
     for (const row of rows) {
       expect(row).toMatchObject({ commercialUseAllowed: true, wallTimeoutSec: 86_400, maxConcurrency: 2 });
-      expect(row.capabilities).toMatchObject({ billing: { grant: 'D-045', seller: expect.any(String) } });
+      expect(row.capabilities).toMatchObject({
+        billing: { grant: 'D-045', seller: expect.any(String) },
+        // What a job of our API can carry, not the 50 that the model could take.
+        references: { imagesMax: HAPPYWAN.maxReferenceImages },
+      });
       expect(row.prices.every(({ sourceUrl }) => sourceUrl?.startsWith('https://'))).toBe(true);
     }
     expect([ali!.prices.length, prime!.prices.length, fal!.prices.length]).toEqual([9, 9, 6]);

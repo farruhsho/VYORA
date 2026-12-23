@@ -4,7 +4,7 @@ import type { AiJobSummary, AiResult } from '@platform/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Ban, CircleAlert, Clock, RefreshCw, Star, Wallet } from 'lucide-react';
 import { clsx } from 'clsx';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -38,6 +38,23 @@ export function useAccessUrl(assetId: string | null | undefined, enabled = true)
     staleTime: 4 * 60_000,
     gcTime: 10 * 60_000,
   });
+}
+
+/** True once the element came near the screen: a long list of takes must not open every video at once. */
+function useSeen<T extends HTMLElement>(wanted: boolean) {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const element = ref.current;
+    if (!wanted || seen || !element) return;
+    const observer = new IntersectionObserver(
+      (entries) => entries.some((entry) => entry.isIntersecting) && setSeen(true),
+      { rootMargin: '200px' },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [wanted, seen]);
+  return { ref, seen };
 }
 
 const TONE: Record<CardTone, string> = {
@@ -98,7 +115,12 @@ export function TakeCard({
   const [hover, setHover] = useState(false);
   const asset = result?.asset ?? null;
   const video = asset?.kind === 'VIDEO';
-  const clip = useAccessUrl(asset?.id, hover && video);
+  const [failed, setFailed] = useState<{ thumb?: true; still?: true }>({});
+  const thumb = failed.thumb ? null : (asset?.thumbnailUrl ?? null);
+  // Without a small picture the clip itself is the picture: its first moment, not the whole file.
+  const wantsStill = job.status === 'SUCCEEDED' && video && !thumb && !failed.still;
+  const { ref, seen } = useSeen<HTMLButtonElement>(wantsStill);
+  const clip = useAccessUrl(asset?.id, video && (hover || (wantsStill && seen)));
   const isTest = job.isTest || Boolean(asset?.isTest);
   const seller = sellerOf(job.modelKey);
   const modelShort =
@@ -123,6 +145,7 @@ export function TakeCard({
       aria-label={`${s('takes.takeNo', { n: takeNo })} · ${statusText}`}
     >
       <button
+        ref={ref}
         type="button"
         className="relative block aspect-[9/16] w-full overflow-hidden rounded-frame bg-surface-2 text-start focus-visible:outline-2 focus-visible:outline-focus"
         onClick={onOpen}
@@ -136,6 +159,7 @@ export function TakeCard({
         {job.status === 'SUCCEEDED' && asset ? (
           hover && video && clip.data ? (
             <video
+              key="play"
               src={clip.data.url}
               className="size-full object-cover"
               autoPlay
@@ -144,9 +168,27 @@ export function TakeCard({
               playsInline
               aria-hidden
             />
-          ) : asset.thumbnailUrl ? (
+          ) : thumb ? (
             // eslint-disable-next-line @next/next/no-img-element -- signed media thumbnail
-            <img src={asset.thumbnailUrl} alt="" className="size-full object-cover" />
+            <img
+              src={thumb}
+              alt=""
+              className="size-full object-cover"
+              onError={() => setFailed((now) => ({ ...now, thumb: true }))}
+            />
+          ) : wantsStill && clip.data ? (
+            <video
+              key="still"
+              // The time makes every browser draw a frame, also one that would wait for the first play.
+              src={`${clip.data.url}#t=0.1`}
+              className="size-full object-cover"
+              preload="metadata"
+              muted
+              playsInline
+              aria-hidden
+              data-testid="studio-take-still"
+              onError={() => setFailed((now) => ({ ...now, still: true }))}
+            />
           ) : (
             <span className="grid size-full place-items-center text-caption text-fg-subtle">
               {statusText}

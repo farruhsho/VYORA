@@ -2,13 +2,17 @@ import { HEADERS } from '@platform/contracts/dist/common';
 import type { Shot } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { json, type Call } from '../../../test/network';
+import { apiError, json, type Call } from '../../../test/network';
 import {
   PROJECT_ID,
   SCENE_ID,
   SHOT_ID,
   STUDIO_PERMISSIONS,
+  falOption,
   job,
+  jobDetail,
+  modelOptions,
+  option,
   page,
   provider,
   renderStudio,
@@ -107,9 +111,83 @@ describe('BoardPage', () => {
       segment: 'ru',
       permissions: [...STUDIO_PERMISSIONS, 'ai.registry.read', 'ai.registry.edit'],
     });
-    expect(
-      await screen.findByText('Локальная GPU не подключена: запустите ComfyUI (COMFYUI_URL)'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Локальная GPU не подключена: запустите ComfyUI')).toBeInTheDocument();
+  });
+
+  it('says nothing about ComfyUI while a paid seller is ready for this project (ru)', async () => {
+    const calls = world({
+      extra: ({ route }) => {
+        if (route.startsWith('GET /api/v1/ai/models')) return json(modelOptions([falOption()]));
+        if (route.startsWith('GET /api/v1/admin/ai/providers')) return json(page([provider()]));
+        if (route === 'POST /api/v1/admin/ai/providers/p-local/test')
+          return json({
+            ok: false,
+            checkedAt: '2026-12-20T10:00:00.000Z',
+            latencyMs: null,
+            errorClass: 'TRANSIENT',
+            message: 'ComfyUI is not running (ECONNREFUSED)',
+          });
+        if (route.startsWith('GET /api/v1/admin/ai/models')) return json(page([]));
+        return undefined;
+      },
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, {
+      segment: 'ru',
+      permissions: [...STUDIO_PERMISSIONS, 'ai.registry.read', 'ai.registry.edit'],
+    });
+    await waitFor(() => expect(calls.some(({ route }) => route.endsWith('/p-local/test'))).toBe(true));
+    await screen.findByText('В эпизоде пока нет сцен');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByText(/запустите ComfyUI/)).toBeNull();
+  });
+
+  it('keeps the text and the model of a shot through its tabs, «Развернуть» and «Свернуть» (ru)', async () => {
+    window.history.pushState({}, '', `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}?shot=${SHOT_ID}`);
+    const summary = job({ status: 'SUCCEEDED', shotId: SHOT_ID });
+    world({
+      scenes: [sceneSummary({ shotCount: 1 })],
+      shots: [shot()],
+      extra: ({ route }) => {
+        if (route.startsWith('GET /api/v1/ai/models')) return json(modelOptions([option(), falOption()]));
+        if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page([summary]));
+        if (route === `GET /api/v1/ai/jobs/${summary.id}`)
+          return json(jobDetail(summary, [result({ jobId: summary.id })], { prompt: 'The earlier take.' }));
+        return undefined;
+      },
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    const panel = await screen.findByTestId('board-shot-panel');
+    const prompt = () => screen.getByTestId('studio-prompt') as HTMLTextAreaElement;
+    fireEvent.click(within(panel).getByTestId('studio-model-picker'));
+    const paid = await screen.findByTestId('studio-model-group-cloud');
+    fireEvent.click(within(paid).getAllByTestId('studio-model-option')[0]!);
+    await screen.findByTestId('studio-cloud-pictures');
+    fireEvent.change(prompt(), { target: { value: 'My own words.' } });
+
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Детали' }));
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Съёмка' }));
+    expect(prompt().value).toBe('My own words.');
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Развернуть' }));
+    await screen.findByTestId('board-shot-expanded');
+    expect(prompt().value).toBe('My own words.');
+    expect(screen.getByTestId('studio-model-picker')).toHaveTextContent('HappyWan');
+
+    // «Повторить настройки» of a take works in the side sheet too, and later words win over it.
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
+    const again = await screen.findByTestId('board-shot-panel');
+    fireEvent.click(within(again).getByRole('tab', { name: 'Дубли' }));
+    const repeat = await within(again).findByRole('button', { name: 'Повторить настройки' });
+    await waitFor(() => expect(repeat).toBeEnabled());
+    fireEvent.click(repeat);
+    await waitFor(() => expect(prompt().value).toContain('The earlier take.'));
+    fireEvent.change(prompt(), { target: { value: 'Words after the repeat.' } });
+    fireEvent.click(within(again).getByRole('button', { name: 'Развернуть' }));
+    await screen.findByTestId('board-shot-expanded');
+    expect(prompt().value).toBe('Words after the repeat.');
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
+    await screen.findByTestId('board-shot-panel');
+    expect(prompt().value).toBe('Words after the repeat.');
   });
 
   it('shows a foreign GPU lock from a waiting job (ru)', async () => {
@@ -219,6 +297,26 @@ describe('BoardPage', () => {
     });
     expect(decision.headers.get(HEADERS.idempotencyKey)).toBeTruthy();
     expect(await screen.findByText('Сцена 1 одобрена (G4)')).toBeInTheDocument();
+  });
+
+  it('tells the owner where to allow approving own takes (ru)', async () => {
+    window.history.pushState({}, '', `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}?shot=${SHOT_ID}`);
+    world({
+      scenes: [sceneSummary({ shotCount: 1, version: 4, gate: gate({ state: 'READY' }) })],
+      shots: [shot({ status: 'SELECTED', selectedTake: take(1) })],
+      extra: ({ route }) =>
+        route === `POST ${BASE}/gate-decisions` ? apiError('SELF_APPROVAL_FORBIDDEN', 403) : undefined,
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, {
+      segment: 'ru',
+      permissions: [...STUDIO_PERMISSIONS, 'studio.gate.decide', 'platform.settings.edit'],
+    });
+    const panel = await screen.findByTestId('board-shot-panel');
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Детали' }));
+    await waitFor(() => expect(within(panel).getByTestId('board-g4-approve')).toBeEnabled());
+    fireEvent.click(within(panel).getByTestId('board-g4-approve'));
+    const help = await within(panel).findByTestId('studio-self-approval');
+    expect(within(help).getByRole('link')).toHaveAttribute('href', '/admin/settings?tab=general');
   });
 
   it('shoots a scene only after its free estimate, with the token and a new key (ru)', async () => {

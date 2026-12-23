@@ -454,6 +454,24 @@ class RunnerReviewTests(ProductionTestCase):
         errs, _ = validate_tasks_doc({"schemaVersion": 1, "project": "rang-pepel", "tasks": [t]}, reg, prof)
         self.assertTrue(any("wan14b_batch.py" in e for e in errs), errs)
 
+    def test_script_that_takes_the_gpu_lock_itself_needs_gpu_false(self):
+        from dastovia_production.contracts import validate_tasks_doc
+        reg, prof, *_ = self.objects()
+
+        def errors(gpu, command):
+            t = self.step("rang-pepel/e01/s/a", "e01/a.txt", "x")
+            t["gpu"] = gpu
+            t["inputs"]["params"] = {"command": command}
+            errs, _ = validate_tasks_doc({"schemaVersion": 1, "project": "rang-pepel", "tasks": [t]}, reg, prof)
+            return [e for e in errs if "GPU" in e]
+
+        shoot = ["python", "C:/lab/tools-series/shoot14b.py", "clips.json", "out"]
+        self.assertTrue(any("its own runner" in e for e in errors(True, shoot)))
+        self.assertEqual(errors(False, shoot), [])
+        # locked.py holds the lock for the script behind it
+        self.assertEqual(errors(False, ["python", "C:/lab/locked.py", "x", "bash", "lips.sh"]), [])
+        self.assertTrue(any("lips.sh" in e for e in errors(False, ["bash", "lips.sh", "ru"])))
+
 
 class ComfyCancelTests(ProductionTestCase):
     """Major finding 8: never release the GPU lock while our prompt may still run."""

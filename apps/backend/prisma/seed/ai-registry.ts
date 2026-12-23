@@ -24,6 +24,7 @@ import type {
   PriceUnit,
   PrismaClient,
 } from '@prisma/client';
+import { HAPPYWAN } from '@platform/contracts/dist/video-studio';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -584,7 +585,7 @@ function capabilitiesOf(model: RegistryModel): Record<string, unknown> {
           aspectRatios: ['9:16', '16:9', '1:1', '3:4'],
           supports9x16: true,
           references: {
-            imagesMax: caps.refImagesMax ?? null,
+            imagesMax: HAPPYWAN.maxReferenceImages,
             videosMax: 0,
             audioMax: 0,
             firstFrame: true,

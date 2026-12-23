@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { json, stubApi } from '../../../test/network';
 import { QueueDrawer } from './QueueDrawer';
 import { QueueTable } from './QueueTable';
@@ -87,11 +87,43 @@ describe('QueueTable', () => {
     await screen.findByRole('table');
     fireEvent.click(screen.getByRole('button', { name: 'Need a check' }));
     await waitFor(() =>
-      expect(calls.at(-1)!.route).toContain('status=UNKNOWN_NEEDS_RECONCILE%2CFAILED_NEEDS_REVIEW'),
+      expect(calls.map(({ route }) => route).join()).toContain(
+        'status=UNKNOWN_NEEDS_RECONCILE%2CFAILED_NEEDS_REVIEW',
+      ),
     );
     const row = (await screen.findAllByRole('row'))[1]!;
     expect(row).toHaveTextContent('Status unknown: checking with ComfyUI, not sent again');
     expect(within(row).queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('tells two takes of the sandbox apart by their words and their time, as cards on a phone (ru)', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const own = { shotId: null, sceneId: null, status: 'SUCCEEDED' as const };
+    const [first, second] = [
+      job({ ...own, queuedAt: '2026-12-20T10:05:00.000Z' }),
+      job({ ...own, queuedAt: '2026-12-20T10:07:00.000Z' }),
+    ];
+    stubApi(({ route }) => {
+      if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page([first, second]));
+      if (route === `GET /api/v1/ai/jobs/${first.id}`)
+        return json(jobDetail(first, [], { prompt: 'A cat on a roof.' }));
+      if (route === `GET /api/v1/ai/jobs/${second.id}`)
+        return json(jobDetail(second, [], { prompt: 'A ship at dawn.' }));
+      return undefined;
+    });
+    renderStudio(<QueueTable initialFilter="done" />, { segment: 'ru' });
+    const cards = await screen.findAllByTestId('studio-queue-card');
+    await waitFor(() => expect(cards[0]).toHaveTextContent('A cat on a roof.'));
+    await waitFor(() => expect(cards[1]).toHaveTextContent('A ship at dawn.'));
+    const times = cards.map((card) => card.querySelector('time')!.textContent);
+    expect(times[0]).toMatch(/:05/);
+    expect(times[1]).toMatch(/:07/);
+    vi.unstubAllGlobals();
   });
 
   it('the drawer button counts the active jobs and opens «Сейчас на GPU»', async () => {

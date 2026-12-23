@@ -9,6 +9,8 @@ export function spendErrorText({ s, t }: Pick<StudioI18n, 's' | 't'>, error: unk
   if (error instanceof AnswerLost) return s('generate.answerLost');
   // The signed price is over: it was confirmed too long ago, or the price of the seller changed.
   if (error instanceof ApiError && error.code === 'GONE') return s('generate.priceChanged');
+  // A picture that the server could not open or is still checking. Its own word for it is «quarantine».
+  if (error instanceof ApiError && error.code === 'FILE_QUARANTINED') return s('generate.blocked.picture');
   const { message, reference } = describeError(t, error);
   return reference ? `${message} ${reference}` : message;
 }

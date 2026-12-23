@@ -57,6 +57,8 @@ export function ProviderStrip() {
   const { providers, local } = useLocalProvider();
   const gpu = useGpuStatus();
   if (providers.length === 0) return null;
+  /** Nobody gave the server the address of ComfyUI: a sentence says it, not the chip and the words of the test. */
+  const awaiting = local?.status === 'AWAITING_CONFIGURATION' && gpu.state !== 'ready';
   const others = providers.filter((provider) => provider.id !== local?.id && !provider.isMock);
   return (
     <section
@@ -67,15 +69,13 @@ export function ProviderStrip() {
       {local && (
         <div className="flex flex-wrap items-center gap-3">
           <span className="type-title-sm">{local.displayName}</span>
-          <GpuChip />
+          {!awaiting && <GpuChip />}
           {gpu.test?.ok && gpu.test.latencyMs !== null && (
             <span className="text-caption text-fg-muted">
               {s('provider.connected', { ms: format.number(gpu.test.latencyMs) })}
             </span>
           )}
-          {local.status === 'AWAITING_CONFIGURATION' && gpu.state !== 'ready' && (
-            <span className="text-caption text-fg-muted">{s('provider.awaitingUrl')}</span>
-          )}
+          {awaiting && <span className="text-caption text-fg-muted">{s('provider.awaitingUrl')}</span>}
           {can('ai.registry.edit') && gpu.recheck && (
             <Button
               size="sm"
@@ -85,7 +85,7 @@ export function ProviderStrip() {
               testId="studio-provider-test"
             />
           )}
-          {gpu.test?.message && (
+          {gpu.test?.message && gpu.state !== 'unconfigured' && (
             <span
               className="w-full text-caption text-fg-muted"
               data-testid="studio-provider-message"

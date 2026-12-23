@@ -213,11 +213,13 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
           prices: { where: inForce(this.clock.now()), orderBy: { priceVersion: 'desc' }, take: 1 },
         },
       });
-      // The model slot: at most maxConcurrency attempts of this model at a provider at once.
+      // The model slot: at most maxConcurrency attempts of this model run at a provider at once.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-model:${model.id}`}, 0))`;
-      const inFlight = await tx.generationAttempt.count({
+      const open = await tx.generationAttempt.findMany({
         where: { modelId: model.id, status: { in: ['SUBMITTING', 'SUBMITTED', 'RUNNING'] } },
+        select: { responseMeta: true, job: { select: { input: true } } },
       });
+      const inFlight = open.filter((attempt) => !hasEndedAtSeller(attempt)).length;
       if (inFlight >= (model.maxConcurrency ?? 1)) {
         const startAfter = new Date(this.clock.now().getTime() + SLOT_WAIT_MS);
         await tx.generationJob.update({ where: { id: job.id }, data: { nextAttemptAt: startAfter } });
@@ -400,6 +402,20 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
     });
   }
 }
+
+/**
+ * A paid take that the seller has finished: `ai.poll` stored its files, and only our download is left, which may be tried
+ * for 23 hours. It runs nowhere, so it takes no place from the next take. A local one keeps its place until its import is
+ * done, because the cleanup after it frees the GPU.
+ */
+const hasEndedAtSeller = ({
+  responseMeta,
+  job,
+}: {
+  responseMeta: Prisma.JsonValue;
+  job: { input: Prisma.JsonValue };
+}): boolean =>
+  priceOfInput(job.input) !== null && (responseMeta as { files?: unknown } | null)?.files !== undefined;
 
 function isCancelGuard(error: unknown): boolean {
   const text = error instanceof Error ? error.message : String(error);

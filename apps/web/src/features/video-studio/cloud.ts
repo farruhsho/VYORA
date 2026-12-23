@@ -24,8 +24,7 @@ import type { StudioKey } from './messages';
 export type { HappyWanAspectRatio, HappyWanResolution };
 export type SellerRate = AiSellerPricing['rates'][number];
 
-/** The API takes 30 pictures per take; the model itself would take 50. */
-export const MAX_PICTURES = Math.min(30, HAPPYWAN.maxReferenceImages);
+export const MAX_PICTURES = HAPPYWAN.maxReferenceImages;
 /** Price region of Alibaba that is shown while no account is connected, and the default of the integration. */
 const DEFAULT_REGION = 'ap-southeast-1';
 
@@ -201,6 +200,7 @@ export const EXPLAINED_CODES: ReadonlySet<string> = new Set([
   'GENERATION_LIMIT_REACHED',
   'MODEL_NOT_ELIGIBLE',
   'PROMPT_BLOCKED',
+  'FILE_QUARANTINED',
 ]);
 
 export interface CloudBlocker {
@@ -245,6 +245,7 @@ export function cloudBlockers(input: CloudBlockerInput): CloudBlocker[] {
     out.push({ key: 'generate.blocked.identity', values: { name: input.unlockedCast.join(', ') } });
   }
   if (input.promptEmpty) out.push({ key: 'generate.blocked.prompt' });
+  if (codes.has('FILE_QUARANTINED')) out.push({ key: 'generate.blocked.picture' });
   for (const { severity, ruleId } of input.problems) {
     // An empty prompt has its own line above.
     if (severity === 'error' && ruleId !== 'cloud-prompt-empty') out.push({ key: `lint.${ruleId}` });
@@ -258,13 +259,16 @@ export function cloudBlockers(input: CloudBlockerInput): CloudBlocker[] {
   return out;
 }
 
-/** Which of the two limits is too small, and what is left in it. */
+/** Which of the two limits is too small, what the take needs (its price and the second to spare) and what is left. */
 function limitFull({ budgets, usd }: CloudBlockerInput): CloudBlocker {
   const short = budgets
     .filter(({ remainingAfterMicrosUsd: after }) => after !== null && after < 0)
     .sort((a, b) => a.remainingMicrosUsd - b.remainingMicrosUsd)[0];
   if (!short) return { key: 'generate.blocked.limitFull' };
-  const values = { left: usd(Math.max(0, short.remainingMicrosUsd)) };
+  const values = {
+    need: usd(short.remainingMicrosUsd - (short.remainingAfterMicrosUsd ?? 0)),
+    left: usd(Math.max(0, short.remainingMicrosUsd)),
+  };
   if (short.scope === LIMITS.day) return { key: 'generate.blocked.limitDay', values };
   if (short.scope === LIMITS.month) return { key: 'generate.blocked.limitMonth', values };
   return { key: 'generate.blocked.limitFull' };

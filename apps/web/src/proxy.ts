@@ -10,6 +10,7 @@ import {
 } from '@/i18n/locales';
 import { isAccountPath, isStaffPath } from '@/config/areas';
 import { contentSecurityPolicy, createNonce } from '@/lib/security/csp';
+import { openerPolicy } from '@/lib/security/headers';
 import { mediaOrigins, paymentOrigins } from '@/lib/security/origins';
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -18,7 +19,8 @@ const isDev = process.env.NODE_ENV === 'development';
  * Runs before every document. Three jobs, none of them authorization (the API decides, ARCHITECTURE 23):
  * 1. `/x` -> `/{locale}/x` (NAVIGATION 5.1). A URL that already names a language is never redirected to another one.
  * 2. Visitors without any session cookie go to the sign-in page when they open a private area.
- * 3. A fresh nonce and the Content-Security-Policy. Next.js reads the nonce from the request header.
+ * 3. A fresh nonce, the Content-Security-Policy and the Cross-Origin-Opener-Policy. Next.js reads the nonce from the
+ *    request header.
  */
 export function proxy(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
@@ -47,13 +49,14 @@ export function proxy(request: NextRequest): NextResponse {
     return response;
   }
 
+  const isHttps = (request.headers.get('x-forwarded-proto') ?? request.nextUrl.protocol).startsWith('https');
   const nonce = createNonce();
   const csp = contentSecurityPolicy({
     nonce,
     isDev,
     mediaOrigins: mediaOrigins(),
     paymentOrigins: paymentOrigins(),
-    isHttps: (request.headers.get('x-forwarded-proto') ?? request.nextUrl.protocol).startsWith('https'),
+    isHttps,
   });
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);
@@ -61,6 +64,8 @@ export function proxy(request: NextRequest): NextResponse {
   headers.set('x-app-path', `${pathname}${search}`);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set('Content-Security-Policy', csp);
+  const opener = openerPolicy({ isHttps, host: request.headers.get('host') ?? request.nextUrl.host });
+  if (opener) response.headers.set('Cross-Origin-Opener-Policy', opener);
   return response;
 }
 

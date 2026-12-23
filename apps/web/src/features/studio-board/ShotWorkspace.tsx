@@ -8,6 +8,7 @@ import type { AiJob, CharacterContinuity, Shot } from '@platform/contracts';
 import { clsx } from 'clsx';
 import { useMemo, useState } from 'react';
 import { Composer, type ComposerApply } from '@/features/video-studio/Composer';
+import type { DraftStore } from '@/features/video-studio/draft';
 import type { ComposerValues, FrameRef } from '@/features/video-studio/logic';
 import { Stage } from '@/features/video-studio/Stage';
 import {
@@ -63,7 +64,18 @@ type Pane = 'composer' | 'stage' | 'takes';
  * `page`: the workspace is the page itself, not a panel of the board. Then the page scrolls: the button that starts a take
  * stays at the bottom of the screen, and on a phone the three panes are tabs instead of one long column.
  */
-export function ShotWorkspace({ context, page = false }: { context: WorkspaceContext; page?: boolean }) {
+export function ShotWorkspace({
+  context,
+  page = false,
+  draft,
+  onBusy,
+}: {
+  context: WorkspaceContext;
+  page?: boolean;
+  /** Keeps the form while the composer is gone. */
+  draft?: DraftStore;
+  onBusy?: (busy: boolean) => void;
+}) {
   const { x } = useScreensI18n();
   const [pane, setPane] = useState<Pane>('composer');
   const shotLabel = context.kind === 'shot' ? `${context.shot.sceneNumber}.${context.shot.shotNumber}` : '';
@@ -103,7 +115,9 @@ export function ShotWorkspace({ context, page = false }: { context: WorkspaceCon
   return (
     <div
       className={clsx(
-        'grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)_minmax(16rem,22rem)] md:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]',
+        'grid min-h-0 flex-1 gap-4 md:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]',
+        // On a laptop the width belongs to the viewer: at 1366 px the video gets about 370 px, and the two sides what is left.
+        'lg:grid-cols-[20rem_minmax(18rem,1fr)_minmax(9rem,18rem)] xl:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)_minmax(16rem,22rem)]',
         // On a tablet the takes stand under the viewer, not below the whole form.
         page && 'md:grid-rows-[auto_1fr] lg:grid-rows-none',
       )}
@@ -132,6 +146,8 @@ export function ShotWorkspace({ context, page = false }: { context: WorkspaceCon
           key={context.kind === 'shot' ? context.shot.id : context.projectId}
           context={context}
           {...(apply ? { apply } : {})}
+          {...(draft ? { draft } : {})}
+          {...(onBusy ? { onBusy } : {})}
           imageTakes={imageTakes}
           onSubmitted={(result) => {
             if (result.etaSec && result.jobs.length > 0) setEtaPerTake(result.etaSec / result.jobs.length);

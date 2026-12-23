@@ -34,9 +34,9 @@ The final cut (path in `{EP}/READY.txt`), its clean version, the stems (`{EP}/au
 ## Steps
 1. **Order of work**: English, Spanish, Portuguese (Brazil), Chinese, then German, French, Italian, Japanese, Korean. The workflow prompts give these nine plus Russian as the languages Qwen3-TTS speaks. **A finished English and Spanish version is worth more than nine half-done ones.**
 2. **Adapt** each line: the same intent (attack, refuse, beg, joke, reveal), a natural phrase a person of that country would say, and a length that fits the shot. For a mouth-visible line, aim at the Russian take's seconds and put the closed-lip sounds (p, b, m) where the Russian has them when the language allows. Rank names and the world's terms come from one glossary per language, the same in every episode.
-3. **Voice**: clone each character's own anchor (`{SERIES}/voices/<id>/anchor.wav`), with the target language and the delivery of the Russian take. Make 3 or more takes per line (voice-and-lipsync.md). Never use another person's voice. Never use a voice whose licence is unclear.
+3. **Voice**: clone each character's own anchor (`{SERIES}/voices/<id>/anchor.wav`; since episode 1 v2 Jorn and Ida have new ones, see "Voices since episode 1 v2" in voice-and-lipsync.md), with the target language and the delivery of the Russian take. Make 3 or more takes per line (voice-and-lipsync.md). Never use another person's voice. Never use a voice whose licence is unclear.
 4. **Transcribe every dub with Whisper** and compare it with the intended line. Redo failures. Whisper is known to be weaker for Kazakh, Kyrgyz and Uzbek (not tested here), so a person checks those.
-5. **Lip sync** the close-ups again for English and Spanish at least (`talk.sh`, ComfyUI stopped). Do the others when time allows. Say which versions keep the Russian mouth movement.
+5. **Lip sync** the close-ups again for English and Spanish at least (`{EP}/lips.sh en <clips>` on the 576x1024 clips, then enlarge them again; ComfyUI stopped; voice-and-lipsync.md). Do the others when time allows. Say which versions keep the Russian mouth movement.
 6. **Remix** with the same music and effects stems. Loudness per BR-1014 (-16 LUFS ±1, true peak ≤ -1 dBTP).
 7. **Translate the graphics**: rank names, captions and the end card ("Серия {N}" → "Episode {N}" ...), rendered with the motion kit.
 8. **Subtitles** (SRT and WebVTT) in all 15 launch languages: en ru uz hi zh it de es fr ar tr kk ky ja ko. **Uzbek, Hindi, Arabic, Turkish, Kazakh and Kyrgyz have no voice we may use commercially yet: subtitles only. Say so.**
@@ -53,7 +53,7 @@ Lines: {lines_json}. Return JSON [{"shot","ru","adapted","targetSeconds","note"}
 ## Acceptance checks
 - Every dubbed line is present in its Whisper transcript, and fits its shot (seconds measured).
 - The voice of each character is nearest their own anchor (`rank.py`).
-- Lip sync for English and Spanish close-ups: SyncNet offset -1..+1, confidence 5 or more.
+- Lip sync for English and Spanish close-ups: SyncNet offset -1..+1; confidence 5 or more, or a note who watched the shot with sound (voice-and-lipsync.md).
 - `ffprobe` on every `final/*.mp4`: 1080x1920, 24 fps, picture and sound within 0.05 s. Loudness per BR-1014.
 - 15 subtitle files in both formats. The README names what is machine draft and which languages are subtitles only.
 - Human: a native speaker per dubbed language watches it once. Until then it stays a draft.

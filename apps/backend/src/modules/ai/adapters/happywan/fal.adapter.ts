@@ -175,7 +175,9 @@ function refusal(
   }
   if (status === 401) {
     return new ProviderError('AUTH', message, {
-      userText: 'fal.ai не принял ключ. Проверьте его в разделе «Интеграции». Деньги не списаны',
+      // Also the answer of the key check, which stands on the integration page itself.
+      userText:
+        'fal.ai не принял ключ: он введён с ошибкой или удалён в кабинете fal.ai. Введите ключ ещё раз. Деньги не списаны',
     });
   }
   if (status === 402 || status === 403) {

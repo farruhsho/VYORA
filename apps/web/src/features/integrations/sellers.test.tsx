@@ -73,7 +73,7 @@ describe('VideoSellers', () => {
     const [first, second, ...rest] = await cards();
     expect(rest).toEqual([]);
     expect(first).toHaveTextContent('fal.ai (HappyWan)');
-    expect(second).toHaveTextContent('HappyWan (Alibaba Model Studio)');
+    expect(second).toHaveTextContent('Alibaba Model Studio (HappyWan)');
     expect(within(first!).getAllByTestId('app-integration-field')).toHaveLength(1);
     expect(
       within(second!)

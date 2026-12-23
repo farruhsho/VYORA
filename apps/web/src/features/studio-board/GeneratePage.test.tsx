@@ -18,7 +18,10 @@ const SANDBOX_ID = '0192f0c1-0000-7000-8000-0000000000a9';
 const SANDBOX_TITLE = `sandbox-${ME_ID}`;
 const CREATE = [...STUDIO_PERMISSIONS, 'studio.project.create' as const];
 
-afterEach(() => window.history.pushState({}, '', '/'));
+afterEach(() => {
+  window.history.pushState({}, '', '/');
+  sessionStorage.clear();
+});
 
 describe('GeneratePage', () => {
   it('creates the sandbox on first use: reserved title, not publishable (ru)', async () => {
@@ -56,6 +59,24 @@ describe('GeneratePage', () => {
     expect(await screen.findByTestId('generate-context')).toHaveTextContent('Sandbox — Aida');
     await screen.findByTestId('studio-workspace');
     expect(calls.some(({ route }) => route === 'POST /api/v1/studio/projects')).toBe(false);
+  });
+
+  it('finds what was typed again after the page was left', async () => {
+    stubStudio(({ route }) =>
+      route.startsWith('GET /api/v1/studio/projects?')
+        ? json(page([project({ id: SANDBOX_ID, title: SANDBOX_TITLE, publishable: false })]))
+        : undefined,
+    );
+    const first = renderStudio(<GeneratePage />, { permissions: CREATE });
+    fireEvent.change(await screen.findByTestId('studio-prompt'), { target: { value: 'A long prompt.' } });
+    await waitFor(() =>
+      expect(sessionStorage.getItem(`video-studio.draft.${ME_ID}.${SANDBOX_ID}`)).toContain('A long prompt.'),
+    );
+    first.unmount();
+    renderStudio(<GeneratePage />, { permissions: CREATE });
+    expect(((await screen.findByTestId('studio-prompt')) as HTMLTextAreaElement).value).toBe(
+      'A long prompt.',
+    );
   });
 
   it('works on a phone: the three parts are tabs, and only one of them is shown (ru)', async () => {

@@ -21,7 +21,7 @@ export interface CandidateQuery {
 export const isOwner = (actor: { roles: readonly string[] }): boolean => actor.roles.includes('owner');
 
 /** Providers whose state in the database is not the truth: their adapter answers `configured()` at run time. */
-const RUNTIME_CONFIGURED = new Set(['ACTIVE', 'AWAITING_CONFIGURATION']);
+export const RUNTIME_CONFIGURED: ReadonlySet<string> = new Set(['ACTIVE', 'AWAITING_CONFIGURATION']);
 
 /**
  * Which models may take a task, and why the others may not (spec 9.4, BR-1241). The order of the reasons is fixed:

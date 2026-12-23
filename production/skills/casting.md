@@ -2,6 +2,8 @@
 
 Version 1, 2026-12-17. Sources: `{SERIES}/notes/cast-report.json` and `{SERIES}/cast/cast.json` (the cast of «РАНГ: ПЕПЕЛ» was locked this way on 2026-12-17); founder brief 4 (character generation workflow, adult safety, identity lock); brief 7 (professional adult casting).
 
+**The cast of record changed on 2026-12-22 (D-039).** The faces and names below (`{SERIES}/cast/`, `cast.json`, Aren's scar) belong to the first cast. The second one is `{SERIES}/cast_v2/final/<id>_{front,three_quarter,full}.png`, made by `{SERIES}/cast_v2/{casting,refs,final_set}.py`; the look of each hero in words is in still-prompt.md. The method of this skill still holds.
+
 ## Purpose
 Find, for every major character, the most charismatic face that matches the character block and looks like a real film actor. Score the candidates, choose one with a human, and **lock** the choice. A locked face never changes silently. Guest characters get the same treatment, with fewer candidates.
 

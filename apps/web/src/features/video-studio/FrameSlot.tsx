@@ -1,16 +1,38 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { ImagePlus, Sparkles, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { Dropzone } from '@/components/ui/Dropzone';
+import { Dropzone, type DropzoneRejection } from '@/components/ui/Dropzone';
 import { IconButton } from '@/components/ui/IconButton';
+import { Spinner } from '@/components/ui/Spinner';
+import { api, keys } from './api';
 import type { FrameRef } from './logic';
 import { useStudioI18n } from './messages';
-import { IMAGE_MAX_BYTES, IMAGE_TYPES, UploadRefused, uploadImage } from './upload';
+import { IMAGE_MAX_MB, type PictureInCheck, type SlotUpload } from './pictureUploads';
+import { IMAGE_MAX_BYTES, IMAGE_TYPES } from './upload';
 
-const MB = Math.round(IMAGE_MAX_BYTES / 1024 / 1024);
+/**
+ * The small picture of a frame. An earlier take and a kept draft know only the id of the file, and a signed link ends after an
+ * hour: then the server is asked for a new one.
+ */
+function useThumbnail({ assetId, thumbnailUrl }: FrameRef) {
+  const [failed, setFailed] = useState<'none' | 'own' | 'fresh'>('none');
+  const own = failed === 'none' ? thumbnailUrl : null;
+  const asset = useQuery({
+    queryKey: keys.asset(assetId),
+    queryFn: ({ signal }) => api.media.getAsset({ params: { assetId } }, { signal }),
+    enabled: own === null && failed !== 'fresh',
+    staleTime: 50 * 60_000,
+    retry: false,
+  });
+  return {
+    url: own ?? (failed === 'fresh' ? null : (asset.data?.thumbnailUrl ?? null)),
+    onError: () => setFailed(own ? 'own' : 'fresh'),
+  };
+}
 
 /**
  * A frame picture: the 9:16 704×1280 crop is drawn over it, because the local adapter crops to the centre (spec 3.1(4)).
@@ -26,14 +48,16 @@ export function FrameThumb({
   cropped?: boolean;
 }) {
   const { s } = useStudioI18n();
+  const { url, onError } = useThumbnail(frame);
   return (
     <figure className="relative w-28 shrink-0 overflow-hidden rounded-frame border border-line bg-surface-2">
       <div className="aspect-[9/16]">
-        {frame.thumbnailUrl ? (
+        {url ? (
           // eslint-disable-next-line @next/next/no-img-element -- a signed media URL, never optimised by Next
           <img
-            src={frame.thumbnailUrl}
+            src={url}
             alt={label}
+            onError={onError}
             className={clsx('size-full', cropped ? 'object-cover' : 'object-contain')}
           />
         ) : (
@@ -58,13 +82,33 @@ export function FrameThumb({
   );
 }
 
+/** A picture that the server is still getting or checking, from the file on this computer. */
+export function PictureCheck({ picture }: { picture: PictureInCheck }) {
+  const { s } = useStudioI18n();
+  return (
+    <div className="grid w-28 gap-1" data-testid="studio-picture-checking">
+      <div className="aspect-[9/16] overflow-hidden rounded-frame border border-line bg-surface-2">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a file of this tab */}
+        <img src={picture.url} alt={picture.name} className="size-full object-contain opacity-60" />
+      </div>
+      <span role="status" className="flex items-start gap-1.5 text-caption text-fg-muted">
+        <Spinner size={14} />
+        {s('frames.checking')}
+      </span>
+    </div>
+  );
+}
+
+/** The refusal of the Dropzone as a reason of the upload. */
+export const refusalOf = (reason: DropzoneRejection) => (reason === 'size' ? 'size' : 'type');
+
 /**
  * One frame slot of the composer: «Загрузить» (Dropzone → media.uploads), «Из дублей-кадров» and «Сгенерировать кадр».
  * A disabled slot says why, for example «Модель не умеет конечный кадр».
  */
 export function FrameSlot({
   label,
-  projectId,
+  upload,
   value,
   onChange,
   imageTakes = [],
@@ -74,7 +118,8 @@ export function FrameSlot({
   testId,
 }: {
   label: string;
-  projectId: string;
+  /** The upload of this slot, which the composer keeps. */
+  upload: SlotUpload;
   value: FrameRef | null;
   onChange: (frame: FrameRef | null) => void;
   /** Image takes the slot can use. */
@@ -87,27 +132,8 @@ export function FrameSlot({
   testId?: string;
 }) {
   const { s } = useStudioI18n();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-
-  const upload = async (file: File) => {
-    setBusy(true);
-    setError(null);
-    try {
-      onChange(await uploadImage(file, projectId));
-    } catch (cause) {
-      setError(
-        cause instanceof UploadRefused
-          ? cause.reason === 'type'
-            ? s('frames.refusedType')
-            : s('frames.refusedSize', { mb: MB })
-          : s('frames.uploadFailed'),
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
+  const [inCheck] = upload.checking;
 
   if (disabledReason) {
     return (
@@ -125,25 +151,24 @@ export function FrameSlot({
       <span className="text-label-md">{label}</span>
       {value ? (
         <div className="flex items-start gap-3">
-          <FrameThumb frame={value} label={label} cropped={cropped} />
+          <FrameThumb key={value.assetId} frame={value} label={label} cropped={cropped} />
           <div className="grid gap-1">
             {cropped && <span className="text-caption text-fg-muted">{s('frames.crop')}</span>}
             <span className="text-caption text-fg-muted">{s('frames.keyQc')}</span>
             <IconButton icon={X} label={s('frames.remove')} size="sm" onClick={() => onChange(null)} />
           </div>
         </div>
+      ) : inCheck ? (
+        <PictureCheck picture={inCheck} />
       ) : (
         <>
           <Dropzone
             label={s('frames.upload')}
-            hint={s('frames.uploadHint', { mb: MB })}
+            hint={s('frames.uploadHint', { mb: IMAGE_MAX_MB })}
             accept={IMAGE_TYPES}
             maxBytes={IMAGE_MAX_BYTES}
-            busy={busy}
-            onFiles={([file]) => file && void upload(file)}
-            onReject={(reason) =>
-              setError(reason === 'size' ? s('frames.refusedSize', { mb: MB }) : s('frames.refusedType'))
-            }
+            onFiles={upload.start}
+            onReject={(reason) => upload.refuse(refusalOf(reason))}
             testId={testId ? `${testId}-drop` : undefined}
           />
           <div className="flex flex-wrap gap-2">
@@ -187,9 +212,9 @@ export function FrameSlot({
           )}
         </>
       )}
-      {error && (
+      {upload.error && (
         <span role="alert" className="text-caption text-danger">
-          {error}
+          {upload.error}
         </span>
       )}
     </div>

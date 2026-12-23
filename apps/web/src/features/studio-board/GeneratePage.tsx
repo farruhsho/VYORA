@@ -7,10 +7,12 @@
  */
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useMemo } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { sessionDraft } from '@/features/video-studio/draft';
 import { GpuChip } from '@/features/video-studio/GpuChip';
 import { QueueDrawer } from '@/features/video-studio/QueueDrawer';
 import { useSession } from '@/lib/session/provider';
@@ -48,6 +50,12 @@ function SandboxGenerator() {
   const { x } = useScreensI18n();
   const { me } = useSession();
   const sandbox = useSandboxProject();
+  const [userId, projectId] = [me?.id, sandbox.data?.id];
+  // Nothing of the sandbox is saved on the server before a take starts, so a reload would lose it.
+  const draft = useMemo(
+    () => (userId && projectId ? sessionDraft(userId, projectId) : undefined),
+    [userId, projectId],
+  );
   const label = (
     <span className="type-title-lg" data-testid="generate-context">
       {x('generate.sandboxOf', { name: me?.displayName ?? '' })}
@@ -69,7 +77,11 @@ function SandboxGenerator() {
     body = (
       <>
         <p className="text-caption text-fg-muted">{x('generate.sandboxNote')}</p>
-        <ShotWorkspace page context={{ kind: 'sandbox', projectId: sandbox.data.id }} />
+        <ShotWorkspace
+          page
+          context={{ kind: 'sandbox', projectId: sandbox.data.id }}
+          {...(draft ? { draft } : {})}
+        />
       </>
     );
   return (

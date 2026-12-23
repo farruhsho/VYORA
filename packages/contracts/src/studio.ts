@@ -758,7 +758,10 @@ export const ScriptCheckSchema = z.object({
     'ORIGINALITY',
   ]),
   severity: z.enum(['BLOCKING', 'WARNING']),
+  /** In English. A screen says it in its own language with `kind` and `params`. */
   message: z.string(),
+  /** UNKNOWN_CHARACTER: `speaker`. UNKNOWN_LOCATION: `location`. RUNTIME: `runtimeSec` and `targetSec`. */
+  params: z.record(z.string(), z.union([z.string(), z.number()])),
   sceneId: z.string().nullable(),
   blockId: z.string().nullable(),
   canOverride: z.boolean(),
