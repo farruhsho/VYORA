@@ -1,6 +1,6 @@
 # Skill: shot list (one card per clip, linted before the GPU starts)
 
-Version 1, 2026-12-17. Sources: `{LAB}/results/rank-methods.md` sections 3-8; `{LAB}/results/RECIPE.md` sections 4 and 8; `{SERIES}/cast/cast.json`; the e01 shot list as it was really shot (`{EP}/takes.md`).
+Version 2, 2026-12-23. Sources: `{SERIES}/e01_v2/shots.json` (the list episode 1 v2 was shot from) and its critics' plan; [shoot-shot.md](shoot-shot.md) (lengths and limits of the present video model); `{LAB}/results/rank-methods.md` sections 3-8; `{LAB}/results/RECIPE.md` sections 4 and 8; `{SERIES}/cast/cast.json`; the e01 shot list as it was really shot (`{EP}/takes.md`).
 
 ## Purpose
 Turn the script into one complete card per clip, so that the still, the video take, the voice and the edit can each be made without guessing. The keyframe is the cheapest place to fix anything. A card that breaks the lint goes back before the GPU starts.
@@ -24,7 +24,7 @@ Turn the script into one complete card per clip, so that the still, the video ta
 `{EP}/shots.json` with the story fields from [write-episode.md](write-episode.md); `{SERIES}/cast/cast.json` (references, marks sentences, known faults); `{SERIES}/props.json` (master pictures of places and props); RECIPE.md section 8 (what fails).
 
 ## Outputs
-`{EP}/shots.json`, complete. Beyond the fields of write-episode.md, each shot carries: `refs` (reference pictures, lab-relative), `generator` (model and mode, e.g. "Wan 2.2 5B, I2V + lip sync"), `takes` (2, or 3 for the hook, burst and cliffhanger), `fallback` (the same beat staged more simply), `voiceText` and `voiceAt` when a line plays, `extraVoices`, and `bibleScene`. These are the fields used in e01. Fill `graphics` and `sound` precisely: the effect and the exact visible event it sits on, and what goes silent.
+`{EP}/shots.json`, complete. Beyond the fields of write-episode.md, each shot carries: `refs` (reference pictures, lab-relative), `generator` (model and mode, e.g. "Wan 2.2 I2V A14B, 4-step LoRAs, 576x1024, 16 fps to 24 fps, finished to 1080x1920"), `renderFrames` (49 at 16 fps), `frames` (the used length at 24 fps), `faceHeightPct`, `lipMode` (`face` for smooth faces, `lips` for beard and stubble), `takes` (1 to start with; e01 v2 planned 2 to 3 and used one take of almost every shot), `fallback` (the same beat staged more simply), `voiceText` and `voiceAt` when a line plays, `extraVoices`, and `bibleScene`. These are the fields used in e01. Fill `graphics` and `sound` precisely: the effect and the exact visible event it sits on, and what goes silent.
 
 ## Steps
 1. For every clip write the shot card (rank-methods section 4):
@@ -38,18 +38,22 @@ Turn the script into one complete card per clip, so that the still, the video ta
    FALLBACK the same beat, staged more simply, if two takes fail
    ```
    Put PURPOSE, START, END, LEAKS, OTHERS and SEAM inside `action`, `sound` or `delivery` when the schema has no field.
-2. Choose the render length per clip. The measured lengths (m) are: 73 frames = 3.04 s (default), 81 frames for a long line, and 97 frames (4.04 s, 207 s render) for a talking close-up, where it was "very good". At 121 frames a new man appears after about frame 80. `seconds` of a clip must fit inside its render after trimming the warm-up.
+2. Every clip is rendered at the same length: 49 frames at 16 fps, which become **73 frames = 3.04 s at 24 fps**. Nothing longer was measured on the present model. `frames` of a shot must fit inside that: e01 v2 used 34 to 67 of the 73. A beat that needs more time is split, or a calm clip is slowed with real in-between pictures (`retime.py`: a23 went from 73 to 96 frames). A line longer than its shot runs on over the listener.
 3. Choose references per clip (still-prompt.md): 1 = hero `front.png`, 2 = the matching view or emotion (`full_body.png` for wide shots; `three_quarter.png` or `profile.png` when Aren's scar cheek is large), 3 = the place plate (`cast/hall/hall_crystal.png` or `hall_empty.png`, or a prop from `props/`).
-4. Stage around the generator's limits (RECIPE.md section 8):
+4. Stage around the generator's limits. The first five rows were seen on Wan 2.2 A14B (e01 v2), the others on the deleted 5B model (RECIPE.md section 8) and are kept as caution, not as measurements of the present model:
    | Fails | Do this |
    |---|---|
-   | hero turns his back; face gone after about frame 45 | cut there to a close-up from a new still |
-   | new people appear after about frame 80-100 | stay at 73 frames; use 1.5-2.5 s of each take |
-   | action shots get darker and flatter (brightness 66 to 52 in 73 frames) | short cuts; grade each shot to its first frame |
-   | small faces in wide shots are soft | wide shot for action only, emotion in close-ups |
-   | text to video invents new faces | use it only for places, the meter, magic, backs of crowds |
-5. Talking clips (lipVisible): near-frontal face, 280-320 px wide in the 704 frame (a medium close-up), **lips closed in the first frame**, one speaker, and nobody else with a visible frontal mouth. Enter on "п", "б" or "м". Leave at the first silent frame. Loud lines with a wide-open mouth go on the back, the crowd or the meter.
-6. Run `python -I production/skills/tools/lint_shots.py {EP}/shots.json --series {BIBLE}/series.json`, then check the lint table below by eye. Then read all keyframe descriptions in order as a comic.
+   | a prop that moves falls apart (a fan, frame 13-15) | keep props still, or out of the picture; the sound can tell of them |
+   | small figures in a wide shot double or stretch | wide shot for the place and the light, emotion in close-ups |
+   | one step hardly moves him through the room | show start and arrival with a cut, or move the camera in the edit |
+   | eyes closed in the key: the model invents an iris colour | open eyes with the right colour in the key |
+   | strong body action (shove, fall, run) and camera moves: not tested | a pilot of two clips before the episode depends on it |
+   | hero turns his back; face gone after about frame 45 (5B) | cut there to a close-up from a new still |
+   | action shots get darker and flatter (5B) | short cuts; hold each shot near its first frame in the edit |
+   | there is no local text to video | places, magic and backs of crowds start from a key picture too |
+5. Talking clips (lipVisible): near-frontal face, about 40-45 % of the picture width (a medium close-up; 280-320 px in the old 704 frame, which is 230-260 px in the 576 frame), **lips closed in the first frame**, one speaker, and nobody else with a visible frontal mouth. Enter on "п", "б" or "м". Leave at the first silent frame. Loud lines with a wide-open mouth go on the back, the crowd or the meter.
+6. Keep faces, hands, props and text inside x 0.12-0.88 of the picture: a 20:9 phone cuts 10 % off each side (found by the critics of e01 v2).
+7. Run `python -I production/skills/tools/lint_shots.py {EP}/shots.json --series {BIBLE}/series.json`, then check the lint table below by eye. Then read all keyframe descriptions in order as a comic.
 
 ### Lint (rank-methods section 6): reject the card when
 | Code | Reject when | Do instead |
@@ -63,7 +67,7 @@ Turn the script into one complete card per clip, so that the still, the video ta
 | L07 | "crowd", "guards", "onlookers" in focus | 1-2 described individuals, or dark blurred shapes already in the keyframe |
 | L08 | a speaking person plus another frontal face | single |
 | L09 | negative wording, "exactly one", "no cuts" | say what is there |
-| L10 | frozen, motionless, perfectly still, lips pressed shut | name a small action |
+| L10 | frozen, motionless, perfectly still, lips pressed shut | name a small action. e01 v2 did write "his head stays perfectly still" for the parts that must not move, **beside** one named movement; a card with only stillness is still rejected |
 | L11 | eyes snap wide, jaw drops, mouth gapes | small signs (table below) |
 | L12 | vague place: next to, nearby | a landmark in the picture: "left of the pillar" |
 | L13 | numbers for size or distance, angles in degrees | what is cut off, what becomes visible |
@@ -87,7 +91,7 @@ Sequence rules: the end state of clip N is the start state of clip N+1. Neighbou
 Complete the shot list of episode {N} of "{titleRu}". For every clip of {shots_json} write the shot card
 (PURPOSE, START, action, END, LEAKS, OTHERS, SEAM, sound, GENERATOR, FALLBACK) and fill refs, generator, takes, fallback.
 Cast and references: {cast_json_summary}. Known faults of the cast and how to stage around them: {cast_known_faults}.
-Generator limits, measured: {recipe_section_8}. Lint rules: {lint_table}.
+Generator limits, measured: {limits_table_of_step_4}. Lint rules: {lint_table}.
 keyframePrompt: framing and lens -> person (block word for word) with body and head direction -> frozen mid-action and hands
 -> what is in front, beside and behind -> light direction, then the style line. motionPrompt: 30-70 words, present tense, no names,
 [who][strong verb + body part + direction] until [contact]. [what it causes]. [one emotion, two signs]. [one camera instruction].

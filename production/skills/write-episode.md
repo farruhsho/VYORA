@@ -37,7 +37,7 @@ Write the shooting script of one episode, about 60 s in 9:16 format, so that a s
 ## Steps
 1. Read the bible and the episode's plot and hook in `series.json` → `season[N-1]`. Keep the events of any scene the bible already gives. Keep their lines and prompts, and add only what is missing. Change a word only where RECIPE.md proves the generator cannot do it, and note the change. For example, the crystal throws light and sparks, not glass, so the shards are added in the edit.
 2. Write a beat sheet first: hook (0-2 s), injustice, escalation, reversal, the reaction ladder, cliffhanger. For a rank-test episode, use the timing table below.
-3. Cut it into **12 scenes of 5 seconds** (4.5-5.5 s each, about 60 s in total). Each scene has **two clips** (`s01a`, `s01b`). A clip has one clear action, 1-3 people, and medium or close framing. A clip may be trimmed in the cut, never stretched.
+3. Cut it into **12 scenes of 5 seconds** (4.5-5.5 s each, about 60 s in total). Each scene has **two clips** (`s01a`, `s01b`). A clip has one clear action, 1-3 people, and medium or close framing. A clip may be trimmed in the cut. It is stretched only as a planned slow motion without moving lips (`retime.py`).
 4. Write the lines: **8-12 lines, each at most 9 words, each under 4 s of speech**. At least 5 have the mouth visible. The pause and part of a line are laid over the listener's face. Reaction shots of awe get their own scenes.
 5. Run `python -I production/skills/tools/lint_shots.py {EP}/shots.json --series {BIBLE}/series.json` and fix every error.
 6. **Table read.** Three readers, each writing precise notes per scene with a better version and editing no file:
@@ -83,8 +83,8 @@ BIBLE (binding): {series_json}
 THIS EPISODE in the bible: {season_entry}
 PREVIOUS EPISODE (continuity): {previous_script}
 RULES: {rules_section_of_this_skill}
-GENERATOR LIMITS (measured): faces hold about 73 frames (3 s); 2 clips per 5-second scene; text to video invents faces,
-so use it only for places, the meter, magic and backs of crowds; no readable text in the picture.
+GENERATOR LIMITS (measured): a clip lasts 73 frames (3.04 s), 1.4 to 2.8 s of it are used; 2 clips per 5-second scene; every clip starts
+from a still, there is no text to video; calm acting works, strong body action is not tested yet; no readable text in the picture.
 Return: (1) script.md in Russian, scene by scene; (2) shots.json with the fields
 {shots_json_fields}, keyframePrompt = framing, then the character block of every hero in frame WORD FOR WORD,
 then the place, then the style line of series.json; motionPrompt = movement, physics, facial change and camera only, never looks.

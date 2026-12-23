@@ -13,7 +13,7 @@ What it checks (codes in brackets; L-codes are the lint table of shot-list.md):
 - [B01] every character in a shot whose block is in series.json has that block WORD FOR WORD in keyframePrompt
 - [S01] a scene (shots with the same sNN prefix) lasts 4.5-5.5 s (scenes are 5 seconds)
 - [S02] the episode lasts 45-65 s
-- [S03] a clip is not longer than the measured render lengths allow (73 frames = 3.04 s; 81 = 3.38 s; 97 = 4.04 s)
+- [S03] a clip is not longer than a render gives (73 frames = 3.04 s at 24 fps), or 96 frames when it is slowed (4.0 s)
 - [D01] a spoken line has at most 9 words
 - [D02] at least 5 lines with the mouth visible
 - [D03] 8-12 spoken lines per episode
@@ -37,9 +37,9 @@ ID_RE = re.compile(r"^s(\d{2})([a-z])$")
 NEG_RE = re.compile(r"\b(no|not|never|without|don't|doesn't|nobody|nothing)\b", re.I)
 FROZEN_RE = re.compile(r"\b(frozen|motionless|perfectly still|stands still|standing still|nothing moves)\b", re.I)
 GROTESQUE_RE = re.compile(r"\b(jaw drops|jaw dropping|eyes snap wide|mouth gapes|gaping mouth)\b", re.I)
-# Measured render lengths (RECIPE.md section 4): 73 frames default, 81 for long lines, 97 for a talking close-up.
-MAX_CLIP_SEC = 97 / 24
-WARN_CLIP_SEC = 81 / 24
+# Wan 2.2 I2V A14B gives 73 frames at 24 fps (shoot-shot.md); the longest slowed clip of e01 v2 had 96 (retime.py).
+MAX_CLIP_SEC = 96 / 24
+WARN_CLIP_SEC = 73 / 24
 
 
 def words(text):
@@ -89,9 +89,9 @@ def lint(doc, blocks, min_age=25):
         total += sec
         scenes.setdefault(m.group(1) if m else sid, []).append(sec)
         if sec > MAX_CLIP_SEC:
-            E("S03", sid, f"{sec} s is longer than the longest measured good render (97 frames = {MAX_CLIP_SEC:.2f} s); a cut may trim a clip, never stretch it")
+            E("S03", sid, f"{sec} s is longer than the longest clip made so far (73 frames slowed to 96 = {MAX_CLIP_SEC:.2f} s): split the shot")
         elif sec > WARN_CLIP_SEC:
-            W("S03", sid, f"{sec} s needs a render of more than 81 frames; 97 frames was measured good only for a talking close-up")
+            W("S03", sid, f"{sec} s is longer than one render (73 frames = {WARN_CLIP_SEC:.2f} s): split it, or slow a part without moving lips (retime.py)")
 
         kp = s.get("keyframePrompt") or ""
         for who in s.get("characters") or []:
