@@ -1286,6 +1286,150 @@
       "notes": "Every portrait, reference and first frame of РАНГ: ПЕПЕЛ. Card: multi-reference editing; our client passes 1-2 references (STACK.md). Data-use terms of the BFL API do not apply: runs locally."
     },
     {
+      "key": "local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step",
+      "provider": "local-oss",
+      "family": "wan",
+      "version": "2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step",
+      "providerModelId": "Wan-AI/Wan2.2-I2V-A14B (GGUF Q5_K_M) + lightx2v 4-step LoRAs 260412",
+      "modality": "video",
+      "tasks": [
+        "video.i2v"
+      ],
+      "runtime": {
+        "kind": "local",
+        "endpoint": null,
+        "regions": [],
+        "local": {
+          "tool": "python",
+          "files": [
+            {
+              "name": "unet/Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf",
+              "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF",
+              "sizeGb": 10.79,
+              "sha256": null
+            },
+            {
+              "name": "unet/Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf",
+              "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF",
+              "sizeGb": 10.79,
+              "sha256": null
+            },
+            {
+              "name": "loras/Wan_2_2_I2V_A14B_HIGH_lightx2v_4step_lora_260412_rank_64_fp16.safetensors",
+              "url": null,
+              "sizeGb": 0.63,
+              "sha256": null
+            },
+            {
+              "name": "loras/Wan_2_2_I2V_A14B_LOW_lightx2v_4step_lora_260412_rank_64_fp16.safetensors",
+              "url": null,
+              "sizeGb": 0.63,
+              "sha256": null
+            },
+            {
+              "name": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 6.74,
+              "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"
+            },
+            {
+              "name": "vae/wan_2.1_vae.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Wan-2.2",
+              "sizeGb": 0.25,
+              "sha256": null
+            },
+            {
+              "name": "frame_interpolation/rife_v4.26.safetensors",
+              "url": "https://huggingface.co/Comfy-Org/Frame-Interpolation",
+              "sizeGb": 0.02,
+              "sha256": null
+            }
+          ]
+        }
+      },
+      "weights": "open",
+      "license": {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "commercialUse": "yes",
+        "conditions": "Keep the licence (and NOTICE, if any) with any copy of the weights; mark changed files. Generated media carry no licence duty. The 4-step distillation (lightx2v/Wan2.2-Distill-Models) says Apache-2.0 on its model card and has no separate LICENSE file. RIFE 4.26 is MIT: keep its copyright notice if the weights are shipped. ComfyUI (GPL-3.0) runs as a separate program."
+      },
+      "pricing": [],
+      "limits": {
+        "contextTokens": null,
+        "maxOutputTokens": null,
+        "resolutions": [
+          "576x1024 (9:16)"
+        ],
+        "durationSec": {
+          "min": null,
+          "max": 3.04
+        },
+        "fps": 16
+      },
+      "capabilities": {
+        "t2v": false,
+        "i2v": true,
+        "r2v": false,
+        "extend": false,
+        "edit": false,
+        "nativeAudio": false,
+        "speech": false,
+        "lipsync": false,
+        "refImagesMax": null,
+        "languages": []
+      },
+      "hardware": {
+        "minVramGb": null,
+        "ramGb": null,
+        "diskGb": 29.86,
+        "fitsThisMachine": "offload",
+        "notes": "Runs on this laptop (8 GB VRAM, 15.6 GB RAM) only through tools-series/shoot14b.py: five passes, each in its own ComfyUI process, GGUF files memory-mapped, page file on C. Plan about 7 min a clip (576x1024, 49 frames, 4 steps) with 9-10 GB of free commit memory, about 10-11 min with 5-6 GB. Start with about 18 GB free on C: the page file took up to 15 GB of it; with 6-8 GB free the disk guard stopped runs again and again."
+      },
+      "availability": "callable",
+      "status": "pinned",
+      "benchmark": {
+        "runs": [
+          {
+            "date": "2026-12-22",
+            "what": "576x1024x49, 4 steps, pilot of 2 clips, 9.5-10.3 GB of commit memory free",
+            "result": "text 36 s, high 367 s, low 332 s, decode 83 s: 818 s, about 409 s a clip",
+            "source": "file:///C:/project/vyora-lab/episodes/rang-pepel/e01_v2/pilot/run_clips.log"
+          },
+          {
+            "date": "2026-12-22",
+            "what": "576x1024x49, 4 steps, high-noise pass over 11 clips",
+            "result": "1493 s, 136 s a clip",
+            "source": "file:///C:/project/vyora-lab/episodes/rang-pepel/e01_v2/clips/batchB2.log"
+          },
+          {
+            "date": "2026-12-23",
+            "what": "576x1024x49, 4 steps, 4 clips, 4.7-5.9 GB of commit memory free, light decode",
+            "result": "03:35:50 to 04:14:41 = 2331 s, about 583 s a clip; no guard stop with 17.9 GB free on C at the start",
+            "source": "file:///C:/project/vyora-lab/episodes/rang-pepel/e01_v2/clips/batchC2_2b.log"
+          },
+          {
+            "date": "2026-12-23",
+            "what": "576x1024x49, 4 steps, 4 clips, 4.9-5.7 GB of commit memory free, light decode",
+            "result": "04:19:49 to 05:02:43 = 2574 s, about 643 s a clip",
+            "source": "file:///C:/project/vyora-lab/episodes/rang-pepel/e01_v2/clips/batchC2_3b.log"
+          }
+        ],
+        "summary": null
+      },
+      "sources": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B",
+        "https://huggingface.co/api/models/QuantStack/Wan2.2-I2V-A14B-GGUF/tree/main?recursive=true",
+        "https://huggingface.co/lightx2v/Wan2.2-Distill-Models",
+        "file:///C:/project/vyora-lab/tools-series/shoot14b.py",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/e01_v2/clips/",
+        "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
+      ],
+      "lastVerified": "2026-12-23",
+      "notes": "The film generator since 2026-12-22 (D-038): all 30 shots of episode 1 v2 of RANG: PEPEL. Recipe: production/skills/shoot-shot.md. Image to video only. 49 frames at 16 fps become 73 frames at 24 fps with RIFE, then 576x1024 is enlarged to 1080x1920 (up_esr.py). Not measured on it: face similarity, clips longer than 49 frames, sizes above 576x1024. An early 5 s clip at 480x832 took 654 s and looked worse than the 5B model (D-038, K-027). Where the files came from is not recorded: the GGUF sizes are byte for byte those of the QuantStack listing read on 2026-12-20 (docs/research/open-models-laptop-2026-12.md), the source of the two LoRA files is unknown, no sha256 was computed. Not usable in the web studio: its ComfyUI adapter has no graph for it (K-048), so the tool is python, not comfyui."
+    },
+    {
       "key": "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step",
       "provider": "local-oss",
       "family": "wan",
@@ -1378,7 +1522,7 @@
         "notes": "Measured on this laptop: 704x1280x73 at 4 steps, cfg 1, shift 5: 34 s sampling per shot in a batch of 3 + 67 s VAE decode (tile 512, 4.9 GB VRAM); plan ~100 s per 3-s shot. Upstream README says 24 GB for its own script; ComfyUI fp8 weight dtype + DynamicVRAM makes it fit 8 GB."
       },
       "availability": "callable",
-      "status": "pinned",
+      "status": "candidate",
       "benchmark": {
         "runs": [
           {
@@ -1411,7 +1555,7 @@
         "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
       ],
       "lastVerified": "2026-12-17",
-      "notes": "Weights deleted from the lab on 2026-12-22 at the founder's request (D-038: film on Wan 2.2 14B); download again from the listed sources to use it. Was the only video generator of production until then (RECIPE.md section 1). Native 720p at 24 fps per the Wan README; 73-97 frames used (3-4 s). No audio. Prompt order: action, reaction, camera."
+      "notes": "History: weights deleted from the lab on 2026-12-22 at the founder's request (D-038: film on Wan 2.2 14B, key local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step). Not pinned any more; download again from the listed sources to use it. Was the only video generator of production until then (RECIPE.md section 1). Native 720p at 24 fps per the Wan README; 73-97 frames used (3-4 s). No audio. Prompt order: action, reaction, camera."
     },
     {
       "key": "local-oss.qwen3-tts@1.7b-voicedesign-12hz-resharded",
@@ -1595,6 +1739,12 @@
             "what": "second face with stubble",
             "result": "lower face 9.54, lips only 7.83",
             "source": "file:///C:/project/vyora-lab/results/RECIPE.md"
+          },
+          {
+            "date": "2026-12-23",
+            "what": "576x1024x73 clips of Wan 2.2 A14B, SyncNet after lips_compose.py, 12 talking shots in Russian and 12 in English",
+            "result": "30-57 s a clip; offset 0 except one shot (Russian a16: +15, replaced by a slowed clip); confidence 2.9-5.8 in Russian, 2.1-8.0 in English; 5 or more in 3 of 12 and 6 of 12 shots",
+            "source": "file:///C:/project/vyora-lab/episodes/rang-pepel/e01_v2/lips/scores_ru.txt"
           }
         ],
         "summary": null
@@ -2094,7 +2244,7 @@
         "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
       ],
       "lastVerified": "2026-12-17",
-      "notes": "Second generator prepared for key shots (wan14b_batch.py), status NOT IN USE. 16 fps native; RIFE to 24 fps."
+      "notes": "Second generator prepared for key shots (wan14b_batch.py), status NOT IN USE. 16 fps native; RIFE to 24 fps. Superseded on 2026-12-20 by the GGUF Q5_K_M files that are on the disk (local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step)."
     },
     {
       "key": "local-oss.wan@2.2-t2v-a14b-fp8_scaled-comfy",
