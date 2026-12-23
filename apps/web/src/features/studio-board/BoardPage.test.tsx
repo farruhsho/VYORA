@@ -88,7 +88,7 @@ describe('BoardPage', () => {
       'href',
       `/studio/p/${PROJECT_ID}`,
     );
-    expect(screen.getByRole('button', { name: '+ Сцена' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Сцена' })).toBeDisabled();
   });
 
   it('warns when ComfyUI is not running (ru)', async () => {

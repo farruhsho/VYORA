@@ -38,6 +38,10 @@ export type Charge = 'FULL' | { billedMs: number };
 /** How long until the next status check: 5 s, growing to 30 s (spec 9.5). */
 export const pollDelayMs = (poll: number): number => Math.min(30_000, 5_000 * Math.max(1, poll));
 
+/** The seller answered a cancellation with «I have already begun». */
+export const cancelCameLate = (responseMeta: Prisma.JsonValue): boolean =>
+  (responseMeta as { cancel?: string } | null)?.cancel === 'TOO_LATE';
+
 /**
  * The state changes that several AI handlers share. Every change of a job and its attempt happens in one transaction;
  * a final status always publishes `ai.job.finished` in it and gives back the unspent reservation.
@@ -67,6 +71,12 @@ export class AiAttemptsService {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM generation_attempts WHERE id = ${attemptId}::uuid FOR UPDATE SKIP LOCKED`;
     return rows.length === 0 ? null : this.load(attemptId, tx);
+  }
+
+  /** The same, but waits for the other run: for an answer that a provider gives only once and that must not be lost. */
+  async lockWaiting(tx: Tx, attemptId: string): Promise<AttemptRow | null> {
+    await tx.$queryRaw`SELECT id FROM generation_attempts WHERE id = ${attemptId}::uuid FOR UPDATE`;
+    return this.load(attemptId, tx);
   }
 
   adapterOf(attempt: Pick<AttemptRow, 'provider' | 'job'>): AiAdapter | null {
@@ -180,6 +190,7 @@ export class AiAttemptsService {
         status: 'CANCELLED',
         finishedAt: now,
         errorClass: 'CANCELLED',
+        errorCode: null,
         errorMessage: charged > 0n ? STAGE_TEXT.cancelledLate : STAGE_TEXT.cancelled,
         reservedMicrosUsd: 0n,
         actualCostMicrosUsd: { increment: charged },

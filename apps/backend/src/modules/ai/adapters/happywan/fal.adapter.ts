@@ -116,9 +116,10 @@ export class FalAdapter extends HappyWanAdapter<SellerAccount> {
       headers: headersOf(account),
       timeoutMs: this.timeouts.statusMs,
     });
-    // 200: taken out of the queue. 202: it was running and may still finish. 400: finished. 404: not known any more.
+    // 200: taken out of the queue. 202: it was running and may still finish. 400: finished. 404 is no answer: a task that
+    // was sent a second ago may not be known yet, so the next check asks again.
     if (answer.status === 200) return 'STOPPED';
-    if ([202, 400, 404].includes(answer.status)) return 'TOO_LATE';
+    if ([202, 400].includes(answer.status)) return 'TOO_LATE';
     throw refusal(answer, account, 'status');
   }
 

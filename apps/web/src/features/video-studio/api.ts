@@ -25,6 +25,7 @@ export const keys = {
   providers: () => ['video-studio', 'providers'] as const,
   providerTest: (providerId: string) => ['video-studio', 'provider-test', providerId] as const,
   routing: () => ['video-studio', 'routing'] as const,
+  estimates: () => ['video-studio', 'estimate'] as const,
   estimate: (body: unknown) => ['video-studio', 'estimate', body] as const,
   jobs: (filter: JobFilter) => ['video-studio', 'jobs', filter] as const,
   job: (jobId: string) => ['video-studio', 'job', jobId] as const,

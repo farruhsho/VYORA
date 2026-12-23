@@ -93,7 +93,7 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
       if (!context.isLastAttempt && !final && !foreign) throw error;
       const now = this.clock.now();
       await this.prisma.inTransaction(async (tx) => {
-        const locked = await this.attempts.lock(tx, attemptId);
+        const locked = await this.attempts.lockWaiting(tx, attemptId);
         if (!locked || isFinal(locked.job.status)) return;
         const age = now.getTime() - (locked.submittedAt ?? locked.createdAt).getTime();
         if (paid && !final && age < PAID_RETRY_FOR_MS) {
@@ -141,7 +141,7 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
     }
 
     const done = await this.prisma.inTransaction(async (tx) => {
-      const locked = await this.attempts.lock(tx, attemptId);
+      const locked = await this.attempts.lockWaiting(tx, attemptId);
       if (!locked || locked.status !== 'RUNNING' || isFinal(locked.job.status)) return false;
       await this.record(tx, locked, imported, meta);
       return true;

@@ -90,7 +90,7 @@
   "board.step.soon": "скоро",
   "board.step.approved": "утверждён",
   "board.step.missing": "не утверждён",
-  "board.addScene": "+ Сцена",
+  "board.addScene": "Сцена",
   "board.autoShots": "Авто-шоты (2 на сцену)",
   "board.emptyTitle": "В эпизоде пока нет сцен",
   "board.emptyBody": "Добавьте сцену, а авто-шоты разделят её на два шота по 2,5 с.",

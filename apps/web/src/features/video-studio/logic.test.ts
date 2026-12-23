@@ -1,6 +1,7 @@
 import { lintPrompt } from '@platform/contracts/dist/video-studio';
 import type { GenerationJobStatus } from '@platform/contracts';
 import { describe, expect, it } from 'vitest';
+import { lateCancelOf } from './cloud';
 import {
   EMPTY_VALUES,
   cancelToastOf,
@@ -172,6 +173,22 @@ describe('job cards', () => {
     expect(cancelToastOf(job({ status: 'CANCELLED', ...paid }))).toBe('job.cancelledToast');
     expect(cancelToastOf(job({ status: 'RUNNING', ...paid }))).toBe('job.cloud.cancelAsked');
     expect(cancelToastOf(job({ status: 'RUNNING' }))).toBe('job.cancelAsked');
+  });
+
+  it('a paid take that was cancelled too late says so while it runs and when it is there', () => {
+    const late = {
+      modelKey: 'fal-ai.happywan@2026-12-07',
+      cancelRequestedAt: '2026-12-20T10:00:00.000Z',
+    };
+    const running = job({ ...late, status: 'RUNNING', errorCode: 'CANCEL_TOO_LATE' });
+    expect(cardStateOf(running)).toMatchObject({ key: 'job.cloud.tooLate', canCancel: false });
+    expect(lateCancelOf(running)).toBe('job.cloud.lateRunning');
+    expect(lateCancelOf(job({ ...late, status: 'SUCCEEDED' }))).toBe('job.cloud.lateDone');
+    // Not answered yet, stopped in time, never cancelled, or made on our own GPU.
+    expect(lateCancelOf(job({ ...late, status: 'RUNNING' }))).toBeNull();
+    expect(lateCancelOf(job({ ...late, status: 'CANCELLED' }))).toBeNull();
+    expect(lateCancelOf(job({ ...late, status: 'SUCCEEDED', cancelRequestedAt: null }))).toBeNull();
+    expect(lateCancelOf(job({ status: 'SUCCEEDED', cancelRequestedAt: late.cancelRequestedAt }))).toBeNull();
   });
 
   it('a paid video whose file is still being fetched is neither «generating» nor failed', () => {

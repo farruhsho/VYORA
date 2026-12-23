@@ -174,7 +174,8 @@ export class AlibabaAdapter extends HappyWanAdapter<AlibabaAccount> {
     const answer = await this.call(account, 'POST', `${taskOf(account, id)}/cancel`);
     if (answer.ok) return 'STOPPED';
     const code = textOf(answer.json.code) ?? '';
-    if (/^UnsupportedOperation/i.test(code) || answer.status === 404) return 'TOO_LATE';
+    // A 404 is no answer: a task that was sent a second ago may not be known yet, so the next check asks again.
+    if (/^UnsupportedOperation/i.test(code)) return 'TOO_LATE';
     throw refusal(answer, account, 'status');
   }
 

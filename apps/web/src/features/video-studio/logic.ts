@@ -34,6 +34,7 @@ import {
   cloudSettingsOf,
   cloudValuesOf,
   isFileWaiting,
+  lateCancelOf,
   sellerOf,
   type CloudBlocker,
   type CloudFix,
@@ -346,7 +347,8 @@ export function cardStateOf(
       if (isFileWaiting(job)) return { ...base, tone: 'warning', key: 'job.cloud.fileWaiting' };
       // Asked for already, and a second request would be refused. A seller that has begun still finishes the take.
       if (job.cancelRequestedAt !== null) {
-        return { ...base, tone: 'running', key: 'job.cancelling', elapsedSec: seconds(job.startedAt, now) };
+        const key: StudioKey = lateCancelOf(job) ? 'job.cloud.tooLate' : 'job.cancelling';
+        return { ...base, tone: 'running', key, elapsedSec: seconds(job.startedAt, now) };
       }
       const waitingGpu =
         job.errorClass === 'PROVIDER_CAPACITY' ||

@@ -106,12 +106,13 @@ export function ProjectList() {
       header: t('staff.budget'),
       align: 'end',
       cell: (row) =>
-        row.budget
-          ? t('staff.budgetValue', {
+        // No limit, or one of 0, is none that anybody set, and it blocks nothing: only the limits of the platform do.
+        !row.budget || row.budget.limitMicrosUsd === 0
+          ? t('staff.budgetSpent', { spent: format.usdMicros(row.budget?.spentMicrosUsd ?? 0) })
+          : t('staff.budgetValue', {
               spent: format.usdMicros(row.budget.spentMicrosUsd),
               limit: format.usdMicros(row.budget.limitMicrosUsd),
-            })
-          : t('staff.budgetNotSet'),
+            }),
     },
     {
       id: 'blockers',

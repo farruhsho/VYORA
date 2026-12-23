@@ -14,7 +14,7 @@ import { Composer, type ComposerApply } from '@/features/video-studio/Composer';
 import type { DraftStore } from '@/features/video-studio/draft';
 import type { ComposerValues } from '@/features/video-studio/logic';
 import { Stage } from '@/features/video-studio/Stage';
-import { TakesGrid } from '@/features/video-studio/TakesGrid';
+import { TakesGrid, useLimitsAfterTakes } from '@/features/video-studio/TakesGrid';
 import { useScreensI18n } from './messages';
 import { ShotDetails } from './ShotDetails';
 import { ShotWorkspace, useTakes } from './ShotWorkspace';
@@ -66,6 +66,7 @@ export function ShotPanel({
 }: ShotPanelProps) {
   const { x } = useScreensI18n();
   const [tab, setTab] = useState<Tab>('shoot');
+  useLimitsAfterTakes({ kind: 'shot', shotId: shot.id, label: '' });
   const [apply, setApply] = useState<ComposerApply | undefined>(undefined);
   /** A take is being started or a picture is on its way: only the composer that began it can finish it. */
   const [busy, setBusy] = useState(false);
@@ -76,7 +77,7 @@ export function ShotPanel({
   if (expanded) {
     return (
       <section
-        className="flex min-h-0 flex-1 flex-col gap-3"
+        className="flex min-h-0 flex-1 flex-col gap-3 [--studio-around:26rem]"
         aria-label={x('panel.title', { n: number })}
         data-testid="board-shot-expanded"
       >

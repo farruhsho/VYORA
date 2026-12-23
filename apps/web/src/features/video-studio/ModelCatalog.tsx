@@ -282,7 +282,7 @@ export function ModelCatalog({
   ) : groups.length === 0 ? (
     <EmptyState variant="no-results" title={s('model.empty')} body={s('model.emptyBody')} compact />
   ) : (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       {groups.map(({ group, items }) => (
         <section
           key={group}
@@ -292,7 +292,9 @@ export function ModelCatalog({
           <h3 id={`studio-group-${group}`} className="mb-2 type-title-sm text-fg-muted">
             {s(GROUP_KEY[group])}
           </h3>
-          <div className={clsx('grid gap-2', mode !== 'picker' && 'sm:grid-cols-2 xl:grid-cols-3')}>
+          <div
+            className={clsx('grid grid-cols-1 gap-2', mode !== 'picker' && 'sm:grid-cols-2 xl:grid-cols-3')}
+          >
             {items.map((view) => (
               <ModelCard
                 key={view.modelId}

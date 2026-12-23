@@ -309,6 +309,8 @@ export class AiGatewayService {
       if (waiting) {
         await this.budgets.release(tx, job.id);
         await this.finished(tx, updated);
+      } else if (priceOfInput(job.input)) {
+        await this.askSellerToStop(tx, job.id);
       }
       this.audit.record(tx, {
         action: 'ai.job.cancel',
@@ -327,11 +329,25 @@ export class AiGatewayService {
         include: { provider: true },
       });
       const adapter = model ? this.adapters.get(model.provider.adapterKey) : null;
-      // A paid seller answers whether it was still in time, and the money depends on it: only the poll asks, once.
+      // A paid seller answers whether it was still in time, and the money depends on it: only `ai.poll` asks.
       if (!isPaidSeller(adapter))
         await adapter?.cancel(cancelled.currentProviderRequestId).catch(() => undefined);
     }
     return cancelled;
+  }
+
+  /**
+   * A paid seller gives the money back only until it begins, and the next status check can be 30 s away. So it is asked
+   * now, by a job of its own. Nothing to do while the take has no id at the seller: `recordSubmitted` comes here then.
+   */
+  async askSellerToStop(tx: Tx, jobId: string): Promise<void> {
+    const attempt = await tx.generationAttempt.findFirst({
+      where: { jobId, status: { in: ['SUBMITTED', 'RUNNING'] }, providerRequestId: { not: null } },
+      orderBy: { attemptNo: 'desc' },
+      select: { id: true },
+    });
+    if (!attempt) return;
+    await this.jobs.enqueue('ai.poll', { attemptId: attempt.id, poll: 1, cancel: true }, { tx, priority: 0 });
   }
 
   /**

@@ -136,9 +136,9 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
     await this.prisma.inTransaction(async (tx) => {
       const now = this.clock.now();
       await tx.$queryRaw`SELECT id FROM generation_jobs WHERE id = ${jobId}::uuid FOR UPDATE`;
-      const { status } = await tx.generationJob.findUniqueOrThrow({
+      const { status, cancelRequestedAt, input } = await tx.generationJob.findUniqueOrThrow({
         where: { id: jobId },
-        select: { status: true },
+        select: { status: true, cancelRequestedAt: true, input: true },
       });
       if (isFinal(status)) {
         // The answer came after the job was closed as lost, and its money is booked: keep the id for a person.
@@ -164,10 +164,16 @@ export class AiDispatchHandler implements JobHandlerOf<'ai.dispatch'> {
           status: 'RUNNING',
           currentProviderRequestId: accepted.providerRequestId,
           nextAttemptAt: null,
+          // What made it wait before is over.
+          errorClass: null,
+          errorCode: null,
+          errorMessage: null,
           updatedAt: now,
         },
       });
       await this.attempts.schedulePoll(tx, attemptId, 1, Math.max(1_000, accepted.pollAfterMs));
+      // Cancelled while the request was on its way: the first check is too late for the money of a paid take.
+      if (cancelRequestedAt && priceOfInput(input)) await this.gateway.askSellerToStop(tx, jobId);
     });
   }
 
