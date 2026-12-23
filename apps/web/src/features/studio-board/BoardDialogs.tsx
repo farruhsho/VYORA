@@ -182,22 +182,26 @@ export function ScriptBoardDialog({
               },
             })
           ).id;
-        for (const { shotNumber, shot } of missing) {
+        for (const { shotNumber, shot, existingId: ownId } of missing) {
           at = x('panel.title', { n: `${scene.sceneNumber}.${shotNumber}` });
           const words = [[shot.label, shot.title].filter(Boolean).join(' · '), shot.description];
-          const created = await api.studio.createShot({
-            params: { sceneId },
-            body: {
-              shotNumber,
-              durationMs: shot.durationMs,
-              description: words.filter(Boolean).join('\n').slice(0, 2000),
-              ...(shot.framing ? { framing: shot.framing } : {}),
-            },
-          });
+          const shotId =
+            ownId ??
+            (
+              await api.studio.createShot({
+                params: { sceneId },
+                body: {
+                  shotNumber,
+                  durationMs: shot.durationMs,
+                  description: words.filter(Boolean).join('\n').slice(0, 2000),
+                  ...(shot.framing ? { framing: shot.framing } : {}),
+                },
+              })
+            ).id;
           if (shot.prompt) {
             const seconds = Math.round(shot.durationMs / 1000);
             await api.studio.setShotPrompt({
-              params: { shotId: created.id },
+              params: { shotId },
               body: {
                 prompt: shot.prompt,
                 ...(cloud

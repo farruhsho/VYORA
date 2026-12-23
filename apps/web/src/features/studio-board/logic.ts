@@ -294,8 +294,8 @@ export interface ScriptBoardStep {
   scene: ScriptScenePlan;
   /** The scene of this script version that is on the board already. */
   existingId: string | null;
-  /** Shots of the script that the scene does not have yet. */
-  shots: { shotNumber: number; shot: ScriptShot }[];
+  /** Shots of the script that the scene lacks, or has without their prompt because the last run broke off there. */
+  shots: { shotNumber: number; shot: ScriptShot; existingId: string | null }[];
 }
 
 /** The approved version, or null while the newest version is not the approved one: only its text is known here. */
@@ -313,7 +313,7 @@ export const isOfOldScript = (scene: Pick<SceneSummary, 'staleReasons'>): boolea
 export function scriptBoardPlan(
   version: { id: string; content: Parameters<typeof scenesOfScript>[0] },
   scenes: readonly Pick<SceneSummary, 'id' | 'sceneNumber' | 'scriptVersionId'>[],
-  shots: readonly Pick<Shot, 'sceneId' | 'shotNumber'>[],
+  shots: readonly Pick<Shot, 'id' | 'sceneId' | 'shotNumber' | 'prompt'>[],
 ): ScriptBoardStep[] {
   const planned = scenesOfScript(version.content);
   // A script without written shots says too little for a board: its scenes are added by hand, as before.
@@ -323,12 +323,11 @@ export function scriptBoardPlan(
       ({ sceneNumber, scriptVersionId }) =>
         sceneNumber === scene.sceneNumber && scriptVersionId === version.id,
     );
-    const made = new Set(
-      shots.filter(({ sceneId }) => sceneId === existing?.id).map(({ shotNumber }) => shotNumber),
-    );
-    const missing = scene.shots
-      .map((shot, index) => ({ shotNumber: index + 1, shot }))
-      .filter(({ shotNumber }) => !made.has(shotNumber));
+    const missing = scene.shots.flatMap((shot, index) => {
+      const shotNumber = index + 1;
+      const own = shots.find((one) => one.sceneId === existing?.id && one.shotNumber === shotNumber);
+      return own && (own.prompt || !shot.prompt) ? [] : [{ shotNumber, shot, existingId: own?.id ?? null }];
+    });
     return existing && missing.length === 0
       ? []
       : [{ scene, existingId: existing?.id ?? null, shots: missing }];

@@ -204,12 +204,34 @@ describe('scenes and shots from the script', () => {
   });
 
   it('continues where it stopped and offers nothing once all is there', () => {
-    const half = scriptBoardPlan(version, [onBoard('a', 1)], [{ sceneId: 'a', shotNumber: 1 }]);
-    expect(half.map(({ existingId, shots }) => [existingId, shots.map((s) => s.shotNumber)])).toEqual([
-      ['a', [2]],
+    const made = (shotNumber: number, prompt: string | null) => ({
+      id: `shot-${shotNumber}`,
+      sceneId: 'a',
+      shotNumber,
+      prompt,
+    });
+    const half = (prompt: string | null) =>
+      scriptBoardPlan(version, [onBoard('a', 1)], [made(1, prompt)]).map(({ existingId, shots }) => [
+        existingId,
+        shots.map((s) => [s.shotNumber, s.existingId]),
+      ]);
+    expect(half('A hand, changed by a person.')).toEqual([
+      ['a', [[2, null]]],
       [null, []],
     ]);
-    const all = [1, 2].map((shotNumber) => ({ sceneId: 'a', shotNumber }));
+    // The connection broke between the shot and its prompt.
+    expect(half(null)).toEqual([
+      [
+        'a',
+        [
+          [1, 'shot-1'],
+          [2, null],
+        ],
+      ],
+      [null, []],
+    ]);
+    // The second shot of the script has no prompt, so nothing is missing without one.
+    const all = [made(1, 'A hand.'), made(2, null)];
     expect(scriptBoardPlan(version, [onBoard('a', 1), onBoard('b', 2)], all)).toEqual([]);
   });
 
