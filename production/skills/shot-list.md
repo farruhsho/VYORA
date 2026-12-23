@@ -1,6 +1,6 @@
 # Skill: shot list (one card per clip, linted before the GPU starts)
 
-Version 2, 2026-12-23. Sources: `{SERIES}/e01_v2/shots.json` (the list episode 1 v2 was shot from) and its critics' plan; [shoot-shot.md](shoot-shot.md) (lengths and limits of the present video model); `{LAB}/results/rank-methods.md` sections 3-8; `{LAB}/results/RECIPE.md` sections 4 and 8; `{SERIES}/cast/cast.json`; the e01 shot list as it was really shot (`{EP}/takes.md`).
+Version 2, 2026-12-23. Sources: `{SERIES}/e01_v2/shots.json` (the list episode 1 v2 was shot from) and its critics' plan; [shoot-shot.md](shoot-shot.md) (lengths and limits of the present video model); `{LAB}/results/rank-methods.md` sections 3-8; `{LAB}/results/RECIPE.md` sections 4 and 8; the e01 shot list as it was really shot (`{SERIES}/e01/takes.md`).
 
 ## Purpose
 Turn the script into one complete card per clip, so that the still, the video take, the voice and the edit can each be made without guessing. The keyframe is the cheapest place to fix anything. A card that breaks the lint goes back before the GPU starts.
@@ -13,18 +13,38 @@ Turn the script into one complete card per clip, so that the still, the video ta
 {"id": "rang-pepel/e04/shotlist/final", "project": "rang-pepel", "kind": "text.screenplay",
  "skill": "production/skills/shot-list.md",
  "needs": {"task": "text.screenplay", "profile": "local-free", "model": null},
- "inputs": {"files": {"shots": "C:/project/vyora-lab/episodes/rang-pepel/e04/shots.json", "cast": "C:/project/vyora-lab/episodes/rang-pepel/cast/cast.json",
-                      "methods": "C:/project/vyora-lab/results/rank-methods.md"}, "params": {}},
+ "inputs": {"files": {"shots": "C:/project/vyora-lab/episodes/rang-pepel/e04/shots.json", "castFront": "C:/project/vyora-lab/episodes/rang-pepel/cast_v2/final/aren_front.png",
+                      "example": "C:/project/vyora-lab/episodes/rang-pepel/e01_v2/shots.json", "methods": "C:/project/vyora-lab/results/rank-methods.md"}, "params": {}},
  "outputs": ["C:/project/vyora-lab/episodes/rang-pepel/e04/shots.json"],
  "accept": [{"check": "exists"}, {"check": "human", "what": "all keyframe descriptions read in order like a comic: the story is clear"}],
  "budgetUsd": 0, "gpu": false, "dependsOn": ["rang-pepel/e04/script/draft"]}
 ```
 
 ## Inputs
-`{EP}/shots.json` with the story fields from [write-episode.md](write-episode.md); `{SERIES}/cast/cast.json` (references, marks sentences, known faults); `{SERIES}/props.json` (master pictures of places and props); RECIPE.md section 8 (what fails).
+`{EP}/shots.json` with the story fields from [write-episode.md](write-episode.md); **the cast of record: `{SERIES}/cast_v2/final/<id>_{front,three_quarter,full}.png`** (D-039; still-prompt.md says what is different from the first cast in `{SERIES}/cast/cast.json`); `{SERIES}/e01_v2/shots.json` as the example of a complete list (30 shots), with its `look`, `prep`, `rejectRule` and `laterEpisodes` (what episode 1 v2 changes for episodes 2 and 3); `{SERIES}/props.json` (master pictures of places and props); RECIPE.md section 8 (what fails).
 
 ## Outputs
-`{EP}/shots.json`, complete. Beyond the fields of write-episode.md, each shot carries: `refs` (reference pictures, lab-relative), `generator` (model and mode, e.g. "Wan 2.2 I2V A14B, 4-step LoRAs, 576x1024, 16 fps to 24 fps, finished to 1080x1920"), `renderFrames` (49 at 16 fps), `frames` (the used length at 24 fps), `faceHeightPct`, `lipMode` (`face` for smooth faces, `lips` for beard and stubble), `takes` (1 to start with; e01 v2 planned 2 to 3 and used one take of almost every shot), `fallback` (the same beat staged more simply), `voiceText` and `voiceAt` when a line plays, `extraVoices`, and `bibleScene`. These are the fields used in e01. Fill `graphics` and `sound` precisely: the effect and the exact visible event it sits on, and what goes silent.
+`{EP}/shots.json`, complete, in the **tool format**. Fill `graphics` and `sound` precisely: the effect and the exact visible event it sits on, and what goes silent.
+
+### Two formats of shots.json
+| | Story format | Tool format |
+|---|---|---|
+| used by | write-episode.md; `e01`, `e02`, `e03` (2026-12-18) | `e01_v2`, and every episode shot with its tools |
+| ids | `s01a`: scene and clip | `a07`, `a08b`; the scene is the field `scene` |
+| picture | `keyframePrompt`, `refs`, `seconds` | `keyPrompt`, `refFiles` (full paths, in the order of the prompt), `frames` |
+
+**`keys.py`, `clips.py`, `make_edl.py` and `build_mix.py` stop with a KeyError on the story format.** The list of episode 2 as it lies in `{SERIES}/e02` has to be rewritten into the tool format first; its prompts describe the first cast and its `generator` is the deleted model. What each tool reads:
+
+| Tool | Top level | Per shot |
+|---|---|---|
+| `keys.py` | `plates[]` (`file`, `refFiles`, `prompt`; may be `[]`) | `id`, `keyPrompt`, `keyVariants`, `keyFile`, `refFiles`; `keySteps` only when a key is made in several steps |
+| `clips.py` | | `id`, `keyFile`, `motionPrompt`, `characters`, `faceHeightPct`, `lipVisible`, `takes`, `renderFrames` (49) |
+| `make_edl.py` | `totalFrames`, `endCard.frames` | `id`, `frames`, `faceHeightPct`, `framing`, `keyFile`, `transition`; with a line: `lineRu`, `lineEn`, `speaker`, `voiceAt` or `voiceParts`, `reuseVoice` or `newVoiceFile` |
+| `build_mix.py`, `check_mix.py` | `fps`, `endCard` | `id`, `frames`, and the same fields of the line (`startFrame` may be left out: the lengths win) |
+
+- `frames`: the used length at 24 fps. `faceHeightPct`: height of the face in % of the picture; under 12 `clips.py` calls the shot a wide shot, also when it is a hand. `takes`: 1 to start with; e01 v2 planned 2 to 3 and used one take of almost every shot.
+- `voiceParts`: which half of a line falls on which shot (`shot`, `at`, `textRu`, `textEn`, `lips`, and `takeIn`/`takeOut` to cut a take). `lipMode`: `face` for smooth faces, `lips` for beard and stubble. **No tool reads `lipMode`**: it reminds the person at the lip sync (voice-and-lipsync.md).
+- For people: `light`, `screenDirection`, `delivery`, `sound`, `music`, `graphics`, `generator`, and `fallback` (the same beat staged more simply).
 
 ## Steps
 1. For every clip write the shot card (rank-methods section 4):
@@ -39,7 +59,7 @@ Turn the script into one complete card per clip, so that the still, the video ta
    ```
    Put PURPOSE, START, END, LEAKS, OTHERS and SEAM inside `action`, `sound` or `delivery` when the schema has no field.
 2. Every clip is rendered at the same length: 49 frames at 16 fps, which become **73 frames = 3.04 s at 24 fps**. Nothing longer was measured on the present model. `frames` of a shot must fit inside that: e01 v2 used 34 to 67 of the 73. A beat that needs more time is split, or a calm clip is slowed with real in-between pictures (`retime.py`: a23 went from 73 to 96 frames). A line longer than its shot runs on over the listener.
-3. Choose references per clip (still-prompt.md): 1 = hero `front.png`, 2 = the matching view or emotion (`full_body.png` for wide shots; `three_quarter.png` or `profile.png` when Aren's scar cheek is large), 3 = the place plate (`cast/hall/hall_crystal.png` or `hall_empty.png`, or a prop from `props/`).
+3. Choose `refFiles` per clip (still-prompt.md): the portrait of the hero in the view of the shot from `cast_v2/final` (`_front`, `_three_quarter`, or `_full` for wide shots), then the place plate or a key of the same camera. In e01 v2, 18 of the 30 keys were made from portraits alone, without a plate.
 4. Stage around the generator's limits. The first five rows were seen on Wan 2.2 A14B (e01 v2), the others on the deleted 5B model (RECIPE.md section 8) and are kept as caution, not as measurements of the present model:
    | Fails | Do this |
    |---|---|
@@ -53,7 +73,7 @@ Turn the script into one complete card per clip, so that the still, the video ta
    | there is no local text to video | places, magic and backs of crowds start from a key picture too |
 5. Talking clips (lipVisible): near-frontal face, about 40-45 % of the picture width (a medium close-up; 280-320 px in the old 704 frame, which is 230-260 px in the 576 frame), **lips closed in the first frame**, one speaker, and nobody else with a visible frontal mouth. Enter on "п", "б" or "м". Leave at the first silent frame. Loud lines with a wide-open mouth go on the back, the crowd or the meter.
 6. Keep faces, hands, props and text inside x 0.12-0.88 of the picture: a 20:9 phone cuts 10 % off each side (found by the critics of e01 v2).
-7. Run `python -I production/skills/tools/lint_shots.py {EP}/shots.json --series {BIBLE}/series.json`, then check the lint table below by eye. Then read all keyframe descriptions in order as a comic.
+7. Run `python -I production/skills/tools/lint_shots.py {EP}/shots.json` (it knows both formats; `--series {BIBLE}/series.json` adds the word-for-word check of the character blocks, for the story format only), then check the lint table below by eye. Then read all keyframe descriptions in order as a comic.
 
 ### Lint (rank-methods section 6): reject the card when
 | Code | Reject when | Do instead |
@@ -89,10 +109,11 @@ Sequence rules: the end state of clip N is the start state of clip N+1. Neighbou
 ## Prompt template
 ```
 Complete the shot list of episode {N} of "{titleRu}". For every clip of {shots_json} write the shot card
-(PURPOSE, START, action, END, LEAKS, OTHERS, SEAM, sound, GENERATOR, FALLBACK) and fill refs, generator, takes, fallback.
+(PURPOSE, START, action, END, LEAKS, OTHERS, SEAM, sound, GENERATOR, FALLBACK) and fill the fields of the tool format:
+{table "What each tool reads"}. Example of a finished list: {e01_v2_shots_json}.
 Cast and references: {cast_json_summary}. Known faults of the cast and how to stage around them: {cast_known_faults}.
 Generator limits, measured: {limits_table_of_step_4}. Lint rules: {lint_table}.
-keyframePrompt: framing and lens -> person (block word for word) with body and head direction -> frozen mid-action and hands
+keyPrompt: framing and lens -> person (the description of still-prompt.md word for word) with body and head direction -> frozen mid-action and hands
 -> what is in front, beside and behind -> light direction, then the style line. motionPrompt: 30-70 words, present tense, no names,
 [who][strong verb + body part + direction] until [contact]. [what it causes]. [one emotion, two signs]. [one camera instruction].
 Return the complete shots.json only.
@@ -100,7 +121,7 @@ Return the complete shots.json only.
 
 ## Acceptance checks
 - `lint_shots.py` exits 0. Every remaining warning is answered in the card.
-- Every shot has `refs`, `generator`, `takes` and `fallback`. Every lipVisible shot names a closed-lips first frame.
+- Every shot has `refFiles` that exist, `takes` and `fallback`. Every lipVisible shot names a closed-lips first frame.
 - Read as a comic, the keyframe descriptions tell the story (human).
 
 ## On failure

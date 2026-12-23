@@ -2,6 +2,8 @@
 
 Version 1, 2026-12-17. Sources: founder brief 7 ("Advanced character production"); brief 4 (identity lock, visual reference library); `{SERIES}/cast/cast.json` and `{SERIES}/notes/cast-report.json` (how the set of «РАНГ: ПЕПЕЛ» was made and measured).
 
+**The cast of record changed on 2026-12-22 (D-039).** The faces and names below (`{SERIES}/cast/`, `cast.json`, Aren's scar) belong to the first cast. The second one is `{SERIES}/cast_v2/final/<id>_{front,three_quarter,full}.png`, made by `{SERIES}/cast_v2/{casting,refs,final_set}.py`; the look of each hero in words is in still-prompt.md. The method of this skill still holds.
+
 ## Purpose
 Give every major character one canonical, measured reference set. Every later still is made from it, and every take is checked against it. The face, the marks and the wardrobe must survive every angle, expression, light, provider and dub. One reference image does not guarantee the same face in every model (brief 4), so the set is measured and checked again in every shot ([identity-qc.md](identity-qc.md)).
 
@@ -29,7 +31,7 @@ All under `{SERIES}/cast/<id>/`. Each `.png` has a `.json` beside it with prompt
 
 | Brief 7 item | File | State in this series on 2026-12-17 |
 |---|---|---|
-| canonical face reference | `front.png` (always reference 1) | exists: aren, mira, gast, jorn, ida |
+| canonical face reference | `front.png` (always reference 1) | exists: aren, mira, gast, jorn, ida (new cast too: `cast_v2/final/<id>_front.png`) |
 | front, side, three-quarter portraits | `front.png`, `profile.png`, `three_quarter.png` | exist: aren, mira, gast |
 | full-body reference | `full_body.png` (1088x1920, in wardrobe) | exists: aren, mira, gast |
 | expression sheet | `anger.png`, `fear.png`, `contempt.png`, `awe.png` (+ `rage.png` Aren, `tears.png` Mira, `white_light.png` Aren), composed into `expressions_sheet.jpg` with `{T}/sheet.py` | single files exist for the three heroes; no composed sheet yet |

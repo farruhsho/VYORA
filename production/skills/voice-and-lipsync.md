@@ -25,9 +25,9 @@ Every character speaks in one recognisable, licensed adult voice for the whole s
 {"id": "rang-pepel/e02/lips/a07-ru", "project": "rang-pepel", "kind": "lipsync",
  "skill": "production/skills/voice-and-lipsync.md",
  "needs": {"task": "lipsync", "profile": "local-free", "model": "local-oss.latentsync@1.5-unet-fp16-local"},
- "inputs": {"files": {"clip": "C:/project/vyora-lab/episodes/rang-pepel/e02/clips/a07_t1.mp4", "voice": "C:/project/vyora-lab/episodes/rang-pepel/e02/audio/mix/lipsync_ru/a07.wav"},
-            "params": {"labScript": {"script": "C:/project/vyora-lab/episodes/rang-pepel/e02/lips.sh", "args": ["ru", "a07_t1"]}}},
- "outputs": ["C:/project/vyora-lab/episodes/rang-pepel/e02/lips/a07_t1_ru.mp4"],
+ "inputs": {"files": {"clip": "C:/project/vyora-lab/episodes/rang-pepel/e02_v2/clips/a07_t1.mp4", "voice": "C:/project/vyora-lab/episodes/rang-pepel/e02_v2/audio/mix/lipsync_ru/a07.wav"},
+            "params": {"labScript": {"script": "C:/project/vyora-lab/episodes/rang-pepel/e02_v2/lips.sh", "args": ["ru", "a07_t1"]}}},
+ "outputs": ["C:/project/vyora-lab/episodes/rang-pepel/e02_v2/lips/a07_t1_ru.mp4"],
  "accept": [{"check": "exists"}, {"check": "ffprobe", "minDurationSec": 3.0, "width": 576, "height": 1024},
             {"check": "human", "what": "SyncNet offset -1..+1, the confidence noted, then watched with sound: lips open on the words, closed in the pauses, beard and skin sharp"}],
  "budgetUsd": 0, "gpu": true, "dependsOn": ["rang-pepel/e02/voice/a07_mira", "rang-pepel/e02/shoot/batch-a"]}
@@ -36,10 +36,15 @@ Every character speaks in one recognisable, licensed adult voice for the whole s
 ## Inputs
 The locked lines and deliveries (`lineRu`, `delivery`, `voiceText` in shots.json); `{SERIES}/voices/voices.json` (per character: `wav` anchor, `text`, `id`, `design_prompt`, `licence`); the talking clips (576x1024, 24 fps, 73 frames, **before** the enlarging).
 
+**Voices since episode 1 v2.** Aren, Mira and Gast keep their anchors in `voices.json`. **Jorn and Ida have new ones**, because the actors are younger now (32 and 36); `voices.json` still holds the old giant and the old woman (45 and 65 years by their prompts), so do not take them from there:
+- Jorn: `{SERIES}/e01_v2/audio/design/jornM_s41_3.wav`; Ida: `{SERIES}/e01_v2/audio/design/idaN_s41_5.wav`. The spoken text of each (`ref_text`) is in `{SERIES}/e01_v2/audio/v1.json` (jobs `jornM`, `idaN`). `{SERIES}/e01_v2/audio/v2.json` and `v3.json` are finished job files with these anchors, Russian and English.
+- Their lines in `{SERIES}/e02/audio` were spoken with the old anchors: voice them again.
+
 ## Outputs
 - `{SERIES}/voices/<id>/anchor.wav` and an entry in `voices.json` (once per character).
 - `{EP}/audio/takes/<shot>_<who>_*.wav` (every take), and the `.log.jsonl` beside each job file.
 - `{EP}/audio/voice/<line>.wav` (dry, 48 kHz mono, for lip sync), `<line>_wet.wav` (the room around it, same timing, for the mix), and `voice/report.json` (seconds, LUFS, peak, pauses cut, chosen take), all made by `finish_voice.py picks.json`.
+- With the tools of `e01_v2`: `{EP}/audio/voice/<shot>_<who>.wav` (Russian) and `{EP}/audio/voice_en/<shot>_<who>.wav` (English), made from the chosen take by `{PYL} {EP}/audio/voice_chain.py <shot>_<who> <take.wav> [--lang en]`. The mix puts the hall on them, so there is no wet file.
 - `{EP}/audio/mix/lipsync_<lang>/<shot>.wav`: the dry voice exactly as long as the shot, placed as in the mix (made by `audio/build_mix.py`). **Drive the lip sync with this file**, then the lips fit the film sound.
 - `{EP}/lips/<take>_<lang>.mp4` (576x1024, near lossless), `<take>_<lang>_ls.mp4` (the raw LatentSync result: keep it, another mouth mask can be made from it without the graphics card) and `{EP}/lips/scores_<lang>.txt`.
 
@@ -58,7 +63,7 @@ The locked lines and deliveries (`lineRu`, `delivery`, `voiceText` in shots.json
 ## Steps: lip sync (per talking close-up)
 1. The clip: near-frontal face, about 40-45 % of the picture width, **lips CLOSED in the first frame**, a prompt that lets the person talk, and at least as long as the voice (shoot-shot.md). Lip sync the 576x1024 clip and enlarge afterwards. A clip that will be slowed or reversed is changed first.
 2. **Stop your own ComfyUI first.** RAM is the real limit: with ComfyUI up, the laptop swapped and lost about 10 minutes (m).
-3. All talking clips of one language in one go: `{PYC} {EP}/locked.py "<what>" bash {EP}/lips.sh ru a07_t1 a27_t1 ...` (`en` for English). For every clip it runs LatentSync 1.5 (`lipsync_ls15.py`), puts the mouth back into the sharp original (`lips_compose.py`), and writes the SyncNet score. Finished clips are skipped. The episode folder is written inside `lips.sh`: change it in the copy for a new episode.
+3. All talking clips of one language in one go: `{PYC} {EP}/locked.py "<what>" bash {EP}/lips.sh ru a07_t1 a27_t1 ...` (`en` for English). For every clip it runs LatentSync 1.5 (`lipsync_ls15.py`), puts the mouth back into the sharp original (`lips_compose.py`), and writes the SyncNet score. Finished clips are skipped. The episode folder is written inside `lips.sh`: use the copy of the episode (README.md). **It ends with exit 0 and "LIPS DONE" even when a clip failed**: look for "lip sync failed" in the output and start the same command again. It always uses `mode=face pause=2` and does not read `lipMode`, so every beard needs step 4.
 4. **`lips_compose.py <clip> <raw lip sync> <voice> <out> mode= pause= sharp=`** (CPU) decides what of the new mouth is seen:
    | Option | Meaning | Use |
    |---|---|---|
@@ -67,8 +72,12 @@ The locked lines and deliveries (`lineRu`, `delivery`, `voiceText` in shots.json
    | `pause=2` | in pauses the mouth comes from the nearest frame of the same clip with closed lips | default (`lips.sh`): between 14 and 57 of the 73 frames keep a real mouth of the clip (m) |
    | `pause=1` | in pauses it fades back to the original mouth | a mouth that is open in the pause on purpose: Jorn's laugh in a16, which `pause=2` closed |
    | `sharp=0..1` | how much of the missing detail is put back inside the mask | 0 for a25 and a05, 1.0 for a28 and a16: look at both |
+   A beard, after `lips.sh` (then copy the result to the selects instead of the first one):
+   ```
+   PYTHONUTF8=1 {PYL} {T}/lips_compose.py {EP}/clips/a25_t1.mp4 {EP}/lips/a25_t1_ru_ls.mp4 {EP}/audio/mix/lipsync_ru/a25.wav {EP}/lips/a25_t1_ru_lips.mp4 mode=lips sharp=0 pause=2
+   ```
    A pause is a voice below -34 dB for 5 frames or more; the mouth opens 2 frames before the sound, as real lips do.
-5. **Read the score, then look.** Offset outside -1..+1 = redo: Russian a16 scored +15 with confidence 1.08, and only a slowed clip repaired it. Confidence 5 or more is good (real synced film speech scores about 6-8), but it is not a gate that this model passes every time: in e01 v2 **3 of 12 Russian and 6 of 12 English shots reached 5** (2.88-5.76 and 2.11-8.03); all others had offset 0 and were accepted by eye. Below 5, a person watches the shot with sound before it goes into the cut.
+5. **Read the score, then look.** Offset outside -1..+1 = redo: Russian a16 (a laugh) scored +15 with confidence 1.08. It was made again from `clips/a16_t2.mp4`, 36 frames made from take 1 (`_tmp/a16/grid.py` searched for a slower speed that fits the voice; the values and the new score are in no log). Confidence 5 or more is good (real synced film speech scores about 6-8), but it is not a gate that this model passes every time: in e01 v2 **3 of 12 Russian and 6 of 12 English shots reached 5** (2.88-5.76 and 2.11-8.03); all others except a16 had offset 0 and are in the film. The critics compared them in enlarged stills; **no log says that anyone watched them with sound.** Below 5, a person watches the shot with sound before it goes into the cut, and writes it down.
 6. Lips that open too little (English a05 and a19) start in the clip: use the take whose prompt says "speaks", not the one with closed lips.
 
 The first cut used `bash {T}/talk.sh clip_704.mp4 voice.wav out_1080.mp4 [mode=lips]`, one command for a 704x1280 clip that also finishes it to 1080 with a plain enlargement. It still works for such clips; for 576x1024 it was not used.

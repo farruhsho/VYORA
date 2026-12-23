@@ -1,6 +1,6 @@
 # Skill: shoot a shot (Wan 2.2 I2V A14B: the recipe that made episode 1 v2, and its limits)
 
-Version 2, 2026-12-23. Sources: `{LAB}/tools-series/{shoot14b.py,decode14b.py,retime.py,iris.py,up_esr.py}` (the settings are read from the code); the logs of `{SERIES}/e01_v2` (`pilot/run_clips*.log`, `clips/*.log`, `_tmp/up.log`): every number marked (m) was read there; `{SERIES}/e01_v2/_tmp/critics/plan.txt` (what the critics found in the clips); `{LAB}/results/rank-methods.md` sections 4b, 7 and 8. The old recipe for Wan 2.2 TI2V-5B is history (last section): **that model was deleted on 2026-12-22 (D-038)**. `{LAB}/results/RECIPE.md` still describes it: do not follow its video sections.
+Version 2, 2026-12-23. Sources: `{LAB}/tools-series/{shoot14b.py,decode14b.py,retime.py,iris.py,up_esr.py}` (the settings are read from the code); the logs of `{SERIES}/e01_v2` (`pilot/run_clips*.log`, `clips/*.log`, `_tmp/lips_test.log`, `_tmp/up.log`): every number marked (m) was read there; `{SERIES}/e01_v2/_tmp/critics/plan.txt` (what the critics found in the clips); `{LAB}/results/rank-methods.md` sections 4b, 7 and 8. The old recipe for Wan 2.2 TI2V-5B is history (last section): **that model was deleted on 2026-12-22 (D-038)**. `{LAB}/results/RECIPE.md` still describes it: do not follow its video sections.
 
 ## Purpose
 Turn a chosen keyframe into a clip of real movement: the same face and clothes, one visible action, and a cut that joins its neighbours. Judge every take, repair what can be repaired without a new take, and deliver one select at 24 fps, enlarged to 1080x1920 after the lip sync. **Never a still with a zoom.** Title cards and designed rank graphics are the only exceptions.
@@ -16,18 +16,19 @@ Turn a chosen keyframe into a clip of real movement: the same face and clothes, 
 {"id": "rang-pepel/e02/shoot/batch-a", "project": "rang-pepel", "kind": "video.i2v",
  "skill": "production/skills/shoot-shot.md",
  "needs": {"task": "video.i2v", "profile": "local-free", "model": "local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step"},
- "inputs": {"files": {"clips": "C:/project/vyora-lab/episodes/rang-pepel/e02/clips/batch-a.json", "shots": "C:/project/vyora-lab/episodes/rang-pepel/e02/shots.json"},
-            "params": {"labScript": {"script": "C:/project/vyora-lab/tools-series/shoot14b.py",
-                                     "args": ["C:/project/vyora-lab/episodes/rang-pepel/e02/clips/batch-a.json", "C:/project/vyora-lab/episodes/rang-pepel/e02/clips"]}}},
- "outputs": ["C:/project/vyora-lab/episodes/rang-pepel/e02/clips/a01_t1.mp4", "C:/project/vyora-lab/episodes/rang-pepel/e02/clips/a02_t1.mp4"],
+ "inputs": {"files": {"clips": "C:/project/vyora-lab/episodes/rang-pepel/e02_v2/clips/batch-a.json", "shots": "C:/project/vyora-lab/episodes/rang-pepel/e02_v2/shots.json"},
+            "params": {"env": {"MIN_DISK": "2.0"},
+                       "labScript": {"script": "C:/project/vyora-lab/tools-series/shoot14b.py",
+                                     "args": ["C:/project/vyora-lab/episodes/rang-pepel/e02_v2/clips/batch-a.json", "C:/project/vyora-lab/episodes/rang-pepel/e02_v2/clips"]}}},
+ "outputs": ["C:/project/vyora-lab/episodes/rang-pepel/e02_v2/clips/a01_t1.mp4", "C:/project/vyora-lab/episodes/rang-pepel/e02_v2/clips/a02_t1.mp4"],
  "accept": [{"check": "exists"}, {"check": "ffprobe", "minDurationSec": 3.0, "width": 576, "height": 1024},
             {"check": "human", "what": "the action happened, same person, no melting hands or props, cuts with its neighbours (identity-qc.md)"}],
  "budgetUsd": 0, "gpu": false, "dependsOn": ["rang-pepel/e02/key/a01", "rang-pepel/e02/key/a02"]}
 ```
-Episode 1 v2 was started by hand (step 3), not through the runner: the contract is checked by the validator, but it has not been run yet.
+Episode 1 v2 was started by hand (step 3), not through the runner: the contract is checked by the validator, but it has not been run yet. `env` is handed to the script; leave `MIN_DISK` out when something else writes to C ("What stops it"). The validator refuses `"gpu": true` for `shoot14b.py`.
 
 ## Inputs
-The approved keys (`{EP}/keys/<shot>_key.png`, 864x1536 in e01 v2: 9:16 like the clip, so nothing is cut off), the shots (`motionPrompt`, `frames`, `lipVisible`, `takes`, `fallback` in `{EP}/shots.json`), and the neighbours' selects.
+The approved keys (`{EP}/keys/<shot>_key.png`, 864x1536 in e01 v2: 9:16 like the clip, so nothing is cut off), the shots (`{EP}/shots.json` in the tool format, shot-list.md; the story format of `e02` and `e03` stops `clips.py`), and the neighbours' selects.
 
 ## Outputs
 - `{EP}/clips/<shot>_t<take>.mp4`: 576x1024, 24 fps, 73 frames, CRF 10, no sound; beside it the resume files (table below) and `comfy.log`.
@@ -43,7 +44,7 @@ The approved keys (`{EP}/keys/<shot>_key.png`, 864x1536 in e01 v2: 9:16 like the
 | size | **576x1024, 49 frames** (4n+1) at the native 16 fps. Nothing larger or longer was measured with this recipe |
 | to 24 fps | RIFE 4.26 makes 3 pictures of every one, every second is kept: 49 frames become **73 frames = 3.04 s at 24 fps** |
 | used length | 34 to 67 frames of the 73; one shot (a23) was slowed to 96 |
-| takes | one take per shot was enough in e01 v2 (seed 8); only two shots got a second one for a test (seed 15) |
+| takes | one take per shot was enough in e01 v2 (seed 8); only a05 and a06 got a second one, for the lip-sync test (seed 15). `a16_t2` and `a23_t2` are repaired copies of take 1 |
 
 **Five passes, one ComfyUI process each**, started and stopped by the script, so that only one model is in memory:
 
@@ -54,6 +55,8 @@ The approved keys (`{EP}/keys/<shot>_key.png`, 864x1536 in e01 v2: 9:16 like the
 | high | steps 1-2 | 8.0 GB | `<id>.hi.pt` |
 | low | steps 3-4 | 8.0 GB | `<id>.lat.pt` |
 | decode | `decode14b.py`, without ComfyUI: VAE in strips, RIFE, straight to ffmpeg | 5.0 GB | `<id>.mp4` |
+
+Parts it needs, besides the model files. **Never delete them:** `{LAB}/comfyui/custom_nodes/ComfyUI-GGUF` and `zz_w14t_keep_gguf_mmap.py` in the same folder (it calls itself a temporary helper, but it keeps the GGUF files out of the memory and writes the resume files), and `{SERIES}/cast_v2/gpu.py` (the lock, the disk guard, the start and stop of ComfyUI; `shoot14b.py`, `decode14b.py`, `keys.py` and `locked.py` import it from there).
 
 "Room" = free commit memory + free disk on C above `MIN_DISK` + 1.5 GB (the page file may grow into it). A stopped run **continues where it was**: start the same command again. A finished `.mp4` is never made again: a new take needs a new id (`a07_t2`). If the key picture is newer than the `.img.pt` and there is no mp4 yet, that clip starts again from the image pass.
 
@@ -66,13 +69,13 @@ The approved keys (`{EP}/keys/<shot>_key.png`, 864x1536 in e01 v2: 9:16 like the
 | night, 4 clips | commit 4.7-5.9 GB, disk 17.9 GB | 82 s (3 clips) | 67 s | 1027 s | 993 s | 27-28 s a clip | **583 s** |
 | night, 4 clips | commit 4.9-5.7 GB, disk 14-17.7 GB | 129 s | 94 s | 1018 s | 1149 s | 24-31 s a clip | **643 s** |
 
-Plan **7 minutes a clip on a free machine and 11 with other programs open**, plus the restarts. One step took between 63 and 211 s. The light decode used 2.9-3.0 GB of VRAM; the VRAM of the sampling passes was not logged.
+Plan **7 minutes a clip on a free machine and 11 with other programs open**, plus the restarts. One step took between 57 and 211 s. The light decode used 2.9-3.0 GB of VRAM; the VRAM of the sampling passes was not logged.
 
 ## What stops it on this laptop (8 GB VRAM, 15.6 GB RAM)
 Memory, not the graphics card. ComfyUI with one expert takes 9-10 GB of commit memory (m). When less is free, Windows grows the page file on C, and the disk runs out.
-- **Close the big programs first.** With 9.5-10 GB of commit memory free, 9-12 GB of free disk was enough and nothing was stopped (pilot, lip-sync test) (m). It is also the fast case. K-027 names Google Drive (5 GB) and Steam.
+- **Close the big programs first.** With 9.5-10 GB of commit memory free, 9-12 GB of free disk was enough and nothing was stopped (pilot, lip-sync test), although the disk fell to 2.9 GB in the test (m). With about the same memory and only 8 GB of disk, the guard stopped the first batches again and again (4 times in `clips/batchA2.log`, which still ended with 5 of 5). It is also the fast case. K-027 names Google Drive (5 GB) and Steam.
 - **With other programs open, start with about 18 GB free on C.** Two night runs that began with 17-18 GB finished without a stop, although the disk fell to 3.3 and 2.8 GB on the way (m). With 6-8 GB free the guard stopped pass after pass, and twice a list ended with "text failed 4 times without progress" (m).
-- `MIN_DISK` (environment variable, default 4.0 GB): the guard stops the script's **own** ComfyUI when C falls below it twice in a row. The night runs used `MIN_DISK=2.0`; with the default, the guard would probably have stopped the two good night runs above. Lower it only when nothing else writes to C, never below 2.
+- `MIN_DISK` (environment variable, default 4.0 GB): the guard stops the script's **own** ComfyUI when C falls below it twice in a row. The night runs used `MIN_DISK=2.0`; with the default, the guard would probably have stopped the two good night runs above and the lip-sync test. Lower it only when nothing else writes to C, never below 2.
 - After four failures in a row without a new file the script ends. Free disk or memory, then start the same command again.
 - Once the disk fell to 0.3 GB; the stopped ComfyUI needed 84 minutes to end (22:24 to 23:48) (m). Do not let it come to that.
 - Do not decode with ComfyUI's `VAEDecodeTiled`: it keeps whole clips in memory. It worked with 10 GB of commit memory free and failed again and again in the night. In time pieces of 32 frames it also gave every clip a dip of brightness at frames 36-48. `decode14b.py` replaced it; it also runs alone on finished `.lat.pt` files.
@@ -82,9 +85,9 @@ Memory, not the graphics card. ComfyUI with one expert takes 9-10 GB of commit m
 
 ## Steps
 1. Approve the keys ([still-prompt.md](still-prompt.md)). A human checks each one before it goes to video: same face as the portrait, lips closed, five clean fingers, **eyes open and with their right colour** (if they are closed, the model invents a colour later).
-2. Write the list of clips: 2 to 11 in one file were run, more clips share the loading time better. `{EP}/clips.py list <out.json> a07:1 a11:1` builds it from shots.json (e01 v2; the folder name is written inside the script, change it in a copy for a new episode). By hand:
+2. Write the list of clips: 2 to 11 in one file were run, more clips share the loading time better. `{EP}/clips.py list <out.json> a07:1 a11:1` builds it from shots.json (use the copy of the episode, README.md). **Read every prompt in the file before you start.** `clips.py` puts its own words around `motionPrompt`: the person (`WHO`), the place (`LOOK`: "Dark ancient stone hall ..."), who is meant in a shot of two (`MAIN`), and for take 2 of a talking shot a sentence from `REST` (a KeyError when the shot is not in it). A shot with `faceHeightPct` under 12 begins with "Wide shot of a vast round stone hall at night.", also when it shows a hand (a14, a18). `clip_overrides.json` replaces the prompt, seed or key of one take. By hand:
    ```json
-   [{"id":"a07_t1","key":"C:/project/vyora-lab/episodes/rang-pepel/e02/keys/a07_key.png","prompt":"...","seed":8,"frames":49,"w":576,"h":1024,"steps":4}]
+   [{"id":"a07_t1","key":"C:/project/vyora-lab/episodes/rang-pepel/e02_v2/keys/a07_key.png","prompt":"...","seed":8,"frames":49,"w":576,"h":1024,"steps":4}]
    ```
 3. Look at the free disk and memory, then start it from `{LAB}` in the background: `MIN_DISK=2.0 {PYC} -u {T}/shoot14b.py <clips.json> {EP}/clips > {EP}/clips/batch-a.log 2>&1`. The log shows the free commit memory and disk every few seconds, `<pass>: n clips in s` after each pass, and `DONE n of n`.
 4. Judge every take to the same depth. A strip of 6 frames per clip: `{EP}/clips.py strips <out.jpg> <clips...>`; then the clip itself in motion. Judge in this order: **did the action happen → is it the same person → hands, bodies and props → does it join its neighbours → beauty**. Write the usable range in frames, not only yes or no. identity-qc.md has the ten defects; its SFace tools want a folder of frames (`ffmpeg -i a07_t1.mp4 -start_number 0 <folder>/f_%04d.png`).
@@ -107,7 +110,7 @@ Reverse only what has no direction: no speech, no falling dust or cloth, no step
 `{PYL} {T}/up_esr.py <in> <out> mix=0.55` through `locked.py`: Real-ESRGAN `realesr-general-x4v3` (BSD-3), mixed 0.55 with a plain enlargement and weaker where the picture is flat or out of focus, so that skin keeps its grain and does not turn to plastic. 35-80 s for clips of 36 to 96 frames (m, from the time stamps). Compare the frame count of input and output: the loop in `{SERIES}/e01_v2/_tmp/up.sh` does that, tries three times and skips finished files.
 
 ## Prompt template (motion prompt)
-What was sent for every clip of e01 v2, 72-80 words in the ones counted:
+What was sent for every clip of e01 v2, 57 to 86 words (counted in the lists of 29 clips):
 ```
 {Close-up | Medium shot | Wide shot} of {who, in one short phrase with clothes and hair}. {what stays still}. {one action, with direction and end}. {lips: "speaks one short sentence with small, natural lip movement" or "the lips rest together"}. {others: stand still, seen from behind}. The camera is locked on a tripod. {the place and light in one sentence}, shallow depth of field, matte natural skin, the face stays the same, photorealistic film, natural colour.
 ```
@@ -124,7 +127,7 @@ Still true from the first recipe, and not disproved by this model:
 
 ## Acceptance checks
 - The action in the card happened inside the usable range.
-- identity-qc.md passed for every face, hand, prop and costume in the usable range. **No SFace value is recorded for e01 v2**: its takes were accepted by eye and by the critics.
+- identity-qc.md passed for every face, hand, prop and costume in the usable range. **No SFace value is recorded for e01 v2**: its takes were judged on frames, by the critics too; no log says that anyone watched the clips in motion with sound.
 - The clip is 576x1024, 24 fps, 73 frames; the finished select is 1080x1920, 24 fps, and at least as long as the shot's `frames`, with the same frame count as before the enlarging.
 - Nothing important lies outside x 0.12-0.88 of the picture: a 20:9 phone shows only 0.10-0.90.
 - A human watched the clip in motion and agrees.

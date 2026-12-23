@@ -58,7 +58,8 @@ Cut the selects, the voice and the mix into one episode that holds from the firs
 - `level` in edl.json holds contrast and brightness near the first frame; `still_over` lays the still of the key over a detail that the video model broke (small figures in a wide shot, a hand); a slow push replaces a step that did not happen.
 - The sound is built apart: `audio/build_mix.py --lang ru,en`, then `audio/check_mix.py` (e01 v2 Russian: passed, -16.0 LUFS, true peak -2.0 dBTP) (m). Picture and mix are joined at the end without a new encode of the picture (AAC 320k), as in `_tmp/final.sh`.
 - `deliver/make_cover.py` makes the poster (1200x1800) and the cover (1920x1080).
-- All of it lies in `{SERIES}/e01_v2`. For a new episode copy `cut/` and `audio/` and write a new `edl.json` and cue table: the effects of e01 are made for its shots.
+- First run of a new episode: `{PYL} {EP}/cut/make_edl.py` writes `cut/edl.json` from shots.json; then tune `edl.json` by hand (a later run keeps the hand-tuned entries). The end card is the ready film `cut/gfx/card_<lang>.mp4`.
+- All of it lies in `{SERIES}/e01_v2`. What to copy, which parts are content of episode 1, and the whole order from the key to the finished file: [README.md](README.md), "The next episode, step by step". The files of this way lie in `cut/work/` and `cut/`, not in `cuts/`: copy the finished film to `cuts/cut<k>.mp4` when a runner task waits for it there.
 
 ## Prompt template (for a model writing the edit decision list)
 ```

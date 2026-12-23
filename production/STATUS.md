@@ -9,7 +9,9 @@ has `"grants": []`, and nothing priced can run.
 2026-12-22 (D-038). The pinned local model for `video.i2v` is now `local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step`, the model on
 the disk with which episode 1 v2 of "РАНГ: ПЕПЕЛ" was shot (30 shots). How to shoot with it:
 `production/skills/shoot-shot.md`. No local model is pinned for `video.t2v`. Benchmark pipelines A, B and B-local are
-blocked until they are built again for it (section 7). The web studio cannot run it yet (K-048). The rest of this file is
+blocked until they are built again for it (section 7). The web studio cannot run it yet (K-048). The
+review of the same day corrected the skills (cast of D-039, format of the shot list, order of the steps); tests then: runner 92 of 92,
+skill tools 13 of 13. The rest of this file is
 the state of 2026-12-18 unless a line says otherwise.
 
 Each item has one of these states:

@@ -26,7 +26,7 @@ Write the shooting script of one episode, about 60 s in 9:16 format, so that a s
 
 ## Inputs
 - `{BIBLE}/series.json` and `{BIBLE}/README.md`: the world, the ranks, the season of 5 episodes and their hooks, the cast with each `block`, and scenes s01-s06 of episode 1. They are **binding**.
-- `{BIBLE}/CHARACTER_BIBLE.md` once it exists: identity, wardrobe and voice of every character.
+- `{BIBLE}/CHARACTER_BIBLE.md` once it exists: identity, wardrobe and voice of every character. **Its faces, and the `block` texts of `series.json`, describe the first cast** (D-039 changed the actors on 2026-12-22, the texts were not rewritten): take the story, the ranks and the characters from the bible, the looks from still-prompt.md.
 - `{LAB}/results/rank-playbook.md`, `rank-methods.md`, `RECIPE.md` (what the generator can and cannot do).
 - The previous episode's `script.md` and `shots.json` (continuity: clothes, props, wounds, time of day).
 
