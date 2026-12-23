@@ -404,7 +404,7 @@ const episodeRights = (clips: readonly SourceClip[]) =>
     rightsType: 'ORIGINAL_AI',
     notes: [
       `Demo. Cut from clips generated in the DASTOVIA lab: ${clips.map(({ file }) => path.basename(file)).join(', ')}.`,
-      'Generators of the lab: Wan 2.2 TI2V-5B (Apache-2.0), LatentSync 1.5 lip sync (code Apache-2.0, weights OpenRAIL++),',
+      'Generators of the lab: Wan 2.2 TI2V-5B and I2V A14B (Apache-2.0), LatentSync 1.5 lip sync (code Apache-2.0, weights OpenRAIL++),',
       'Qwen3-TTS voices (Apache-2.0); the sidecar file of each clip names its model.',
       'Score: original synthetic music of the cinematic kit, made without samples.',
     ].join(' '),
