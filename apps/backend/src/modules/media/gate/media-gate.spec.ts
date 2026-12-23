@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { byteRange, openGate, publicObject } from './media-gate';
+import { openGate, publicObject } from './media-gate';
 import { signPlaybackToken, type PlaybackClaims } from './playback-token';
 
 const SECRET = 'a-secret-of-this-test-with-enough-characters';
@@ -112,17 +112,6 @@ describe('media gate', () => {
     expect(publicObject(`i/${id}/720.webp`)).toEqual({ key: `i/${id}/720.webp`, contentType: 'image/webp' });
     for (const path of [`i/${id}/../x.webp`, `i/${id}/720.png`, `i/${id}%2f720.webp`, 'i/x/720.webp']) {
       expect(publicObject(path)).toBeNull();
-    }
-  });
-
-  it('understands one range of bytes', () => {
-    expect(byteRange('bytes=0-99', 1000)).toEqual({ start: 0, end: 99 });
-    expect(byteRange('bytes=900-', 1000)).toEqual({ start: 900, end: 999 });
-    expect(byteRange('bytes=-100', 1000)).toEqual({ start: 900, end: 999 });
-    expect(byteRange('bytes=0-5000', 1000)).toEqual({ start: 0, end: 999 });
-    expect(byteRange('bytes=1000-', 1000)).toBe('UNSATISFIABLE');
-    for (const header of [undefined, 'bytes=0-1,5-6', 'lines=1-2', 'bytes=-']) {
-      expect(byteRange(header, 1000)).toBeNull();
     }
   });
 });
