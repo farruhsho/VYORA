@@ -8,6 +8,7 @@ import type { AiEstimate, AiJobSummary } from '@platform/contracts';
 import { useState } from 'react';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { LIMITS, isCloudJob } from './cloud';
+import { isUnfinished } from './logic';
 import { useStudioI18n } from './messages';
 
 export interface CostAsk {
@@ -31,9 +32,9 @@ export function useCostQuestion() {
 }
 
 /**
- * `ask(jobs)` resolves true when the jobs may be cancelled. It asks first when a paid seller already has one of them: a
- * take that is already being made cannot be stopped, so it is paid in full and comes all the same. Render `dialog` on the
- * screen.
+ * `ask(jobs)` resolves true when the jobs may be cancelled. It asks first when one of them is a paid take: one that is
+ * already being made cannot be stopped, so it is paid in full and comes all the same. A take that the screen still shows as
+ * waiting may be at the seller by now, so its state does not matter. Render `dialog` on the screen.
  */
 export function useCancelQuestion() {
   const { s } = useStudioI18n();
@@ -44,7 +45,7 @@ export function useCancelQuestion() {
   };
   return {
     ask: (jobs: readonly AiJobSummary[]): Promise<boolean> =>
-      jobs.some((job) => isCloudJob(job) && (job.status === 'SUBMITTING' || job.status === 'RUNNING'))
+      jobs.some((job) => isCloudJob(job) && isUnfinished(job.status))
         ? new Promise((resolve) => setQuestion(() => resolve))
         : Promise.resolve(true),
     dialog: (
