@@ -84,7 +84,7 @@ Checked with zod before anything is created (`manifest.ts`). All problems of the
     // one entry for EVERY file above, and none for another file
     "e01/video.mp4": {
       "rightsType": "ORIGINAL_AI",
-      "notes": "Wan 2.2 TI2V-5B (Apache-2.0), voices Qwen3-TTS (Apache-2.0)",
+      "notes": "Wan 2.2 I2V A14B with the lightx2v 4-step LoRAs (Apache-2.0), voices Qwen3-TTS (Apache-2.0)",
     },
     "poster.jpg": {
       "rightsType": "LICENSED",
