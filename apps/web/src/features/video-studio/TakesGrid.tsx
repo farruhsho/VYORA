@@ -10,7 +10,6 @@ import { REJECT_TAGS } from '@platform/contracts/dist/video-studio';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chip } from '@/components/ui/Chip';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
@@ -258,11 +257,14 @@ export function TakesGrid({
   return (
     <section className="grid min-h-0 content-start gap-3" aria-label={header} data-testid="studio-takes">
       <h2 className="type-title-md">{header}</h2>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={s('takes.filters')}>
-        {FILTERS.map(({ id, key }) => (
-          <Chip key={id} label={s(key)} selected={filter === id} onClick={() => setFilter(id)} />
-        ))}
-      </div>
+      {/* Nothing to sort out among one or two. */}
+      {(takes.length > 2 || filter !== 'all') && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={s('takes.filters')}>
+          {FILTERS.map(({ id, key }) => (
+            <Chip key={id} label={s(key)} selected={filter === id} onClick={() => setFilter(id)} />
+          ))}
+        </div>
+      )}
       {jobsQuery.isPending ? (
         <LoadingRegion className="grid grid-cols-2 gap-2">
           <Skeleton shape="poster" />
@@ -271,12 +273,9 @@ export function TakesGrid({
       ) : jobsQuery.isError ? (
         <ErrorState error={jobsQuery.error} onRetry={() => void jobsQuery.refetch()} compact />
       ) : shown.length === 0 ? (
-        <EmptyState
-          compact
-          variant={takes.length === 0 ? 'first-use' : 'no-results'}
-          title={s(takes.length === 0 ? 'takes.empty' : 'takes.emptyFiltered')}
-          body={s(takes.length === 0 ? 'takes.emptyBody' : 'takes.emptyFilteredBody')}
-        />
+        <p className="text-body-sm text-fg-muted" data-testid="studio-takes-empty">
+          {s(takes.length === 0 ? 'takes.empty' : 'takes.emptyFiltered')}
+        </p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
           {shown.map((take) => {

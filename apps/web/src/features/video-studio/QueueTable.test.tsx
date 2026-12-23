@@ -40,7 +40,7 @@ describe('QueueTable', () => {
     expect(rows[0]).toHaveTextContent('wan22.ti2v5b');
     expect(rows[0]).toHaveTextContent('Aida');
     expect(rows[1]).toHaveTextContent('В очереди · позиция 2');
-    expect(rows[2]).toHaveTextContent('Песочница');
+    expect(rows[2]).toHaveTextContent('Отдельный клип');
     expect(rows[2]).toHaveTextContent('ТЕСТ');
 
     fireEvent.click(within(rows[1]!).getByRole('checkbox'));
@@ -153,7 +153,7 @@ describe('QueueTable', () => {
     await waitFor(() => expect(button).toHaveTextContent('2'));
     fireEvent.click(button);
     const now = await screen.findByTestId('studio-now-on-gpu');
-    expect(now).toHaveTextContent('Песочница');
+    expect(now).toHaveTextContent('Отдельный клип');
     expect(now).toHaveTextContent('Один GPU: задачи выполняются по одной. Всего ≈ 4 мин');
   });
 });

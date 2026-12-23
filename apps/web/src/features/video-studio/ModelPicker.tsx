@@ -1,16 +1,15 @@
 'use client';
 
 import type { AiTaskType } from '@platform/contracts';
-import { ChevronRight } from 'lucide-react';
 import { Sheet } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { ModelBadges, ModelCatalog, SellerPrices } from './ModelCatalog';
+import { ModelCatalog } from './ModelCatalog';
 import type { ModelView } from './logic';
 import { useStudioI18n } from './messages';
 
 /**
- * «Модель» of the composer (spec 3.1(2)): the routed default with its badges. A click opens the catalogue of the mode in a
- * side sheet; only a usable model can be chosen there, and HappyWan, whose missing key or limit the composer explains.
+ * The model as one small line with «Сменить»: nobody has to choose it. A press opens the list of the mode, with prices and
+ * badges, in a side sheet; only a usable model can be chosen there, and HappyWan, whose missing key or limit the form explains.
  */
 export function ModelPicker({
   taskType,
@@ -28,7 +27,7 @@ export function ModelPicker({
   loading: boolean;
   /** Something can be chosen, although nothing is yet. */
   hasModels: boolean;
-  /** The list, also opened by the button beside the Generate button. */
+  /** The list, also opened by the button beside the reason that stops a take. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onChange: (view: ModelView) => void;
@@ -38,34 +37,24 @@ export function ModelPicker({
     <>
       <button
         type="button"
-        className="grid w-full gap-2 rounded-card border border-line bg-surface-1 p-3 text-start hover:bg-surface-2"
+        className="flex min-h-11 w-full items-center gap-2 rounded-control text-start text-label-md hover:text-fg-muted"
         onClick={() => onOpenChange(true)}
         aria-haspopup="dialog"
         data-testid="studio-model-picker"
       >
-        <span className="flex items-center justify-between gap-2">
-          <span className="min-w-0">
-            <span className="block text-caption text-fg-subtle">{s('composer.model')}</span>
-            {loading ? (
-              <Skeleton shape="text" className="w-40" />
-            ) : (
-              <span className="block truncate type-title-sm" dir="auto">
-                {value ? value.name : s(hasModels ? 'model.choose' : 'model.none')}
-              </span>
-            )}
-          </span>
-          <span className="flex items-center gap-1 text-label-md text-fg-muted">
-            {s('model.change')}
-            <ChevronRight size={16} aria-hidden className="rtl:rotate-180" />
-          </span>
-        </span>
-        {value && <ModelBadges view={value} compact />}
-        {value?.cloud && <SellerPrices view={value} />}
-        {value && value.reasons.length > 0 && (
-          <span className="text-caption text-danger" data-testid="studio-model-picker-reason">
-            {value.reasons.map((key) => s(key)).join(' · ')}
+        <span className="shrink-0 text-fg-muted">{s('composer.model')}</span>
+        {loading ? (
+          <Skeleton shape="text" className="min-w-0 flex-1" />
+        ) : (
+          <span className="min-w-0 flex-1 truncate" dir="auto">
+            {value
+              ? [value.name, value.cloud ? value.seller : value.local ? s('generate.free') : null]
+                  .filter(Boolean)
+                  .join(' · ')
+              : s(hasModels ? 'model.notChosen' : 'model.none')}
           </span>
         )}
+        <span className="shrink-0 text-link underline-offset-4 hover:underline">{s('model.change')}</span>
       </button>
       <Sheet
         open={open}

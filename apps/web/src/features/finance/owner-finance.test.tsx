@@ -86,13 +86,68 @@ describe('OwnerOverview', () => {
     expect(period).toHaveTextContent('4.42');
     expect(screen.getByTestId('app-sales-net')).toHaveTextContent('16.50');
     const estimated = screen.getByTestId('app-estimated');
-    expect(within(estimated).getByText('Tax liability').closest('div')!.parentElement).toHaveTextContent(
-      'Missing: tax rates',
+    expect(within(estimated).getByText('Tax liability').closest('div')).toHaveTextContent(
+      'No data yet: tax rates',
     );
     expect(estimated).toHaveTextContent('0.90');
     // Only work that waits is listed.
     expect(screen.getByRole('link', { name: /2/ })).toHaveAttribute('href', '/admin/finance/reconciliation');
-    expect(calls.find(({ route }) => route.includes('/finance/overview'))!.route).toContain('includeTest=false');
+    expect(calls.find(({ route }) => route.includes('/finance/overview'))!.route).toContain(
+      'includeTest=false',
+    );
+  });
+
+  const serve = () =>
+    stubApi(({ route }) =>
+      route.startsWith('GET /api/v1/admin/finance/overview')
+        ? json(overview())
+        : apiError(route.includes('wallet-health') ? 'FORBIDDEN' : 'NOT_FOUND', 403),
+    );
+
+  it('says «Факт» once at the heading, and keeps the detail one press away', async () => {
+    serve();
+    renderAs(staff(['finance.report.read']), <OwnerOverview />, 'ru');
+    expect(await screen.findByTestId('app-period-periodToday')).toBeVisible();
+    expect(screen.getAllByText('Факт')).toHaveLength(1);
+    expect(screen.getByText('Факт').closest('section')).toContainElement(
+      screen.getByRole('heading', { name: 'Подтверждено' }),
+    );
+    const more = screen.getByTestId('app-overview-more') as HTMLDetailsElement;
+    expect(within(more).getByText(/^Подробнее: продажи/)).toBeVisible();
+    expect(screen.getByTestId('app-sales-net')).not.toBeVisible();
+    more.open = true;
+    expect(screen.getByTestId('app-sales-net')).toBeVisible();
+    // Estimates stay under their own heading.
+    expect(screen.getByTestId('app-estimated').closest('section')).toContainElement(
+      screen.getByRole('heading', { name: 'Оценка' }),
+    );
+  });
+
+  it('says what to do about an unknown profit, and keeps the exact period behind the «?»', async () => {
+    serve();
+    renderAs(staff(['finance.report.read']), <OwnerOverview />, 'ru');
+    const page = await screen.findByTestId('app-owner-overview');
+    expect(page).toHaveTextContent('Пока неизвестна: сначала запишите расходы');
+    expect(within(page).getByRole('link', { name: 'Записать расходы' })).toHaveAttribute(
+      'href',
+      '/admin/finance/expenses',
+    );
+    expect(document.body).not.toHaveTextContent('Asia/Bishkek');
+    fireEvent.click(screen.getAllByTestId('app-help')[0]!);
+    expect(screen.getByTestId('app-help-text')).toHaveTextContent('время: Бишкек');
+  });
+
+  it('shows the filters as one line that opens', async () => {
+    serve();
+    renderAs(staff(['finance.report.read']), <OwnerOverview />, 'ru');
+    const line = screen.getByRole('button', { name: 'Фильтры: 7 дней · все страны' });
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('combobox', { name: 'Страна' })).toBeNull();
+    fireEvent.click(line);
+    expect(line).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('combobox', { name: 'Страна' })).toBeVisible();
+    expect(screen.getByLabelText('Включить тестовые данные')).toBeVisible();
+    expect(await screen.findByTestId('app-owner-overview')).toBeInTheDocument();
   });
 
   it('asks for the password again when the server wants a fresh confirmation', async () => {
@@ -107,7 +162,8 @@ describe('OwnerOverview', () => {
   });
 });
 
-const item = (change: Partial<FinanceReconciliationItem> = {}): FinanceReconciliationItem => ({
+const item = (change: Partial<FinanceReconciliationItem> = {}): FinanceReconciliationItem =>
+  ({
     id: ITEM,
     runId: '0192f0c1-0000-7000-8000-0000000000f3',
     kind: 'GATEWAY_PAYMENTS',
@@ -156,7 +212,8 @@ describe('Reconciliation', () => {
   });
 });
 
-const record = (): FinanceExpenseRecord => ({
+const record = (): FinanceExpenseRecord =>
+  ({
     id: EXPENSE,
     category: 'STORAGE',
     vendor: 'Hetzner',

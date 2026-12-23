@@ -1,11 +1,18 @@
-import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi } from '../../../test/network';
 import { setOnline } from '../../../test/offline';
 import { renderApp } from '../../../test/render';
+import { ADMIN_MENU, visibleGroups } from '@/config/nav';
+import { localeFromSegment } from '@/i18n/locales';
+import { I18nProvider } from '@/i18n/provider';
+import { NAMESPACES, resolveMessages } from '@/i18n/resolve';
 import { SessionProvider } from '@/lib/session/provider';
 import { person, renderAs } from '@/features/account/testing';
 import { StaffFrame } from './StaffFrame';
+import { StaffShell } from './StaffShell';
+import { MENU_GROUPS_KEY } from './useMenuGroups';
 import { ViewerFrame } from './ViewerFrame';
 
 const visit = (offline = false) =>
@@ -18,27 +25,138 @@ const visit = (offline = false) =>
   );
 
 describe('StaffFrame', () => {
-  const menu = (roles: string[], permissions: NonNullable<Parameters<typeof person>[0]>['permissions']) => {
+  type Permissions = NonNullable<Parameters<typeof person>[0]>['permissions'];
+  const OWNER: Permissions = [
+    'finance.report.read',
+    'ai.spend.approve',
+    'studio.project.read',
+    'studio.generate',
+    'content.edit',
+    'platform.settings.edit',
+    'ai.budget.edit',
+  ];
+  const show = (app: 'studio' | 'admin', permissions: Permissions, path = '/admin') => {
+    window.history.replaceState(null, '', path);
     stubApi(() => undefined);
-    renderAs(
-      person({ roles: roles as never, permissions }),
-      <StaffFrame app="admin" environment="DEV">
+    return renderAs(
+      person({ roles: ['owner'] as never, permissions }),
+      <StaffFrame app={app} environment="DEV">
         <h1>Page</h1>
       </StaffFrame>,
       'ru',
     );
-    return screen.getAllByRole('link').map((link) => link.getAttribute('href'));
   };
+  const group = (name: string) => screen.getByRole('button', { name });
+  const inMenu = () =>
+    within(screen.getByRole('navigation', { name: 'Управление' }))
+      .getAllByRole('link')
+      .map((link) => link.textContent);
 
-  it('gives the owner the video studio near the top of the admin menu', () => {
-    const links = menu(['owner'], ['studio.generate', 'platform.settings.edit', 'ai.budget.edit']);
-    expect(links).toContain('/studio/generate');
-    expect(links.indexOf('/studio/generate')).toBeLessThan(links.indexOf('/admin/ai/settings'));
-    expect(screen.getByRole('link', { name: 'Видеостудия' })).toBeVisible();
+  beforeEach(() => localStorage.clear());
+  afterEach(() => window.history.replaceState(null, '', '/en'));
+
+  it('starts the admin menu with four entries in words and keeps the groups closed', () => {
+    show('admin', OWNER);
+    expect(inMenu()).toEqual(['Панель', 'Согласования', 'Мои сериалы', 'Снять клип']);
+    expect(group('Контент')).toHaveAttribute('aria-expanded', 'false');
+    // Their way out of the area is never inside a group.
+    for (const name of ['Студия', 'Вход и устройства', 'Сайт для зрителей']) {
+      expect(screen.getByRole('link', { name })).toBeVisible();
+    }
   });
 
-  it('does not offer it to somebody who may not generate', () => {
-    expect(menu(['finance'], ['ai.budget.edit'])).not.toContain('/studio/generate');
+  it('offers the studio shortcuts only to somebody who may use them', () => {
+    show('admin', ['ai.budget.edit', 'ai.spend.approve']);
+    expect(inMenu()).toEqual(['Согласования']);
+  });
+
+  it('opens the group of the open page, and lets a person close it', () => {
+    show('admin', OWNER, '/admin/ai/settings');
+    const ai = group('ИИ');
+    expect(ai).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'Лимиты расходов на ИИ' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(group('Контент')).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(ai);
+    expect(ai).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'Лимиты расходов на ИИ' })).toBeNull();
+  });
+
+  it('remembers on this computer which groups were opened', () => {
+    const first = show('admin', OWNER);
+    fireEvent.click(group('Контент'));
+    const series = screen.getByRole('link', { name: 'Сериалы' });
+    expect(series).toBeVisible();
+    expect(group('Контент').getAttribute('aria-controls')).toBe(series.closest('ul')!.id);
+    first.unmount();
+    show('admin', OWNER);
+    expect(group('Контент')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(group('Контент'));
+    expect(localStorage.getItem(MENU_GROUPS_KEY)).toBe('');
+  });
+
+  it('opens groups also when the browser keeps nothing', () => {
+    const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    show('admin', OWNER);
+    fireEvent.click(group('Контент'));
+    expect(group('Контент')).toHaveAttribute('aria-expanded', 'true');
+    blocked.mockRestore();
+    // The next choice that can be kept takes over.
+    fireEvent.click(group('Контент'));
+    expect(group('Контент')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('gives the server and the browser the same first picture, then opens what was remembered', () => {
+    localStorage.setItem(MENU_GROUPS_KEY, 'nav.groupContent');
+    window.history.replaceState(null, '', '/admin');
+    stubApi(() => undefined);
+    const app = (
+      <I18nProvider locale={localeFromSegment('ru')!} messages={resolveMessages('ru', NAMESPACES)}>
+        <StaffShell
+          title="Управление"
+          home="/admin"
+          groups={visibleGroups(ADMIN_MENU, () => true)}
+          path="/admin"
+          environment="DEV"
+          userName="Nadia"
+          onSignOut={() => {}}
+        >
+          <h1>Page</h1>
+        </StaffShell>
+      </I18nProvider>
+    );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(app);
+    expect(within(container).getByRole('button', { name: 'Контент', hidden: true })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    const errors: unknown[] = [];
+    document.body.append(container);
+    const { unmount } = render(app, {
+      container,
+      hydrate: true,
+      onRecoverableError: (error) => errors.push(error),
+    });
+    expect(errors).toEqual([]);
+    expect(group('Контент')).toHaveAttribute('aria-expanded', 'true');
+    unmount();
+    container.remove();
+  });
+
+  it('names the four places of the studio in words, without a group to open', () => {
+    show('studio', OWNER, '/studio');
+    const menu = screen.getByRole('navigation', { name: 'Студия' });
+    expect(
+      within(menu)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Мои сериалы', 'Снять клип', 'Очередь', 'Модели и цены']);
+    expect(within(menu).queryByRole('button')).toBeNull();
   });
 });
 

@@ -130,7 +130,7 @@ describe('takes of a paid seller', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
     const dialog = await screen.findByTestId('studio-cost-dialog');
     expect(retries()).toHaveLength(1);
-    fireEvent.click(within(dialog).getByRole('button', { name: /^Создать за 0,125/ }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: /^Создать за 0,125/ }));
     await waitFor(() => expect(retries()).toHaveLength(2));
   });
 

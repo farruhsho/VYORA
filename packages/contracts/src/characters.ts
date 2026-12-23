@@ -567,7 +567,12 @@ export const CharacterSummarySchema = z.object({
   /** State of gate G2 for the whole character. */
   status: ArtifactStatusSchema,
   version: z.int(),
+  /** Writer's brief: how the character looks. */
+  description: z.string().nullable(),
+  /** The main face picture; without one, the main picture of the next kind. */
   portrait: MediaAssetSummarySchema.nullable(),
+  /** The main picture of each kind, faces first: what a card shows and what a prompt sends. */
+  mainReferences: z.array(CharacterReferenceSchema),
   ageYears: z.int().nullable(),
   /** The canonical version. Null until one is locked: scenes with this character cannot be generated before. */
   lockedIdentity: z.object({ versionId: IdSchema, version: z.int() }).nullable(),
@@ -590,7 +595,6 @@ export const CharacterRelationshipSchema = z.object({
 export const CharacterRelationshipListSchema = z.object({ items: z.array(CharacterRelationshipSchema) });
 
 export const CharacterSchema = CharacterSummarySchema.extend({
-  description: z.string().nullable(),
   personality: z.string().nullable(),
   history: z.string().nullable(),
   isRealPerson: z.boolean(),
@@ -634,8 +638,14 @@ export const CreateCharacterRequestSchema = z
     error: 'A real person needs a likeness release (BR-1331)',
   });
 export type CreateCharacterRequest = z.infer<typeof CreateCharacterRequestSchema>;
-/** Text about the character. The look changes only through identity versions. */
-export const UpdateCharacterRequestSchema = z.strictObject(CHARACTER_FIELDS).partial();
+/** Text about the character. An approved look changes only through identity versions. */
+export const UpdateCharacterRequestSchema = z
+  .strictObject({
+    ...CHARACTER_FIELDS,
+    /** Age of the first draft look. IDENTITY_LOCKED once a version is approved. */
+    ageYears: z.int().min(0).max(120),
+  })
+  .partial();
 
 export const SetCharacterRelationshipsRequestSchema = z.strictObject({
   relationships: z

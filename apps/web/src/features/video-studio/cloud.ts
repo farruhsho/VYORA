@@ -19,6 +19,7 @@ import {
   type HappyWanFinding,
   type HappyWanResolution,
 } from '@platform/contracts/dist/video-studio';
+import { actorPrompt, type ActorPrompt, type CastActor } from '@/features/studio-actors/prompt';
 import type { StudioKey } from './messages';
 
 export type { HappyWanAspectRatio, HappyWanResolution };
@@ -69,6 +70,8 @@ export interface CloudValues {
   sound: boolean;
   source: PictureSource;
   pictures: PictureRef[];
+  /** Who plays in the take. Their photos follow `pictures`, so nobody is chosen while the video starts with a photo. */
+  actors: CastActor[];
 }
 
 export const CLOUD_DEFAULTS: CloudValues = {
@@ -78,13 +81,52 @@ export const CLOUD_DEFAULTS: CloudValues = {
   sound: true,
   source: 'frames',
   pictures: [],
+  actors: [],
 };
 
+type Photo = Omit<PictureRef, 'kind'>;
 type Frames = { firstFrame: { assetId: string } | null; lastFrame: { assetId: string } | null };
 type CloudTake = CloudValues & Frames & { takes: number };
 
 export const usesFrames = (values: Pick<CloudValues, 'source'> & Frames): boolean =>
   values.source === 'frames' && (values.firstFrame !== null || values.lastFrame !== null);
+
+/**
+ * The other use of the photo. A single photo moves along, so the photo area does not look empty after the change; several
+ * stay where they are and come back with the first choice. The actors go when the video starts with a photo.
+ */
+export function withSource(
+  values: CloudValues & { firstFrame: Photo | null; lastFrame: Photo | null },
+  source: PictureSource,
+): Partial<CloudValues & { firstFrame: Photo | null }> {
+  const { firstFrame, lastFrame, pictures } = values;
+  if (source === values.source) return {};
+  if (source === 'pictures') {
+    return firstFrame && !lastFrame && pictures.length === 0
+      ? { source, firstFrame: null, pictures: [{ ...firstFrame, kind: 'STYLE' as const }] }
+      : { source };
+  }
+  const [only] = pictures;
+  if (!only || pictures.length > 1 || firstFrame || lastFrame) return { source, actors: [] };
+  const { assetId, thumbnailUrl, name } = only;
+  return { source, actors: [], firstFrame: { assetId, thumbnailUrl, name }, pictures: [] };
+}
+
+const NO_ACTORS: ActorPrompt = { references: [], lines: '', leftOut: [] };
+/** What the chosen actors add to the take: their photos behind the pictures of the person, and the lines about them. */
+export const actorPartOf = (values: Pick<CloudValues, 'source' | 'pictures' | 'actors'>): ActorPrompt =>
+  values.source === 'pictures' ? actorPrompt(values.actors, values.pictures) : NO_ACTORS;
+
+/** Exactly the words of the form, because they are paid for, behind the lines that say who is on which picture. */
+export const cloudPromptOf = (
+  values: Pick<CloudValues, 'source' | 'pictures' | 'actors'> & { prompt: string },
+): string => [actorPartOf(values).lines, values.prompt.trim()].filter(Boolean).join('\n\n');
+
+/** The planned length of a shot in whole seconds, as HappyWan takes it. */
+export function cloudSecondsOf(durationMs: number): number {
+  const { min, max } = HAPPYWAN.durationSec;
+  return Math.min(Math.max(Math.round(durationMs / 1000), min), max);
+}
 
 /** Resolution, ratio, seconds and sound are always sent: the seller's own default is 1080p at four times the price. */
 export function cloudSettingsOf(values: CloudTake): GenerationSettings {
@@ -100,7 +142,12 @@ export function cloudSettingsOf(values: CloudTake): GenerationSettings {
 }
 
 export function cloudReferencesOf(values: CloudValues & Frames): { assetId: string; kind: ReferenceKind }[] {
-  if (values.source === 'pictures') return values.pictures.map(({ assetId, kind }) => ({ assetId, kind }));
+  if (values.source === 'pictures') {
+    return [...values.pictures, ...actorPartOf(values).references].map(({ assetId, kind }) => ({
+      assetId,
+      kind,
+    }));
+  }
   return [
     ...(values.firstFrame ? [{ assetId: values.firstFrame.assetId, kind: 'FIRST_FRAME' as const }] : []),
     ...(values.lastFrame ? [{ assetId: values.lastFrame.assetId, kind: 'LAST_FRAME' as const }] : []),
@@ -127,7 +174,7 @@ export function cloudProblems(
 ): HappyWanFinding[] {
   const settings = cloudSettingsOf(values);
   return happyWanProblems({
-    prompt: values.prompt,
+    prompt: cloudPromptOf(values),
     negativePrompt: values.negativePrompt,
     resolution: settings.resolution,
     durationSec: settings.durationSec,
@@ -135,7 +182,7 @@ export function cloudProblems(
     fps: settings.fps,
     firstFrame: values.source === 'frames' && values.firstFrame !== null,
     lastFrame: values.source === 'frames' && values.lastFrame !== null,
-    referenceImages: values.source === 'pictures' ? values.pictures.length : 0,
+    referenceImages: values.source === 'pictures' ? cloudReferencesOf(values).length : 0,
   });
 }
 
@@ -187,6 +234,8 @@ export function listPriceOf(
 
 /** Screens that solve a problem (limits.ts and the settings own these addresses). */
 export const FIX_KEYS = { href: '/admin/settings?tab=integrations', key: 'cloud.fix.keys' } as const;
+/** The same screen before there is a key at all. */
+export const FIX_CONNECT = { href: FIX_KEYS.href, key: 'cloud.fix.connect' } as const;
 export const FIX_LIMITS = { href: '/admin/ai/settings', key: 'cloud.fix.limits' } as const;
 /** The two scopes that hold the owner's money back. */
 export const LIMITS = { day: 'PLATFORM_DAILY', month: 'PLATFORM_MONTHLY' } as const;
@@ -230,7 +279,7 @@ export function cloudBlockers(input: CloudBlockerInput): CloudBlocker[] {
   const out: CloudBlocker[] = [];
   const codes = new Set(input.server.map(({ code }) => code));
   if (input.reasons.includes('model.reason.noKey') || codes.has('INTEGRATION_AWAITING_CONFIGURATION')) {
-    out.push({ key: 'generate.blocked.noKey', values: { seller: input.seller }, fix: FIX_KEYS });
+    out.push({ key: 'generate.blocked.noKey', values: { seller: input.seller }, fix: FIX_CONNECT });
   }
   if (input.reasons.includes('model.reason.ownerOnly')) out.push({ key: 'generate.blocked.ownerOnly' });
   if (input.reasons.includes('model.reason.noPrice')) out.push({ key: 'generate.blocked.noPrice' });

@@ -3,7 +3,7 @@
 import type { ProjectSummary } from '@platform/contracts';
 import { studioRoutes } from '@platform/contracts/dist/routes/studio.routes';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { LayoutGrid, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
@@ -49,8 +49,11 @@ function EpisodeProgress({ projectId }: { projectId: string }) {
   return <span>{x('projects.episodesValue', { n: items.length, approved })}</span>;
 }
 
-/** S01 as a table, with each project's episodes and «Новый проект». A row opens the series page. */
-export function ProjectList() {
+/**
+ * S01 as a table, with each project's episodes and «Новый проект». A row opens the series page. `onCards` goes back to the
+ * cards of the home screen.
+ */
+export function ProjectList({ onCards }: { onCards?: () => void } = {}) {
   const { t, format } = useI18n();
   const { x } = useScreensI18n();
   const { can } = useSession();
@@ -133,21 +136,24 @@ export function ProjectList() {
   return (
     <>
       <PageHeader
-        title={t('staff.projectsTitle')}
+        title={x('title.home')}
         body={t('staff.projectsBody')}
-        {...(can('studio.project.create')
-          ? {
-              actions: (
-                <Button
-                  variant="primary"
-                  iconStart={Plus}
-                  label={x('projects.new')}
-                  onClick={() => setCreating(true)}
-                  testId="projects-new"
-                />
-              ),
-            }
-          : {})}
+        actions={
+          <>
+            {onCards && (
+              <Button variant="ghost" iconStart={LayoutGrid} label={x('home.cards')} onClick={onCards} />
+            )}
+            {can('studio.project.create') && (
+              <Button
+                variant="primary"
+                iconStart={Plus}
+                label={x('projects.new')}
+                onClick={() => setCreating(true)}
+                testId="projects-new"
+              />
+            )}
+          </>
+        }
       />
       <DataTable
         caption={t('staff.projectsTitle')}

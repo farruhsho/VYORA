@@ -161,7 +161,7 @@ describe('LegalEditor', () => {
     fireEvent.click(await screen.findByTestId('app-legal-publish'));
     const dialog = await screen.findByTestId('app-legal-publish-dialog');
     expect(within(dialog).getByTestId('app-legal-publish-impact')).toHaveTextContent(
-      'Every account will have to accept the new text',
+      'Every account must accept it before its next purchase, reward or unlock',
     );
     expect(await within(dialog).findByText(/Goes live in 2 languages at once/)).toBeInTheDocument();
     expect(within(dialog).getByText(/No text of this version in:/)).toBeInTheDocument();

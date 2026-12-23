@@ -7,7 +7,6 @@
  */
 import type { AiEstimate, SceneSummary, Shot } from '@platform/contracts';
 import { newIdempotencyKey } from '@platform/contracts/dist/client';
-import { HAPPYWAN } from '@platform/contracts/dist/video-studio';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Banner } from '@/components/ui/Banner';
@@ -16,19 +15,13 @@ import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/features/video-studio/api';
-import { etaOf } from '@/features/video-studio/logic';
+import { AUTO_SHOT_MS, etaOf } from '@/features/video-studio/logic';
 import { isFreeEstimate, type RunAnswer } from '@/features/video-studio/spend';
 import { describeError } from '@/lib/api/errors';
 import { boardKeys, useScene } from './hooks';
-import {
-  AUTO_SHOT_MS,
-  AUTO_SHOTS_PER_SCENE,
-  autoShotsPlan,
-  etaKey,
-  shotsToShoot,
-  type ScriptBoardStep,
-} from './logic';
+import { AUTO_SHOTS_PER_SCENE, autoShotsPlan, etaKey, shotsToShoot, type ScriptBoardStep } from './logic';
 import { useScreensI18n } from './messages';
+import { useScriptRun, type ScriptRun } from './useScriptRun';
 
 const refresh = (client: ReturnType<typeof useQueryClient>) =>
   void client.invalidateQueries({ queryKey: boardKeys.all });
@@ -132,7 +125,29 @@ export function SceneDialog({
   );
 }
 
-const { min: MIN_SECONDS, max: MAX_SECONDS } = HAPPYWAN.durationSec;
+/** How far the board of a script is, and what went wrong. Shared with the card «Проверьте сценарий». */
+export function ScriptRunState({ run, refused }: { run: ScriptRun; refused: readonly string[] }) {
+  const { x } = useScreensI18n();
+  return (
+    <>
+      {run.busy && run.total > 0 && (
+        <p className="text-body-sm text-fg-muted" role="status">
+          {x('scene.scriptProgress', { done: run.done, total: run.total })}
+        </p>
+      )}
+      {!run.busy && run.error && (
+        <Banner variant="danger" title={x('scene.scriptStopped')} body={run.error} />
+      )}
+      {!run.busy && refused.length > 0 && (
+        <Banner
+          variant="warning"
+          title={x('scene.scriptRefusedTitle', { list: refused.join(', '), n: refused.length })}
+          body={x('scene.scriptRefusedBody')}
+        />
+      )}
+    </>
+  );
+}
 
 /**
  * «Сцены и шоты из сценария»: the board of the approved script in one press. Every scene of it is made, with the shots that
@@ -150,113 +165,51 @@ export function ScriptBoardDialog({
   cloud: boolean;
   onClose: () => void;
 }) {
-  const { x, t } = useScreensI18n();
+  const { x } = useScreensI18n();
   const toast = useToast();
-  const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const run = useScriptRun(episodeId, cloud);
+  const [refused, setRefused] = useState<readonly string[]>([]);
   // The plan of the moment the dialog opened: the board behind it fills up while this runs.
   const [steps] = useState(plan);
   const shots = steps.reduce((sum, step) => sum + step.shots.length, 0);
   const scenes = steps.filter(({ existingId }) => existingId === null).length;
+  const isOver = run.error !== null || refused.length > 0;
 
-  const run = async () => {
-    setBusy(true);
-    setError(null);
-    let made = 0;
-    let at = '';
-    try {
-      for (const { scene, existingId, shots: missing } of steps) {
-        at = x('scene.title', { n: scene.sceneNumber });
-        const sceneId =
-          existingId ??
-          (
-            await api.studio.createScene({
-              params: { episodeId },
-              body: {
-                sceneNumber: scene.sceneNumber,
-                heading: scene.heading,
-                ...(scene.description ? { visualStyle: scene.description.slice(0, 1000) } : {}),
-                ...(scene.durationMs ? { durationTargetMs: scene.durationMs } : {}),
-              },
-            })
-          ).id;
-        for (const { shotNumber, shot, existingId: ownId } of missing) {
-          at = x('panel.title', { n: `${scene.sceneNumber}.${shotNumber}` });
-          const words = [[shot.label, shot.title].filter(Boolean).join(' · '), shot.description];
-          const shotId =
-            ownId ??
-            (
-              await api.studio.createShot({
-                params: { sceneId },
-                body: {
-                  shotNumber,
-                  durationMs: shot.durationMs,
-                  description: words.filter(Boolean).join('\n').slice(0, 2000),
-                  ...(shot.framing ? { framing: shot.framing } : {}),
-                },
-              })
-            ).id;
-          if (shot.prompt) {
-            const seconds = Math.round(shot.durationMs / 1000);
-            await api.studio.setShotPrompt({
-              params: { shotId },
-              body: {
-                prompt: shot.prompt,
-                ...(cloud
-                  ? {
-                      settings: {
-                        aspectRatio: HAPPYWAN.defaultAspectRatio,
-                        resolution: HAPPYWAN.defaultResolution,
-                        durationSec: Math.min(Math.max(seconds, MIN_SECONDS), MAX_SECONDS),
-                      },
-                    }
-                  : {}),
-              },
-            });
-          }
-          made += 1;
-          setDone(made);
-        }
-      }
-      toast.show({ variant: 'success', message: x('scene.scriptDone', { n: made }) });
-      onClose();
-    } catch (caught) {
-      setError(`${at}: ${describeError(t, caught).message}`);
-    } finally {
-      refresh(client);
-      setBusy(false);
-    }
+  const start = async () => {
+    const result = await run.start(steps);
+    setRefused(result.refused);
+    if (!result.ok) return;
+    toast.show({ variant: 'success', message: x('scene.scriptDone', { n: result.made }) });
+    if (result.refused.length === 0) onClose();
   };
 
   return (
     <Dialog
       open
       onClose={onClose}
+      dismissible={!run.busy}
       title={x('scene.scriptTitle')}
       description={x('scene.scriptBody', { scenes, shots })}
-      secondaryAction={{ label: x(error ? 'common.close' : 'common.cancel'), onClick: onClose }}
+      secondaryAction={{
+        label: x(isOver ? 'common.close' : 'common.cancel'),
+        onClick: onClose,
+        disabled: run.busy,
+      }}
       // After an error the board has a part of the plan: closing and opening the dialog counts what is left.
-      {...(error
+      {...(isOver
         ? {}
         : {
             primaryAction: {
               label: x('scene.scriptConfirm'),
               variant: 'primary' as const,
-              loading: busy,
-              onClick: () => void run(),
+              loading: run.busy,
+              onClick: () => void start(),
               testId: 'board-script-confirm',
             },
           })}
       testId="board-script-dialog"
     >
-      {busy && shots > 0 && (
-        <p className="text-body-sm text-fg-muted" role="status">
-          {x('scene.scriptProgress', { done, total: shots })}
-        </p>
-      )}
-      {error && <Banner variant="danger" title={x('scene.scriptStopped')} body={error} />}
+      <ScriptRunState run={run} refused={refused} />
     </Dialog>
   );
 }

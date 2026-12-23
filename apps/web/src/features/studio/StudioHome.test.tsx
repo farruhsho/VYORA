@@ -1,0 +1,124 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { json, type Call } from '../../../test/network';
+import {
+  PROJECT_ID,
+  STUDIO_PERMISSIONS,
+  falOption,
+  modelOptions,
+  page,
+  renderStudio,
+  shot,
+} from '@/features/video-studio/testing';
+import { EPISODE_ID, episode, project, stubStudio } from '@/features/studio-board/testing';
+import { StudioHome } from './StudioHome';
+
+const PERMISSIONS = [...STUDIO_PERMISSIONS, 'studio.project.create' as const];
+const taken = { result: {}, takeNo: 1 } as never;
+
+function world(own: (call: Call) => Response | undefined = () => undefined, projects = [project()]) {
+  return stubStudio((call) => {
+    const answer = own(call);
+    if (answer) return answer;
+    const { route } = call;
+    if (route.startsWith(`GET /api/v1/studio/projects/${PROJECT_ID}/episodes`))
+      return json(page([episode({ episodeNumber: 1 })]));
+    if (route.startsWith('GET /api/v1/studio/projects')) return json(page(projects));
+    if (route.startsWith(`GET /api/v1/studio/episodes/${EPISODE_ID}/shots`))
+      return json({ items: [shot({ id: 'a', selectedTake: taken }), shot({ id: 'b' }), shot({ id: 'c' })] });
+    return undefined;
+  });
+}
+afterEach(() => window.history.pushState({}, '', '/'));
+
+describe('StudioHome', () => {
+  it('starts with two cards, and every series with its progress and one button (ru)', async () => {
+    world();
+    renderStudio(<StudioHome />, { segment: 'ru', permissions: PERMISSIONS });
+    expect(screen.getByRole('heading', { level: 1, name: 'Мои сериалы' })).toBeInTheDocument();
+    expect(screen.getByTestId('home-clip')).toHaveAttribute('href', '/studio/generate');
+    const card = await screen.findByTestId('home-project');
+    expect(within(card).getByRole('heading', { name: 'Ранг: Пепел' })).toBeInTheDocument();
+    expect(await within(card).findByText('Снято 1 из 3')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Продолжить: Ранг: Пепел' })).toHaveAttribute(
+      'href',
+      `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`,
+    );
+    expect(screen.queryByText(/подключите HappyWan/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('home-from-script'));
+    expect(await screen.findByTestId('import-dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Пустой проект без сценария' }));
+    expect(await screen.findByTestId('projects-new-dialog')).toBeInTheDocument();
+  });
+
+  it('continues with the episode that is not published yet, or on the page of the series (ru)', async () => {
+    const other = '0192f0c1-0000-7000-8000-0000000000b7';
+    world(
+      ({ route }) => {
+        if (route.startsWith(`GET /api/v1/studio/projects/${PROJECT_ID}/episodes`))
+          return json(
+            page([
+              episode({ id: 'e1', episodeNumber: 1 }),
+              episode({ episodeNumber: 2 }),
+              episode({ id: 'e3', episodeNumber: 3 }),
+            ]),
+          );
+        if (route.startsWith(`GET /api/v1/studio/projects/${other}/episodes`)) return json(page([]));
+        return undefined;
+      },
+      [project({ currentEpisodeNumber: 2 }), project({ id: other, title: 'Пустой' })],
+    );
+    renderStudio(<StudioHome />, { segment: 'ru', permissions: PERMISSIONS });
+    const [first, second] = await screen.findAllByTestId('home-project');
+    expect(await within(first!).findByText('Эпизод 2: снято 1 из 3')).toBeInTheDocument();
+    expect(within(first!).getByRole('link', { name: /Продолжить/ })).toHaveAttribute(
+      'href',
+      `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`,
+    );
+    expect(await within(second!).findByText('Нужен сценарий')).toBeInTheDocument();
+    expect(within(second!).getByRole('link', { name: /Продолжить/ })).toHaveAttribute(
+      'href',
+      `/studio/p/${other}`,
+    );
+  });
+
+  it.each([
+    [
+      'who may enter the key',
+      ['platform.integration.manage' as const],
+      'Чтобы снимать, подключите HappyWan',
+      true,
+    ],
+    ['who may not', [], 'Чтобы снимать, попросите владельца подключить HappyWan', false],
+  ] as const)('says that a seller is missing to a person %s (ru)', async (_who, more, text, hasLink) => {
+    world(({ route }) =>
+      route.startsWith('GET /api/v1/ai/models')
+        ? json(modelOptions([falOption({ eligible: false, exclusionReasons: ['PROVIDER_NOT_CONFIGURED'] })]))
+        : undefined,
+    );
+    renderStudio(<StudioHome />, { segment: 'ru', permissions: [...PERMISSIONS, ...more] });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Подключить' })?.getAttribute('href') ?? null).toBe(
+      hasLink ? '/admin/settings?tab=integrations' : null,
+    );
+  });
+
+  it('keeps the table behind «Таблицей» (ru)', async () => {
+    window.history.pushState({}, '', '/studio?view=table');
+    world();
+    renderStudio(<StudioHome />, { segment: 'ru', permissions: PERMISSIONS });
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Карточками' })).toBeInTheDocument();
+    expect(screen.getByTestId('projects-new')).toBeInTheDocument();
+  });
+
+  it('offers only what a person may do (ru)', async () => {
+    world(undefined, []);
+    renderStudio(<StudioHome />, { segment: 'ru', permissions: ['studio.project.read'] });
+    expect(await screen.findByText('Здесь появятся ваши сериалы')).toBeInTheDocument();
+    expect(screen.queryByTestId('home-from-script')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('home-clip')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('home-table')).toBeInTheDocument());
+  });
+});

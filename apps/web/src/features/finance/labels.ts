@@ -10,6 +10,7 @@ import type {
 } from '@platform/contracts';
 import type { BadgeVariant } from '@/components/ui/Badge';
 import type { EconomyKey, EconomyText } from '@/features/economy/text';
+import type { Formatter } from '@/i18n/format';
 
 /** A value of the API in words; an unknown value (a newer API) stays as it is. */
 const word = (e: EconomyText, prefix: string, value: string): string => {
@@ -59,3 +60,20 @@ export const SUBSCRIPTION_STATUS_VARIANT: Record<SubscriptionStatus, BadgeVarian
 };
 
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** What a list of money shows, for its filter line. Dates and test records always have a word: they change every total. */
+export function chosenFilters(
+  e: EconomyText,
+  format: Formatter,
+  values: { from: string; to: string; test: string },
+  others: readonly (string | false)[],
+): string[] {
+  const day = (value: string) => format.date(`${value}T12:00:00Z`, 'date', 'UTC');
+  const from = DAY.test(values.from) && e('filterFrom', { day: day(values.from) });
+  const to = DAY.test(values.to) && e('filterUntil', { day: day(values.to) });
+  return [
+    [from, to].filter(Boolean).join(' ') || e('filterAllTime'),
+    ...others.filter((word) => word !== false),
+    e(values.test === '1' ? 'filterWithTest' : 'filterNoTest'),
+  ];
+}

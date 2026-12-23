@@ -1,15 +1,15 @@
 'use client';
 
 /**
- * «Детали» of the shot panel (spec 4): description, framing and duration (updateShot), the reference list, the job
- * history, the gate chips G1-G5 and the G4 decision «Одобрить дубль» / «Вернуть» (studio.decideGate). A person decides;
- * a model never approves.
+ * «Детали» of the shot panel (spec 4): description, framing and duration (updateShot) and the G4 decision «Одобрить сцену» /
+ * «Вернуть сцену» (studio.decideGate), which is always about the whole scene. A person decides; a model never approves. The reference list, the gate chips G1-G5 and the
+ * job history stand behind «Подробнее».
  */
 import type { GateStatus, Scene, Shot } from '@platform/contracts';
 import { ApiError, newIdempotencyKey } from '@platform/contracts/dist/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -19,6 +19,7 @@ import { JobStatus } from '@/components/ui/JobStatus';
 import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/features/video-studio/api';
+import { cloudValuesOf } from '@/features/video-studio/cloud';
 import { cardStateOf } from '@/features/video-studio/logic';
 import { useTakeJobs } from '@/features/video-studio/TakesGrid';
 import { describeError } from '@/lib/api/errors';
@@ -83,8 +84,24 @@ export function gateChips(input: {
   ];
 }
 
+/** Why the scene cannot be approved now, in one line. Null when it can. */
+function useApproveReason(): (scene: Pick<Scene, 'gate'>) => string | null {
+  const { x, story } = useScreensI18n();
+  return ({ gate }) => {
+    if (gate.state === 'READY' || gate.state === 'IN_REVIEW') return null;
+    if (gate.state === 'APPROVED') return x('details.g4Done');
+    // A take that nobody has chosen is the usual reason, and one line says it for every shot.
+    const other = gate.missing.find((message) => !message.startsWith('NO_SELECTED_TAKE'));
+    if (other) return story(other);
+    return x(
+      gate.missing.length === 0 && gate.state !== 'NOT_READY' ? 'details.g4WasReturned' : 'details.g4Choose',
+    );
+  };
+}
+
 function G4Decision({ scene }: { scene: Scene }) {
   const { x, t } = useScreensI18n();
+  const reasonId = useId();
   const { can } = useSession();
   const toast = useToast();
   const client = useQueryClient();
@@ -93,7 +110,7 @@ function G4Decision({ scene }: { scene: Scene }) {
   const [comment, setComment] = useState('');
   const [error, setError] = useState<ReactNode>(null);
   const mayDecide = can('studio.gate.decide');
-  const canApprove = scene.gate.state === 'READY' || scene.gate.state === 'IN_REVIEW';
+  const reason = useApproveReason()(scene);
 
   const decide = async (decision: 'APPROVED' | 'CHANGES_REQUESTED') => {
     setBusy(decision === 'APPROVED' ? 'approve' : 'return');
@@ -122,7 +139,7 @@ function G4Decision({ scene }: { scene: Scene }) {
       setError(
         caught instanceof ApiError && caught.code === 'SELF_APPROVAL_FORBIDDEN' ? (
           <>
-            {x('details.g4Self')} <SelfApprovalHelp />
+            {x('details.g4Self')} <SelfApprovalHelp onAllowed={() => setError(null)} />
           </>
         ) : (
           describeError(t, caught).message
@@ -141,7 +158,8 @@ function G4Decision({ scene }: { scene: Scene }) {
           size="sm"
           variant="primary"
           label={x('details.g4Approve')}
-          disabled={!canApprove}
+          disabled={reason !== null}
+          describedBy={reason === null ? undefined : reasonId}
           loading={busy === 'approve'}
           onClick={() => void decide('APPROVED')}
           testId="board-g4-approve"
@@ -154,6 +172,11 @@ function G4Decision({ scene }: { scene: Scene }) {
           testId="board-g4-return"
         />
       </div>
+      {reason && (
+        <p id={reasonId} className="text-caption text-fg-muted">
+          {reason}
+        </p>
+      )}
       {error && (
         <div role="alert" className="text-caption text-danger">
           {error}
@@ -238,8 +261,9 @@ export function ShotDetails({ shot, scene, g1 }: { shot: Shot; scene: Scene | nu
         </FormField>
         <FormField
           label={x('details.duration')}
-          helper={x('details.durationHint')}
-          {...(durationValid ? {} : { error: x('details.durationHint') })}
+          // The edges of a take of the local model are not usable; a take of HappyWan is used as a whole.
+          {...(cloudValuesOf(shot.settings) === null ? { helper: x('details.durationHint') } : {})}
+          {...(durationValid ? {} : { error: x('details.durationError') })}
         >
           <Input value={duration} onChange={setDuration} type="text" />
         </FormField>
@@ -254,102 +278,116 @@ export function ShotDetails({ shot, scene, g1 }: { shot: Shot; scene: Scene | nu
         </div>
       </section>
 
-      <section className="grid gap-2" aria-labelledby={`refs-${shot.id}`}>
-        <h3 id={`refs-${shot.id}`} className="type-title-sm">
-          {x('details.references')}
-        </h3>
-        {shot.references.length === 0 ? (
-          <p className="text-caption text-fg-muted">{x('details.referencesEmpty')}</p>
-        ) : (
-          <ul className="flex flex-wrap gap-2">
-            {shot.references.map((ref) => (
-              <li key={`${ref.kind}-${ref.asset.id}`} className="grid w-20 gap-1 text-caption text-fg-muted">
-                <span className="block aspect-[9/16] overflow-hidden rounded-frame bg-surface-2">
-                  {ref.asset.thumbnailUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element -- signed media thumbnail
-                    <img src={ref.asset.thumbnailUrl} alt="" className="size-full object-cover" />
-                  )}
-                </span>
-                <span>
-                  {ref.kind === 'FIRST_FRAME'
-                    ? s('frames.first')
-                    : ref.kind === 'LAST_FRAME'
-                      ? s('frames.last')
-                      : ref.kind}
-                </span>
-                {ref.asset.isTest && <Badge variant="danger" label={x('common.test')} />}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {scene && (
+        <section className="grid gap-2" aria-labelledby={`decision-${shot.id}`}>
+          <h3 id={`decision-${shot.id}`} className="type-title-sm">
+            {s('shot.sceneReady')}
+          </h3>
+          <G4Decision scene={scene} />
+        </section>
+      )}
 
-      <section className="grid gap-2" aria-labelledby={`gates-${shot.id}`}>
-        <h3 id={`gates-${shot.id}`} className="type-title-sm">
-          {x('details.gates')}
-        </h3>
-        <ul className="grid gap-1.5" data-testid="board-gate-chips">
-          {chips.map((chip) => (
-            <li key={chip.gate} className="flex flex-wrap items-center gap-2" data-gate={chip.gate}>
-              <Badge variant={chip.variant} label={`${x(`gate.${chip.gate}`)} · ${x(chip.stateKey)}`} />
-              {chip.missing.map((message) => (
-                <span key={message} className="text-caption text-fg-muted">
-                  {story(message)}
-                </span>
-              ))}
-            </li>
-          ))}
-        </ul>
-        {scene && (
-          <div className="grid gap-2 rounded-card border border-line-subtle p-3">
-            <span className="text-label-lg">{x('details.g4')}</span>
-            <G4Decision scene={scene} />
-          </div>
-        )}
-      </section>
+      {/* Codes and history are for the rare question, not for every shot. */}
+      <details className="border-t border-line-subtle" data-testid="board-shot-more">
+        <summary className="flex min-h-11 cursor-pointer items-center text-label-lg">
+          {s('shot.more')}
+        </summary>
+        <div className="grid gap-6 pt-2">
+          <section className="grid gap-2" aria-labelledby={`refs-${shot.id}`}>
+            <h3 id={`refs-${shot.id}`} className="type-title-sm">
+              {x('details.references')}
+            </h3>
+            {shot.references.length === 0 ? (
+              <p className="text-caption text-fg-muted">{x('details.referencesEmpty')}</p>
+            ) : (
+              <ul className="flex flex-wrap gap-2">
+                {shot.references.map((ref) => (
+                  <li
+                    key={`${ref.kind}-${ref.asset.id}`}
+                    className="grid w-20 gap-1 text-caption text-fg-muted"
+                  >
+                    <span className="block aspect-[9/16] overflow-hidden rounded-frame bg-surface-2">
+                      {ref.asset.thumbnailUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element -- signed media thumbnail
+                        <img src={ref.asset.thumbnailUrl} alt="" className="size-full object-cover" />
+                      )}
+                    </span>
+                    <span>
+                      {ref.kind === 'FIRST_FRAME'
+                        ? s('frames.first')
+                        : ref.kind === 'LAST_FRAME'
+                          ? s('frames.last')
+                          : ref.kind}
+                    </span>
+                    {ref.asset.isTest && <Badge variant="danger" label={x('common.test')} />}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-      <section className="grid gap-2" aria-labelledby={`history-${shot.id}`}>
-        <h3 id={`history-${shot.id}`} className="type-title-sm">
-          {x('details.history')}
-        </h3>
-        {(jobs.data?.items ?? []).length === 0 ? (
-          <p className="text-caption text-fg-muted">{x('details.historyEmpty')}</p>
-        ) : (
-          <ul className="grid gap-1.5">
-            {(jobs.data?.items ?? []).map((job) => {
-              const state = cardStateOf(job);
-              return (
-                <li
-                  key={job.id}
-                  className={clsx('flex flex-wrap items-center gap-2 text-caption text-fg-muted')}
-                >
-                  <JobStatus
-                    state={
-                      job.status === 'SUCCEEDED'
-                        ? 'succeeded'
-                        : job.status === 'CANCELLED'
-                          ? 'cancelled'
-                          : job.status === 'UNKNOWN_NEEDS_RECONCILE'
-                            ? 'unknown_needs_reconcile'
-                            : job.status === 'FAILED_NEEDS_REVIEW' || job.status === 'REJECTED_SAFETY'
-                              ? 'failed'
-                              : job.status === 'PENDING_APPROVAL' || job.status === 'BLOCKED_BUDGET'
-                                ? 'waiting_budget'
-                                : job.status === 'QUEUED'
-                                  ? 'queued'
-                                  : 'running'
-                    }
-                    label={s(state.key, state.values)}
-                  />
-                  <span>{job.modelKey ?? '—'}</span>
-                  <span>{format.date(job.queuedAt, 'dateTime')}</span>
-                  {job.isTest && <Badge variant="danger" label={x('common.test')} />}
+          <section className="grid gap-2" aria-labelledby={`gates-${shot.id}`}>
+            <h3 id={`gates-${shot.id}`} className="type-title-sm">
+              {x('details.gates')}
+            </h3>
+            <ul className="grid gap-1.5" data-testid="board-gate-chips">
+              {chips.map((chip) => (
+                <li key={chip.gate} className="flex flex-wrap items-center gap-2" data-gate={chip.gate}>
+                  <Badge variant={chip.variant} label={`${x(`gate.${chip.gate}`)} · ${x(chip.stateKey)}`} />
+                  {chip.missing.map((message) => (
+                    <span key={message} className="text-caption text-fg-muted">
+                      {story(message)}
+                    </span>
+                  ))}
                 </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+              ))}
+            </ul>
+          </section>
+
+          <section className="grid gap-2" aria-labelledby={`history-${shot.id}`}>
+            <h3 id={`history-${shot.id}`} className="type-title-sm">
+              {x('details.history')}
+            </h3>
+            {(jobs.data?.items ?? []).length === 0 ? (
+              <p className="text-caption text-fg-muted">{x('details.historyEmpty')}</p>
+            ) : (
+              <ul className="grid gap-1.5">
+                {(jobs.data?.items ?? []).map((job) => {
+                  const state = cardStateOf(job);
+                  return (
+                    <li
+                      key={job.id}
+                      className={clsx('flex flex-wrap items-center gap-2 text-caption text-fg-muted')}
+                    >
+                      <JobStatus
+                        state={
+                          job.status === 'SUCCEEDED'
+                            ? 'succeeded'
+                            : job.status === 'CANCELLED'
+                              ? 'cancelled'
+                              : job.status === 'UNKNOWN_NEEDS_RECONCILE'
+                                ? 'unknown_needs_reconcile'
+                                : job.status === 'FAILED_NEEDS_REVIEW' || job.status === 'REJECTED_SAFETY'
+                                  ? 'failed'
+                                  : job.status === 'PENDING_APPROVAL' || job.status === 'BLOCKED_BUDGET'
+                                    ? 'waiting_budget'
+                                    : job.status === 'QUEUED'
+                                      ? 'queued'
+                                      : 'running'
+                        }
+                        label={s(state.key, state.values)}
+                      />
+                      <span>{job.modelKey ?? '—'}</span>
+                      <span>{format.date(job.queuedAt, 'dateTime')}</span>
+                      {job.isTest && <Badge variant="danger" label={x('common.test')} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      </details>
     </div>
   );
 }

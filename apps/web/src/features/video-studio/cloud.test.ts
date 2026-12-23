@@ -5,6 +5,7 @@ import {
   cloudFailureOf,
   cloudLabelOf,
   cloudProblems,
+  cloudPromptOf,
   cloudReferencesOf,
   cloudSettingsOf,
   cloudValuesOf,
@@ -16,6 +17,7 @@ import {
   ratesOf,
   sellerOf,
   type CloudBlockerInput,
+  withSource,
 } from './cloud';
 import { EMPTY_VALUES, defaultModel, groupModels, modelView, valuesFromJobInput } from './logic';
 import {
@@ -134,6 +136,92 @@ describe('what a take sends', () => {
   });
 });
 
+describe('the actors of a take', () => {
+  const lena = {
+    id: 'lena',
+    name: 'Лена',
+    mainReferences: [
+      { kind: 'FACE_FRONT' as const, asset: { id: 'face', thumbnailUrl: null } },
+      { kind: 'FULL_BODY' as const, asset: { id: 'body', thumbnailUrl: null } },
+    ],
+  };
+  const street = { ...frame('street'), kind: 'STYLE' as const };
+  const chosen = { ...values, source: 'pictures' as const, pictures: [street], actors: [lena] };
+
+  it('stand in front of the text and behind the own pictures, and are counted with them', () => {
+    const prompt = cloudPromptOf(chosen);
+    expect(prompt).toMatch(/^Image 2 is Лена, face\. Image 3 is Лена, full body and costume\. Same people/);
+    expect(prompt).toMatch(/\n\nA woman turns\.$/);
+    expect(cloudReferencesOf(chosen)).toEqual([
+      { assetId: 'street', kind: 'STYLE' },
+      { assetId: 'face', kind: 'FACE_FRONT' },
+      { assetId: 'body', kind: 'FULL_BODY' },
+    ]);
+    expect(cloudProblems(chosen).filter(({ severity }) => severity === 'error')).toEqual([]);
+    // Together with a first frame the model refuses them.
+    expect(cloudPromptOf({ ...chosen, source: 'frames' })).toBe('A woman turns.');
+    expect(cloudReferencesOf({ ...chosen, source: 'frames' })).toEqual([]);
+  });
+
+  it('come back with a repeated take, apart from the words and the own pictures', () => {
+    expect(
+      valuesFromJobInput(
+        {
+          prompt: cloudPromptOf(chosen),
+          settings: { resolution: '480p', durationSec: 5, nativeAudio: true },
+          references: cloudReferencesOf(chosen),
+        },
+        'VIDEO_GENERATION',
+        'model',
+      ),
+    ).toMatchObject({
+      prompt: 'A woman turns.',
+      source: 'pictures',
+      pictures: [{ assetId: 'street', kind: 'STYLE' }],
+      actors: [{ ...lena, id: null }],
+    });
+  });
+});
+
+describe('the use of the photo', () => {
+  const photo = { assetId: 'a', thumbnailUrl: null, name: 'girl.png' };
+  const other = { assetId: 'b', thumbnailUrl: null, name: 'street.png' };
+
+  it('takes a single photo along', () => {
+    expect(withSource({ ...values, firstFrame: photo }, 'pictures')).toEqual({
+      source: 'pictures',
+      firstFrame: null,
+      pictures: [{ ...photo, kind: 'STYLE' }],
+    });
+    const shown = {
+      ...values,
+      source: 'pictures' as const,
+      pictures: [{ ...photo, kind: 'STYLE' as const }],
+    };
+    expect(withSource(shown, 'frames')).toEqual({
+      source: 'frames',
+      firstFrame: photo,
+      pictures: [],
+      actors: [],
+    });
+  });
+
+  it('moves nothing that would be lost, and changes nothing without a change', () => {
+    const both = { ...values, firstFrame: photo, lastFrame: other };
+    expect(withSource(both, 'pictures')).toEqual({ source: 'pictures' });
+    expect(withSource(both, 'frames')).toEqual({});
+    const pictures = [photo, other].map((entry) => ({ ...entry, kind: 'STYLE' as const }));
+    // Except the actors: their photos cannot go along with a first frame.
+    expect(withSource({ ...values, source: 'pictures', pictures }, 'frames')).toEqual({
+      source: 'frames',
+      actors: [],
+    });
+    expect(withSource({ ...values, firstFrame: photo, pictures }, 'pictures')).toEqual({
+      source: 'pictures',
+    });
+  });
+});
+
 describe('prices', () => {
   it('shows Singapore while no account is connected, cheapest quality first', () => {
     expect(ratesOf(alibabaPricing).map((rate) => [rate.region, rate.resolution])).toEqual([
@@ -180,7 +268,7 @@ describe('cloudBlockers', () => {
       {
         key: 'generate.blocked.noKey',
         values: { seller: 'fal.ai' },
-        fix: { href: '/admin/settings?tab=integrations', key: 'cloud.fix.keys' },
+        fix: { href: '/admin/settings?tab=integrations', key: 'cloud.fix.connect' },
       },
     ]);
     expect(ask({ server: server('BUDGET_NOT_SET') })).toEqual([

@@ -1,11 +1,11 @@
 import { HEADERS } from '@platform/contracts/dist/common';
-import { PROMPT_SUFFIX } from '@platform/contracts/dist/video-studio';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi, type Call } from '../../../test/network';
 import { Composer } from './Composer';
 import type { AiModelOption } from './logic';
 import {
+  ALIBABA_ID,
   FAL_ID,
   PROJECT_ID,
   SCENE_ID,
@@ -14,6 +14,7 @@ import {
   falOption,
   job,
   modelOptions,
+  openMore,
   option,
   paidEstimate,
   paidOption,
@@ -40,7 +41,7 @@ function api(
 const sandbox = { kind: 'sandbox' as const, projectId: PROJECT_ID };
 const prompt = () => screen.getByTestId('studio-prompt');
 const generate = () => screen.getByTestId('studio-generate');
-const write = (text: string) => fireEvent.change(prompt(), { target: { value: `${text} ${PROMPT_SUFFIX}` } });
+const write = (text: string) => fireEvent.change(prompt(), { target: { value: text } });
 
 /** Opens the list of models and chooses one of the paid rows by its position there. */
 async function choose(row = 0) {
@@ -49,39 +50,84 @@ async function choose(row = 0) {
   fireEvent.click(within(group).getAllByTestId('studio-model-option')[row]!);
   await screen.findByTestId('studio-cloud-pictures');
 }
+const picker = () => screen.getByTestId('studio-model-picker');
 const settingsIn = (call: Call) =>
-  (call.body as { items: { modelId: string; input: { settings: unknown; references: unknown } }[] })
-    .items[0]!;
+  (
+    call.body as {
+      items: { modelId: string; input: { prompt: string; settings: unknown; references: unknown } }[];
+    }
+  ).items[0]!;
+
+beforeEach(() => localStorage.clear());
 
 describe('Composer with HappyWan', () => {
-  it('starts with the local model and changes to seconds, quality and sound when HappyWan is chosen (ru)', async () => {
+  it('opens on the cheapest ready HappyWan, with length and quality in sight and the rest behind one press (ru)', async () => {
     api();
     renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
-    await waitFor(() =>
-      expect(screen.getByTestId('studio-model-picker')).toHaveTextContent('Wan 2.2 TI2V-5B'),
+    await waitFor(() => expect(picker()).toHaveTextContent('HappyWan · fal.ai'));
+    expect(picker()).toHaveTextContent('Сменить');
+    expect(screen.getByRole('radio', { name: '5 с' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '480p' })).toBeChecked();
+    expect(generate()).toHaveTextContent('Создать · ≈ 0,13 $');
+    // Nothing of the local recipe, and only one next step.
+    expect(screen.queryByRole('radio', { name: 'Чистовое' })).toBeNull();
+    expect(screen.getByTestId('studio-generate-blockers').textContent).toBe(
+      'Напишите, что происходит в кадре',
     );
-    expect(screen.queryByTestId('studio-cloud-pictures')).toBeNull();
 
-    await choose();
-    const picker = screen.getByTestId('studio-model-picker');
-    expect(picker).toHaveTextContent('HappyWan');
-    expect(picker).toHaveTextContent('Платно');
-    expect(picker).toHaveTextContent('Продавец: fal.ai');
+    openMore();
     const seconds = screen.getByTestId('studio-seconds');
     expect(seconds).toHaveAttribute('min', '2');
     expect(seconds).toHaveAttribute('max', '45');
     expect(screen.getByTestId('studio-seconds-value')).toHaveTextContent('5 секунд');
-    expect(screen.getByTestId('studio-resolution-480p')).toHaveTextContent('0,025 $/с');
-    expect(screen.getByTestId('studio-resolution-1080p')).toHaveTextContent('0,10 $/с');
     expect(screen.getByTestId('studio-sound')).toBeChecked();
-    // One paid take, and nothing of the local recipe.
+    // One paid take.
     expect(screen.getByRole('radio', { name: '1' })).toBeChecked();
-    expect(screen.queryByText('704×1280 (финал)')).toBeNull();
-    expect(screen.queryByText('Сид')).toBeNull();
-    expect(screen.getByTestId('studio-cloud-prompt-note')).toHaveTextContent('на английском или китайском');
+    expect(screen.queryByText('Для бесплатной модели')).toBeNull();
+    expect(screen.queryByTestId('studio-film-words')).toBeNull();
+    expect(screen.queryByTestId('studio-gpu-chip')).toBeNull();
+    // One line about the language, at the text, and no helper that cannot be pressed.
+    expect(screen.queryByText(/на английском или китайском/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Улучшить/ })).toBeNull();
   });
 
-  it('without a free video model it opens on no model, leads to HappyWan and never names ComfyUI first (ru)', async () => {
+  it('changes to the free model and back, each with its own controls and its usual number of takes (ru)', async () => {
+    api();
+    renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
+    await waitFor(() => expect(picker()).toHaveTextContent('HappyWan'));
+    openMore();
+    fireEvent.click(picker());
+    const free = await screen.findByTestId('studio-model-group-recommended');
+    fireEvent.click(within(free).getByTestId('studio-model-option'));
+    await waitFor(() => expect(picker()).toHaveTextContent('Wan 2.2 TI2V-5B · бесплатно'));
+    expect(screen.queryByTestId('studio-cloud-pictures')).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Чистовое' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '2' })).toBeChecked();
+    expect(screen.getByText('Для бесплатной модели')).toBeInTheDocument();
+    expect(screen.getByTestId('studio-film-words')).toBeChecked();
+    await choose();
+    expect(screen.getByRole('radio', { name: '1' })).toBeChecked();
+    expect(screen.queryByText('Для бесплатной модели')).toBeNull();
+  });
+
+  it('remembers the model of this person on this computer, also for a shot opened after a reload (K-051)', async () => {
+    api(undefined, [falOption(), alibabaOption({ eligible: true, exclusionReasons: [] })]);
+    const { unmount } = renderStudio(<Composer context={sandbox} />);
+    await waitFor(() => expect(picker()).toHaveTextContent('HappyWan · fal.ai'));
+    await choose(1);
+    expect(picker()).toHaveTextContent('HappyWan · Alibaba Model Studio');
+    expect(Object.values({ ...localStorage })).toContain(ALIBABA_ID);
+    unmount();
+
+    renderStudio(
+      <Composer context={{ kind: 'shot', projectId: PROJECT_ID, shot: shot({ prompt: 'She turns.' }) }} />,
+    );
+    await waitFor(() => expect(picker()).toHaveTextContent('HappyWan · Alibaba Model Studio'));
+    await waitFor(() => expect(generate()).toBeEnabled());
+    expect(screen.queryByTestId('studio-choose-model')).toBeNull();
+  });
+
+  it('without anything to shoot with it says one thing: connect HappyWan, with a button to the key (ru)', async () => {
     const deleted = option({ eligible: false, isRecommended: false, exclusionReasons: ['MODEL_DISABLED'] });
     const mock = option({
       modelId: SCENE_ID,
@@ -90,42 +136,67 @@ describe('Composer with HappyWan', () => {
       modelFamily: 'testsrc',
       isRecommended: true,
     });
-    api(({ route }) =>
+    const noKey = falOption({ eligible: false, exclusionReasons: ['PROVIDER_NOT_CONFIGURED'] });
+    const calls = api(({ route }) =>
       route.startsWith('GET /api/v1/ai/models')
-        ? json(modelOptions([paidOption(), mock, deleted, falOption()]))
+        ? json(modelOptions([paidOption(), mock, deleted, alibabaOption(), noKey]))
         : undefined,
     );
     renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
-    const blockers = await screen.findByTestId('studio-generate-blockers');
-    await waitFor(() => expect(blockers).toHaveTextContent('HappyWan снимает через интернет, платно'));
-    expect(blockers).not.toHaveTextContent('ComfyUI');
-    expect(blockers).not.toHaveTextContent('нет разрешения владельца');
-    const picker = screen.getByTestId('studio-model-picker');
-    expect(picker).toHaveTextContent('Выберите модель');
-    expect(picker).not.toHaveTextContent('testsrc');
+    await waitFor(() => expect(picker()).toHaveTextContent('HappyWan · fal.ai'));
+    const line = screen.getByTestId('studio-generate-blockers');
+    expect(line).toHaveTextContent('Подключите HappyWan: нужен ключ fal.ai.');
+    expect(line).not.toHaveTextContent('ComfyUI');
+    // The empty text is the next line, not a second one.
+    expect(line).not.toHaveTextContent('Напишите');
+    const link = within(line).getByRole('link', { name: /^Подключить/ });
+    expect(link).toHaveAttribute('href', '/admin/settings?tab=integrations');
+    expect(within(line).queryByRole('button')).toBeNull();
     expect(generate()).toBeDisabled();
     expect(generate()).not.toHaveTextContent('бесплатно');
-
-    fireEvent.click(screen.getByTestId('studio-choose-model'));
-    const group = await screen.findByTestId('studio-model-group-cloud');
-    fireEvent.click(within(group).getAllByTestId('studio-model-option')[0]!);
-    await screen.findByTestId('studio-cloud-pictures');
-    expect(generate()).toHaveTextContent('Создать, 0,125 $');
+    write('A woman turns.');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls.some(({ route }) => route === 'POST /api/v1/ai/estimates')).toBe(false);
   });
 
-  it('names the exact price on the button and follows every change of it (ru)', async () => {
+  it('a repeated take of a free model that is gone comes back as one paid take, not as two (ru)', async () => {
+    const calls = api();
+    renderStudio(
+      <Composer
+        context={sandbox}
+        apply={{ nonce: 1, values: { modelId: SCENE_ID, prompt: 'She turns.', takes: 2 } }}
+      />,
+      { segment: 'ru' },
+    );
+    await waitFor(() => expect(generate()).toHaveTextContent('Создать · ≈ 0,13 $'));
+    await waitFor(() => expect(calls.some(({ route }) => route === 'POST /api/v1/ai/estimates')).toBe(true));
+    expect(settingsIn(calls.find(({ route }) => route === 'POST /api/v1/ai/estimates')!)).toMatchObject({
+      modelId: FAL_ID,
+      input: { settings: { count: 1 } },
+    });
+    // Two are still possible, when somebody asks for them.
+    openMore();
+    fireEvent.click(screen.getByRole('radio', { name: '2' }));
+    expect(generate()).toHaveTextContent('Создать 2 дубля · ≈ 0,25 $');
+  });
+
+  it('names the price on the button and follows every change of it (ru)', async () => {
     api(({ route }) =>
       route === 'POST /api/v1/ai/estimates' ? apiError('SERVICE_UNAVAILABLE', 503) : undefined,
     );
     renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
-    await waitFor(() => expect(generate()).toBeInTheDocument());
-    await choose();
-    expect(generate()).toHaveTextContent('Создать, 0,125 $');
-    fireEvent.change(screen.getByTestId('studio-seconds'), { target: { value: '10' } });
+    // Half a cent is rounded up: the dialog never asks for more than the button said.
+    await waitFor(() => expect(generate()).toHaveTextContent('Создать · ≈ 0,13 $'));
+    fireEvent.click(screen.getByRole('radio', { name: '10 с' }));
     fireEvent.click(within(screen.getByTestId('studio-resolution-720p')).getByRole('radio'));
-    expect(generate()).toHaveTextContent('Создать, 0,50 $');
+    expect(generate()).toHaveTextContent('Создать · ≈ 0,50 $');
+    openMore();
+    // A length of its own gets a chip too.
+    fireEvent.change(screen.getByTestId('studio-seconds'), { target: { value: '12' } });
+    expect(screen.getByRole('radio', { name: '12 с' })).toBeChecked();
+    expect(generate()).toHaveTextContent('Создать · ≈ 0,60 $');
     fireEvent.click(screen.getByRole('radio', { name: '2' }));
-    expect(generate()).toHaveTextContent('Создать 2 дубля, 1,00 $');
+    expect(generate()).toHaveTextContent('Создать 2 дубля · ≈ 1,20 $');
   });
 
   it('asks with the price of the server and sends exactly what was confirmed (ru)', async () => {
@@ -141,6 +212,7 @@ describe('Composer with HappyWan', () => {
     write('A woman turns to the window.');
     await choose();
     await waitFor(() => expect(generate()).toBeEnabled());
+    openMore();
     expect(await screen.findByTestId('studio-limit-left')).toHaveTextContent(
       'Останется в лимите: 4,85 $ на сегодня, 19,85 $ на месяц.',
     );
@@ -153,17 +225,20 @@ describe('Composer with HappyWan', () => {
     expect(rows).toHaveTextContent('5 секунд, 480p, со звуком');
     expect(rows).toHaveTextContent('Всего0,125 $');
     expect(dialog).toHaveTextContent('Цена без налогов');
-    expect(dialog).toHaveTextContent('с кодом 422');
+    expect(dialog).toHaveTextContent('Если fal.ai не примет текст или фото, деньги могут всё равно списать');
+    expect(dialog).not.toHaveTextContent('422');
     expect(dialog).toHaveTextContent('в лимите отложено 0,15 $');
     // Nothing is bought before the answer.
     expect(calls.filter(({ route }) => route === 'POST /api/v1/ai/jobs')).toHaveLength(1);
-    fireEvent.click(within(dialog).getByRole('button', { name: /^Создать за 0,125/ }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: /^Создать за 0,125/ }));
 
     await waitFor(() => expect(onSubmitted).toHaveBeenCalled());
     const [first, second] = calls.filter(({ route }) => route === 'POST /api/v1/ai/jobs') as [Call, Call];
     expect(settingsIn(first)).toMatchObject({
       modelId: FAL_ID,
       input: {
+        // Exactly the words of the form: the English ones belong to the free model.
+        prompt: 'A woman turns to the window.',
         references: [],
         settings: {
           resolution: '480p',
@@ -211,7 +286,7 @@ describe('Composer with HappyWan', () => {
     expect(dialog).toHaveTextContent('12% VAT$0.06');
     expect(dialog).toHaveTextContent('Total$0.56');
     expect(dialog).toHaveTextContent('Alibaba does not charge for a failed video.');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByTestId('studio-cost-dialog')).toBeNull());
   });
 
@@ -222,17 +297,17 @@ describe('Composer with HappyWan', () => {
     write('A woman turns.');
     await choose(1);
     const blockers = screen.getByTestId('studio-generate-blockers');
-    expect(blockers).toHaveTextContent('Нет ключа Alibaba Model Studio');
+    expect(blockers).toHaveTextContent('Подключите HappyWan: нужен ключ Alibaba Model Studio.');
     expect(within(blockers).getByTestId('studio-fix-link')).toHaveAttribute(
       'href',
       '/admin/settings?tab=integrations',
     );
     expect(generate()).toBeDisabled();
     // The price is still there: 5 seconds at 0.05 and 12 percent VAT.
-    expect(generate()).toHaveTextContent('Создать, 0,28 $');
+    expect(generate()).toHaveTextContent('Создать · ≈ 0,28 $');
     await new Promise((resolve) => setTimeout(resolve, 50));
     const paid = calls.filter(
-      (call) => call.route === 'POST /api/v1/ai/estimates' && settingsIn(call).modelId !== undefined,
+      (call) => call.route === 'POST /api/v1/ai/estimates' && settingsIn(call).modelId === ALIBABA_ID,
     );
     expect(paid).toEqual([]);
   });
@@ -277,20 +352,22 @@ describe('Composer with HappyWan', () => {
     await waitFor(() => expect(generate()).toBeEnabled());
     fireEvent.click(generate());
     const dialog = await screen.findByTestId('studio-cost-dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: /^Создать за/ }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: /^Создать за/ }));
     expect(await screen.findByTestId('studio-generate-error')).toHaveTextContent(
       'Цена изменилась, или подтверждение устарело. Ничего не отправлено',
     );
     expect(generate()).toBeEnabled();
   });
 
-  it('warns about Russian text in the prompt and does not stop it (ru)', async () => {
+  it('says that Russian works and English is more exact, without a warning (ru)', async () => {
     api();
     renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
     await waitFor(() => expect(generate()).toBeInTheDocument());
     write('Она оборачивается.');
     await choose();
-    expect(screen.getByTestId('studio-cloud-cyrillic')).toHaveTextContent('В промпте есть русский текст');
+    expect(screen.getByTestId('studio-cloud-cyrillic')).toHaveTextContent(
+      'Можно и по-русски, но английский текст модель понимает точнее.',
+    );
     await waitFor(() => expect(generate()).toBeEnabled());
     write('She turns.');
     expect(screen.queryByTestId('studio-cloud-cyrillic')).toBeNull();
@@ -301,6 +378,7 @@ describe('Composer with HappyWan', () => {
     renderStudio(<Composer context={sandbox} />);
     await waitFor(() => expect(generate()).toBeInTheDocument());
     await choose();
+    openMore();
     fireEvent.click(screen.getByRole('tab', { name: 'Frame' }));
     await waitFor(() => expect(screen.queryByTestId('studio-cloud-pictures')).toBeNull());
     fireEvent.click(screen.getByRole('tab', { name: 'Video' }));
@@ -354,7 +432,7 @@ describe('Composer with HappyWan', () => {
           kind: 'shot',
           projectId: PROJECT_ID,
           shot: shot({
-            prompt: `She turns. ${PROMPT_SUFFIX}`,
+            prompt: 'She turns.',
             settings: {
               resolution: '720p',
               durationSec: 9,
@@ -366,9 +444,8 @@ describe('Composer with HappyWan', () => {
         }}
       />,
     );
-    await waitFor(() =>
-      expect(screen.getByTestId('studio-model-picker')).toHaveTextContent('Wan 2.2 TI2V-5B'),
-    );
+    await waitFor(() => expect(picker()).toHaveTextContent('HappyWan · fal.ai'));
+    expect(screen.getByRole('radio', { name: '9 s' })).toBeChecked();
     await new Promise((resolve) => setTimeout(resolve, 150));
     const saves = () => calls.filter(({ route }) => route.startsWith('PUT'));
     expect(saves()).toEqual([]);

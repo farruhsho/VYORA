@@ -1,9 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { actorPrompt } from '@/features/studio-actors/prompt';
+import { actor } from '@/features/studio-actors/testing';
 import { json, stubApi } from '../../../test/network';
 import { readReject } from './rejects';
 import { Stage } from './Stage';
-import { SHOT_ID, job, jobDetail, renderStudio, result, shot } from './testing';
+import { PICTURE_ID, SHOT_ID, job, jobDetail, picture, renderStudio, result, shot } from './testing';
 
 /** `stage.usableHint` */
 const HINT = /Берите 1,5/;
@@ -31,10 +33,13 @@ function stub(summary: ReturnType<typeof take>) {
 }
 
 describe('Stage', () => {
-  it('«Выбрать этот дубль» explains that it voids G4 and selects only after the confirm (ru)', async () => {
+  it('«Выбрать этот дубль» in place of another take says what follows and selects only after the confirm (ru)', async () => {
     const current = take();
     const calls = stub(current);
-    renderStudio(<Stage context={{ kind: 'shot', shot: shot() }} take={current} />, { segment: 'ru' });
+    const selectedTake = { result: result({ isSelected: true }), takeNo: 1 } as never;
+    renderStudio(<Stage context={{ kind: 'shot', shot: shot({ selectedTake }) }} take={current} />, {
+      segment: 'ru',
+    });
     expect(await screen.findByTestId('studio-stage-meta')).toHaveTextContent(
       'wan22.ti2v5b · сид 2 · 73 кадра · 704×1280 · 0:03',
     );
@@ -48,11 +53,23 @@ describe('Stage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Выбрать этот дубль' }));
     const dialog = await screen.findByTestId('app-dialog-confirm');
-    expect(dialog).toHaveTextContent('Одобрение G4 будет снято');
+    expect(dialog).toHaveTextContent(
+      'Он станет основным. Если сцену уже одобрили, её нужно будет одобрить снова.',
+    );
     expect(calls.some(({ route }) => route.endsWith('/select'))).toBe(false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Выбрать' }));
     await waitFor(() => expect(calls.filter(({ route }) => route.endsWith('/select'))).toHaveLength(1));
     expect(await screen.findByText('Дубль выбран')).toBeInTheDocument();
+  });
+
+  it('chooses the first take of a shot at once: nothing is replaced (ru)', async () => {
+    const current = take();
+    const calls = stub(current);
+    renderStudio(<Stage context={{ kind: 'shot', shot: shot() }} take={current} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Выбрать этот дубль' }));
+    expect(await screen.findByText('Дубль выбран')).toBeInTheDocument();
+    expect(screen.queryByTestId('app-dialog-confirm')).toBeNull();
+    expect(calls.filter(({ route }) => route.endsWith('/select'))).toHaveLength(1);
   });
 
   it('starts and pauses the take with a press on the picture (ru)', async () => {
@@ -89,8 +106,8 @@ describe('Stage', () => {
         seed: '2',
       }),
     );
-    expect(screen.getByRole('button', { name: 'В липсинк' })).toBeDisabled();
-    expect(screen.getByText('Локальный раннер не подключён')).toBeInTheDocument();
+    // What does not exist yet is not offered: it would look like a fault of this video.
+    expect(screen.queryByText(/липсинк|раннер/i)).toBeNull();
   });
 
   it('opens the video on the whole screen, also on an iPhone', async () => {
@@ -125,6 +142,37 @@ describe('Stage', () => {
     renderStudio(<Stage context={{ kind: 'sandbox' }} take={paid} />, { segment: 'ru' });
     await screen.findByLabelText('Дубль 3', { selector: 'video' });
     expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  it('a frame that becomes the first one of a shot replaces its actors: both at once are refused (ru)', async () => {
+    const current = take();
+    const image = { ...picture('READY'), id: PICTURE_ID, kind: 'IMAGE' } as never;
+    const calls = stubApi(({ route }) => {
+      if (route === `GET /api/v1/ai/jobs/${current.job.id}`)
+        return json(jobDetail(current.job, [current.result]));
+      if (route === `PUT /api/v1/studio/shots/${SHOT_ID}/prompt`) return json(shot());
+      return undefined;
+    });
+    const { references, lines } = actorPrompt([actor()]);
+    const own = shot({
+      prompt: `${lines}\n\nShe turns.`,
+      references: references.map(({ assetId, kind }) => ({ kind, asset: { id: assetId } })) as never,
+    });
+    const onReuse = vi.fn();
+    renderStudio(
+      <Stage
+        context={{ kind: 'shot', shot: own }}
+        take={{ ...current, result: { ...current.result, kind: 'IMAGE', asset: image } }}
+        onReuse={onReuse}
+      />,
+      { segment: 'ru' },
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Сделать первым кадром шота' }));
+    await waitFor(() => expect(onReuse).toHaveBeenCalled());
+    expect(calls.find(({ route }) => route.startsWith('PUT '))!.body).toMatchObject({
+      prompt: 'She turns.',
+      references: [{ assetId: PICTURE_ID, kind: 'FIRST_FRAME' }],
+    });
   });
 
   it('«Новый сид» repeats the settings with an automatic seed', async () => {

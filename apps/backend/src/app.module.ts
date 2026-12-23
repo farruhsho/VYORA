@@ -26,6 +26,7 @@ import { PublicationModule } from './modules/studio/publication/publication.modu
 import { StudioCoreModule } from './modules/studio-core/studio-core.module';
 import { AiModule } from './modules/ai/ai.module';
 import { StudioStoryModule } from './modules/studio/story/studio-story.module';
+import { StudioCharactersModule } from './modules/studio/characters/studio-characters.module';
 import { StudioShotsModule } from './modules/studio/shots/studio-shots.module';
 import { UsersModule } from './modules/users/users.module';
 import { WalletModule } from './modules/wallet/wallet.module';
@@ -62,6 +63,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AiModule,
     StudioStoryModule,
     StudioShotsModule,
+    StudioCharactersModule,
     // Layer 5
     WalletModule,
     ModerationModule,

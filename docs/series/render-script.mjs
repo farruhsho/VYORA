@@ -267,7 +267,7 @@ const doc = [
   ),
   'Когда картинки готовы, описание внешности в промпте заменяют номера картинок. Пример для сцены с репликой:',
   `\`\`\`text\n${promptOf(spoken.find(({ line }) => !line.offscreen) ?? scenes[0], true)}\n\`\`\``,
-  '## Сезон: 10 серий',
+  `## Сезон: ${script.season.length} серий`,
   table(
     ['Серия', 'Крючок', 'Событие', 'Поворот', 'Обрыв', 'Что изменилось'],
     script.season.map((row) => [String(row.n), row.hook, row.event, row.twist, row.cliffhanger, row.changed]),

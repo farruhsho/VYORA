@@ -19,7 +19,15 @@ import { useCursorPages } from '@/lib/utils/useCursorPages';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
 import { api, financeKeys } from './api';
 import { DateField } from './DateField';
-import { DAY, REFUND_STATUS_VARIANT, refundKindLabel, refundStatusLabel, storeLabel } from './labels';
+import { FilterLine } from './FilterLine';
+import {
+  chosenFilters,
+  DAY,
+  REFUND_STATUS_VARIANT,
+  refundKindLabel,
+  refundStatusLabel,
+  storeLabel,
+} from './labels';
 
 const FILTERS = ['status', 'kind', 'from', 'to', 'test'] as const;
 
@@ -101,8 +109,13 @@ export function RefundsScreen() {
 
   return (
     <>
-      <PageHeader title={e('refundsTitle')} body={e('refundsBody')} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <PageHeader title={e('refundsTitle')} body={e('refundsBody')} bodyVisible />
+      <FilterLine
+        chosen={chosenFilters(e, format, values, [
+          values.status !== '' && refundStatusLabel(e, values.status as RefundStatus),
+          values.kind !== '' && refundKindLabel(e, values.kind as RefundKind),
+        ])}
+      >
         <FormField label={e('payStatus')}>
           <Select
             value={values.status}
@@ -139,7 +152,7 @@ export function RefundsScreen() {
           />
           {filtered && <Button variant="ghost" label={e('clearFilters')} onClick={clearAll} />}
         </div>
-      </div>
+      </FilterLine>
       <DataTable
         caption={e('refundsTitle')}
         columns={columns}

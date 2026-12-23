@@ -1,17 +1,19 @@
 import { HEADERS } from '@platform/contracts/dist/common';
 import { PROMPT_SUFFIX, SAFE_TEARS_VIDEO_TEXT } from '@platform/contracts/dist/video-studio';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi, type Call } from '../../../test/network';
 import { Composer } from './Composer';
 import {
   PROJECT_ID,
   SHOT_ID,
   STUDIO_PERMISSIONS,
+  WAN_ID,
   castMember,
   estimate,
   job,
   modelOptions,
+  openMore,
   option,
   page,
   paidOption,
@@ -36,17 +38,91 @@ function api(extra: Answer = () => undefined, options = modelOptions([option(), 
 
 const prompt = () => screen.getByTestId('studio-prompt') as HTMLTextAreaElement;
 const generate = () => screen.getByTestId('studio-generate');
+/** The words that went out in the last call of a route. */
+const sentPrompt = (calls: readonly Call[], route: string) =>
+  (calls.filter((call) => call.route === route).at(-1)!.body as { items: { input: { prompt: string } }[] })
+    .items[0]!.input.prompt;
+
+beforeEach(() => localStorage.clear());
 
 describe('Composer', () => {
+  it('shows a few fields and keeps the rest under «Ещё настройки», which stays open once opened (ru)', async () => {
+    api();
+    const ui = <Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />;
+    const { unmount } = renderStudio(ui, { segment: 'ru' });
+    expect(screen.getByLabelText('Что происходит в кадре')).toBe(prompt());
+    // An example to read, no words to delete.
+    expect(prompt().value).toBe('');
+    expect(prompt().placeholder).toContain('Например');
+    expect(screen.getByRole('button', { name: 'Добавить фото' })).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Длина' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Качество' })).toBeInTheDocument();
+    const more = screen.getByRole('button', { name: 'Ещё настройки' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Готовые приёмы')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Кадр' })).toBeNull();
+
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(more.getAttribute('aria-controls')!)).toBeVisible();
+    expect(screen.getByText('Готовые приёмы')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Кадр' })).toBeInTheDocument();
+    unmount();
+
+    const again = renderStudio(ui, { segment: 'ru' });
+    expect(screen.getByRole('button', { name: 'Ещё настройки' })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Ещё настройки' }));
+    again.unmount();
+    renderStudio(ui, { segment: 'ru' });
+    expect(screen.queryByText('Готовые приёмы')).toBeNull();
+  });
+
+  it('adds the film words for the free model without showing them, and they can be switched off (ru)', async () => {
+    const calls = api();
+    renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />, { segment: 'ru' });
+    fireEvent.change(prompt(), { target: { value: 'She turns.' } });
+    const route = 'POST /api/v1/ai/estimates';
+    await waitFor(() => expect(sentPrompt(calls, route)).toBe(`She turns. ${PROMPT_SUFFIX}`), {
+      timeout: 3000,
+    });
+    expect(prompt().value).toBe('She turns.');
+
+    openMore();
+    fireEvent.click(screen.getByTestId('studio-film-words'));
+    await waitFor(() => expect(sentPrompt(calls, route)).toBe('She turns.'), { timeout: 3000 });
+  });
+
+  it('shows one reason at a time, the most important first (ru)', async () => {
+    api(
+      () => undefined,
+      modelOptions([
+        option({ eligible: false, isRecommended: false, exclusionReasons: ['PROVIDER_NOT_CONFIGURED'] }),
+      ]),
+    );
+    renderStudio(
+      <Composer
+        context={{ kind: 'shot', projectId: PROJECT_ID, shot: shot({ prompt: null }), cast: [castMember()] }}
+      />,
+      { segment: 'ru' },
+    );
+    // ComfyUI is off, the look is not locked and no text is written.
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-generate-blockers').textContent).toBe(
+        'Бесплатная модель выключена: запустите ComfyUI.',
+      ),
+    );
+    expect(generate()).toBeDisabled();
+    expect(generate()).toHaveAccessibleDescription('Бесплатная модель выключена: запустите ComfyUI.');
+  });
+
   it('inserts a preset as an editable fragment, and another camera preset replaces only that fragment (ru)', async () => {
     api();
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />, { segment: 'ru' });
-    fireEvent.change(prompt(), { target: { value: `Она поворачивается к окну. ${PROMPT_SUFFIX}` } });
+    openMore();
+    fireEvent.change(prompt(), { target: { value: 'Она поворачивается к окну.' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Медленный наезд' }));
-    expect(prompt().value).toBe(
-      `Она поворачивается к окну. ⟦cam⟧The camera slowly pushes in.⟦/cam⟧ ${PROMPT_SUFFIX}`,
-    );
+    expect(prompt().value).toBe('Она поворачивается к окну. ⟦cam⟧The camera slowly pushes in.⟦/cam⟧');
     expect(screen.getByRole('button', { name: 'Медленный наезд' })).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Ночной неон' }));
@@ -55,7 +131,6 @@ describe('Composer', () => {
     expect(prompt().value).not.toContain('pushes in');
     expect(prompt().value).toContain('⟦light⟧Night, lit by neon signs');
     expect(prompt().value.startsWith('Она поворачивается к окну.')).toBe(true);
-    expect(prompt().value.endsWith(PROMPT_SUFFIX)).toBe(true);
 
     // The fragment stays editable text; an edited fragment is marked as changed by hand.
     fireEvent.change(prompt(), {
@@ -67,20 +142,24 @@ describe('Composer', () => {
   it('«Говорящий план» sets 97 frames and shows its hint', async () => {
     api();
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />, { segment: 'ru' });
+    openMore();
+    await screen.findByRole('radio', { name: '4 с' });
     fireEvent.click(screen.getByRole('button', { name: 'Говорящий план' }));
-    expect(screen.getByRole('radio', { name: '97 · 4 с (говорящий)' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '4 с' })).toBeChecked();
     expect(screen.getByText('Первый кадр — губы сомкнуты, лицо 280–320 px')).toBeInTheDocument();
-    expect(screen.getAllByText('После ~80 кадра появляются чужие лица').length).toBeGreaterThan(0);
+    expect(screen.getByText('После 3 секунд могут появиться чужие лица')).toBeInTheDocument();
   });
 
-  it('shows lint chips as warnings with a fix action, and never blocks the take (ru)', async () => {
+  it('shows one hint for the text with its fix, the others under «Ещё настройки», and never blocks the take (ru)', async () => {
     api();
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />, { segment: 'ru' });
-    fireEvent.change(prompt(), { target: { value: `Tears roll down her cheeks. ${PROMPT_SUFFIX}` } });
+    fireEvent.change(prompt(), { target: { value: 'Tears roll down her cheeks.' } });
     const lint = screen.getByTestId('studio-lint');
+    expect(within(lint).getAllByRole('listitem')).toHaveLength(1);
     expect(within(lint).getByText('Слёзы станут белыми полосами')).toBeInTheDocument();
-    expect(lint.querySelector('[data-rule="t2v-face"]')).toHaveTextContent(
-      'Без первого кадра лицо будет другим',
+    openMore();
+    expect(screen.getByTestId('studio-lint-more').querySelector('[data-rule="t2v-face"]')).toHaveTextContent(
+      'Без фото лицо будет случайным',
     );
 
     fireEvent.click(within(lint).getByRole('button', { name: 'Исправить: Слёзы-вода' }));
@@ -93,8 +172,8 @@ describe('Composer', () => {
     const { unmount } = renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />, {
       segment: 'ru',
     });
-    fireEvent.change(prompt(), { target: { value: `Она оборачивается. ${PROMPT_SUFFIX}` } });
-    await waitFor(() => expect(generate()).toHaveTextContent('Снять 2 дубля · бесплатно · ~4 мин'), {
+    fireEvent.change(prompt(), { target: { value: 'Она оборачивается.' } });
+    await waitFor(() => expect(generate()).toHaveTextContent('Создать 2 дубля · бесплатно · ~4 мин'), {
       timeout: 3000,
     });
     expect(generate()).toBeEnabled();
@@ -102,8 +181,8 @@ describe('Composer', () => {
 
     api(() => undefined);
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />);
-    fireEvent.change(prompt(), { target: { value: `She turns. ${PROMPT_SUFFIX}` } });
-    await waitFor(() => expect(generate()).toHaveTextContent('Shoot 2 takes · free · ~4 min'), {
+    fireEvent.change(prompt(), { target: { value: 'She turns.' } });
+    await waitFor(() => expect(generate()).toHaveTextContent('Create 2 takes · free · ~4 min'), {
       timeout: 3000,
     });
   });
@@ -115,7 +194,7 @@ describe('Composer', () => {
       return undefined;
     });
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />, { segment: 'ru' });
-    fireEvent.change(prompt(), { target: { value: `Она оборачивается. ${PROMPT_SUFFIX}` } });
+    fireEvent.change(prompt(), { target: { value: 'Она оборачивается.' } });
     await waitFor(() => expect(generate()).toHaveTextContent('время неизвестно'), { timeout: 3000 });
   });
 
@@ -125,14 +204,14 @@ describe('Composer', () => {
     await waitFor(() =>
       expect(screen.getByTestId('studio-model-picker')).toHaveTextContent('Wan 2.2 TI2V-5B'),
     );
-    expect(screen.getByTestId('studio-model-picker')).toHaveTextContent('Бесплатно · локально');
+    expect(screen.getByTestId('studio-model-picker')).toHaveTextContent('бесплатно');
     fireEvent.click(screen.getByTestId('studio-model-picker'));
     const sheet = await screen.findByTestId('studio-model-sheet');
     const paidGroup = within(sheet).getByTestId('studio-model-group-paid');
     expect(paidGroup).toHaveTextContent('Платные — ожидают настройки');
     const paid = within(paidGroup).getByTestId('studio-model-option');
     expect(paid).toBeDisabled();
-    expect(paid).toHaveTextContent('Ожидает настройки · нет разрешения владельца (D-032)');
+    expect(paid).toHaveTextContent('Платная · не подключена');
     expect(within(sheet).getByTestId('studio-model-group-recommended')).toHaveTextContent('Wan 2.2 TI2V-5B');
   });
 
@@ -152,10 +231,11 @@ describe('Composer', () => {
       />,
       { segment: 'ru' },
     );
-    expect(screen.getByTestId('studio-cast')).toHaveTextContent('Личность не закреплена (G2)');
+    openMore();
+    expect(screen.getByTestId('studio-cast')).toHaveTextContent('внешность не закреплена');
     await waitFor(() =>
       expect(screen.getByTestId('studio-generate-blockers')).toHaveTextContent(
-        'Сначала закрепите личность: Лена (G2)',
+        'Сначала закрепите внешность: Лена',
       ),
     );
     expect(generate()).toBeDisabled();
@@ -170,10 +250,10 @@ describe('Composer', () => {
       ]),
     );
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />, { segment: 'ru' });
-    fireEvent.change(prompt(), { target: { value: `Она оборачивается. ${PROMPT_SUFFIX}` } });
+    fireEvent.change(prompt(), { target: { value: 'Она оборачивается.' } });
     await waitFor(() =>
       expect(screen.getByTestId('studio-generate-blockers')).toHaveTextContent(
-        'ComfyUI не запущен — запустите локальный сервер',
+        'Бесплатная модель выключена: запустите ComfyUI.',
       ),
     );
     expect(generate()).toBeDisabled();
@@ -190,7 +270,7 @@ describe('Composer', () => {
     });
     const onSubmitted = vi.fn();
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} onSubmitted={onSubmitted} />);
-    fireEvent.change(prompt(), { target: { value: `She turns to the window. ${PROMPT_SUFFIX}` } });
+    fireEvent.change(prompt(), { target: { value: 'She turns to the window.' } });
     await waitFor(() => expect(generate()).toBeEnabled());
     fireEvent.click(generate());
 
@@ -229,7 +309,7 @@ describe('Composer', () => {
         : undefined,
     );
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />);
-    fireEvent.change(prompt(), { target: { value: `She turns. ${PROMPT_SUFFIX}` } });
+    fireEvent.change(prompt(), { target: { value: 'She turns.' } });
     await waitFor(() => expect(generate()).toBeEnabled());
     fireEvent.click(generate());
     const dialog = await screen.findByTestId('studio-cost-dialog');
@@ -258,7 +338,7 @@ describe('Composer', () => {
       />,
       { segment: 'ru' },
     );
-    fireEvent.change(prompt(), { target: { value: `Она оборачивается к окну. ${PROMPT_SUFFIX}` } });
+    fireEvent.change(prompt(), { target: { value: 'Она оборачивается к окну.' } });
     await waitFor(() => expect(generate()).toBeEnabled());
     fireEvent.keyDown(prompt(), { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(calls.filter(({ route }) => route.endsWith('/generate'))).toHaveLength(2));
@@ -271,7 +351,8 @@ describe('Composer', () => {
       `POST /api/v1/studio/shots/${SHOT_ID}/generate`,
     ]);
     const generateCalls = calls.filter(({ route }) => route.endsWith('/generate'));
-    expect(generateCalls[0]!.body).toEqual({ takes: 2 });
+    // The model that the form names, also when nobody chose it.
+    expect(generateCalls[0]!.body).toEqual({ takes: 2, modelId: WAN_ID });
     const saved = calls.find(({ route }) => route.endsWith('/prompt'))!;
     expect(saved.body).toMatchObject({
       prompt: `Она оборачивается к окну. ${PROMPT_SUFFIX}`,
@@ -279,6 +360,31 @@ describe('Composer', () => {
       references: [],
     });
     expect(await screen.findByTestId('studio-saved')).toHaveTextContent('Сохранено');
+  });
+
+  it('saves the film words with the shot before the free model takes its text from there', async () => {
+    const calls = api(({ route }) => {
+      if (route === `PUT /api/v1/studio/shots/${SHOT_ID}/prompt`) return json(shot());
+      if (route === `POST /api/v1/studio/shots/${SHOT_ID}/generate`)
+        return json({ outcome: 'STARTED', jobs: [job()], result: null });
+      return undefined;
+    });
+    // As a script fills it in: without the words.
+    renderStudio(
+      <Composer
+        autosaveMs={40}
+        context={{ kind: 'shot', projectId: PROJECT_ID, shot: shot({ prompt: 'A wet hand.' }) }}
+      />,
+    );
+    await waitFor(() => expect(generate()).toBeEnabled());
+    // Opening it changes nothing.
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(calls.some(({ route }) => route.startsWith('PUT'))).toBe(false);
+    fireEvent.click(generate());
+    await waitFor(() => expect(calls.some(({ route }) => route.endsWith('/generate'))).toBe(true));
+    const saved = calls.find(({ route }) => route.startsWith('PUT'))!;
+    expect(saved.body).toMatchObject({ prompt: `A wet hand. ${PROMPT_SUFFIX}` });
+    expect(prompt().value).toBe('A wet hand.');
   });
 
   it('shows the server blocker of the kill switch and of the daily limit', async () => {
@@ -293,10 +399,10 @@ describe('Composer', () => {
         : undefined,
     );
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />, { segment: 'ru' });
-    fireEvent.change(prompt(), { target: { value: `Она оборачивается. ${PROMPT_SUFFIX}` } });
+    fireEvent.change(prompt(), { target: { value: 'Она оборачивается.' } });
     await waitFor(() =>
       expect(screen.getByTestId('studio-generate-blockers')).toHaveTextContent(
-        'Лимит задач на сегодня исчерпан',
+        'На сегодня лимит дублей исчерпан.',
       ),
     );
     expect(generate()).toBeDisabled();
@@ -307,17 +413,18 @@ describe('Composer', () => {
       route === 'POST /api/v1/ai/jobs' ? apiError('INTEGRATION_AWAITING_CONFIGURATION', 503) : undefined,
     );
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />, { segment: 'ru' });
-    fireEvent.change(prompt(), { target: { value: `Она оборачивается. ${PROMPT_SUFFIX}` } });
+    fireEvent.change(prompt(), { target: { value: 'Она оборачивается.' } });
     await waitFor(() => expect(generate()).toBeEnabled());
     fireEvent.click(generate());
     await waitFor(() =>
-      expect(screen.getByTestId('studio-generate-blockers')).toHaveTextContent('ComfyUI не запущен'),
+      expect(screen.getByTestId('studio-generate-blockers')).toHaveTextContent('запустите ComfyUI'),
     );
     expect(generate()).toBeDisabled();
-    expect(screen.getByTestId('studio-generate-error')).toBeInTheDocument();
+    // The line says it already.
+    expect(screen.queryByTestId('studio-generate-error')).toBeNull();
 
     // ComfyUI was started; any edit drops the stale answer, and Generate works again.
-    fireEvent.change(prompt(), { target: { value: `Она медленно оборачивается. ${PROMPT_SUFFIX}` } });
+    fireEvent.change(prompt(), { target: { value: 'Она медленно оборачивается.' } });
     await waitFor(() => expect(generate()).toBeEnabled());
     expect(screen.queryByTestId('studio-generate-blockers')).toBeNull();
     expect(screen.queryByTestId('studio-generate-error')).toBeNull();
@@ -350,12 +457,12 @@ describe('Composer', () => {
         segment: 'ru',
         permissions: ADMIN,
       });
-      fireEvent.change(prompt(), { target: { value: `Она оборачивается. ${PROMPT_SUFFIX}` } });
+      fireEvent.change(prompt(), { target: { value: 'Она оборачивается.' } });
       await waitFor(() => expect(generate()).toBeEnabled(), { timeout: 3000 });
-      expect(screen.queryByText('Нет файлов модели')).toBeNull();
+      expect(screen.queryByTestId('studio-generate-blockers')).toBeNull();
     });
 
-    it('offers «Проверить подключение» beside «ComfyUI не запущен» and unblocks once ComfyUI answers', async () => {
+    it('offers «Проверить подключение» beside «запустите ComfyUI» and unblocks once ComfyUI answers', async () => {
       let up = false;
       const calls = adminApi(() =>
         up
@@ -366,9 +473,9 @@ describe('Composer', () => {
         segment: 'ru',
         permissions: ADMIN,
       });
-      fireEvent.change(prompt(), { target: { value: `Она оборачивается. ${PROMPT_SUFFIX}` } });
+      fireEvent.change(prompt(), { target: { value: 'Она оборачивается.' } });
       const recheck = await screen.findByTestId('studio-generate-recheck');
-      expect(screen.getByTestId('studio-generate-blockers')).toHaveTextContent('ComfyUI не запущен');
+      expect(screen.getByTestId('studio-generate-blockers')).toHaveTextContent('запустите ComfyUI');
       expect(generate()).toBeDisabled();
 
       up = true;

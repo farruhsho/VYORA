@@ -5,6 +5,9 @@ import type { EconomyKey } from '@/features/economy/text';
 export const VIDEO_SELLERS = ['fal-ai', 'alibaba-model-studio'] as const;
 export type VideoSeller = (typeof VIDEO_SELLERS)[number];
 
+/** The one with a single value to enter: a beginner is led there first. */
+export const FIRST_SELLER: VideoSeller = 'fal-ai';
+
 export const isVideoSeller = (key: string): key is VideoSeller =>
   (VIDEO_SELLERS as readonly string[]).includes(key);
 

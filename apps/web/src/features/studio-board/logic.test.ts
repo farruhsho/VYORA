@@ -9,10 +9,16 @@ import {
   gpuLockOwner,
   isOfOldScript,
   matchesFilter,
+  nextSceneNumber,
+  nextShotNumber,
   sceneLength,
   scriptBoardPlan,
+  needsChoice,
+  nextShotOf,
   shotChipOf,
+  shotLint,
   shotsToShoot,
+  shotWords,
   takeCountsOf,
   usableWindow,
 } from './logic';
@@ -178,6 +184,42 @@ describe('board rules', () => {
   });
 });
 
+describe('what a person does next', () => {
+  const chosen = { status: 'SELECTED' as const, selectedTake: take(1) };
+
+  it('needs a choice only when takes are there', () => {
+    expect(needsChoice(shot())).toBe(false);
+    expect(needsChoice(shot(), 2)).toBe(true);
+    expect(needsChoice(shot({ status: 'GENERATED' }))).toBe(true);
+    expect(needsChoice(shot(chosen), 2)).toBe(false);
+  });
+
+  it('goes to the first shot without a chosen take, and not to one that is being shot', () => {
+    const shots = [
+      shot({ id: 'a', ...chosen }),
+      shot({ id: 'b', activeJob: job({ status: 'RUNNING' }) }),
+      shot({ id: 'c' }),
+    ];
+    expect(nextShotOf(shots)?.id).toBe('c');
+    expect(nextShotOf(shots.slice(0, 2))).toBeNull();
+    // A take that failed is not under way any more.
+    expect(nextShotOf([shot({ id: 'd', activeJob: job({ status: 'FAILED_NEEDS_REVIEW' }) })])?.id).toBe('d');
+  });
+
+  it('says what happens in a shot, without the number of the script', () => {
+    expect(shotWords(shot({ description: '01 · Рука\nКапля падает.' }))).toBe('Рука');
+    expect(shotWords(shot({ description: 'Она ждёт.' }))).toBe('Она ждёт.');
+    expect(shotWords(shot({ description: null }))).toBe('');
+  });
+
+  it('judges a prompt by the rules of the free model only when it is made for that model', () => {
+    const prompt = 'Девушка в красном платье стоит у окна.';
+    const cloud = { aspectRatio: '9:16', resolution: '480p', durationSec: 5, fps: 24, nativeAudio: true };
+    expect(shotLint(shot({ prompt })).length).toBeGreaterThan(0);
+    expect(shotLint(shot({ prompt, settings: cloud as never }))).toEqual([]);
+  });
+});
+
 describe('scenes and shots from the script', () => {
   const version = {
     id: 'v2',
@@ -186,10 +228,11 @@ describe('scenes and shots from the script', () => {
       (n) => `Сцена ${n}`,
     ),
   };
-  const onBoard = (id: string, sceneNumber: number, scriptVersionId = 'v2') => ({
+  const onBoard = (id: string, sceneNumber: number, scriptVersionId = 'v2', heading = 'ЗАЛ — НОЧЬ') => ({
     id,
     sceneNumber,
     scriptVersionId,
+    heading,
   });
 
   it('makes everything on an empty board, and scenes of an older version do not count', () => {
@@ -209,6 +252,7 @@ describe('scenes and shots from the script', () => {
       sceneId: 'a',
       shotNumber,
       prompt,
+      description: 'Рука',
     });
     const half = (prompt: string | null) =>
       scriptBoardPlan(version, [onBoard('a', 1)], [made(1, prompt)]).map(({ existingId, shots }) => [
@@ -233,6 +277,53 @@ describe('scenes and shots from the script', () => {
     // The second shot of the script has no prompt, so nothing is missing without one.
     const all = [made(1, 'A hand.'), made(2, null)];
     expect(scriptBoardPlan(version, [onBoard('a', 1), onBoard('b', 2)], all)).toEqual([]);
+  });
+
+  it('fills a shot that was added by hand and says nothing, and leaves one with words alone', () => {
+    const added = (description: string | null) => ({
+      id: 'own',
+      sceneId: 'a',
+      shotNumber: 2,
+      prompt: null,
+      description,
+    });
+    const second = (description: string | null) =>
+      scriptBoardPlan(version, [onBoard('a', 1)], [added(description)])[0]!.shots.map(
+        ({ shotNumber, existingId, isBlank }) => [shotNumber, existingId, isBlank],
+      );
+    expect(second(null)).toEqual([
+      [1, null, false],
+      [2, 'own', true],
+    ]);
+    expect(second('Мои слова')).toEqual([[1, null, false]]);
+  });
+
+  it('keeps the numbers of the script free for its own scenes and shots', () => {
+    const plan = scriptBoardPlan(version, [onBoard('a', 1)], []);
+    expect(nextSceneNumber([{ sceneNumber: 1 }], plan)).toBe(3);
+    expect(nextSceneNumber([], [])).toBe(1);
+    expect(nextShotNumber('a', [], plan)).toBe(3);
+    expect(nextShotNumber('a', [{ sceneId: 'a', shotNumber: 7 }], plan)).toBe(8);
+    // Nothing is left for this scene: the server counts.
+    expect(nextShotNumber('b', [], plan)).toBeNull();
+  });
+
+  it('gives a script without shots its shots by rule, but never over scenes that a person made', () => {
+    const film = {
+      id: 'v2',
+      content: screenplayFromText('ИНТ. ЗАЛ — НОЧЬ\nВода стоит.\n\nКАЙ: Ты здесь?', (n) => `Сцена ${n}`),
+    };
+    const [step, ...others] = scriptBoardPlan(film, [], []);
+    expect(others).toEqual([]);
+    expect(step!.shots.map(({ shot }) => [shot.label, shot.title])).toEqual([['01', 'Вода стоит']]);
+    expect(step!.shots[0]!.shot.prompt).toContain('КАЙ speaks in Russian: "Ты здесь?"');
+    expect(scriptBoardPlan(film, [onBoard('a', 1)], [])).toHaveLength(1);
+    expect(scriptBoardPlan(film, [onBoard('a', 1, 'v2', 'Моя сцена')], [])).toEqual([]);
+  });
+
+  it('gives no auto shots to a scene of an older script version', () => {
+    const old = sceneSummary({ staleReasons: ['SCRIPT_VERSION_SUPERSEDED:1'] });
+    expect(autoShotsPlan([old, sceneSummary({ id: 'b' })]).map(({ sceneId }) => sceneId)).toEqual(['b']);
   });
 
   it('knows only the approved text, and which scenes are of an older one', () => {

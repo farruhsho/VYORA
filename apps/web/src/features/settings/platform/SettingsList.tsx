@@ -12,6 +12,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { FormField } from '@/components/ui/FormField';
+import { HelpTip } from '@/components/ui/HelpTip';
 import { Input } from '@/components/ui/Input';
 import { Sheet } from '@/components/ui/Sheet';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
@@ -48,6 +49,7 @@ export function useAdminSettings() {
 export function SettingsList({
   title,
   body,
+  bodyVisible,
   include,
   testId,
   groups,
@@ -56,6 +58,8 @@ export function SettingsList({
 }: {
   title: string;
   body?: string;
+  /** For a text that protects money or access: it stays in sight instead of waiting behind the «?». */
+  bodyVisible?: boolean;
   include: (key: SettingKey) => boolean;
   testId?: string;
   /** Subheadings for a long list. Keys no group takes go under "Other". */
@@ -91,11 +95,14 @@ export function SettingsList({
 
   return (
     <section aria-labelledby={`${testId ?? title}-title`} data-testid={testId} className="grid gap-3">
-      <header>
-        <h2 id={`${testId ?? title}-title`} className="type-title-md">
+      <header className="flex flex-wrap items-center gap-x-1">
+        <h2 id={`${testId ?? title}-title`} className="min-w-0 type-title-md">
           {title}
         </h2>
-        {body && <p className="mt-1 max-w-reading text-body-sm text-fg-muted">{body}</p>}
+        {body && !bodyVisible && <HelpTip about={title}>{body}</HelpTip>}
+        {body && bodyVisible && (
+          <p className="mt-1 max-w-reading basis-full text-body-sm text-fg-muted">{body}</p>
+        )}
       </header>
       {searchable && included && included.length > 0 && (
         <FormField label={e('settingsSearch')}>

@@ -59,6 +59,8 @@ export function usePictureUploads(projectId: string): PictureUploads {
         return s('frames.refusedType');
       case 'size':
         return s('frames.refusedSize', { mb: IMAGE_MAX_MB });
+      case 'count':
+        return s('frames.refusedCount');
       case 'broken':
         return s('frames.refusedBroken', { name });
       case 'slow':

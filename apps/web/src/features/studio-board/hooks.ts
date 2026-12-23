@@ -7,8 +7,9 @@
 import type { Project } from '@platform/contracts';
 import { newIdempotencyKey } from '@platform/contracts/dist/client';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/features/video-studio/api';
+import { api, keys } from '@/features/video-studio/api';
 import { POLL_MS, isUnfinished } from '@/features/video-studio/logic';
+import { savesOf } from '@/features/video-studio/shotSaves';
 import { useSession } from '@/lib/session/provider';
 import { sandboxTitle } from './logic';
 
@@ -21,8 +22,8 @@ export const boardKeys = {
   script: (episodeId: string) => ['video-studio', 'screens', 'script', episodeId] as const,
   scenes: (episodeId: string) => ['video-studio', 'screens', 'scenes', episodeId] as const,
   scene: (sceneId: string) => ['video-studio', 'screens', 'scene', sceneId] as const,
-  shots: (episodeId: string) => ['video-studio', 'screens', 'shots', episodeId] as const,
-  shot: (shotId: string) => ['video-studio', 'screens', 'shot', shotId] as const,
+  shots: (episodeId: string) => [...keys.shotLists(), episodeId] as const,
+  shot: keys.shot,
   episodeJobs: (episodeId: string) => ['video-studio', 'screens', 'episode-jobs', episodeId] as const,
   sandbox: (userId: string) => ['video-studio', 'screens', 'sandbox', userId] as const,
   gateDecisions: (artifactId: string) => ['video-studio', 'screens', 'gate-decisions', artifactId] as const,
@@ -81,6 +82,7 @@ export function useShots(episodeId: string) {
   return useQuery({
     queryKey: boardKeys.shots(episodeId),
     queryFn: ({ signal }) => api.studio.listShots({ params: { episodeId }, query: {} }, { signal }),
+    enabled: Boolean(episodeId),
     refetchInterval: (query) =>
       (query.state.data?.items ?? []).some(
         (shot) => shot.status === 'GENERATING' || (shot.activeJob && isUnfinished(shot.activeJob.status)),
@@ -90,11 +92,19 @@ export function useShots(episodeId: string) {
   });
 }
 
+/**
+ * One shot, always asked again when a screen opens it (`isFetchedAfterMount`): the clip form starts from it, and a take is
+ * paid for by what the form shows. A save that is still on its way comes first.
+ */
 export function useShot(shotId: string | null | undefined) {
   return useQuery({
     queryKey: boardKeys.shot(shotId ?? ''),
-    queryFn: ({ signal }) => api.studio.getShot({ params: { shotId: shotId! } }, { signal }),
+    queryFn: async ({ signal }) => {
+      await savesOf(shotId!);
+      return api.studio.getShot({ params: { shotId: shotId! } }, { signal });
+    },
     enabled: Boolean(shotId),
+    refetchOnMount: 'always',
   });
 }
 

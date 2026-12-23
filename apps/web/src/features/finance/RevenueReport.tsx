@@ -12,17 +12,35 @@ import { Select } from '@/components/ui/Select';
 import { useReauth } from '@/features/account/useReauth';
 import { useI18n } from '@/i18n/provider';
 import { api, financeKeys } from './api';
-import { MetaLine, MoneyCard, ReportFilters, ReportState, Section, statusLabel, useReportFilters } from './report-parts';
+import {
+  MetaLine,
+  MoneyCard,
+  ReportFilters,
+  ReportState,
+  Section,
+  statusLabel,
+  useReportFilters,
+} from './report-parts';
 import { useFinanceText } from './useFinanceText';
 
 type Point = FinanceRevenueReport['points'][number];
-const DIMENSIONS = ['CURRENCY', 'COUNTRY', 'PROVIDER', 'STORE', 'PAYMENT_METHOD', 'PLATFORM', 'PRODUCT'] as const;
+const DIMENSIONS = [
+  'CURRENCY',
+  'COUNTRY',
+  'PROVIDER',
+  'STORE',
+  'PAYMENT_METHOD',
+  'PLATFORM',
+  'PRODUCT',
+] as const;
 
 /** A24. Captured payments by period, with confirmed and estimated advertising side by side, never added. */
 export function RevenueReport() {
   const f = useFinanceText();
   const filters = useReportFilters();
-  const granularity = (['WEEK', 'MONTH'].includes(filters.values.step) ? filters.values.step : 'DAY') as AnalyticsGranularity;
+  const granularity = (
+    ['WEEK', 'MONTH'].includes(filters.values.step) ? filters.values.step : 'DAY'
+  ) as AnalyticsGranularity;
   const { confirmed, dialog } = useReauth();
   const report = useQuery({
     queryKey: [...financeKeys.revenue, filters.query, granularity],
@@ -62,11 +80,31 @@ function RevenueBody({ data }: { data: FinanceRevenueReport }) {
       ),
     },
     { id: 'coins', header: f('revCoins'), align: 'end', cell: (row) => usd(format, row.coinsNetMicrosUsd) },
-    { id: 'plans', header: f('revPlans'), align: 'end', cell: (row) => usd(format, row.subscriptionsNetMicrosUsd) },
+    {
+      id: 'plans',
+      header: f('revPlans'),
+      align: 'end',
+      cell: (row) => usd(format, row.subscriptionsNetMicrosUsd),
+    },
     { id: 'refunds', header: f('refunds'), align: 'end', cell: (row) => usd(format, row.refundsMicrosUsd) },
-    { id: 'recognized', header: f('revRecognized'), align: 'end', cell: (row) => usd(format, row.recognizedCoinsMicrosUsd) },
-    { id: 'adsConfirmed', header: f('revAdsConfirmed'), align: 'end', cell: (row) => usdOrDash(f, format, row.confirmedAdsMicrosUsd) },
-    { id: 'adsEstimated', header: f('revAdsEstimated'), align: 'end', cell: (row) => usdOrDash(f, format, row.estimatedAdsMicrosUsd) },
+    {
+      id: 'recognized',
+      header: f('revRecognized'),
+      align: 'end',
+      cell: (row) => usd(format, row.recognizedCoinsMicrosUsd),
+    },
+    {
+      id: 'adsConfirmed',
+      header: f('revAdsConfirmed'),
+      align: 'end',
+      cell: (row) => usdOrDash(f, format, row.confirmedAdsMicrosUsd),
+    },
+    {
+      id: 'adsEstimated',
+      header: f('revAdsEstimated'),
+      align: 'end',
+      cell: (row) => usdOrDash(f, format, row.estimatedAdsMicrosUsd),
+    },
   ];
   const card = (row: Point) => (
     <span className="grid gap-1">
@@ -75,12 +113,15 @@ function RevenueBody({ data }: { data: FinanceRevenueReport }) {
         {row.isPartial && <Badge variant="neutral" label={f('revPartial')} />}
       </span>
       <span className="text-body-sm text-fg-muted">
-        {f('revCoins')}: {format.usdMicros(row.coinsNetMicrosUsd)} · {f('revPlans')}: {format.usdMicros(row.subscriptionsNetMicrosUsd)}
+        {f('revCoins')}: {format.usdMicros(row.coinsNetMicrosUsd)} · {f('revPlans')}:{' '}
+        {format.usdMicros(row.subscriptionsNetMicrosUsd)}
       </span>
       <span className="text-body-sm text-fg-subtle">
         {f('refunds')}: {format.usdMicros(row.refundsMicrosUsd)}
-        {row.confirmedAdsMicrosUsd !== null && ` · ${f('revAdsConfirmed')}: ${format.usdMicros(row.confirmedAdsMicrosUsd)}`}
-        {row.estimatedAdsMicrosUsd !== null && ` · ${f('revAdsEstimated')}: ${format.usdMicros(row.estimatedAdsMicrosUsd)}`}
+        {row.confirmedAdsMicrosUsd !== null &&
+          ` · ${f('revAdsConfirmed')}: ${format.usdMicros(row.confirmedAdsMicrosUsd)}`}
+        {row.estimatedAdsMicrosUsd !== null &&
+          ` · ${f('revAdsEstimated')}: ${format.usdMicros(row.estimatedAdsMicrosUsd)}`}
       </span>
     </span>
   );
@@ -96,24 +137,38 @@ function RevenueBody({ data }: { data: FinanceRevenueReport }) {
           />
         </div>
       )}
-      <Section title={f('confirmedTitle')}>
+      <Section title={f('confirmedTitle')} basis="MEASURED">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <MoneyCard label={f('gross')} micros={m.total.grossMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('fees')} micros={m.total.feesMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('refunds')} micros={m.total.refundsMicrosUsd + m.total.chargebacksMicrosUsd} basis="MEASURED" note={`${f('chargebacks')}: ${format.usdMicros(m.total.chargebacksMicrosUsd)}`} />
-          <MoneyCard label={f('net')} micros={m.total.netMicrosUsd} basis="MEASURED" emphasis testId="app-revenue-net" />
-          <MoneyCard label={f('revCoins')} micros={m.coins.netMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('revPlans')} micros={m.subscriptions.netMicrosUsd} basis="MEASURED" />
-          <MoneyCard label={f('revAdsConfirmed')} micros={m.adsConfirmedMicrosUsd} basis="MEASURED" missing={f('srcAdNetworks')} />
-          <MoneyCard label={f('revRecognized')} micros={m.recognizedCoinsMicrosUsd} basis="MEASURED" note={f('revRecognizedHelp')} />
+          <MoneyCard label={f('gross')} micros={m.total.grossMicrosUsd} />
+          <MoneyCard label={f('fees')} micros={m.total.feesMicrosUsd} />
+          <MoneyCard
+            label={f('refunds')}
+            micros={m.total.refundsMicrosUsd + m.total.chargebacksMicrosUsd}
+            note={`${f('chargebacks')}: ${format.usdMicros(m.total.chargebacksMicrosUsd)}`}
+          />
+          <MoneyCard label={f('net')} micros={m.total.netMicrosUsd} emphasis testId="app-revenue-net" />
+          <MoneyCard label={f('revCoins')} micros={m.coins.netMicrosUsd} />
+          <MoneyCard label={f('revPlans')} micros={m.subscriptions.netMicrosUsd} />
+          <MoneyCard
+            label={f('revAdsConfirmed')}
+            micros={m.adsConfirmedMicrosUsd}
+            missing={f('srcAdNetworks')}
+          />
+          <MoneyCard
+            label={f('revRecognized')}
+            micros={m.recognizedCoinsMicrosUsd}
+            note={f('revRecognizedHelp')}
+          />
         </div>
       </Section>
-      <Section title={f('estimatedTitle')} aside={<span className="text-body-sm text-fg-muted">{f('estimatedNote')}</span>}>
+      <Section
+        title={f('estimatedTitle')}
+        aside={<span className="text-body-sm text-fg-muted">{f('estimatedNote')}</span>}
+      >
         <div className="grid gap-3 sm:grid-cols-2">
           <MoneyCard
             label={f('revAdsEstimated')}
             micros={data.estimated.ads?.amountMicrosUsd ?? null}
-            basis="ESTIMATED"
             missing={f('srcAdNetworks')}
             method={f('methodAds')}
             note={statusLabel(f, data.estimated.adsStatus)}
@@ -155,7 +210,12 @@ function Breakdown({ query }: { query: ReturnType<typeof useReportFilters>['quer
     { id: 'key', header: f(`dim_${dimension}`), cell: (row) => <bdi>{row.label}</bdi> },
     { id: 'gross', header: f('gross'), align: 'end', cell: (row) => usd(format, row.sales.grossMicrosUsd) },
     { id: 'fees', header: f('fees'), align: 'end', cell: (row) => usd(format, row.sales.feesMicrosUsd) },
-    { id: 'refunds', header: f('refunds'), align: 'end', cell: (row) => usd(format, row.sales.refundsMicrosUsd + row.sales.chargebacksMicrosUsd) },
+    {
+      id: 'refunds',
+      header: f('refunds'),
+      align: 'end',
+      cell: (row) => usd(format, row.sales.refundsMicrosUsd + row.sales.chargebacksMicrosUsd),
+    },
     { id: 'net', header: f('net'), align: 'end', cell: (row) => usd(format, row.sales.netMicrosUsd) },
   ];
   return (
@@ -196,6 +256,8 @@ function Breakdown({ query }: { query: ReturnType<typeof useReportFilters>['quer
 }
 
 type Format = ReturnType<typeof useI18n>['format'];
-const usd = (format: Format, micros: number) => <span className="tabular-nums">{format.usdMicros(micros)}</span>;
+const usd = (format: Format, micros: number) => (
+  <span className="tabular-nums">{format.usdMicros(micros)}</span>
+);
 const usdOrDash = (f: ReturnType<typeof useFinanceText>, format: Format, micros: number | null) =>
   micros === null ? <span className="text-fg-subtle">{f('none')}</span> : usd(format, micros);

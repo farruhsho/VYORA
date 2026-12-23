@@ -3,6 +3,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi } from '../../../test/network';
 import { person, renderAs } from '@/features/account/testing';
+import { economyText } from '@/features/economy/text';
+import { createFormatter } from '@/i18n/format';
+import { chosenFilters } from './labels';
 import { PaymentsScreen } from './PaymentsScreen';
 import { RefundsScreen } from './RefundsScreen';
 
@@ -229,5 +232,36 @@ describe('RefundsScreen', () => {
     );
     renderAs(staff(['finance.user_billing.read']), <RefundsScreen />);
     expect(await screen.findByText('No refunds yet')).toBeInTheDocument();
+  });
+
+  it('keeps what a refund does in sight, and the filters in one line that names test records', async () => {
+    stubApi(() => json({ items: [], nextCursor: null }));
+    renderAs(staff(['finance.user_billing.read']), <RefundsScreen />, 'ru');
+    expect(screen.getByText('Возвраты и споры всех магазинов. Монеты по каждому уже списаны.')).toBeVisible();
+    const line = screen.getByRole('button', { name: 'Фильтры: за всё время · без тестовых' });
+    fireEvent.click(line);
+    expect(screen.getByLabelText('Показывать тестовые записи')).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Возвратов пока нет' })).toBeInTheDocument();
+  });
+});
+
+describe('chosenFilters', () => {
+  const words = (
+    values: Partial<{ from: string; to: string; test: string }>,
+    others: (string | false)[] = [],
+  ) =>
+    chosenFilters(
+      economyText('ru'),
+      createFormatter('ru'),
+      { from: '', to: '', test: '', ...values },
+      others,
+    ).join(' · ');
+
+  it('names everything that changes the totals', () => {
+    expect(words({})).toBe('за всё время · без тестовых');
+    expect(words({ from: '2026-12-01', to: '2026-12-20', test: '1' }, ['Оплачен', false])).toMatch(
+      /^с 1 дек.* по 20 дек.* · Оплачен · с тестовыми$/,
+    );
+    expect(words({ to: 'nonsense' })).toBe('за всё время · без тестовых');
   });
 });

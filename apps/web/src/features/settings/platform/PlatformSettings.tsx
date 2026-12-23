@@ -115,6 +115,7 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
                   testId="app-protection-settings"
                   title={e('protectionsTitle')}
                   body={e('protectionsBody')}
+                  bodyVisible
                   include={(key) => key.startsWith('admin.four_eyes.')}
                 />
               </>
@@ -125,7 +126,7 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
               </Section>
             )}
             {current.id === 'switches' && (
-              <Section id="switches" title={e('tabSwitches')} body={e('switchesBody')}>
+              <Section id="switches" title={e('tabSwitches')} body={e('switchesBody')} bodyVisible>
                 <FlagList killSwitches />
               </Section>
             )}
@@ -146,7 +147,7 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
             )}
             {current.id === 'payments' && (
               <>
-                <Section id="providers" title={e('providersTitle')} body={e('providersBody')}>
+                <Section id="providers" title={e('providersTitle')} body={e('providersBody')} bodyVisible>
                   <PaymentProviders environment={environment} />
                 </Section>
                 <SettingsList

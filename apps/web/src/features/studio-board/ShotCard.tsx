@@ -2,8 +2,8 @@
 
 /**
  * One shot on the board (spec 4): a 9:16 thumbnail (chosen take that loops on hover, else the newest take, else the key
- * frame, else «Нет ключевого кадра»), `1.2 · 2,5 с · camera`, a ⚠ badge for prompt warnings, the status chip and a red
- * outline when no take is chosen. Enter opens the shot; the board moves the focus with the arrow keys.
+ * frame, else the words about what happens in it), `1.2 · 2,5 с · camera`, a ⚠ badge for prompt warnings, the status chip and
+ * a red outline while its takes wait for a choice. Enter opens the shot; the board moves the focus with the arrow keys.
  */
 import type { AiResult, Shot } from '@platform/contracts';
 import { AlertTriangle, MoreHorizontal } from 'lucide-react';
@@ -11,7 +11,7 @@ import { clsx } from 'clsx';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { useAccessUrl } from '@/features/video-studio/TakeCard';
-import { hasGap, seconds, type ChipTone, type ShotChip } from './logic';
+import { seconds, shotWords, type ChipTone, type ShotChip } from './logic';
 import { useScreensI18n } from './messages';
 
 const TONE: Record<ChipTone, string> = {
@@ -36,6 +36,8 @@ export interface ShotCardProps {
   /** The newest finished take when none is chosen. */
   newestTake?: AiResult | null;
   lintCount: number;
+  /** Takes are there and none of them is chosen. */
+  waits?: boolean;
   active?: boolean;
   isTest?: boolean;
   actions?: readonly ShotCardAction[];
@@ -44,12 +46,38 @@ export interface ShotCardProps {
   cardRef?: Ref<HTMLButtonElement>;
 }
 
+/** «…» of a card. The focus goes into the open menu, the arrow keys move in it, and it comes back to the button. */
 function ShotMenu({ label, actions }: { label: string; actions: readonly ShotCardAction[] }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const items = () => [
+    ...(box.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []),
+  ];
+  const leave = () => {
+    button.current?.focus();
+    setOpen(false);
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!open) return;
+    if (event.key === 'Tab') return setOpen(false);
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      // The panel or dialog around it stays open.
+      event.preventDefault();
+      return leave();
+    }
+    const all = items();
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
+    if (to === undefined || all.length === 0) return;
+    event.preventDefault();
+    all[(to + all.length) % all.length]!.focus();
+  };
   useEffect(() => {
     if (!open) return;
+    box.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
     const close = (event: PointerEvent) => {
       if (!box.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -57,19 +85,11 @@ function ShotMenu({ label, actions }: { label: string; actions: readonly ShotCar
     return () => document.removeEventListener('pointerdown', close);
   }, [open]);
   return (
-    <div
-      ref={box}
-      className="absolute end-1 top-1 z-10"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) {
-          event.stopPropagation();
-          setOpen(false);
-        }
-      }}
-    >
+    <div ref={box} className="absolute end-1 top-1 z-10" onKeyDown={onKeyDown}>
       <button
+        ref={button}
         type="button"
-        className="grid size-7 place-items-center rounded-full bg-black/55 text-white hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-focus"
+        className="hit-area grid size-7 place-items-center rounded-full bg-black/55 text-white hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-focus"
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -90,13 +110,14 @@ function ShotMenu({ label, actions }: { label: string; actions: readonly ShotCar
               <button
                 type="button"
                 role="menuitem"
+                tabIndex={-1}
                 disabled={action.disabled}
                 className={clsx(
                   'flex min-h-9 w-full items-center rounded-control px-3 text-start text-label-lg hover:bg-hover disabled:opacity-50',
                   action.id === 'delete' && 'text-danger',
                 )}
                 onClick={() => {
-                  setOpen(false);
+                  leave();
                   action.onSelect();
                 }}
               >
@@ -115,6 +136,7 @@ export function ShotCard({
   chip,
   newestTake,
   lintCount,
+  waits = false,
   active,
   isTest,
   actions = [],
@@ -132,7 +154,7 @@ export function ShotCard({
   const clip = useAccessUrl(takeAsset?.id, hover && loops);
   const thumb = takeAsset?.thumbnailUrl ?? key?.thumbnailUrl ?? null;
   const number = `${shot.sceneNumber}.${shot.shotNumber}`;
-  const gap = hasGap(shot);
+  const words = shotWords(shot);
   const status = x(chip.key, chip.values);
   const test = isTest || Boolean(takeAsset?.isTest);
 
@@ -140,19 +162,19 @@ export function ShotCard({
     <article
       className={clsx(
         'relative grid w-[8.75rem] shrink-0 gap-1.5 rounded-card border-2 p-1',
-        gap ? 'border-danger' : 'border-line-subtle',
+        waits ? 'border-danger' : 'border-line-subtle',
         active && 'outline-2 outline-offset-2 outline-accent',
       )}
       data-testid="board-shot-card"
       data-shot={shot.id}
-      data-gap={gap || undefined}
+      data-gap={waits || undefined}
       data-status={chip.key}
     >
       <button
         ref={cardRef}
         type="button"
         className="relative block aspect-[9/16] w-full overflow-hidden rounded-frame bg-surface-2 text-start focus-visible:outline-2 focus-visible:outline-focus"
-        aria-label={`${x('shot.label', { n: number })} · ${status}${gap ? ` · ${x('shot.gap')}` : ''}`}
+        aria-label={`${x('shot.label', { n: number })} · ${status}${waits ? ` · ${x('shot.gap')}` : ''}`}
         onClick={onOpen}
         onKeyDown={onKeyNav}
         onPointerEnter={() => setHover(true)}
@@ -175,8 +197,10 @@ export function ShotCard({
           // eslint-disable-next-line @next/next/no-img-element -- signed media thumbnail
           <img src={thumb} alt="" className="size-full object-cover" />
         ) : (
-          <span className="grid size-full place-items-center p-2 text-center text-caption text-fg-subtle">
-            {x('shot.noKey')}
+          <span className="grid size-full place-items-center p-2 text-center text-caption text-fg-muted">
+            <span className="line-clamp-6 wrap-anywhere" dir="auto">
+              {words || x('shot.noKey')}
+            </span>
           </span>
         )}
         <span className="absolute inset-x-1 bottom-1 flex flex-wrap gap-1">

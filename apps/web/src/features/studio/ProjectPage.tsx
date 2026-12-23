@@ -1,15 +1,16 @@
 'use client';
 
 /**
- * «Сериал» at /studio/p/[projectId] (spec 2): the episode grid with a progress bar (shots with a chosen take of all
- * shots), «Новый эпизод» and each episode's «Сценарий» (draft → version → «Утвердить сценарий», gate G1).
+ * «Сериал» at /studio/p/[projectId] (spec 2): the three steps of a series, the episode grid with a progress bar (shots with
+ * a chosen take of all shots), «Эпизод из сценария» and each episode's «Сценарий» (draft → version → approval at gate G1).
+ * `?script=1` opens the import of a script.
  */
-import type { GateStatus, StudioEpisode } from '@platform/contracts';
+import type { StudioEpisode } from '@platform/contracts';
 import { newIdempotencyKey } from '@platform/contracts/dist/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileText, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Badge, type BadgeVariant } from '@/components/ui/Badge';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -19,20 +20,12 @@ import { PageHeader } from '@/components/shell/StaffShell';
 import { api } from '@/features/video-studio/api';
 import { boardKeys, useEpisodes, useProject, useShots } from '@/features/studio-board/hooks';
 import { useScreensI18n } from '@/features/studio-board/messages';
+import { useUrlParam } from '@/features/studio-board/useUrlParam';
 import { describeError } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
 import { ScriptEditor } from './ScriptEditor';
-
-const GATE_VARIANT: Record<GateStatus['state'], BadgeVariant> = {
-  NOT_REQUIRED: 'neutral',
-  NOT_READY: 'neutral',
-  READY: 'info',
-  IN_REVIEW: 'info',
-  CHANGES_REQUESTED: 'warning',
-  REJECTED: 'danger',
-  APPROVED: 'success',
-  INVALIDATED: 'warning',
-};
+import { SeriesFromScript } from './SeriesFromScript';
+import { SeriesPath } from './SeriesPath';
 
 function EpisodeCard({
   projectId,
@@ -47,7 +40,6 @@ function EpisodeCard({
   const shots = useShots(episode.id);
   const items = shots.data?.items ?? [];
   const done = items.filter((shot) => shot.selectedTake !== null).length;
-  const g1 = episode.gates.find((gate) => gate.gate === 'G1_SCRIPT') ?? null;
   const title = episode.title ?? x('project.episodeTitle', { n: episode.episodeNumber });
   return (
     <article
@@ -58,18 +50,12 @@ function EpisodeCard({
       <h2 id={`episode-${episode.id}`} className="type-title-sm" dir="auto">
         {title}
       </h2>
-      <div className="flex flex-wrap gap-1.5">
+      <span>
         <Badge
           variant={episode.scriptStatus === 'APPROVED' ? 'success' : 'neutral'}
           label={`${x('project.script')}: ${x(episode.scriptStatus ? `project.scriptStatus.${episode.scriptStatus}` : 'project.scriptStatus.none')}`}
         />
-        {g1 && (
-          <Badge
-            variant={GATE_VARIANT[g1.state]}
-            label={`${x('gate.G1_SCRIPT')} · ${x(`gate.state.${g1.state}`)}`}
-          />
-        )}
-      </div>
+      </span>
       {items.length > 0 ? (
         <div className="grid gap-1">
           <div
@@ -119,6 +105,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const project = useProject(projectId);
   const episodes = useEpisodes(projectId);
   const [scriptOf, setScriptOf] = useState<StudioEpisode | null>(null);
+  const [importing, setImporting] = useUrlParam('script');
   const [busy, setBusy] = useState(false);
   const pendingKey = useRef<{ n: number; key: string } | null>(null);
   const items = [...(episodes.data?.items ?? [])].sort((a, b) => a.episodeNumber - b.episodeNumber);
@@ -155,28 +142,49 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     );
   }
 
-  const add = mayEdit ? (
-    <Button
-      variant="primary"
-      iconStart={Plus}
-      label={x('project.newEpisode')}
-      loading={busy}
-      onClick={() => void newEpisode()}
-      testId="project-new-episode"
-    />
-  ) : undefined;
+  const actions = mayEdit && (
+    <>
+      <Button
+        variant="ghost"
+        iconStart={Plus}
+        label={x('project.newEpisode')}
+        loading={busy}
+        onClick={() => void newEpisode()}
+        testId="project-new-episode"
+      />
+      {/* An empty page has this button in its middle. */}
+      {items.length > 0 && (
+        <Button
+          variant="primary"
+          iconStart={FileText}
+          label={x('project.fromScript')}
+          onClick={() => setImporting('1')}
+          testId="project-from-script"
+        />
+      )}
+    </>
+  );
 
   return (
     <div className="grid gap-4" data-testid="project-page">
       <PageHeader
         title={project.data.title}
-        {...(project.data.logline ? { body: project.data.logline } : {})}
-        {...(add ? { actions: add } : {})}
+        {...(project.data.logline ? { body: project.data.logline, bodyVisible: true } : {})}
+        actions={actions}
       />
+      <SeriesPath projectId={projectId} />
       {episodes.isError ? (
         <ErrorState error={episodes.error} onRetry={() => void episodes.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState variant="first-use" level={2} title={x('project.empty')} body={x('project.emptyBody')} />
+        <EmptyState
+          variant="first-use"
+          level={2}
+          title={x('project.empty')}
+          body={x('project.emptyBody')}
+          {...(mayEdit
+            ? { action: { label: x('project.fromScript'), onClick: () => setImporting('1') } }
+            : {})}
+        />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((episode) => (
@@ -190,6 +198,12 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         </div>
       )}
       {scriptOf && <ScriptEditor episode={scriptOf} onClose={() => setScriptOf(null)} />}
+      {importing && mayEdit && (
+        <SeriesFromScript
+          series={{ id: projectId, nextEpisodeNumber: nextNumber }}
+          onClose={() => setImporting(null)}
+        />
+      )}
     </div>
   );
 }

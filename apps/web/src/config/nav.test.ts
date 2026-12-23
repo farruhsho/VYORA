@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   activeHref,
+  ADMIN_MENU,
   ADMIN_NAV,
   ADMIN_SHORTCUTS,
   STUDIO_NAV,
@@ -49,12 +50,23 @@ describe('navigation', () => {
     const studio = new Map(
       STUDIO_NAV.flatMap((group) => group.items).map((item) => [item.href, item.permission]),
     );
-    const shortcuts = ADMIN_SHORTCUTS.flatMap((group) => group.items);
-    expect(shortcuts.map((item) => item.href)).toEqual(['/studio/generate']);
-    for (const item of shortcuts) {
+    expect(ADMIN_SHORTCUTS.map((item) => item.href)).toEqual(['/studio', '/studio/generate']);
+    for (const item of ADMIN_SHORTCUTS) {
       expect(item.ready).toBe(pages.has(item.href));
       expect(item.permission).toEqual(studio.get(item.href));
     }
+  });
+  it('starts the admin menu with four entries without a heading, and every group after them has one', () => {
+    const [top, ...groups] = ADMIN_MENU;
+    expect(top!.label).toBeUndefined();
+    expect(top!.items.map((item) => item.href)).toEqual([
+      '/admin',
+      '/admin/approvals',
+      '/studio',
+      '/studio/generate',
+    ]);
+    expect(groups).toEqual(ADMIN_NAV.slice(1));
+    for (const group of groups) expect(group.label).toBeDefined();
   });
   it('shows only what a person may open and drops empty groups', () => {
     expect(visibleGroups(ADMIN_NAV, () => false)).toEqual([]);

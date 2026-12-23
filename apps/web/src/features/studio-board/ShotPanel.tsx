@@ -7,6 +7,7 @@
 import type { GateStatus, Scene, Shot } from '@platform/contracts';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { useState } from 'react';
+import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Sheet } from '@/components/ui/Sheet';
 import { Tabs } from '@/components/ui/Tabs';
@@ -15,11 +16,12 @@ import type { DraftStore } from '@/features/video-studio/draft';
 import type { ComposerValues } from '@/features/video-studio/logic';
 import { Stage } from '@/features/video-studio/Stage';
 import { TakesGrid, useLimitsAfterTakes } from '@/features/video-studio/TakesGrid';
+import { isOfOldScript } from './logic';
 import { useScreensI18n } from './messages';
 import { ShotDetails } from './ShotDetails';
 import { ShotWorkspace, useTakes } from './ShotWorkspace';
 
-type Tab = 'shoot' | 'takes' | 'details';
+export type ShotPanelTab = 'shoot' | 'takes' | 'details';
 
 export interface ShotPanelProps {
   shot: Shot;
@@ -32,6 +34,8 @@ export interface ShotPanelProps {
   onClose: () => void;
   /** Keeps the form of this shot: the side sheet and the wide layout are two different composers. */
   draft: DraftStore;
+  /** The tab that the side sheet opens on. */
+  start?: ShotPanelTab;
 }
 
 function TakesTab({ shot, onReuse }: { shot: Shot; onReuse: (values: Partial<ComposerValues>) => void }) {
@@ -63,9 +67,10 @@ export function ShotPanel({
   onExpand,
   onClose,
   draft,
+  start = 'shoot',
 }: ShotPanelProps) {
   const { x } = useScreensI18n();
-  const [tab, setTab] = useState<Tab>('shoot');
+  const [tab, setTab] = useState<ShotPanelTab>(start);
   useLimitsAfterTakes({ kind: 'shot', shotId: shot.id, label: '' });
   const [apply, setApply] = useState<ComposerApply | undefined>(undefined);
   /** A take is being started or a picture is on its way: only the composer that began it can finish it. */
@@ -73,6 +78,10 @@ export function ShotPanel({
   const number = `${shot.sceneNumber}.${shot.shotNumber}`;
   const cast = scene?.characters ?? [];
   const context = { kind: 'shot' as const, projectId, episodeId, shot, cast };
+  // The form stays below it: its text can still be copied into the new scene.
+  const oldScript = scene && isOfOldScript(scene) && (
+    <Banner variant="warning" live={false} title={x('scene.oldTitle')} body={x('scene.oldBody')} />
+  );
 
   if (expanded) {
     return (
@@ -95,6 +104,7 @@ export function ShotPanel({
             <Button size="sm" variant="ghost" label={x('common.close')} onClick={onClose} />
           </span>
         </header>
+        {oldScript}
         <ShotWorkspace context={context} draft={draft} onBusy={setBusy} />
       </section>
     );
@@ -113,7 +123,7 @@ export function ShotPanel({
           <Tabs
             label={x('panel.tabs')}
             value={tab}
-            onChange={(id) => setTab(id as Tab)}
+            onChange={(id) => setTab(id as ShotPanelTab)}
             items={[
               { id: 'shoot', label: x('panel.tab.shoot') },
               { id: 'takes', label: x('panel.tab.takes') },
@@ -132,6 +142,7 @@ export function ShotPanel({
             />
           </span>
         </div>
+        {oldScript}
         {/* Only hidden behind the other tabs: the model, the text and the pictures stay as they are. */}
         <div hidden={tab !== 'shoot'}>
           <Composer
@@ -139,6 +150,8 @@ export function ShotPanel({
             context={context}
             draft={draft}
             onBusy={setBusy}
+            // What was just started has to be seen: how far it is, how to stop it, and when it is ready.
+            onSubmitted={() => setTab('takes')}
             {...(apply ? { apply } : {})}
           />
         </div>

@@ -12,8 +12,11 @@ import type { FrameRef } from './logic';
 export const IMAGE_TYPES: readonly string[] = UPLOAD_MIME_TYPES.IMAGE;
 export const IMAGE_MAX_BYTES = UPLOAD_MAX_BYTES.IMAGE;
 
-/** `broken`: the server could not open the file. `slow`: it is still checking after a minute and a half. */
-export type RefusedReason = 'type' | 'size' | 'broken' | 'slow';
+/**
+ * `count`: several files where one belongs. `broken`: the server could not open the file. `slow`: it is still checking after a
+ * minute and a half.
+ */
+export type RefusedReason = 'type' | 'size' | 'count' | 'broken' | 'slow';
 
 export class UploadRefused extends Error {
   constructor(readonly reason: RefusedReason) {

@@ -5,13 +5,13 @@ import { analyticsRoutes } from '@platform/contracts/dist/routes/analytics.route
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import { PageHeader } from '@/components/shell/StaffShell';
-import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { Tabs } from '@/components/ui/Tabs';
+import { MoreDetails } from '@/features/economy/parts';
 import { browserTimeZone, localDay, shiftDay } from '@/features/insights/filters';
 import { useInsightsText, type InsightsText } from '@/features/insights/text';
 import { useI18n } from '@/i18n/provider';
@@ -141,7 +141,7 @@ export function FunnelScreen() {
           </div>
         )}
         <ClipLinks />
-        <Card title={r('wayHow')}>
+        <MoreDetails label={r('wayHow')}>
           <ul className="grid max-w-reading list-disc gap-2 ps-5 text-body-sm text-fg-muted">
             <li>{r('wayHow1')}</li>
             <li>{r('wayHow2')}</li>
@@ -149,7 +149,7 @@ export function FunnelScreen() {
             <li>{r('wayHow4')}</li>
             <li>{r('wayHow5')}</li>
           </ul>
-        </Card>
+        </MoreDetails>
       </div>
       <p className="sr-only" role="status">
         {report && !funnel.isPlaceholderData

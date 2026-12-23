@@ -27,7 +27,15 @@ import { useCursorPages } from '@/lib/utils/useCursorPages';
 import { api, financeKeys } from './api';
 import { DateField } from './DateField';
 import { DAY } from './labels';
-import { BasisBadge, MetaLine, MoneyCard, ReportFilters, ReportState, Section, useReportFilters } from './report-parts';
+import {
+  BasisBadge,
+  MetaLine,
+  MoneyCard,
+  ReportFilters,
+  ReportState,
+  Section,
+  useReportFilters,
+} from './report-parts';
 import { financeWord } from './text';
 import { useFinanceText } from './useFinanceText';
 
@@ -47,9 +55,15 @@ export function Expenses() {
       <PageHeader
         title={f('expensesTitle')}
         body={f('expensesBody')}
+        bodyVisible
         actions={
           can('finance.expense.record') ? (
-            <Button label={f('expNew')} iconStart={Plus} onClick={() => setAdding(true)} testId="app-expense-new" />
+            <Button
+              label={f('expNew')}
+              iconStart={Plus}
+              onClick={() => setAdding(true)}
+              testId="app-expense-new"
+            />
           ) : undefined
         }
       />
@@ -68,7 +82,14 @@ function ExpenseReport() {
     queryFn: ({ signal }) =>
       confirmed(() =>
         api.finance.getExpenses(
-          { query: { from: filters.query.from, to: filters.query.to, timeZone: filters.query.timeZone, includeTest: filters.query.includeTest } },
+          {
+            query: {
+              from: filters.query.from,
+              to: filters.query.to,
+              timeZone: filters.query.timeZone,
+              includeTest: filters.query.includeTest,
+            },
+          },
           { signal },
         ),
       ),
@@ -94,11 +115,15 @@ function ReportBody({ data }: { data: FinanceExpenseReport }) {
       <MetaLine meta={data.meta} />
       <Section title={f('expensesBlock')}>
         <div className="grid gap-3 sm:grid-cols-2">
-          <MoneyCard label={f('expMeasured')} micros={data.measured.length ? measured : null} basis="MEASURED" missing={f('srcExpenses')} emphasis />
+          <MoneyCard
+            label={f('expMeasured')}
+            micros={data.measured.length ? measured : null}
+            missing={f('srcExpenses')}
+            emphasis
+          />
           <MoneyCard
             label={f('expEstimated')}
             micros={data.estimated.length ? estimated : null}
-            basis="ESTIMATED"
             missing={f('srcExpenses')}
             method={f('methodExpenses')}
           />
@@ -109,7 +134,11 @@ function ReportBody({ data }: { data: FinanceExpenseReport }) {
           <ul className="mt-3 divide-y divide-(--vy-card-border) rounded-card border border-(--vy-card-border) bg-(--vy-card-bg)">
             {[
               ...data.measured.map((row) => ({ ...row, basis: 'MEASURED' as const })),
-              ...data.estimated.map((row) => ({ category: row.category, amountMicrosUsd: row.estimate.amountMicrosUsd, basis: 'ESTIMATED' as const })),
+              ...data.estimated.map((row) => ({
+                category: row.category,
+                amountMicrosUsd: row.estimate.amountMicrosUsd,
+                basis: 'ESTIMATED' as const,
+              })),
             ].map((row) => (
               <CategoryRow key={`${row.category}-${row.basis}`} {...row} />
             ))}
@@ -120,13 +149,23 @@ function ReportBody({ data }: { data: FinanceExpenseReport }) {
   );
 }
 
-function CategoryRow({ category, amountMicrosUsd, basis }: { category: string; amountMicrosUsd: number; basis: 'MEASURED' | 'ESTIMATED' }) {
+function CategoryRow({
+  category,
+  amountMicrosUsd,
+  basis,
+}: {
+  category: string;
+  amountMicrosUsd: number;
+  basis: 'MEASURED' | 'ESTIMATED';
+}) {
   const f = useFinanceText();
   const { format } = useI18n();
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
       <span className="flex items-center gap-2 text-body-md">
-        {financeWord(f, 'category_', category)} <BasisBadge basis={basis} />
+        {financeWord(f, 'category_', category)}
+        {/* Facts are the rule in this list, so only an estimate is marked. */}
+        {basis === 'ESTIMATED' && <BasisBadge basis={basis} />}
       </span>
       <span className="type-title-md tabular-nums">{format.usdMicros(amountMicrosUsd)}</span>
     </li>
@@ -150,9 +189,17 @@ function Records() {
     placeholderData: keepPreviousData,
   });
   const canReverse = (row: FinanceExpenseRecord) =>
-    can('finance.expense.record') && row.reversesId === null && row.reversedById === null && row.source !== 'AI_COST_ROLLUP';
+    can('finance.expense.record') &&
+    row.reversesId === null &&
+    row.reversedById === null &&
+    row.source !== 'AI_COST_ROLLUP';
   const columns: Column<FinanceExpenseRecord>[] = [
-    { id: 'day', header: f('expWhen'), mono: true, cell: (row) => format.date(`${row.incurredOn}T12:00:00Z`, 'date', 'UTC') },
+    {
+      id: 'day',
+      header: f('expWhen'),
+      mono: true,
+      cell: (row) => format.date(`${row.incurredOn}T12:00:00Z`, 'date', 'UTC'),
+    },
     { id: 'category', header: f('expCategory'), cell: (row) => financeWord(f, 'category_', row.category) },
     {
       id: 'vendor',
@@ -166,15 +213,35 @@ function Records() {
         </span>
       ),
     },
-    { id: 'amount', header: f('expAmount'), align: 'end', cell: (row) => <span className="tabular-nums">{format.money(row.amount)}</span> },
-    { id: 'usd', header: f('expUsd'), align: 'end', cell: (row) => <span className="tabular-nums">{format.usdMicros(row.usdMicros)}</span> },
-    { id: 'basis', header: f('expBasis'), cell: (row) => <BasisBadge basis={row.basis} /> },
+    {
+      id: 'amount',
+      header: f('expAmount'),
+      align: 'end',
+      cell: (row) => <span className="tabular-nums">{format.money(row.amount)}</span>,
+    },
+    {
+      id: 'usd',
+      header: f('expUsd'),
+      align: 'end',
+      cell: (row) => <span className="tabular-nums">{format.usdMicros(row.usdMicros)}</span>,
+    },
+    {
+      id: 'basis',
+      header: f('expBasis'),
+      cell: (row) => (row.basis === 'MEASURED' ? f('basis_MEASURED') : <BasisBadge basis={row.basis} />),
+    },
     {
       id: 'actions',
       header: '',
       cell: (row) =>
         canReverse(row) ? (
-          <Button size="sm" variant="ghost" iconStart={Undo2} label={f('expReverse')} onClick={() => setReversing(row)} />
+          <Button
+            size="sm"
+            variant="ghost"
+            iconStart={Undo2}
+            label={f('expReverse')}
+            onClick={() => setReversing(row)}
+          />
         ) : null,
     },
   ];
@@ -187,7 +254,13 @@ function Records() {
             <Select
               value={category}
               onChange={setCategory}
-              options={[{ value: '', label: f('anyCategory') }, ...(ExpenseCategorySchema.options as string[]).map((value) => ({ value, label: financeWord(f, 'category_', value) }))]}
+              options={[
+                { value: '', label: f('anyCategory') },
+                ...(ExpenseCategorySchema.options as string[]).map((value) => ({
+                  value,
+                  label: financeWord(f, 'category_', value),
+                })),
+              ]}
             />
           </FormField>
         </div>
@@ -203,15 +276,24 @@ function Records() {
           <span className="grid gap-1">
             <span className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-label-lg tabular-nums">{format.money(row.amount)}</span>
-              <BasisBadge basis={row.basis} />
+              {row.basis !== 'MEASURED' && <BasisBadge basis={row.basis} />}
             </span>
             <span className="text-body-sm text-fg-muted">
-              <bdi>{row.vendor}</bdi> · {financeWord(f, 'category_', row.category)} · {format.usdMicros(row.usdMicros)}
+              <bdi>{row.vendor}</bdi> · {financeWord(f, 'category_', row.category)} ·{' '}
+              {format.usdMicros(row.usdMicros)}
             </span>
             <span className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-caption text-fg-subtle">{format.date(`${row.incurredOn}T12:00:00Z`, 'date', 'UTC')}</span>
+              <span className="text-caption text-fg-subtle">
+                {format.date(`${row.incurredOn}T12:00:00Z`, 'date', 'UTC')}
+              </span>
               {canReverse(row) && (
-                <Button size="sm" variant="ghost" iconStart={Undo2} label={f('expReverse')} onClick={() => setReversing(row)} />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconStart={Undo2}
+                  label={f('expReverse')}
+                  onClick={() => setReversing(row)}
+                />
               )}
               {row.reversesId && <Badge variant="warning" label={f('expReversal')} />}
               {row.reversedById && <Badge variant="neutral" label={f('expReversed')} />}
@@ -305,16 +387,28 @@ function NewExpense({ onClose }: { onClose: () => void }) {
             options={BOOKABLE.map((value) => ({ value, label: financeWord(f, 'category_', value) }))}
           />
         </FormField>
-        <FormField label={f('expVendor')} required error={checked && !vendor.trim() ? f('expVendor') : undefined}>
+        <FormField
+          label={f('expVendor')}
+          required
+          error={checked && !vendor.trim() ? f('expVendor') : undefined}
+        >
           <Input value={vendor} onChange={setVendor} maxLength={100} />
         </FormField>
         <DateField label={f('expWhen')} value={incurredOn} onChange={setDay} />
         <div className="grid grid-cols-[1fr_7rem] gap-2">
-          <FormField label={f('expAmount')} required error={checked && (amountMinor === null || amountMinor <= 0) ? f('expAmount') : undefined}>
+          <FormField
+            label={f('expAmount')}
+            required
+            error={checked && (amountMinor === null || amountMinor <= 0) ? f('expAmount') : undefined}
+          >
             <Input value={amount} onChange={setAmount} placeholder="0.00" />
           </FormField>
           <FormField label={f('expCurrency')}>
-            <Select value={currency} onChange={setCurrency} options={CURRENCIES.map((value) => ({ value, label: value }))} />
+            <Select
+              value={currency}
+              onChange={setCurrency}
+              options={CURRENCIES.map((value) => ({ value, label: value }))}
+            />
           </FormField>
         </div>
         <RadioGroup

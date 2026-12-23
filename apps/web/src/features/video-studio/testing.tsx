@@ -11,6 +11,7 @@ import type {
   PermissionName,
   Shot,
 } from '@platform/contracts';
+import { fireEvent, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { person, renderAs } from '@/features/account/testing';
 import { json } from '../../../test/network';
@@ -42,6 +43,9 @@ export function renderStudio(
 ) {
   return renderAs(person({ roles: ['producer'], permissions }), ui, segment);
 }
+
+/** Opens «Ещё настройки» of the clip form. */
+export const openMore = () => fireEvent.click(screen.getByTestId('studio-more'));
 
 export const option = (change: Partial<AiModelOption> = {}): AiModelOption => ({
   modelId: WAN_ID,

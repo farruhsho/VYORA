@@ -5,6 +5,7 @@ import { Check, Minus } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { HelpTip } from '@/components/ui/HelpTip';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { roleLabel } from '@/features/audit/labels';
 import { useI18n } from '@/i18n/provider';
@@ -51,8 +52,10 @@ export function RoleMatrix() {
 
   return (
     <div className="grid gap-4" data-testid="app-role-matrix">
-      <p className="max-w-reading text-body-md text-fg-muted">{t('staffRoles.matrixBody')}</p>
-      <p className="text-caption text-fg-muted">{t('staffRoles.matrixDescriptionNote')}</p>
+      <div className="flex flex-wrap items-center gap-x-1">
+        <p className="min-w-0 max-w-reading text-body-md text-fg-muted">{t('staffRoles.matrixBody')}</p>
+        <HelpTip about={t('staffRoles.tabMatrix')}>{t('staffRoles.matrixDescriptionNote')}</HelpTip>
+      </div>
 
       {/* Phone: one card per role. */}
       <ul className="grid gap-3 md:hidden">
@@ -143,9 +146,15 @@ export function RoleMatrix() {
                     return (
                       <td key={role.id} className="p-3 text-center">
                         {has ? (
-                          <Check aria-label={t('staffRoles.matrixHas')} className="mx-auto size-5 text-success" />
+                          <Check
+                            aria-label={t('staffRoles.matrixHas')}
+                            className="mx-auto size-5 text-success"
+                          />
                         ) : (
-                          <Minus aria-label={t('staffRoles.matrixHasNot')} className="mx-auto size-4 text-fg-subtle" />
+                          <Minus
+                            aria-label={t('staffRoles.matrixHasNot')}
+                            className="mx-auto size-4 text-fg-subtle"
+                          />
                         )}
                       </td>
                     );
