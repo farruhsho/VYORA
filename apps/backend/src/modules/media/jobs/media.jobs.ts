@@ -12,6 +12,7 @@ import { RenderService } from '../render.service';
 import { IntakeService, objectOf, pictureObject } from '../upload/intake.service';
 import { UploadsService } from '../upload/uploads.service';
 import { readReport } from '../upload/validation';
+import { removeAbandonedWork } from '../work-directory';
 
 @Injectable()
 @JobHandler('media.scan')
@@ -48,6 +49,7 @@ export class SweepJob implements JobHandlerOf<'media.sweep'> {
   async handle(): Promise<void> {
     await this.uploads.expire();
     await this.renders.recover();
+    await removeAbandonedWork();
     await this.continueScans();
   }
 

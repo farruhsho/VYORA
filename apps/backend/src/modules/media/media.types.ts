@@ -186,6 +186,8 @@ export interface RenderHandler {
 export interface RenderResult {
   outputs?: RenderOutput[];
   commit(tx: Tx): Promise<void>;
+  /** Takes away what `run` stored, when `commit` did not happen: the job was cancelled in its last moment. */
+  discard?(): Promise<void>;
 }
 
 /** Kinds of render work. `studio` adds assembly and mixing. */

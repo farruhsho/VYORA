@@ -8,6 +8,7 @@ import {
   MediaToolError,
   MediaToolTimeout,
   MediaTools,
+  isOutOfMemory,
   localInput,
   type ToolOptions,
 } from '../ffmpeg/media-tools';
@@ -25,6 +26,8 @@ export interface FileToInspect {
   mimeType: string;
   /** Sent by a person. Files of our own pipeline may have other shapes, because the assembly crops them. */
   isUpload: boolean;
+  /** Nobody waits for the answer, so the check gives way to everything else on this computer. */
+  isBackground?: boolean;
 }
 /** A file that passed. `file` is what gets stored: for pictures a new encoding without metadata. */
 export interface InspectedFile {
@@ -71,14 +74,19 @@ export class FileInspector {
     signal: AbortSignal,
   ): Promise<InspectedFile> {
     await this.requireType(input, checks);
+    const options: ToolOptions = {
+      signal,
+      timeoutMs: DECODE_TIMEOUT_MS,
+      isBackground: input.isBackground ?? false,
+    };
     try {
       switch (input.kind) {
         case 'VIDEO':
-          return await this.video(input, checks, signal);
+          return await this.video(input, checks, options);
         case 'AUDIO':
-          return await this.audio(input, checks, signal);
+          return await this.audio(input, checks, options);
         case 'IMAGE':
-          return await this.picture(input, checks, signal);
+          return await this.picture(input, checks, options);
         case 'SUBTITLE':
           return await this.subtitles(input, checks);
         case 'DOCUMENT':
@@ -120,9 +128,9 @@ export class FileInspector {
   private async video(
     input: FileToInspect,
     checks: ValidationCheck[],
-    signal: AbortSignal,
+    options: ToolOptions,
   ): Promise<InspectedFile> {
-    const facts = await this.probe(input.file, checks, signal);
+    const facts = await this.probe(input.file, checks, options);
     const { video, audio } = facts;
     ensure(
       checks,
@@ -161,10 +169,19 @@ export class FileInspector {
       'SDR',
     );
     this.requireDuration(facts, checks);
-    await this.requireDecodable(input.file, facts.durationMs, checks, signal);
+    const pictureMs = video!.durationMs ?? facts.durationMs;
+    const soundMs = audio?.durationMs ?? pictureMs;
+    if (input.isUpload || Math.abs(pictureMs - soundMs) <= END_TOLERANCE_MS) {
+      // Read together, FFmpeg reports the end of the shorter track. So a master whose sound stops early is refused.
+      await this.requireDecodable(input.file, facts.durationMs, checks, options);
+    } else {
+      // A take of a model may be like that. It is paid for, and the assembly fills the rest with silence.
+      await this.requireDecodable(input.file, pictureMs, checks, options, ['0:v:0']);
+      await this.requireDecodable(input.file, soundMs, checks, options, ['0:a:0']);
+    }
 
     const atSeconds = Math.min(3, facts.durationMs / 3000).toFixed(3);
-    const pictures = await this.smallPictures(input, { width, height }, [PICTURE_WIDTHS[0]!], signal, [
+    const pictures = await this.smallPictures(input, { width, height }, [PICTURE_WIDTHS[0]!], options, [
       '-ss',
       atSeconds,
     ]);
@@ -181,16 +198,16 @@ export class FileInspector {
   private async audio(
     input: FileToInspect,
     checks: ValidationCheck[],
-    signal: AbortSignal,
+    options: ToolOptions,
   ): Promise<InspectedFile> {
-    const facts = await this.probe(input.file, checks, signal);
+    const facts = await this.probe(input.file, checks, options);
     ensure(
       checks,
       'has_sound',
       facts.audio && facts.audio.channels > 0 ? null : ['NO_SOUND', 'The file contains no sound'],
     );
     this.requireDuration(facts, checks);
-    await this.requireDecodable(input.file, facts.durationMs, checks, signal);
+    await this.requireDecodable(input.file, facts.durationMs, checks, options);
     return { ...plain(input), durationMs: facts.durationMs, facts: { audio: facts.audio } };
   }
 
@@ -198,9 +215,9 @@ export class FileInspector {
   private async picture(
     input: FileToInspect,
     checks: ValidationCheck[],
-    signal: AbortSignal,
+    options: ToolOptions,
   ): Promise<InspectedFile> {
-    const { video } = await this.probe(input.file, checks, signal);
+    const { video } = await this.probe(input.file, checks, options);
     const { width = 0, height = 0 } = video ?? {};
     ensure(
       checks,
@@ -215,7 +232,6 @@ export class FileInspector {
     );
     const [extension, mimeType, encoder] = PICTURE_ENCODERS[input.mimeType] ?? PICTURE_ENCODERS['image/png']!;
     const clean = path.join(input.directory, `clean.${extension}`);
-    const options = this.options(signal);
     try {
       await this.tools.ffmpeg(
         [
@@ -235,7 +251,7 @@ export class FileInspector {
         options,
       );
     } catch (error) {
-      if (error instanceof MediaToolTimeout || !(error instanceof MediaToolError)) throw error;
+      if (!isFaultOfFile(error)) throw error;
       ensure(checks, 'decodes', ['DAMAGED', 'The picture is damaged or incomplete']);
     }
     ensure(checks, 'decodes', null);
@@ -256,7 +272,7 @@ export class FileInspector {
     );
     const widths = PICTURE_WIDTHS.filter((item) => item < width);
     if (widths.length < PICTURE_WIDTHS.length) widths.push(width);
-    const pictures = await this.smallPictures({ ...input, file: clean }, { width, height }, widths, signal);
+    const pictures = await this.smallPictures({ ...input, file: clean }, { width, height }, widths, options);
     return {
       file: clean,
       mimeType,
@@ -290,13 +306,13 @@ export class FileInspector {
     return plain(input);
   }
 
-  private async probe(file: string, checks: ValidationCheck[], signal: AbortSignal): Promise<MediaFacts> {
+  private async probe(file: string, checks: ValidationCheck[], options: ToolOptions): Promise<MediaFacts> {
     try {
-      const facts = await probe(this.tools, file, this.options(signal));
+      const facts = await probe(this.tools, file, options);
       ensure(checks, 'readable', null, facts.format);
       return facts;
     } catch (error) {
-      if (error instanceof MediaToolTimeout || !(error instanceof MediaToolError)) throw error;
+      if (!isFaultOfFile(error)) throw error;
       // The index of an MP4 is at its end unless it was exported for streaming, so a cut file has none.
       const isCut = /moov atom not found/.test(error.log);
       ensure(
@@ -329,7 +345,8 @@ export class FileInspector {
     file: string,
     durationMs: number,
     checks: ValidationCheck[],
-    signal: AbortSignal,
+    options: ToolOptions,
+    streams: readonly string[] = ['0:v:0?', '0:a:0?'],
   ): Promise<void> {
     let reachedMs = 0;
     try {
@@ -339,18 +356,15 @@ export class FileInspector {
           'error',
           '-xerror',
           ...localInput(file),
-          '-map',
-          '0:v:0?',
-          '-map',
-          '0:a:0?',
+          ...streams.flatMap((stream) => ['-map', stream]),
           '-f',
           'null',
           '-',
         ],
-        { ...this.options(signal), onPosition: (ms) => (reachedMs = Math.max(reachedMs, ms)) },
+        { ...options, onPosition: (ms) => (reachedMs = Math.max(reachedMs, ms)) },
       );
     } catch (error) {
-      if (error instanceof MediaToolTimeout || !(error instanceof MediaToolError)) throw error;
+      if (!isFaultOfFile(error)) throw error;
       ensure(
         checks,
         'decodes',
@@ -375,7 +389,7 @@ export class FileInspector {
     { file, directory }: FileToInspect,
     size: { width: number; height: number },
     widths: readonly number[],
-    signal: AbortSignal,
+    options: ToolOptions,
     seek: readonly string[] = [],
   ): Promise<InspectedFile['pictures']> {
     const pictures: InspectedFile['pictures'] = [];
@@ -404,17 +418,17 @@ export class FileInspector {
           'webp',
           target,
         ],
-        this.options(signal),
+        options,
       );
       pictures.push({ file: target, width, height });
     }
     return pictures;
   }
-
-  private options(signal: AbortSignal): ToolOptions {
-    return { signal, timeoutMs: DECODE_TIMEOUT_MS };
-  }
 }
+
+/** False for a slow or a full computer: another try may find the file in order. */
+const isFaultOfFile = (error: unknown): error is MediaToolError =>
+  error instanceof MediaToolError && !(error instanceof MediaToolTimeout) && !isOutOfMemory(error);
 
 /** Declared type → extension, type and encoder of the stored copy. AVIF encoding is slow, so it becomes PNG. */
 const PICTURE_ENCODERS: Readonly<Record<string, readonly [string, string, readonly string[]]>> = {

@@ -10,8 +10,14 @@ import { OutboxService } from '../../kernel/events/outbox.service';
 import { PermanentJobError } from '../../kernel/jobs/job-handler';
 import { JobsService } from '../../kernel/jobs/jobs.service';
 import { MINUTE, SECOND, addMs } from '../../kernel/util/time';
-import { RenderHandlers, type RenderCommand, type RenderJobView, type RenderOutput } from './media.types';
-import { inWorkDirectory } from './work-directory';
+import {
+  RenderHandlers,
+  type RenderCommand,
+  type RenderJobView,
+  type RenderOutput,
+  type RenderResult,
+} from './media.types';
+import { inWorkDirectory, removeWorkOf, withoutWorkPaths } from './work-directory';
 
 const HEARTBEAT_MS = 20 * SECOND;
 /** A worker that was silent for this long is dead. Its job starts again. */
@@ -43,12 +49,13 @@ export class RenderService {
     private readonly handlers: RenderHandlers,
   ) {}
 
-  /** Equal work runs once. Work that failed or was cancelled starts again in the same row. */
+  /**
+   * Equal work runs once. Work that failed or was cancelled starts again in the same row, and work that is just being
+   * cancelled goes on.
+   */
   async enqueue(tx: Tx, cmd: RenderCommand): Promise<{ renderJobId: string; duplicate: boolean }> {
     const idempotencyKey = `${cmd.kind}:${cmd.targetId}:${cmd.inputHash}`;
-    const actor = this.context.peek()?.actor;
     const queuedAt = this.clock.now();
-    const requestedById = actor?.kind === 'user' ? actor.userId : null;
     const { count } = await tx.renderJob.createMany({
       data: {
         kind: cmd.kind,
@@ -62,7 +69,7 @@ export class RenderService {
         stageRunId: cmd.stageRunId ?? null,
         params: cmd.params,
         inputHash: cmd.inputHash,
-        requestedById,
+        requestedById: this.personId(),
         queuedAt,
         createdAt: queuedAt,
       },
@@ -74,10 +81,33 @@ export class RenderService {
       await this.send(tx, job);
       return { renderJobId: job.id, duplicate: false };
     }
+    if (job.status === 'FAILED' || job.status === 'CANCELLED') {
+      await this.restart(tx, job.id);
+      return { renderJobId: job.id, duplicate: false };
+    }
+    if (job.status === 'RUNNING' && job.cancelRequestedAt) {
+      // The worker goes on when it did not notice yet. When it did, its last step puts the job back into the queue.
+      await tx.renderJob.update({
+        where: { id: job.id },
+        data: {
+          cancelRequestedAt: null,
+          cancelRequestedById: null,
+          attempts: Math.min(job.attempts, job.maxAttempts - 1),
+          queuedAt: this.nextRound(job),
+        },
+      });
+    }
+    return { renderJobId: job.id, duplicate: true };
+  }
+
+  /** Work that failed or was cancelled, once more: the same row, the same `params`, new attempts. */
+  async restart(tx: Tx, renderJobId: string): Promise<void> {
+    const job = await this.lock(tx, renderJobId);
+    if (!job) throw notFound('render_job');
     if (job.status !== 'FAILED' && job.status !== 'CANCELLED')
-      return { renderJobId: job.id, duplicate: true };
+      throw new AppError('INVALID_STATE', { currentState: job.status });
     const again = await tx.renderJob.update({
-      where: { id: job.id },
+      where: { id: renderJobId },
       data: {
         status: 'QUEUED',
         attempts: 0,
@@ -89,13 +119,11 @@ export class RenderService {
         cancelRequestedById: null,
         startedAt: null,
         finishedAt: null,
-        requestedById,
-        // Part of the id of the queue job, so it must differ from the first round.
-        queuedAt: new Date(Math.max(queuedAt.getTime(), job.queuedAt.getTime() + 1)),
+        requestedById: this.personId(),
+        queuedAt: this.nextRound(job),
       },
     });
     await this.send(tx, again);
-    return { renderJobId: job.id, duplicate: false };
   }
 
   /** A waiting job ends now. A running one is told to stop, which takes some seconds. */
@@ -106,13 +134,9 @@ export class RenderService {
     if (job.status !== 'QUEUED' && job.status !== 'RUNNING') {
       throw new AppError('INVALID_STATE', { currentState: job.status });
     }
-    const actor = this.context.peek()?.actor;
     const cancelled = await tx.renderJob.update({
       where: { id: renderJobId },
-      data: {
-        cancelRequestedAt: this.clock.now(),
-        cancelRequestedById: actor?.kind === 'user' ? actor.userId : null,
-      },
+      data: { cancelRequestedAt: this.clock.now(), cancelRequestedById: this.personId() },
     });
     if (job.status === 'QUEUED') await this.end(tx, cancelled, 'CANCELLED', CANCELLED);
   }
@@ -142,18 +166,23 @@ export class RenderService {
           signal: AbortSignal.any([signal, stopped.signal]),
           progress: (percent) => this.beat(job, percent),
         });
-        await this.prisma.inTransaction(
-          async (tx) => {
-            await this.requireClaim(tx, job);
-            await result.commit(tx);
-            await this.end(tx, job, 'SUCCEEDED', null, {
-              outputs: result.outputs ?? [],
-              computeSeconds: seconds(),
-            });
-          },
-          { timeoutMs: 30_000 },
-        );
-      });
+        try {
+          await this.prisma.inTransaction(
+            async (tx) => {
+              await this.requireClaim(tx, job);
+              await result.commit(tx);
+              await this.end(tx, job, 'SUCCEEDED', null, {
+                outputs: result.outputs ?? [],
+                computeSeconds: seconds(),
+              });
+            },
+            { timeoutMs: 30_000 },
+          );
+        } catch (error) {
+          await this.discard(job, result);
+          throw error;
+        }
+      }, job.id);
     } catch (error) {
       await this.failed(job, stopped.signal.aborted ? stopped.signal.reason : error, seconds());
     } finally {
@@ -182,9 +211,22 @@ export class RenderService {
           { code: 'WORKER_LOST', message: 'The worker stopped in the middle' },
           true,
         );
+        // Before the commit: after it the next attempt may have a directory of the same name.
+        await removeWorkOf(id);
       });
     }
     return recovered;
+  }
+
+  /** Null for work that the system starts by itself. */
+  private personId(): string | null {
+    const actor = this.context.peek()?.actor;
+    return actor?.kind === 'user' ? actor.userId : null;
+  }
+
+  /** Part of the id of the queue job, so it must differ from the round before. */
+  private nextRound({ queuedAt }: RenderJob): Date {
+    return new Date(Math.max(this.clock.now().getTime(), queuedAt.getTime() + 1));
   }
 
   private async claim(id: string): Promise<RenderJob | null> {
@@ -214,6 +256,21 @@ export class RenderService {
       },
     });
     if (count === 0) throw new ClaimLost();
+  }
+
+  /** Files without a row are never found again, so they go at once. */
+  private async discard(job: RenderJob, result: RenderResult): Promise<void> {
+    try {
+      // The answer of a commit can get lost on the way back. The files of a job that did succeed stay.
+      const current = await this.prisma.renderJob.findUnique({
+        where: { id: job.id },
+        select: { status: true, workerId: true },
+      });
+      if (current?.status === 'SUCCEEDED' && current.workerId === job.workerId) return;
+      await result.discard?.();
+    } catch (error) {
+      this.logger.warn({ err: error, renderJobId: job.id }, 'Files of a render job without a result stay');
+    }
   }
 
   private async requireClaim(tx: Tx, job: RenderJob): Promise<void> {
@@ -318,9 +375,7 @@ const CANCELLED = { code: 'CANCELLED', message: 'The job was cancelled' };
 function describe(error: unknown): { code: string; message: string } {
   if (!(error instanceof Error)) return { code: 'ERROR', message: String(error).slice(0, 2000) };
   const code = error instanceof PermanentJobError || error instanceof AppError ? error.code : error.name;
-  // Paths of the work directory say nothing to the person who reads this.
-  const message = error.message.replace(/\S*[\\/]media-[A-Za-z0-9]{6}[\\/]/g, '');
-  return { code: code.slice(0, 64), message: message.slice(0, 2000) };
+  return { code: code.slice(0, 64), message: withoutWorkPaths(error.message).slice(0, 2000) };
 }
 
 const viewOf = (job: RenderJob): RenderJobView => ({

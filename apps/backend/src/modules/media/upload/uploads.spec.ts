@@ -1,5 +1,6 @@
 import { UPLOAD_MAX_BYTES, routes, type UploadKind } from '@platform/contracts';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import type { SignedIn } from '../../../../test/harness';
@@ -7,7 +8,7 @@ import { AppConfig } from '../../../config/app-config.service';
 import type { Env } from '../../../config/env';
 import { StorageService } from '../../../kernel/storage/storage.service';
 import { HOUR, MINUTE } from '../../../kernel/util/time';
-import { Clips, captions } from '../clips.fixture-spec';
+import { Clips, captions, ffmpeg } from '../clips.fixture-spec';
 import { MediaAssetsService } from '../media-assets.service';
 import { MediaTestApp, fetchBytes, sha256, type UploadOptions } from '../media.fixture-spec';
 import { MalwareScanner } from './malware-scanner';
@@ -230,6 +231,17 @@ describe('uploads', () => {
         expect(message).toMatch(/(end|part) of the file is missing/);
         await expect(eventOf(reasonOf)).resolves.toBe('INCOMPLETE');
       }
+    });
+
+    it('a video whose sound ends long before its picture', async () => {
+      const whole = await clips.save(await clips.video({ seconds: 4 }), 'mp4');
+      const file = await clips.save(Buffer.alloc(0), 'mp4');
+      await ffmpeg(
+        ...['-v', 'error', '-i', whole, '-t', '1', '-i', whole],
+        ...['-map', '0:v', '-map', '1:a', '-c', 'copy', file],
+      );
+      const { reasonOf } = await reject('VIDEO', await readFile(file));
+      await expect(eventOf(reasonOf)).resolves.toBe('INCOMPLETE');
     });
 
     it('a wide video', async () => {

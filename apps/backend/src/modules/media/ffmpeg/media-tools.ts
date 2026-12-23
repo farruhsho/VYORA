@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { spawn } from 'node:child_process';
+import { constants, setPriority } from 'node:os';
 import { AppConfig } from '../../../config/app-config.service';
 
 /** FFmpeg could not read or write the file. The message is for logs: it contains paths. */
@@ -15,6 +16,9 @@ export class MediaToolError extends Error {
 }
 /** The program ran longer than it may. */
 export class MediaToolTimeout extends MediaToolError {}
+/** This computer had no memory left for the program. The file is not to blame. */
+export const isOutOfMemory = (error: unknown): boolean =>
+  error instanceof MediaToolError && /Cannot allocate memory|malloc of size \d+ failed/i.test(error.log);
 
 export interface ToolOptions {
   signal: AbortSignal;
@@ -23,6 +27,8 @@ export interface ToolOptions {
   cwd?: string;
   /** Called with the position in the output. */
   onPosition?: (milliseconds: number) => void;
+  /** Work that may take longer. It gives way to everything else on this computer. */
+  isBackground?: boolean;
 }
 export interface ToolOutput {
   stdout: Buffer;
@@ -69,7 +75,7 @@ export class MediaTools {
   }
 
   private run(command: string, args: readonly string[], options: ToolOptions): Promise<ToolOutput> {
-    const { signal, timeoutMs, cwd, onPosition } = options;
+    const { signal, timeoutMs, cwd, onPosition, isBackground } = options;
     return new Promise((resolve, reject) => {
       if (signal.aborted) {
         reject(signal.reason);
@@ -81,6 +87,7 @@ export class MediaTools {
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
+      if (isBackground) giveWay(child.pid);
       const stdout: Buffer[] = [];
       const stderr: Buffer[] = [];
       let stdoutBytes = 0;
@@ -129,6 +136,15 @@ export class MediaTools {
         else resolve({ stdout: Buffer.concat(stdout), log: Buffer.concat(stderr).toString('utf8') });
       });
     });
+  }
+}
+
+function giveWay(pid: number | undefined): void {
+  if (pid === undefined) return;
+  try {
+    setPriority(pid, constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    // It ended already, or this system does not allow it. The work itself is not worse for it.
   }
 }
 

@@ -537,6 +537,36 @@ describe('an episode, from its upload to a protected stream', () => {
     });
   }, 180_000);
 
+  it('is not made from a file that was removed while the request waited for the episode', async () => {
+    const { id: episodeId, owner } = await test.episode();
+    const asset = await test.upload(owner.client, 'VIDEO', await clips.video({ seconds: 2 }));
+    const { prisma } = test.app;
+    const waiting = async () => {
+      const [{ count }] = await prisma.$queryRaw<[{ count: bigint }]>`
+        SELECT count(*) FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      return Number(count);
+    };
+    const asked = await test.inTransaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR UPDATE`;
+      const params = { episodeId };
+      const answers = [
+        owner.client.fail(media.setEpisodeSource, { params, body: { assetId: asset.id } }),
+        owner.client.fail(media.setEpisodeFile, { params, body: { role: 'INTRO', assetId: asset.id } }),
+      ];
+      for (let tries = 0; (await waiting()) < 2 && tries < 100; tries++)
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(await waiting()).toBe(2);
+      // As a new film does with the one before it, under the lock of the episode.
+      await test.app.get(MediaAssetsService).remove(tx, asset.id);
+      return { answers };
+    });
+    for (const answer of await Promise.all(asked.answers))
+      expect(answer).toMatchObject({ code: 'NOT_FOUND' });
+    const { videoAssets, files } = await owner.client.call(media.getEpisodeMedia, { params: { episodeId } });
+    expect([videoAssets, files]).toEqual([[], []]);
+  }, 60_000);
+
   it('deletes a removed file with everything that was made from it', async () => {
     const gone = await test.episode();
     const { client } = gone.owner;

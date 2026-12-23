@@ -15,6 +15,7 @@ import { Clock } from '../../kernel/clock/clock';
 import type { UserActor } from '../../kernel/context/actor';
 import { CryptoService } from '../../kernel/crypto/crypto.service';
 import { SafeHttpClient } from '../../kernel/http-client/safe-http.client';
+import { PermanentJobError } from '../../kernel/jobs/job-handler';
 import { JobsService } from '../../kernel/jobs/jobs.service';
 import { PortsService } from '../../kernel/ports/ports';
 import { StorageService, type ObjectRef } from '../../kernel/storage/storage.service';
@@ -23,8 +24,8 @@ import { SNIFF_BYTES, detectType } from './ffmpeg/sniff';
 import { focusOf } from './media-views';
 import { ASSET_RIGHTS, type AssetRightsPort, type ImageView, type MediaAssetView } from './media.types';
 import { FileAccessService } from './upload/file-access.service';
-import { FileInspector } from './upload/inspector';
-import { IntakeService, factsOf, objectOf, pictureObject } from './upload/intake.service';
+import { FileInspector, type FileToInspect } from './upload/inspector';
+import { IntakeService, factsOf, masterObject, objectOf, pictureObject } from './upload/intake.service';
 import { UploadsService } from './upload/uploads.service';
 import { EMPTY_REPORT, readReport, writeReport, type StoredFacts } from './upload/validation';
 
@@ -66,8 +67,8 @@ export interface DerivedFile {
   facts?: StoredFacts;
 }
 
-/** A picture in storage that has no row yet: its small copies are named after its id. */
-export type StoredPicture = DerivedFile & { id: string; facts: StoredFacts };
+/** A file in storage that has no row yet: its small pictures are named after its id. */
+export type StoredFile = DerivedFile & { id: string; facts: StoredFacts };
 
 @Injectable()
 export class MediaAssetsService {
@@ -270,34 +271,64 @@ export class MediaAssetsService {
   /**
    * Stores a picture that our pipeline took from a checked video the way an uploaded one is stored: a clean copy without
    * metadata and small pictures. `directory` is empty except for the file. Give the result to `addDerived`, which makes
-   * the row, or to `discardPicture`.
+   * the row, or to `discard`.
    */
-  async storePicture(
+  storePicture(
     picture: { file: string; directory: string; mimeType: 'image/jpeg' },
     signal: AbortSignal,
-  ): Promise<StoredPicture> {
+  ): Promise<StoredFile> {
+    return this.storeChecked({ ...picture, kind: 'IMAGE' }, signal);
+  }
+
+  /**
+   * Stores a film that our pipeline joined, after the checks an uploaded one passes: it is read to its end once.
+   * `directory` takes its small picture. `announce` hears the names of the files before the first one is written, and
+   * writes them down for the case that this process is killed. Give the result to `addFilm`, which makes the row, or to
+   * `discard`.
+   */
+  storeVideo(
+    video: { file: string; directory: string; mimeType: 'video/mp4' },
+    signal: AbortSignal,
+    announce: (stored: StoredFile) => Promise<void>,
+  ): Promise<StoredFile> {
+    return this.storeChecked({ ...video, kind: 'VIDEO', isBackground: true }, signal, announce);
+  }
+
+  private async storeChecked(
+    input: Omit<FileToInspect, 'isUpload'>,
+    signal: AbortSignal,
+    announce?: (stored: StoredFile) => Promise<void>,
+  ): Promise<StoredFile> {
     const id = this.crypto.newId();
-    const inspected = await this.inspector.inspect(
-      { ...picture, kind: 'IMAGE', isUpload: false },
-      [],
-      signal,
-    );
+    const inspected = await this.inspector.inspect({ ...input, isUpload: false }, [], signal);
     const { sha256, sizeBytes } = await this.inspector.hash(inspected.file);
-    return {
+    const stored: StoredFile = {
       id,
-      kind: 'IMAGE',
-      ref: await this.intake.store(id, inspected, sha256),
+      kind: input.kind,
+      ref: masterObject(id, sha256),
       mimeType: inspected.mimeType,
       sha256,
       sizeBytes,
+      ...(inspected.durationMs === null ? {} : { durationMs: inspected.durationMs }),
       ...(inspected.width === null ? {} : { width: inspected.width }),
       ...(inspected.height === null ? {} : { height: inspected.height }),
       facts: factsOf(inspected),
     };
+    // The last moment to stop. From here on the storage writes to its end.
+    signal.throwIfAborted();
+    await announce?.(stored);
+    try {
+      await this.intake.store(id, inspected, sha256);
+    } catch (error) {
+      // The id is new every time, so nobody would ever find or overwrite what is there already.
+      await this.discard(stored).catch(() => {});
+      throw error;
+    }
+    return stored;
   }
 
   /** Nobody used it, and no row names it. */
-  async discardPicture({ id, ref, facts }: StoredPicture): Promise<void> {
+  async discard({ id, ref, facts }: Pick<StoredFile, 'id' | 'ref' | 'facts'>): Promise<void> {
     for (const { width } of facts.pictures ?? [])
       await this.storage.delete(pictureObject('private', id, width));
     await this.storage.delete(ref);
@@ -318,28 +349,10 @@ export class MediaAssetsService {
     });
     if (known) return known.id;
     const rights = await this.rights.ofAsset(source.id);
-    const id = file.id ?? this.crypto.newId();
-    await tx.mediaAsset.create({
-      data: {
-        id,
-        kind: file.kind,
-        status: 'READY',
-        storageDriver: this.driver,
-        bucket: file.ref.bucket,
-        objectKey: file.ref.key,
-        contentSha256: file.sha256,
-        mimeType: file.mimeType,
-        sizeBytes: file.sizeBytes,
-        durationMs: file.durationMs ?? null,
-        width: file.width ?? null,
-        height: file.height ?? null,
-        projectId: source.projectId,
-        rightsType: rights?.rightsType ?? 'UNKNOWN',
-        scanStatus: 'NOT_SCANNED',
-        validationReport: writeReport({ ...EMPTY_REPORT, facts: file.facts ?? {} }),
-        isTest: source.isTest,
-        createdAt: this.clock.now(),
-      },
+    const id = await this.addReady(tx, file, {
+      projectId: source.projectId,
+      isTest: source.isTest,
+      rightsType: rights?.rightsType ?? 'UNKNOWN',
     });
     if (rights && rights.rightsType !== 'UNKNOWN') {
       const { rightsType, licensor, licenseRef, territories, startsAt, endsAt, documentAssetId } = rights;
@@ -358,6 +371,63 @@ export class MediaAssetsService {
         null,
       );
     }
+    return id;
+  }
+
+  /**
+   * Row for a film that was joined from takes of our own models. It has one rights record, so takes with other rights
+   * are refused. One test take makes it a test film.
+   */
+  async addFilm(
+    tx: Tx,
+    film: { projectId: string; filename: string; takeAssetIds: readonly string[] },
+    file: StoredFile,
+  ): Promise<string> {
+    const ids = [...new Set(film.takeAssetIds)];
+    const takes = await tx.mediaAsset.findMany({
+      where: { id: { in: ids } },
+      select: { isTest: true, rightsType: true },
+    });
+    if (takes.length < ids.length || takes.some(({ rightsType }) => rightsType !== OWN_WORK.rightsType)) {
+      throw new PermanentJobError('RIGHTS_DIFFER', 'The takes do not have the same rights');
+    }
+    const id = await this.addReady(tx, file, {
+      projectId: film.projectId,
+      originalFilename: film.filename,
+      isTest: takes.some(({ isTest }) => isTest),
+      rightsType: OWN_WORK.rightsType,
+    });
+    await this.rights.record(tx, id, OWN_WORK, null);
+    return id;
+  }
+
+  /** Row for a stored file that was checked before. */
+  private async addReady(
+    tx: Tx,
+    file: DerivedFile,
+    owner: { projectId: string | null; isTest: boolean; rightsType: RightsType; originalFilename?: string },
+  ): Promise<string> {
+    const id = file.id ?? this.crypto.newId();
+    await tx.mediaAsset.create({
+      data: {
+        ...owner,
+        id,
+        kind: file.kind,
+        status: 'READY',
+        storageDriver: this.driver,
+        bucket: file.ref.bucket,
+        objectKey: file.ref.key,
+        contentSha256: file.sha256,
+        mimeType: file.mimeType,
+        sizeBytes: file.sizeBytes,
+        durationMs: file.durationMs ?? null,
+        width: file.width ?? null,
+        height: file.height ?? null,
+        scanStatus: 'NOT_SCANNED',
+        validationReport: writeReport({ ...EMPTY_REPORT, facts: file.facts ?? {} }),
+        createdAt: this.clock.now(),
+      },
+    });
     return id;
   }
 

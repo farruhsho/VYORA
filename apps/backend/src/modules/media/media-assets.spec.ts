@@ -1,10 +1,14 @@
 import { routes } from '@platform/contracts';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { AppConfig } from '../../config/app-config.service';
 import type { Env } from '../../config/env';
-import { Clips, captions } from './clips.fixture-spec';
+import { Clips, captions, ffmpeg } from './clips.fixture-spec';
+import { MediaToolError, MediaTools } from './ffmpeg/media-tools';
 import { MediaAssetsService } from './media-assets.service';
 import { MediaTestApp } from './media.fixture-spec';
 import { QcService } from './qc.service';
+import { FileInspector } from './upload/inspector';
 
 const { media } = routes;
 
@@ -53,6 +57,58 @@ describe('stored files', () => {
       });
       await expect(importBytes(Buffer.from('<html>'))).rejects.toMatchObject({ code: 'UPLOAD_REJECTED' });
       await expect(importBytes(video, 'IMAGE')).rejects.toMatchObject({ code: 'UPLOAD_REJECTED' });
+    });
+
+    it('may have a sound track that ends long before the picture, or after it', async () => {
+      const whole = await clips.save(await clips.video({ seconds: 2, width: 360, height: 640 }), 'mp4');
+      const cut = async (picture: string, sound: string) => {
+        const file = await clips.save(Buffer.alloc(0), 'mp4');
+        await ffmpeg(
+          ...['-v', 'error', '-t', picture, '-i', whole, '-t', sound, '-i', whole],
+          ...['-map', '0:v', '-map', '1:a', '-c', 'copy', file],
+        );
+        return readFile(file);
+      };
+      const short = await cut('2', '0.8');
+      await expect(importBytes(short)).resolves.toMatchObject({ status: 'READY', durationMs: 2000 });
+      await expect(importBytes(await cut('0.8', '2'))).resolves.toMatchObject({ status: 'READY' });
+      // A file that was cut off is still found.
+      await expect(importBytes(short.subarray(0, short.length / 2))).rejects.toMatchObject({
+        code: 'UPLOAD_REJECTED',
+      });
+    });
+
+    it('are downloaded under a name that a phone can open', async () => {
+      const { client } = await test.app.make.staff('owner');
+      const nameOf = async (assetId: string) => {
+        const { url } = await client.call(media.createAssetAccessUrl, {
+          params: { assetId },
+          body: { disposition: 'ATTACHMENT' },
+        });
+        const response = await fetch(url.replace(/^https?:\/\/[^/]+/, test.app.url));
+        await response.arrayBuffer();
+        return response.headers.get('content-disposition');
+      };
+      const video = await importBytes(await clips.video({ seconds: 1, width: 360, height: 640 }));
+      expect(await nameOf(video.id)).toContain(`dastovia-${video.id.slice(-8)}.mp4`);
+      const picture = await importBytes(await clips.picture({ width: 90, height: 160 }), 'IMAGE');
+      expect(await nameOf(picture.id)).toContain(`dastovia-${picture.id.slice(-8)}.png`);
+    });
+
+    it('are not called damaged when this computer has no memory left', async () => {
+      const file = await clips.save(await clips.video({ seconds: 1, width: 360, height: 640 }), 'mp4');
+      const input = { file, directory: path.dirname(file), mimeType: 'video/mp4', kind: 'VIDEO' } as const;
+      const inspect = () =>
+        test.app.get(FileInspector).inspect({ ...input, isUpload: false }, [], new AbortController().signal);
+      const tools = test.app.get(MediaTools);
+      for (const [log, name] of [
+        ['Cannot allocate memory', 'MediaToolError'],
+        ['Invalid data found when processing input', 'FileRejected'],
+      ] as const) {
+        const spy = jest.spyOn(tools, 'ffmpeg').mockRejectedValue(new MediaToolError('ffmpeg failed', log));
+        await expect(inspect()).rejects.toMatchObject({ name });
+        spy.mockRestore();
+      }
     });
   });
 
