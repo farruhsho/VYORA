@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * «Очередь GPU» (spec 6): what runs on the GPU now, the single-GPU line, and the job table with its filters and bulk
+ * «Очередь» (spec 6): what runs on our GPU now, if there is one, and the job table with its filters and bulk
  * cancel. People see their own jobs; with `ai.queue.manage` the table shows everybody's and the platform counts
  * (`ai.getQueue`) are added. Pause and resume are P2 and not shown.
  */

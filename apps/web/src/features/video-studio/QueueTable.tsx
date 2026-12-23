@@ -1,9 +1,10 @@
 'use client';
 
 /**
- * The GPU queue (spec 6) as a compact table: position, context, model, status with «Попытка n из m», elapsed, author and
- * the actions «Отменить» / «Повторить», plus bulk cancel. Data: `ai.listJobs` (own jobs; `ai.queue.manage` sees all).
- * One GPU runs one job at a time, and the table says so instead of pretending to parallelism.
+ * The queue (spec 6) as a compact table: position, job with the start of its prompt and its time, status with «Попытка n из
+ * m», model, elapsed, author and the actions «Отменить» / «Повторить», plus bulk cancel. On a phone every job is a card.
+ * Data: `ai.listJobs` (own jobs; `ai.queue.manage` sees all). Only jobs of our one GPU have a position: they run one at a
+ * time, while a paid seller starts at once.
  */
 import type { AiJobSummary, GenerationJobStatus } from '@platform/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,10 +15,11 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { JobStatus, type JobState } from '@/components/ui/JobStatus';
 import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
+import { PHONE, useMediaQuery } from '@/lib/utils/useMediaQuery';
 import { api, keys } from './api';
 import { cloudLabelOf, serverTextOf } from './cloud';
 import { useCancelQuestion, useCostQuestion } from './CostDialog';
-import { POLL_MS, cardStateOf, clock, isUnfinished, queuePositions } from './logic';
+import { POLL_MS, cardStateOf, clock, isUnfinished, ownText, queuePositions } from './logic';
 import { useStudioI18n, type StudioKey } from './messages';
 import { runTwoStep, type PendingStart, type RunAnswer } from './spend';
 import { spendErrorText } from './spendError';
@@ -64,6 +66,25 @@ export function useQueueJobs(filter: QueueFilter, projectId?: string) {
   });
 }
 
+/** The start of the prompt: it tells one take of the sandbox from the next. */
+function JobPrompt({ jobId }: { jobId: string }) {
+  const prompt = useQuery({
+    queryKey: keys.jobPrompt(jobId),
+    queryFn: async ({ signal }) => {
+      const { input } = await api.ai.getJob({ params: { jobId } }, { signal });
+      return typeof input.prompt === 'string' ? ownText(input.prompt) : '';
+    },
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (!prompt.data) return null;
+  return (
+    <span className="line-clamp-2 max-w-72 text-caption text-fg-muted" dir="auto">
+      {prompt.data}
+    </span>
+  );
+}
+
 export function QueueTable({
   projectId,
   initialFilter = 'active',
@@ -73,7 +94,8 @@ export function QueueTable({
   initialFilter?: QueueFilter;
   density?: 'compact' | 'comfortable';
 }) {
-  const { s, t, locale } = useStudioI18n();
+  const { s, t, format, locale } = useStudioI18n();
+  const phone = useMediaQuery(PHONE);
   const toast = useToast();
   const client = useQueryClient();
   const [filter, setFilter] = useState<QueueFilter>(initialFilter);
@@ -142,6 +164,66 @@ export function QueueTable({
     }
   };
 
+  const jobCell = (job: AiJobSummary) => (
+    <span className="grid min-w-40 gap-0.5">
+      <span dir="auto">{job.shotId ? job.label || s('queue.context.shot') : s('queue.context.sandbox')}</span>
+      <JobPrompt jobId={job.id} />
+      <time dateTime={job.queuedAt} className="text-caption text-fg-subtle tabular-nums">
+        {format.date(job.queuedAt, 'dateTime')}
+      </time>
+    </span>
+  );
+  const modelOf = (job: AiJobSummary) => cloudLabelOf(job.modelKey) ?? job.modelKey ?? '—';
+  const statusCell = (job: AiJobSummary) => {
+    const state = cardStateOf(job, { position: positions.get(job.id) ?? null, now });
+    const explained = serverTextOf(job, locale.code);
+    return (
+      <span className="grid gap-0.5">
+        <JobStatus
+          state={JOB_STATE[job.status]}
+          label={s(state.key, state.values)}
+          {...(job.maxAttempts > 1 && job.attemptCount > 0
+            ? { attempt: { n: job.attemptCount, max: job.maxAttempts } }
+            : {})}
+        />
+        {explained && (
+          <span className="max-w-80 text-caption text-fg-muted" data-testid="studio-queue-reason">
+            {explained}
+          </span>
+        )}
+        {job.isTest && <span className="text-caption text-danger">{s('takes.test')}</span>}
+      </span>
+    );
+  };
+  const elapsedOf = (job: AiJobSummary) => {
+    const { elapsedSec } = cardStateOf(job, { now });
+    return elapsedSec === null ? null : clock(elapsedSec);
+  };
+  const actionsCell = (job: AiJobSummary) => {
+    const state = cardStateOf(job, { now });
+    return (
+      <span className="flex gap-1">
+        {state.canCancel && (
+          <Button
+            size="sm"
+            variant="ghost"
+            label={s('job.cancel')}
+            loading={busy === job.id}
+            onClick={() => void cancel([job.id])}
+          />
+        )}
+        {state.canRetry && (
+          <Button
+            size="sm"
+            label={s('job.retry')}
+            loading={busy === job.id}
+            onClick={() => void retry(job)}
+          />
+        )}
+      </span>
+    );
+  };
+
   const columns: Column<AiJobSummary>[] = [
     {
       id: 'position',
@@ -151,89 +233,34 @@ export function QueueTable({
       cell: (job) =>
         positions.get(job.id) ?? (job.status === 'RUNNING' || job.status === 'SUBMITTING' ? '▶' : '—'),
     },
-    {
-      id: 'context',
-      header: s('queue.col.context'),
-      cell: (job) => (
-        <span dir="auto">
-          {job.shotId ? job.label || s('queue.context.shot') : s('queue.context.sandbox')}
-        </span>
-      ),
-    },
-    {
-      id: 'model',
-      header: s('queue.col.model'),
-      mono: true,
-      cell: (job) => cloudLabelOf(job.modelKey) ?? job.modelKey ?? '—',
-    },
-    {
-      id: 'status',
-      header: s('queue.col.status'),
-      cell: (job) => {
-        const state = cardStateOf(job, { position: positions.get(job.id) ?? null, now });
-        const explained = serverTextOf(job, locale.code);
-        return (
-          <span className="grid gap-0.5">
-            <JobStatus
-              state={JOB_STATE[job.status]}
-              label={s(state.key, state.values)}
-              {...(job.maxAttempts > 1 && job.attemptCount > 0
-                ? { attempt: { n: job.attemptCount, max: job.maxAttempts } }
-                : {})}
-            />
-            {explained && (
-              <span className="max-w-80 text-caption text-fg-muted" data-testid="studio-queue-reason">
-                {explained}
-              </span>
-            )}
-            {job.isTest && <span className="text-caption text-danger">{s('takes.test')}</span>}
-          </span>
-        );
-      },
-    },
+    { id: 'context', header: s('queue.col.context'), cell: jobCell },
+    // Before the model: in the narrow side sheet only the first columns are on the screen.
+    { id: 'status', header: s('queue.col.status'), cell: statusCell },
+    { id: 'model', header: s('queue.col.model'), mono: true, cell: modelOf },
     {
       id: 'eta',
       header: s('queue.col.elapsed'),
       align: 'end',
-      cell: (job) => {
-        const state = cardStateOf(job, { now });
-        return state.elapsedSec === null ? '—' : clock(state.elapsedSec);
-      },
+      cell: (job) => elapsedOf(job) ?? '—',
     },
     {
       id: 'author',
       header: s('queue.col.author'),
       cell: (job) => <bdi>{job.requestedBy?.displayName ?? s('queue.system')}</bdi>,
     },
-    {
-      id: 'actions',
-      header: s('queue.col.actions'),
-      cell: (job) => {
-        const state = cardStateOf(job, { now });
-        return (
-          <span className="flex gap-1">
-            {state.canCancel && (
-              <Button
-                size="sm"
-                variant="ghost"
-                label={s('job.cancel')}
-                loading={busy === job.id}
-                onClick={() => void cancel([job.id])}
-              />
-            )}
-            {state.canRetry && (
-              <Button
-                size="sm"
-                label={s('job.retry')}
-                loading={busy === job.id}
-                onClick={() => void retry(job)}
-              />
-            )}
-          </span>
-        );
-      },
-    },
+    { id: 'actions', header: s('queue.col.actions'), cell: actionsCell },
   ];
+  /** On a phone. Every card has its own buttons, so there is nothing to select. */
+  const card = (job: AiJobSummary) => (
+    <div className="grid justify-items-start gap-2" data-testid="studio-queue-card">
+      {jobCell(job)}
+      {statusCell(job)}
+      <span className="text-caption text-fg-muted">
+        {[modelOf(job), elapsedOf(job), job.requestedBy?.displayName].filter(Boolean).join(' · ')}
+      </span>
+      {actionsCell(job)}
+    </div>
+  );
 
   const cancellable = (rows ?? [])
     .filter((job) => selected.has(job.id) && cardStateOf(job).canCancel)
@@ -261,17 +288,22 @@ export function QueueTable({
         rowKey={(job) => job.id}
         rowLabel={(job) => job.label || job.id}
         density={density}
-        selected={selected}
-        onSelectedChange={setSelected}
-        bulkActions={[
-          {
-            label: s('queue.bulkCancel'),
-            variant: 'danger',
-            disabled: cancellable.length === 0,
-            loading: busy === 'bulk',
-            onClick: () => void cancel(cancellable),
-          },
-        ]}
+        renderCard={card}
+        {...(phone
+          ? {}
+          : {
+              selected,
+              onSelectedChange: setSelected,
+              bulkActions: [
+                {
+                  label: s('queue.bulkCancel'),
+                  variant: 'danger' as const,
+                  disabled: cancellable.length === 0,
+                  loading: busy === 'bulk',
+                  onClick: () => void cancel(cancellable),
+                },
+              ],
+            })}
         loading={jobs.isPending}
         error={jobs.error}
         onRetry={() => void jobs.refetch()}

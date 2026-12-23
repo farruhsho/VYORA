@@ -86,7 +86,14 @@ describe('studio story (W4-2)', () => {
     });
     expect(draft.revision).toBeGreaterThan(0);
     expect(draft.runtimeEstimateSec).toBeGreaterThan(0);
-    expect(draft.checks.map(({ kind }) => kind)).toContain('UNKNOWN_CHARACTER');
+    // The kind and what it names are enough for a screen to say it in its own language.
+    expect(draft.checks).toEqual([
+      expect.objectContaining({ kind: 'UNKNOWN_CHARACTER', blockId: 'b-2', params: { speaker: 'АЙЛА' } }),
+      expect.objectContaining({
+        kind: 'RUNTIME',
+        params: { runtimeSec: draft.runtimeEstimateSec, targetSec: 120 },
+      }),
+    ]);
     // A save from an older screen is refused.
     expect(
       await writer.client.fail(api.saveScriptDraft, {

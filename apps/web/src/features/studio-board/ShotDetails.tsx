@@ -9,7 +9,7 @@ import type { GateStatus, Scene, Shot } from '@platform/contracts';
 import { ApiError, newIdempotencyKey } from '@platform/contracts/dist/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -25,6 +25,7 @@ import { describeError } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
 import { boardKeys } from './hooks';
 import { useScreensI18n, type ScreensKey } from './messages';
+import { SelfApprovalHelp } from './SelfApprovalHelp';
 
 const STATE_VARIANT: Record<GateStatus['state'], BadgeVariant> = {
   NOT_REQUIRED: 'neutral',
@@ -90,7 +91,7 @@ function G4Decision({ scene }: { scene: Scene }) {
   const [busy, setBusy] = useState<'approve' | 'return' | null>(null);
   const [returning, setReturning] = useState(false);
   const [comment, setComment] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   const mayDecide = can('studio.gate.decide');
   const canApprove = scene.gate.state === 'READY' || scene.gate.state === 'IN_REVIEW';
 
@@ -119,9 +120,13 @@ function G4Decision({ scene }: { scene: Scene }) {
       void client.invalidateQueries({ queryKey: boardKeys.all });
     } catch (caught) {
       setError(
-        caught instanceof ApiError && caught.code === 'SELF_APPROVAL_FORBIDDEN'
-          ? x('details.g4Self')
-          : describeError(t, caught).message,
+        caught instanceof ApiError && caught.code === 'SELF_APPROVAL_FORBIDDEN' ? (
+          <>
+            {x('details.g4Self')} <SelfApprovalHelp />
+          </>
+        ) : (
+          describeError(t, caught).message
+        ),
       );
     } finally {
       setBusy(null);
@@ -150,9 +155,9 @@ function G4Decision({ scene }: { scene: Scene }) {
         />
       </div>
       {error && (
-        <p role="alert" className="text-caption text-danger">
+        <div role="alert" className="text-caption text-danger">
           {error}
-        </p>
+        </div>
       )}
       <Dialog
         open={returning}

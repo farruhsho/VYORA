@@ -5,7 +5,7 @@ import Link from 'next/link';
 import type { CloudBlocker } from './cloud';
 import { useStudioI18n } from './messages';
 
-/** The screen that solves a problem. In a new tab, because the prompt of the sandbox lives only on this page. */
+/** The screen that solves a problem. In a new tab, so the form on this page stays as it is. */
 export function FixLink({ fix }: { fix: NonNullable<CloudBlocker['fix']> }) {
   const { s } = useStudioI18n();
   return (

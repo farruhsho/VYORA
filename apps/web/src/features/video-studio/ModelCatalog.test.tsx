@@ -7,6 +7,7 @@ import {
   LTX_ID,
   SEEDANCE_ID,
   STUDIO_PERMISSIONS,
+  falOption,
   modelOptions,
   option,
   page,
@@ -140,6 +141,53 @@ describe('ModelCatalog', () => {
     const before = tests();
     fireEvent.click(within(strip).getByRole('button', { name: 'Проверить подключение' }));
     await waitFor(() => expect(tests()).toBe(before + 1));
+  });
+
+  it('says in a sentence that the free models are not connected, without names of settings (ru)', async () => {
+    stubApi(({ route }) => {
+      if (route.startsWith('GET /api/v1/ai/models')) return json(modelOptions([option()]));
+      if (route.startsWith('GET /api/v1/admin/ai/models')) return json(page([registryModel()]));
+      if (route.startsWith('GET /api/v1/admin/ai/providers?'))
+        return json(page([provider({ status: 'AWAITING_CONFIGURATION' })]));
+      if (route.endsWith('/p-local/test'))
+        return json({
+          ok: false,
+          checkedAt: '2026-12-20T10:00:00.000Z',
+          latencyMs: null,
+          errorClass: 'AUTH_CONFIGURATION',
+          message: 'set COMFYUI_URL',
+        });
+      return undefined;
+    });
+    renderStudio(<ModelCatalog mode="admin" />, { segment: 'ru', permissions: ADMIN });
+    const strip = await screen.findByTestId('studio-provider-strip');
+    await waitFor(() => expect(strip).toHaveTextContent(/Бесплатные модели .*не подключены/));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(strip).not.toHaveTextContent('COMFYUI_URL');
+  });
+
+  it('never shows a model that only exists for tests, also when the server would recommend it', async () => {
+    stubApi(({ route }) =>
+      route.startsWith('GET /api/v1/ai/models')
+        ? json(
+            modelOptions([
+              option({ modelId: KLEIN_ID, key: 'dev-mock.video', modelFamily: 'Dev mock' }),
+              falOption({
+                capabilities: {
+                  supports9x16: true,
+                  references: { imagesMax: 50, videosMax: 0, audioMax: 0, firstFrame: true, lastFrame: true },
+                },
+              }),
+            ]),
+          )
+        : undefined,
+    );
+    renderStudio(<ModelCatalog mode="studio-read" />, { segment: 'ru' });
+    const cards = await screen.findAllByTestId('studio-model-card');
+    expect(cards).toHaveLength(1);
+    expect(screen.queryByText(/dev mock/i)).toBeNull();
+    // One job carries 30 pictures, also for a model that could take more.
+    expect(cards[0]).toHaveTextContent('30 ');
   });
 
   it('filters: available now, paid, not installed, and search', async () => {

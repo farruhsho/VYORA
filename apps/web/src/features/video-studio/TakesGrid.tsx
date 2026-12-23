@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * The takes column (spec 3.3): newest first, a 2-column grid of 9:16 cards with every JobStatus state. It polls every 3 s
- * while a visible job is unfinished and not at all otherwise (no SSE, U-10). A finished take raises the toast «Дубль готов»
- * and «(1) Готово» in the tab title. A job whose state at ComfyUI is unknown is never offered a retry.
+ * The takes column (spec 3.3): newest first, a grid of 9:16 cards (two in a row in the narrow column) with every JobStatus
+ * state. It polls every 3 s while a visible job is unfinished and not at all otherwise (no SSE, U-10). A finished take raises
+ * the toast «Дубль готов» and «(1) Готово» in the tab title. A job whose state at ComfyUI is unknown is never offered a retry.
  */
 import type { AiJob, AiJobSummary, AiResult } from '@platform/contracts';
 import { REJECT_TAGS } from '@platform/contracts/dist/video-studio';
@@ -259,7 +259,7 @@ export function TakesGrid({
           body={s(takes.length === 0 ? 'takes.emptyBody' : 'takes.emptyFilteredBody')}
         />
       ) : (
-        <ul className="grid grid-cols-2 gap-2">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
           {shown.map((take) => {
             const note = take.result ? readReject(take.result.id) : null;
             const tag = note?.tags[0] ? REJECT_TAGS.find((entry) => entry.id === note.tags[0]) : undefined;

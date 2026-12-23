@@ -19,8 +19,8 @@ describe('QueuePage', () => {
       route.startsWith('GET /api/v1/ai/jobs?') ? json(page([running, queued])) : undefined,
     );
     renderStudio(<QueuePage />, { segment: 'ru' });
-    expect(screen.getByRole('heading', { name: 'Очередь GPU', level: 1 })).toBeInTheDocument();
-    const now = screen.getByTestId('studio-now-on-gpu');
+    expect(screen.getByRole('heading', { name: 'Очередь', level: 1 })).toBeInTheDocument();
+    const now = await screen.findByTestId('studio-now-on-gpu');
     expect(await within(now).findByText('Сцена 1 · шот 1.1')).toBeInTheDocument();
     const table = await screen.findByRole('table', { name: 'Задания генерации' });
     expect(within(table).getAllByRole('row').slice(1)).toHaveLength(2);

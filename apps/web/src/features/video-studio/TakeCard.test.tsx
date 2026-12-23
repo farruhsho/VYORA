@@ -60,6 +60,32 @@ describe('TakeCard', () => {
     expect(screen.getByTestId('studio-take-card')).not.toHaveTextContent('%');
   });
 
+  it('without a small picture shows the first moment of the clip, and loads no more than that', async () => {
+    const summary = job({ status: 'SUCCEEDED' });
+    const bare = result({ jobId: summary.id, asset: { ...result().asset, thumbnailUrl: null } as never });
+    const calls = stubApi(({ route }) =>
+      route.startsWith('POST /api/v1/media/assets/')
+        ? json({ url: 'https://media.example.test/take.mp4?sig=1', expiresAt: '2026-12-20T11:00:00.000Z' })
+        : undefined,
+    );
+    renderStudio(<TakeCard job={summary} result={bare} takeNo={1} />, { segment: 'ru' });
+    const still = await screen.findByTestId('studio-take-still');
+    expect(still).toHaveAttribute('src', 'https://media.example.test/take.mp4?sig=1#t=0.1');
+    expect(still).toHaveAttribute('preload', 'metadata');
+    expect(still).not.toHaveAttribute('autoplay');
+    // A clip that this browser cannot open leaves the word.
+    fireEvent.error(still);
+    expect(screen.queryByTestId('studio-take-still')).toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('with a small picture asks for no video before the mouse is over the card', () => {
+    const calls = stubApi(() => undefined);
+    renderStudio(<TakeCard job={job({ status: 'SUCCEEDED' })} result={result()} takeNo={1} />);
+    expect(screen.queryByTestId('studio-take-still')).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
   it('marks test output and the main take', () => {
     stubApi(() => undefined);
     renderStudio(

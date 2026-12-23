@@ -20,7 +20,7 @@ import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
-import { cloudLabelOf, moneyOf, moneyValues, sellerOf } from './cloud';
+import { cloudLabelOf, isCloudJob, moneyOf, moneyValues, sellerOf } from './cloud';
 import { clock, valuesFromJobInput, type ComposerValues } from './logic';
 import { useStudioI18n } from './messages';
 import { readReject, useRejectVersion, writeReject } from './rejects';
@@ -228,16 +228,22 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
               }))}
             />
             <div className="grid grid-cols-2 gap-2" data-testid="studio-compare">
-              <StudioPreview assetId={asset.id} label={s('takes.takeNo', { n: take.takeNo })} sync={sync} />
+              <StudioPreview
+                assetId={asset.id}
+                label={s('takes.takeNo', { n: take.takeNo })}
+                sync={sync}
+                trim={!seller}
+              />
               <StudioPreview
                 assetId={other.result.asset.id}
                 label={s('takes.takeNo', { n: other.takeNo })}
                 sync={sync}
+                trim={!isCloudJob(other.job)}
               />
             </div>
           </div>
         ) : (
-          <StudioPreview assetId={asset.id} label={s('takes.takeNo', { n: take.takeNo })} />
+          <StudioPreview assetId={asset.id} label={s('takes.takeNo', { n: take.takeNo })} trim={!seller} />
         )
       ) : asset?.thumbnailUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- signed media URL

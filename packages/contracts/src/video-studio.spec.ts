@@ -4,6 +4,7 @@
  * It also runs under Jest/Vitest: `describe`/`it`/`expect` are not used, only node:test and node:assert, loaded through
  * `require` so the contracts build needs no @types/node.
  */
+import { AiJobInputSchema } from './ai';
 import {
   HAPPYWAN,
   HAPPYWAN_MESSAGES_RU,
@@ -363,13 +364,27 @@ test('HappyWan takes whole seconds from 2 to 45 and a named resolution, and noth
   assert.deepEqual(ids({ ...ok, fps: 30 }), ['cloud-fps']);
 });
 
+test('HappyWan takes as many reference pictures as a job of the API can carry, and not one more', () => {
+  const most = HAPPYWAN.maxReferenceImages;
+  const problems = (referenceImages: number) =>
+    happyWanProblems({ resolution: '480p', durationSec: 5, referenceImages }).map((f) => f.ruleId);
+  const fits = (count: number) => {
+    const picture = { assetId: '01920000-0000-7000-8000-000000000001', kind: 'STYLE' };
+    return AiJobInputSchema.safeParse({ prompt: 'x', references: Array(count).fill(picture) }).success;
+  };
+  assert.deepEqual([problems(most), fits(most)], [[], true]);
+  assert.deepEqual([problems(most + 1), fits(most + 1)], [['cloud-refs-max'], false]);
+  assert.ok(HAPPYWAN_MESSAGES_RU['cloud-refs-max'].includes(String(most)));
+});
+
 test('HappyWan never mixes frames with reference pictures', () => {
   const ok = { resolution: '480p', durationSec: 5 };
   const ids = (ask: Parameters<typeof happyWanProblems>[0]) => happyWanProblems(ask).map((f) => f.ruleId);
   assert.deepEqual(ids({ ...ok, firstFrame: true, lastFrame: true }), []);
-  assert.deepEqual(ids({ ...ok, lastFrame: true }), []);
-  assert.deepEqual(ids({ ...ok, referenceImages: 50 }), []);
-  assert.deepEqual(ids({ ...ok, referenceImages: 51 }), ['cloud-refs-max']);
+  assert.deepEqual(ids({ ...ok, firstFrame: true }), []);
+  // The sellers document no take from a last frame alone, and fal.ai may bill what it refuses.
+  assert.deepEqual(ids({ ...ok, lastFrame: true }), ['cloud-last-frame-alone']);
+  assert.ok(HAPPYWAN_MESSAGES_RU['cloud-last-frame-alone'].includes('нужен первый'));
   assert.deepEqual(ids({ ...ok, firstFrame: true, referenceImages: 1 }), ['cloud-frames-and-refs']);
   const picture = (width: number, height: number) => ({
     ...ok,

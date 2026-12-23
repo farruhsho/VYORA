@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { JobStatus } from '@/components/ui/JobStatus';
 import { Sheet } from '@/components/ui/Sheet';
 import { isCloudJob } from './cloud';
+import { useGpuStatus } from './hooks';
 import { cardStateOf, clock, etaParts } from './logic';
 import { useStudioI18n } from './messages';
 import { QueueTable, useQueueJobs } from './QueueTable';
@@ -13,7 +14,8 @@ import { useNow } from './TakeCard';
 
 /**
  * «Сейчас на GPU» (spec 6): the job that runs, its context and stage, elapsed time, and the single-GPU line with the total
- * wait when the time of one take is known.
+ * wait when the time of one take is known. Shown only while a GPU of ours answers or a job waits for it: without one, every
+ * take is made by a seller, and the table below says all there is to say.
  */
 export function NowOnGpu({
   etaPerTakeSec,
@@ -24,6 +26,7 @@ export function NowOnGpu({
 }) {
   const { s } = useStudioI18n();
   const active = useQueueJobs('active', projectId);
+  const gpu = useGpuStatus();
   // A take of a paid seller runs on the internet, never on our GPU.
   const jobs = (active.data?.items ?? []).filter((job) => !isCloudJob(job));
   const running = jobs.find((job) => job.status === 'RUNNING' || job.status === 'SUBMITTING') ?? null;
@@ -31,6 +34,7 @@ export function NowOnGpu({
   const waiting = jobs.filter((job) => job.status === 'QUEUED').length + (running ? 1 : 0);
   const total = etaParts(etaPerTakeSec ? etaPerTakeSec * waiting : null);
   const state = running ? cardStateOf(running, { now }) : null;
+  if (gpu.state !== 'ready' && jobs.length === 0) return null;
   return (
     <section
       className="grid gap-2 rounded-card border border-line-subtle bg-surface-1 p-4"
@@ -62,7 +66,7 @@ export function NowOnGpu({
   );
 }
 
-/** The header button «Очередь GPU» with the number of active jobs, opening the queue in a side sheet. */
+/** The header button «Очередь» with the number of active jobs, opening the queue in a side sheet. */
 export function QueueDrawer({
   etaPerTakeSec,
   projectId,

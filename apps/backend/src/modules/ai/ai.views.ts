@@ -126,7 +126,7 @@ export function allowedActionsOf(job: GenerationJob): AiJob['allowedActions'] {
   return actions;
 }
 
-export function assetSummaryOf(asset: MediaAsset): MediaAssetSummary {
+export function assetSummaryOf(asset: MediaAsset, thumbnailUrl: string | null): MediaAssetSummary {
   return {
     id: asset.id,
     kind: asset.kind,
@@ -142,17 +142,20 @@ export function assetSummaryOf(asset: MediaAsset): MediaAssetSummary {
     scanStatus: asset.scanStatus,
     isTest: asset.isTest,
     // The file itself is read through the media routes (signed access url), never from the provider.
-    thumbnailUrl: null,
+    thumbnailUrl,
     createdAt: iso(asset.createdAt),
   };
 }
 
-export function resultOf(result: GenerationResult & { asset: MediaAsset | null }): AiResult {
+export function resultOf(
+  result: GenerationResult & { asset: MediaAsset | null },
+  thumbnails: ReadonlyMap<string, string>,
+): AiResult {
   return {
     id: result.id,
     jobId: result.jobId,
     kind: result.kind,
-    asset: result.asset ? assetSummaryOf(result.asset) : null,
+    asset: result.asset ? assetSummaryOf(result.asset, thumbnails.get(result.asset.id) ?? null) : null,
     text: result.text,
     json: (result.json ?? null) as AiResult['json'],
     durationMs: result.durationMs,
@@ -166,7 +169,12 @@ export function resultOf(result: GenerationResult & { asset: MediaAsset | null }
   };
 }
 
-export function jobDetailOf(job: JobDetailRow, people: ReadonlyMap<string, string> = new Map()): AiJob {
+/** `thumbnails`: signed address of the small picture per asset id. */
+export function jobDetailOf(
+  job: JobDetailRow,
+  people: ReadonlyMap<string, string> = new Map(),
+  thumbnails: ReadonlyMap<string, string> = new Map(),
+): AiJob {
   return {
     ...jobSummaryOf(job, people),
     routingMode: job.routingMode,
@@ -214,7 +222,7 @@ export function jobDetailOf(job: JobDetailRow, people: ReadonlyMap<string, strin
       actualMicrosUsd: micros(line.actualMicrosUsd),
       source: line.source,
     })),
-    results: job.results.map(resultOf),
+    results: job.results.map((result) => resultOf(result, thumbnails)),
     allowedActions: allowedActionsOf(job),
   };
 }

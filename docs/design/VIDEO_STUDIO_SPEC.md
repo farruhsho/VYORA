@@ -67,7 +67,7 @@ All three scores are 1-10.
 |---|---|---|---|---|
 | 1 | Проекты | `/studio` (exists; extended with episode progress) | studio.project.read | yes |
 | 2 | Генератор | `/studio/generate` (sandbox, or `?shot=` for shot context) | studio.generate | **yes, new** |
-| 3 | Очередь GPU | `/studio/queue` (existing nav item, set ready:true) | studio.generate \| ai.queue.manage | **yes** |
+| 3 | Очередь | `/studio/queue` (existing nav item, set ready:true) | studio.generate \| ai.queue.manage | **yes** |
 | 4 | Модели | `/studio/models` (read-only Syntx catalogue) | studio.generate \| ai.registry.read | **yes, new** |
 | 5 | Персонажи | `/studio/characters` | — | P2, stays ready:false |
 | 6 | Проверка дублей | `/studio/review` (phone) | — | P2 |
@@ -206,7 +206,7 @@ Errors (server rejects with INVALID_INPUT): width or height not a multiple of 32
 ## 4. Screen: «Съёмочная доска» (episode board)
 
 ```
-┌ Header: Сериал › Эпизод 1 ▾ | [Доска] | [● Очередь GPU 2] [GPU: свободен] [Бесплатно · локально] ┐
+┌ Header: Сериал › Эпизод 1 ▾ | [Доска] | [● Очередь 2] [GPU: свободен] [Бесплатно · локально] ┐
 ├ Stepper: Сценарий(G1) · Сцены · Ключи 6/12 · Дубли 4/12 · Выбрано 3/12 · Липсинк — · Монтаж — · QC — · Публикация —   (future steps "скоро") │
 ├──────────────┬────────────────────────────────────────────┬─────────────────────────────────────┤
 │ LEFT 260px   │ CENTRE: scene rows                          │ RIGHT: Шот-панель (Sheet side 520px,│
@@ -263,7 +263,7 @@ Errors (server rejects with INVALID_INPUT): width or height not a multiple of 32
 - **Shot context** (`?shot=`): the composer is pre-filled from the shot and Generate calls `studio.generateShot`, exactly as in the board panel.
 - «Прикрепить к шоту» is P2 and hidden.
 
-## 6. Screen: «Очередь GPU» `/studio/queue` (plus a drawer from the header button)
+## 6. Screen: «Очередь» `/studio/queue` (plus a drawer from the header button)
 - Top card: «Сейчас на GPU»: the job, its context link, its stage, elapsed vs ETA.
   - Line: «Один GPU: задачи выполняются по одной. Всего ≈ {min} мин».
   - The GPU lock owner is shown if a foreign owner holds it.
@@ -456,7 +456,7 @@ One model, two sellers. The person picks the seller by picking the row in the mo
 | Result files | `v3b.fal.media`, `v3.fal.media`, `fal.media` | the documented `dashscope-result*` buckets, and the same name in the region of the account |
 
 - **Code:** `modules/ai/adapters/happywan/`. `happywan.adapter.ts` holds what is the same, `fal.adapter.ts` and `alibaba.adapter.ts` speak the two protocols, `seller-http.ts` makes the calls through `SafeHttpClient`, `pictures.ts` turns input pictures into small data URIs (our site is not on the internet).
-- **What can be asked for** (`happyWanProblems()` in the contracts): 2 to 45 whole seconds; 480p, 720p or 1080p; 9:16, 16:9, 1:1 or 3:4; 24 fps; sound on or off (`nativeAudio`); text only, a first frame, a first and a last frame, or up to 50 reference pictures. Frames and reference pictures cannot be mixed. A picture needs 240 pixels on its short side and a ratio of at most 8:1; one that has not is refused before anything is sent, because fal.ai may bill a refusal. A side above 8000 pixels (the limit of Alibaba) is no reason to refuse: `pictures.ts` makes the picture smaller, never below 240 pixels on the short side. No seed and no negative prompt. Nothing is rounded or replaced: a shot with the size of the local model gets an error that says what to choose.
+- **What can be asked for** (`happyWanProblems()` in the contracts): 2 to 45 whole seconds; 480p, 720p or 1080p; 9:16, 16:9, 1:1 or 3:4; 24 fps; sound on or off (`nativeAudio`); text only, a first frame, a first and a last frame, or up to 30 reference pictures (the model would take 50, a job of our API carries 30). A last frame alone is refused, because no seller documents it. Frames and reference pictures cannot be mixed. A picture needs 240 pixels on its short side and a ratio of at most 8:1; one that has not is refused before anything is sent, because fal.ai may bill a refusal. A side above 8000 pixels (the limit of Alibaba) is no reason to refuse: `pictures.ts` makes the picture smaller, never below 240 pixels on the short side. No seed and no negative prompt. Nothing is rounded or replaced: a shot with the size of the local model gets an error that says what to choose.
 - **Prices** are rows of `ai_model_prices` with `conditions {region, resolution}`, `effective_from` and `effective_to`, written by the seed from the `studio` block of the registry, with the source address and the date of the check. `ai-prices.ts` counts whole micro-dollars and rounds the total up. No price for the region and resolution: the take is blocked.
 - **Order of a paid take:**
   1. `estimate`: the exact price with tax, the seller, the end of the price, both limits. Blocked for everybody but the owner, without a key, without a limit, over a limit, or above the `costCapMicrosUsd` that the caller gave for this action.
@@ -575,4 +575,4 @@ One model, two sellers. The person picks the seller by picking the row in the mo
 ## 12. Key ru labels
 The namespaces are `studio` (shared, owned by WP-5) and `studioScreens` (owned by WP-6). Labels follow sections 3-7:
 
-Съёмочная доска, Генератор, Песочница, Очередь GPU, Модели, Видео, Кадр, Первый кадр, Последний кадр, Сгенерировать кадр, Сделать первым кадром шота, Промпт, Пресеты, Камера, Свет, Оптика, Физика, Слёзы-вода, Без частиц, Говорящий план, Длительность, Дублей, Черновик, Дополнительно, «Снять {n, plural, one {# дубль} few {# дубля} other {# дублей}} · бесплатно · ~{eta}», Выбрать этот дубль, Повторить настройки, Новый сид, Тот же сид, новый промпт, Брак…, Переснять с учётом брака, Сравнить, Смотреть подряд, Авто-шоты (2 на сцену), Снять сцену, Ожидает настройки, Нет разрешения владельца (D-032), Нет файлов модели, Нет адаптера, Работает · локально · 0 $, GPU свободен, GPU занята: {owner}, ComfyUI не запущен, Локальный раннер не подключён, Статус неизвестен — сверяем с ComfyUI, повторно не отправляем, Не хватило видеопамяти, Откройте на широком экране.
+Съёмочная доска, Генератор, Песочница, Очередь, Модели, Видео, Кадр, Первый кадр, Последний кадр, Сгенерировать кадр, Сделать первым кадром шота, Промпт, Пресеты, Камера, Свет, Оптика, Физика, Слёзы-вода, Без частиц, Говорящий план, Длительность, Дублей, Черновик, Дополнительно, «Снять {n, plural, one {# дубль} few {# дубля} other {# дублей}} · бесплатно · ~{eta}», Выбрать этот дубль, Повторить настройки, Новый сид, Тот же сид, новый промпт, Брак…, Переснять с учётом брака, Сравнить, Смотреть подряд, Авто-шоты (2 на сцену), Снять сцену, Ожидает настройки, Нет разрешения владельца (D-032), Нет файлов модели, Нет адаптера, Работает · локально · 0 $, GPU свободен, GPU занята: {owner}, ComfyUI не запущен, Локальный раннер не подключён, Статус неизвестен — сверяем с ComfyUI, повторно не отправляем, Не хватило видеопамяти, Откройте на широком экране.

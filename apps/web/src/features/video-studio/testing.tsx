@@ -13,6 +13,7 @@ import type {
 } from '@platform/contracts';
 import type { ReactElement } from 'react';
 import { person, renderAs } from '@/features/account/testing';
+import { json } from '../../../test/network';
 import type { AiModelOption } from './logic';
 
 export const PROJECT_ID = '0192f0c1-0000-7000-8000-0000000000a1';
@@ -476,3 +477,37 @@ export const provider = (change: Partial<AiProvider> = {}): AiProvider =>
   }) as AiProvider;
 
 export const page = <T,>(items: T[]) => ({ items, nextCursor: null });
+
+/** The three calls of an upload through our own API. The file is then still in the check: the test answers `getAsset`. */
+export const uploadAnswer = (route: string): Response | undefined => {
+  if (route === 'POST /api/v1/media/uploads') {
+    return json(
+      {
+        uploadId: PICTURE_ID,
+        kind: 'IMAGE',
+        filename: 'girl.png',
+        status: 'UPLOADING',
+        transport: 'API',
+        sizeBytes: 4,
+        partSizeBytes: 1024,
+        partCount: 1,
+        uploadedParts: [],
+        expiresAt: SALE_ENDS,
+      },
+      201,
+    );
+  }
+  if (route.startsWith('PUT ')) return json({ partNumber: 1, etag: 'e1' });
+  return route.endsWith('/complete') ? json(picture('VALIDATING'), 202) : undefined;
+};
+export const PICTURE_ID = '0192f0c1-0000-7000-8000-000000000a01';
+/** An uploaded picture as `getAsset` gives it. */
+export const picture = (status: string) => ({
+  ...result().asset,
+  id: PICTURE_ID,
+  kind: 'IMAGE',
+  status,
+  mimeType: 'image/png',
+  originalFilename: 'girl.png',
+  thumbnailUrl: status === 'READY' ? 'https://media.example.test/girl.webp' : null,
+});

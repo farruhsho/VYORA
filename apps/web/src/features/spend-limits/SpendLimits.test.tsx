@@ -104,6 +104,15 @@ describe('SpendLimits', () => {
     );
   });
 
+  it('the month is not explained with the day (ru)', async () => {
+    api();
+    renderAs(owner(), <SpendLimits />, 'ru');
+    fireEvent.click(await screen.findByRole('button', { name: /^Задать лимит.*месяц/ }));
+    const dialog = await screen.findByTestId('app-edit-limit');
+    expect(dialog).toHaveTextContent('дальше каждый месяц');
+    expect(dialog).not.toHaveTextContent('каждый день');
+  });
+
   it('keeps the dialog and explains a refusal', async () => {
     api(undefined, undefined, () => apiError('VERSION_CONFLICT', 409));
     renderAs(owner(), <SpendLimits />);

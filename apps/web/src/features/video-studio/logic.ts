@@ -16,10 +16,12 @@ import type {
 import type { z } from 'zod';
 import {
   HAPPYWAN,
+  PROMPT_SUFFIX,
   RECIPE,
   durationFromFrames,
   framesFromDuration,
   recipeErrors,
+  stripPresetMarkers,
   type LintFinding,
   type StudioMode,
 } from '@platform/contracts/dist/video-studio';
@@ -213,7 +215,8 @@ export const GROUP_ORDER: readonly ModelGroup[] = [
 const sellerRank = (view: ModelView): number =>
   sellerOf(view.key) === 'fal' ? 0 : view.name === 'HappyWan Prime' ? 2 : 1;
 
-export function groupModels(views: readonly ModelView[]): { group: ModelGroup; items: ModelView[] }[] {
+export function groupModels(all: readonly ModelView[]): { group: ModelGroup; items: ModelView[] }[] {
+  const views = all.filter((view) => !isMock(view));
   return GROUP_ORDER.map((group) => {
     const items = views.filter((view) => view.group === group);
     return {
@@ -223,8 +226,8 @@ export function groupModels(views: readonly ModelView[]): { group: ModelGroup; i
   }).filter(({ items }) => items.length > 0);
 }
 
-/** The test card of a development machine. It makes no film, so nothing ever starts with it. */
-const isMock = (view: Pick<ModelView, 'key'>): boolean => view.key.startsWith('dev-mock.');
+/** The test card of a development machine. It makes no film, so no list shows it and nothing ever starts with it. */
+export const isMock = (view: Pick<ModelView, 'key'>): boolean => view.key.startsWith('dev-mock.');
 
 /**
  * The model the composer starts with: the routing choice, else the first usable one, else a local one that only waits for
@@ -437,6 +440,10 @@ export function etaOf(estimate: AiEstimate | null | undefined): number | null {
 }
 
 // ---- composer --------------------------------------------------------------------------------------
+
+/** Prompt without markers and without the fixed suffix: what the person wrote. */
+export const ownText = (prompt: string): string =>
+  stripPresetMarkers(prompt).replace(PROMPT_SUFFIX, '').trim();
 
 export interface FrameRef {
   assetId: string;

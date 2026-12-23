@@ -25,7 +25,6 @@ import {
   framesFromDuration,
   lintPrompt,
   removePresetGroup,
-  stripPresetMarkers,
   type PresetGroup,
   type StudioFraming,
   type StudioMode,
@@ -54,8 +53,9 @@ import {
 } from './cloud';
 import { CloudParams, CloudPictures, CloudPromptNote, type CloudSectionProps } from './CloudSections';
 import { useCostQuestion } from './CostDialog';
+import { NO_MODELS, type ChosenModels, type DraftStore } from './draft';
 import { FixLink } from './FixLink';
-import { FrameSlot, FrameThumb } from './FrameSlot';
+import { FrameSlot, FrameThumb, PictureCheck, refusalOf } from './FrameSlot';
 import { useGpuStatus, useModelViews } from './hooks';
 import {
   EMPTY_VALUES,
@@ -64,7 +64,9 @@ import {
   etaOf,
   etaParts,
   generateBlockers,
+  isMock,
   offersCloud,
+  ownText,
   referencesOf,
   settingsOf,
   type ComposerValues,
@@ -75,10 +77,11 @@ import {
 } from './logic';
 import { ModelPicker } from './ModelPicker';
 import { useStudioI18n, type StudioKey } from './messages';
+import { IMAGE_MAX_MB, usePictureUploads } from './pictureUploads';
 import { AnswerLost, runTwoStep, type PendingStart, type RunAnswer } from './spend';
 import { spendErrorText } from './spendError';
 import { useNow } from './TakeCard';
-import { IMAGE_MAX_BYTES, IMAGE_TYPES, UploadRefused, uploadImage } from './upload';
+import { IMAGE_MAX_BYTES, IMAGE_TYPES } from './upload';
 
 export type ComposerContext =
   | { kind: 'sandbox'; projectId: string }
@@ -113,6 +116,10 @@ export interface ComposerProps {
   imageTakes?: readonly FrameRef[];
   /** Milliseconds between autosaves in shot context. */
   autosaveMs?: number;
+  /** Where the form is kept while this composer is gone. Without it the form ends with the composer. */
+  draft?: DraftStore;
+  /** True while a take is being started or a picture is on its way: the form must not be taken away then. */
+  onBusy?: (busy: boolean) => void;
 }
 
 const PROMPT_MAX = 20_000;
@@ -164,6 +171,17 @@ function initialValues(context: ComposerContext): ComposerValues {
   };
 }
 
+/** What of the shot the form shows, as the server has it. */
+const baseOf = (context: ComposerContext): string =>
+  context.kind === 'sandbox'
+    ? ''
+    : JSON.stringify([
+        context.shot.prompt,
+        context.shot.negativePrompt,
+        context.shot.settings,
+        context.shot.references.map(({ kind, asset }) => [kind, asset.id]),
+      ]);
+
 /** A reason of the server why a take cannot start: its code, and its own words when it has some. */
 interface ServerBlocker {
   code: string;
@@ -176,9 +194,6 @@ const SOLVED_BY_MODEL: ReadonlySet<StudioKey> = new Set<StudioKey>([
   'generate.blocked.noModel',
   'generate.blocked.noFiles',
 ]);
-
-/** Prompt without markers and without the fixed suffix: what the person wrote. */
-const ownText = (prompt: string): string => stripPresetMarkers(prompt).replace(PROMPT_SUFFIX, '').trim();
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -199,12 +214,19 @@ export function Composer({
   apply,
   imageTakes = [],
   autosaveMs = 10_000,
+  draft,
+  onBusy,
 }: ComposerProps) {
   const { s, sKey, t, format } = useStudioI18n();
   const toast = useToast();
   const client = useQueryClient();
   const reasonsId = useId();
-  const [values, setValues] = useState<ComposerValues>(() => initialValues(context));
+  const base = baseOf(context);
+  const [kept] = useState(() => {
+    const found = draft?.read() ?? null;
+    return found?.base === base ? found : null;
+  });
+  const [values, setValues] = useState<ComposerValues>(() => kept?.values ?? initialValues(context));
   const [appliedNonce, setAppliedNonce] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // The answer of the last start call, tagged with the values and the GPU state it was given for. It counts only
@@ -217,16 +239,11 @@ export function Composer({
     at: number;
   } | null>(null);
   const cost = useCostQuestion();
-  /** The model of the mode that is not on screen, so switching to Кадр and back does not lose the choice. */
-  const [chosen, setChosen] = useState<Record<StudioMode, { modelId: string | null; cloud: boolean }>>({
-    VIDEO: { modelId: null, cloud: false },
-    IMAGE: { modelId: null, cloud: false },
-  });
+  const [chosen, setChosen] = useState<ChosenModels>(kept?.chosen ?? NO_MODELS);
   const [picking, setPicking] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [refBusy, setRefBusy] = useState(false);
-  const [refError, setRefError] = useState<string | null>(null);
+  const uploads = usePictureUploads(context.projectId);
   const pending = useRef<PendingStart | null>(null);
 
   // Values from «Повторить настройки» and friends, applied once per nonce while rendering (no effect needed).
@@ -336,8 +353,10 @@ export function Composer({
   const blockersOf = (
     answers: readonly ServerBlocker[],
     budgets: Parameters<typeof cloudBlockers>[0]['budgets'],
-  ): CloudBlocker[] =>
-    cloud
+  ): CloudBlocker[] => [
+    // A take that starts now would be made, and paid for, without the picture that is on the screen.
+    ...(uploads.busy ? [{ key: 'generate.blocked.pictureLoading' as const }] : []),
+    ...(cloud
       ? cloudBlockers({
           seller: model!.seller ?? model!.name,
           reasons: model!.reasons,
@@ -357,7 +376,8 @@ export function Composer({
           recipeErrors: errors,
           modelsLoading,
           offersCloud: offersCloud(views),
-        });
+        })),
+  ];
   const localBlockers = blockersOf([], []);
   const estimateBody = useMemo(
     () => ({ items: [item({ ...values, prompt: debouncedPrompt || PROMPT_SUFFIX })] }),
@@ -440,13 +460,22 @@ export function Composer({
   // ---- autosave of the shot (spec 3.1(9)) ------------------------------------------------------------
 
   const latest = useRef(values);
-  // A form that nobody touched is never saved: opening a shot must not change it.
-  const opened = useRef(values);
+  // A form that nobody touched is never saved: opening a shot must not change it. A kept draft was touched.
+  const opened = useRef(kept ? null : values);
   const lastSaved = useRef<string | null>(null);
   const cameraSaved = useRef<string | null>(shot?.cameraMovement ?? null);
   useEffect(() => {
     latest.current = values;
   }, [values]);
+  useEffect(() => {
+    if (values !== opened.current) draft?.write({ values, chosen, base });
+  }, [draft, values, chosen, base]);
+  const occupied = submitting || uploads.busy;
+  useEffect(() => {
+    if (!occupied || !onBusy) return;
+    onBusy(true);
+    return () => onBusy(false);
+  }, [occupied, onBusy]);
 
   const storedAsCloud = shot !== null && cloudValuesOf(shot.settings) !== null;
   /**
@@ -620,19 +649,9 @@ export function Composer({
     });
   };
 
-  const addRef = async (file: File) => {
-    setRefBusy(true);
-    setRefError(null);
-    try {
-      const frame = await uploadImage(file, context.projectId);
-      setValues((now) => ({ ...now, refs: [...now.refs, frame].slice(0, RECIPE.maxRefs) }));
-    } catch (cause) {
-      setRefError(cause instanceof UploadRefused ? s('frames.refusedType') : s('frames.uploadFailed'));
-    } finally {
-      setRefBusy(false);
-    }
-  };
-
+  const refUpload = uploads.slot('refs', (frame) =>
+    setValues((now) => ({ ...now, refs: [...now.refs, frame].slice(0, RECIPE.maxRefs) })),
+  );
   const talkingHint = active.physics === 'physics.talking' && !cloud;
   const lastFrameReason = model?.lastFrame === true ? null : s('frames.lastUnsupported');
   const castReady = cast.length === 0;
@@ -658,7 +677,7 @@ export function Composer({
           projectId={context.projectId}
           value={model}
           loading={modelsLoading}
-          hasModels={views.length > 0}
+          hasModels={views.some((view) => !isMock(view))}
           open={picking}
           onOpenChange={setPicking}
           onChange={chooseModel}
@@ -705,7 +724,7 @@ export function Composer({
           <CloudPictures
             values={values}
             onChange={change}
-            projectId={context.projectId}
+            uploads={uploads}
             imageTakes={imageTakes}
             onGenerateFrame={() => setMode('IMAGE')}
           />
@@ -716,7 +735,7 @@ export function Composer({
             </h3>
             <FrameSlot
               label={s('frames.first')}
-              projectId={context.projectId}
+              upload={uploads.slot('first', (frame) => set('firstFrame', frame))}
               value={values.firstFrame}
               onChange={(frame) => set('firstFrame', frame)}
               imageTakes={imageTakes}
@@ -726,7 +745,7 @@ export function Composer({
             {!values.firstFrame && <p className="text-caption text-fg-muted">{s('frames.t2vHint')}</p>}
             <FrameSlot
               label={s('frames.last')}
-              projectId={context.projectId}
+              upload={uploads.slot('last', (frame) => set('lastFrame', frame))}
               value={values.lastFrame}
               onChange={(frame) => set('lastFrame', frame)}
               imageTakes={imageTakes}
@@ -757,23 +776,26 @@ export function Composer({
                   />
                 </div>
               ))}
+              {refUpload.checking.map((picture) => (
+                <PictureCheck key={picture.id} picture={picture} />
+              ))}
             </div>
             {values.refs.length < RECIPE.maxRefs ? (
               <Dropzone
                 label={s('refs.add')}
-                hint={s('frames.uploadHint', { mb: Math.round(IMAGE_MAX_BYTES / 1024 / 1024) })}
+                hint={s('frames.uploadHint', { mb: IMAGE_MAX_MB })}
                 accept={IMAGE_TYPES}
                 maxBytes={IMAGE_MAX_BYTES}
-                busy={refBusy}
-                onFiles={([file]) => file && void addRef(file)}
-                onReject={() => setRefError(s('frames.refusedType'))}
+                busy={refUpload.checking.length > 0}
+                onFiles={refUpload.start}
+                onReject={(reason) => refUpload.refuse(refusalOf(reason))}
               />
             ) : (
               <p className="text-caption text-fg-muted">{s('refs.full', { n: RECIPE.maxRefs })}</p>
             )}
-            {refError && (
+            {refUpload.error && (
               <span role="alert" className="text-caption text-danger">
-                {refError}
+                {refUpload.error}
               </span>
             )}
           </section>

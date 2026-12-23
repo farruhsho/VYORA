@@ -2,10 +2,11 @@
 
 /**
  * The take player of the Stage (spec 3.2): a plain `<video>` (9:16, loop, mute toggle) fed by the signed access URL of our
- * media origin, never by ComfyUI. Frame step ← →, a scrub slider, 0.5×/1×, and the usable window: the first and the last
- * 8 frames are shaded «обрезать». Two players in one `SyncGroup` play, pause, seek and change speed together.
+ * media origin, never by ComfyUI. Frame step ← →, a scrub slider, 0.5×/1×, full screen, and for takes of the local recipe the
+ * usable window: the first and the last 8 frames are shaded «обрезать». Two players in one `SyncGroup` play, pause, seek and
+ * change speed together.
  */
-import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Slider } from '@/components/player/Slider';
 import { Button } from '@/components/ui/Button';
@@ -46,12 +47,15 @@ export function StudioPreview({
   label,
   fps = RECIPE.fps,
   sync,
+  trim = true,
 }: {
   assetId: string;
   /** Accessible name of the video, for example «Дубль 3». */
   label: string;
   fps?: number;
   sync?: SyncGroup;
+  /** False for a paid take: its seconds were ordered and paid for, and the window was measured on the local model. */
+  trim?: boolean;
 }) {
   const { s, format } = useStudioI18n();
   const url = useAccessUrl(assetId);
@@ -100,7 +104,15 @@ export function StudioPreview({
     }
   };
 
-  const trimShare = duration > 0 ? Math.min(0.5, (TRIM_FRAMES * frame) / duration) : 0;
+  // The browser adds its own controls there, and Escape leads back.
+  const fullScreen = () => {
+    const element: (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null = video.current;
+    // An iPhone opens only the video itself, in its own player.
+    if (element?.requestFullscreen) element.requestFullscreen().catch(() => {});
+    else element?.webkitEnterFullscreen?.();
+  };
+
+  const trimShare = trim && duration > 0 ? Math.min(0.5, (TRIM_FRAMES * frame) / duration) : 0;
 
   return (
     <div className="grid gap-2" data-testid="studio-preview" onKeyDown={onKeyDown}>
@@ -196,11 +208,14 @@ export function StudioPreview({
             if (video.current) video.current.playbackRate = next;
           }}
         />
+        <IconButton icon={Maximize} label={s('preview.fullscreen')} onClick={fullScreen} />
       </div>
-      <p className="text-center text-caption text-fg-muted">
-        {s('stage.usableHint')}
-        {trimShare > 0 ? ` · ${s('stage.trimNote', { n: TRIM_FRAMES })}` : ''}
-      </p>
+      {trim && (
+        <p className="text-center text-caption text-fg-muted">
+          {s('stage.usableHint')}
+          {trimShare > 0 ? ` · ${s('stage.trimNote', { n: TRIM_FRAMES })}` : ''}
+        </p>
+      )}
     </div>
   );
 }

@@ -32,4 +32,7 @@ export const keys = {
   accessUrl: (assetId: string) => ['video-studio', 'access-url', assetId] as const,
   queue: () => ['video-studio', 'queue'] as const,
   limits: () => ['video-studio', 'limits'] as const,
+  // Two things that never change. They stand outside of `all`, so finishing a take does not load every picture again.
+  asset: (assetId: string) => ['studio-asset', assetId] as const,
+  jobPrompt: (jobId: string) => ['studio-job-prompt', jobId] as const,
 };

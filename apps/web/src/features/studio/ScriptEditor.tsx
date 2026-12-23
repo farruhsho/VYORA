@@ -8,7 +8,7 @@
 import type { Script, StudioEpisode } from '@platform/contracts';
 import { ApiError, newIdempotencyKey } from '@platform/contracts/dist/client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
@@ -22,10 +22,10 @@ import { api } from '@/features/video-studio/api';
 import { boardKeys, useScript } from '@/features/studio-board/hooks';
 import { screenplayFromText, textFromScreenplay } from '@/features/studio-board/logic';
 import { useScreensI18n } from '@/features/studio-board/messages';
+import { SelfApprovalHelp } from '@/features/studio-board/SelfApprovalHelp';
 import { describeError } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
-
-type Checks = NonNullable<Script['current']>['checks'];
+import { checkWords, type ScriptCheck } from './scriptChecks';
 
 function initialText(script: Script, localeCode: string): string {
   const content = script.draft?.content ?? script.current?.content ?? null;
@@ -41,10 +41,10 @@ function Editor({ episode, script }: { episode: StudioEpisode; script: Script })
   const [saved, setSaved] = useState(() => initialText(script, locale.code));
   const [revision, setRevision] = useState(script.draft?.revision ?? 0);
   const [hasDraft, setHasDraft] = useState(script.draft !== null);
-  const [checks, setChecks] = useState<Checks>(script.current?.checks ?? []);
+  const [checks, setChecks] = useState<ScriptCheck[]>(script.current?.checks ?? []);
   const [runtime, setRuntime] = useState<number | null>(script.current?.runtimeEstimateSec ?? null);
   const [busy, setBusy] = useState<'save' | 'freeze' | 'approve' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ title?: string; body: ReactNode } | null>(null);
   const freezeKey = useRef<{ revision: number; key: string } | null>(null);
   const current = script.current;
   const dirty = text !== saved;
@@ -55,10 +55,11 @@ function Editor({ episode, script }: { episode: StudioEpisode; script: Script })
   const refresh = () => void client.invalidateQueries({ queryKey: boardKeys.all });
 
   const fail = (caught: unknown) => {
-    if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') setError(x('script.conflict'));
+    if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT')
+      setError({ body: x('script.conflict') });
     else if (caught instanceof ApiError && caught.code === 'SELF_APPROVAL_FORBIDDEN')
-      setError(x('script.selfApproval'));
-    else setError(describeError(t, caught).message);
+      setError({ title: x('script.selfApproval'), body: <SelfApprovalHelp /> });
+    else setError({ body: describeError(t, caught).message });
   };
 
   const save = async () => {
@@ -163,16 +164,19 @@ function Editor({ episode, script }: { episode: StudioEpisode; script: Script })
         <section className="grid gap-1" aria-label={x('script.checks')}>
           <h3 className="text-label-lg">{x('script.checks')}</h3>
           <ul className="grid gap-1 text-caption">
-            {checks.map((check) => (
-              <li key={check.id} className={check.severity === 'BLOCKING' ? 'text-danger' : 'text-warning'}>
-                {check.message}
-              </li>
-            ))}
+            {checks.map((check) => {
+              const words = checkWords(check);
+              return (
+                <li key={check.id} className={check.severity === 'BLOCKING' ? 'text-danger' : 'text-warning'}>
+                  {words ? x(words.key, words.values) : check.message}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
       {dirty && hasDraft && <p className="text-caption text-warning">{x('script.unsaved')}</p>}
-      {error && <Banner variant="danger" body={error} />}
+      {error && <Banner variant="danger" {...error} />}
       <div className="flex flex-wrap gap-2">
         {mayEdit && (
           <>

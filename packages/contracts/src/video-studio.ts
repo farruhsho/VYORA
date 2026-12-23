@@ -538,8 +538,11 @@ export const HAPPYWAN = {
   /** The ratios of `GenerationSettings` that the model can make. */
   aspectRatios: ['9:16', '16:9', '1:1', '3:4'],
   defaultAspectRatio: '9:16',
-  /** Pictures of a person, a place or a thing, without a first or last frame. */
-  maxReferenceImages: 50,
+  /**
+   * Pictures of a person, a place or a thing, without a first or last frame. The model itself would take 50, but a job of
+   * our API carries at most 30 (`AiJobInputSchema.references`), and every screen names this one number.
+   */
+  maxReferenceImages: 30,
   /** Shorter side of an input picture. */
   minImageSide: 240,
   /** Longer side of an input picture. The server makes a larger one smaller before it is sent, so this stops no take. */
@@ -569,6 +572,7 @@ export type HappyWanRuleId =
   | 'cloud-prompt'
   | 'cloud-prompt-empty'
   | 'cloud-frames-and-refs'
+  | 'cloud-last-frame-alone'
   | 'cloud-refs-max'
   | 'cloud-image-size'
   | 'cloud-image-ratio'
@@ -592,7 +596,9 @@ export const HAPPYWAN_MESSAGES_RU: Record<HappyWanRuleId, string> = {
   'cloud-prompt-empty': 'Напишите промпт: пустой не отправляется',
   'cloud-prompt': 'Промпт длиннее 25 000 знаков',
   'cloud-frames-and-refs': 'Первый и последний кадр нельзя смешивать с другими картинками-образцами',
-  'cloud-refs-max': 'Не больше 50 картинок-образцов',
+  'cloud-last-frame-alone':
+    'К последнему кадру нужен первый: HappyWan снимает от первого кадра или от первого к последнему',
+  'cloud-refs-max': 'Не больше 30 картинок-образцов',
   'cloud-image-size': 'Картинка меньше 240 точек по короткой стороне',
   'cloud-image-ratio': 'Картинка слишком длинная или узкая: одна сторона не больше другой в 8 раз',
   'cloud-negative': 'Негативный промпт не отправляется: у HappyWan его нет',
@@ -647,6 +653,8 @@ export function happyWanProblems(ask: HappyWanAsk): HappyWanFinding[] {
   if (typeof ask.prompt === 'string' && ask.prompt.trim() === '') add('cloud-prompt-empty');
   if ((ask.prompt ?? '').length > HAPPYWAN.maxPromptChars) add('cloud-prompt');
   if (frames && refs > 0) add('cloud-frames-and-refs');
+  // Both sellers document a first frame, or a first and a last one. A refusal of anything else may be billed.
+  if (ask.lastFrame && !ask.firstFrame) add('cloud-last-frame-alone');
   if (refs > HAPPYWAN.maxReferenceImages) add('cloud-refs-max');
   const images = ask.images ?? [];
   if (images.some(({ width, height }) => Math.min(width, height) < HAPPYWAN.minImageSide)) {

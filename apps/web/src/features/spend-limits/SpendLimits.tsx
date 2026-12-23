@@ -214,7 +214,7 @@ function EditLimit({ scope, budget, onClose }: { scope: LimitScope; budget: AiBu
         onClose={onClose}
         dismissible={!mutation.isPending}
         title={e(scope === 'PLATFORM_DAILY' ? 'limitDay' : 'limitMonth')}
-        description={e('limitDialogBody')}
+        description={e(scope === 'PLATFORM_DAILY' ? 'limitDialogBodyDay' : 'limitDialogBodyMonth')}
         testId="app-edit-limit"
         secondaryAction={{ label: t('common.cancel'), onClick: onClose, disabled: mutation.isPending }}
         primaryAction={{

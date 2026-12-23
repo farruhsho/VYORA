@@ -148,32 +148,63 @@ describe('ProjectPage', () => {
     });
   });
 
-  it('explains a refused self-approval (ru)', async () => {
-    const pending = script({
-      approvedVersion: null,
-      current: scriptVersion({ status: 'IN_REVIEW', gate: gate({ gate: 'G1_SCRIPT', state: 'IN_REVIEW' }) }),
-    });
-    stubStudio(({ route }) => {
-      if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
-      if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`)) return json(page([episode()]));
-      if (/^GET \/api\/v1\/studio\/episodes\/.+\/shots/.test(route)) return json({ items: [] });
-      if (route === `GET ${BASE}/episodes/${EPISODE_ID}/script`) return json(pending);
-      if (route === `POST ${BASE}/gate-decisions`)
-        return json({ error: { code: 'SELF_APPROVAL_FORBIDDEN', message: 'x' } }, 403);
-      return undefined;
-    });
-    renderStudio(<ProjectPage projectId={PROJECT_ID} />, {
-      segment: 'ru',
-      permissions: [...STUDIO_PERMISSIONS, 'studio.gate.decide'],
-    });
-    fireEvent.click(await screen.findByRole('button', { name: 'Сценарий' }));
-    const sheet = await screen.findByTestId('script-sheet');
-    expect(await within(sheet).findByTestId('script-text')).toHaveValue(
-      'НАТ. КРЫША — НОЧЬ\nОна подходит к краю.',
-    );
-    fireEvent.click(within(sheet).getByTestId('script-approve'));
-    expect(
-      await within(sheet).findByText('Эту версию писали вы. Утвердить её должен другой человек.'),
-    ).toBeInTheDocument();
-  });
+  it.each([
+    ['a producer', [], 'Попросите коллегу с правом утверждать.'],
+    ['the owner', ['platform.settings.edit' as const], '«Сотрудники студии могут одобрять свою работу»'],
+  ] as const)(
+    'explains a refused self-approval to %s, and the notes of the check (ru)',
+    async (_who, more, help) => {
+      const check = { severity: 'WARNING' as const, sceneId: null, blockId: null };
+      const pending = script({
+        approvedVersion: null,
+        current: scriptVersion({
+          status: 'IN_REVIEW',
+          gate: gate({ gate: 'G1_SCRIPT', state: 'IN_REVIEW' }),
+          checks: [
+            {
+              ...check,
+              id: 'a',
+              kind: 'UNKNOWN_CHARACTER',
+              message: '"ЛЕНА" speaks but is not a character',
+            },
+            {
+              ...check,
+              id: 'b',
+              kind: 'RUNTIME',
+              message: 'server words',
+              params: { runtimeSec: 12, targetSec: 60 },
+            },
+          ] as never,
+        }),
+      });
+      stubStudio(({ route }) => {
+        if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
+        if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`)) return json(page([episode()]));
+        if (/^GET \/api\/v1\/studio\/episodes\/.+\/shots/.test(route)) return json({ items: [] });
+        if (route === `GET ${BASE}/episodes/${EPISODE_ID}/script`) return json(pending);
+        if (route === `POST ${BASE}/gate-decisions`)
+          return json({ error: { code: 'SELF_APPROVAL_FORBIDDEN', message: 'x' } }, 403);
+        return undefined;
+      });
+      renderStudio(<ProjectPage projectId={PROJECT_ID} />, {
+        segment: 'ru',
+        permissions: [...STUDIO_PERMISSIONS, 'studio.gate.decide', ...more],
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Сценарий' }));
+      const sheet = await screen.findByTestId('script-sheet');
+      expect(await within(sheet).findByTestId('script-text')).toHaveValue(
+        'НАТ. КРЫША — НОЧЬ\nОна подходит к краю.',
+      );
+      expect(sheet).toHaveTextContent('ЛЕНА говорит, но такого персонажа в проекте нет');
+      expect(sheet).toHaveTextContent('Сценарий займёт примерно 12 с, а цель проекта — 60 с');
+      fireEvent.click(within(sheet).getByTestId('script-approve'));
+      expect(
+        await within(sheet).findByText('Эту версию писали вы. Утвердить её должен другой человек.'),
+      ).toBeInTheDocument();
+      const advice = within(sheet).getByTestId('studio-self-approval');
+      expect(advice).toHaveTextContent(help);
+      const link = within(advice).queryByRole('link');
+      expect(link?.getAttribute('href') ?? null).toBe(more.length > 0 ? '/admin/settings?tab=general' : null);
+    },
+  );
 });

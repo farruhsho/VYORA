@@ -25,8 +25,9 @@ import { Tabs } from '@/components/ui/Tabs';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/features/video-studio/api';
 import { GpuChip } from '@/features/video-studio/GpuChip';
-import { useGpuStatus } from '@/features/video-studio/hooks';
-import { queuePositions } from '@/features/video-studio/logic';
+import { memoryDrafts } from '@/features/video-studio/draft';
+import { useGpuStatus, useModelViews } from '@/features/video-studio/hooks';
+import { offersCloud, queuePositions } from '@/features/video-studio/logic';
 import { QueueDrawer } from '@/features/video-studio/QueueDrawer';
 import { useQueueJobs } from '@/features/video-studio/QueueTable';
 import { runTwoStep, type RunAnswer } from '@/features/video-studio/spend';
@@ -115,12 +116,15 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
   const jobsQuery = useEpisodeJobs(episodeId);
   const queue = useQueueJobs('active');
   const gpu = useGpuStatus();
+  // With HappyWan a shot is made without our GPU, and not for free.
+  const paidOffered = offersCloud(useModelViews('VIDEO_GENERATION', projectId).views);
   const [filter, setFilter] = useState<BoardFilter>('all');
   const [shotId, setShotId] = useShotParam();
   const [expanded, setExpanded] = useState(false);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [busyShot, setBusyShot] = useState<string | null>(null);
   const cards = useRef(new Map<string, HTMLButtonElement>());
+  const [draftOf] = useState(memoryDrafts);
 
   const scenes = useMemo(
     () => [...(scenesQuery.data?.items ?? [])].sort((a, b) => a.sceneNumber - b.sceneNumber),
@@ -371,7 +375,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
       <span className="ms-auto flex flex-wrap items-center gap-2">
         <QueueDrawer />
         <GpuChip />
-        <Badge variant="free" label={x('board.costFree')} />
+        {!paidOffered && <Badge variant="free" label={x('board.costFree')} />}
       </span>
     </header>
   );
@@ -386,7 +390,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
           action={{ label: x('board.g1Action'), href: `/studio/p/${projectId}` }}
         />
       )}
-      {(gpu.state === 'down' || gpu.state === 'unconfigured') && (
+      {!paidOffered && (gpu.state === 'down' || gpu.state === 'unconfigured') && (
         <Banner
           variant="warning"
           body={x(gpu.state === 'down' ? 'board.comfyDown' : 'board.comfyUnconfigured')}
@@ -530,6 +534,8 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
         {banners}
         {expanded && openShot ? (
           <ShotPanel
+            key={openShot.id}
+            draft={draftOf(openShot.id)}
             shot={openShot}
             scene={openScene.data ?? null}
             projectId={projectId}
@@ -628,6 +634,8 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
 
       {openShot && !expanded && (
         <ShotPanel
+          key={openShot.id}
+          draft={draftOf(openShot.id)}
           shot={openShot}
           scene={openScene.data ?? null}
           projectId={projectId}

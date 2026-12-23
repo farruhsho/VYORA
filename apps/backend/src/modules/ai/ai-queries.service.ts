@@ -14,7 +14,10 @@ import { Clock } from '../../kernel/clock/clock';
 import type { UserActor } from '../../kernel/context/actor';
 import { decodeDateCursor, keysetWhere, toPage } from '../../kernel/util/pagination';
 import type { RouteInput } from '../../kernel/http/route.decorator';
+import { StorageService } from '../../kernel/storage/storage.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { pictureObject } from '../media/upload/intake.service';
+import { readReport } from '../media/upload/validation';
 import { isPaidSeller } from './adapters/adapter.types';
 import { AiAdapterRegistry } from './ai-adapter.registry';
 import { AiBudgetsService, dayOf } from './ai-budgets.service';
@@ -42,6 +45,7 @@ const JOB_READERS: readonly PermissionName[] = [
   'brand.production.manage',
   'marketing.campaign.edit',
 ];
+const THUMBNAIL_TTL_SECONDS = 3600;
 
 /** The read side of the gateway for the studio: model options, jobs with their attempts, budgets. */
 @Injectable()
@@ -53,6 +57,7 @@ export class AiQueriesService {
     private readonly adapters: AiAdapterRegistry,
     private readonly budgets: AiBudgetsService,
     private readonly clock: Clock,
+    private readonly storage: StorageService,
   ) {}
 
   /**
@@ -227,7 +232,26 @@ export class AiQueriesService {
     })) as JobDetailRow | null;
     if (!job) throw notFound('job');
     await this.gateway.requireJobAccess(actor, job, JOB_READERS);
-    return jobDetailOf(job, await this.gateway.people([job.requestedById, job.budgetApprovalById]));
+    return jobDetailOf(
+      job,
+      await this.gateway.people([job.requestedById, job.budgetApprovalById]),
+      await this.thumbnailsOf(job),
+    );
+  }
+
+  /** The import of a take stores a small picture beside it, for a video one of its first seconds. */
+  private async thumbnailsOf({ results }: JobDetailRow): Promise<Map<string, string>> {
+    const urls = new Map<string, string>();
+    for (const { asset } of results) {
+      if (asset?.status !== 'READY') continue;
+      const [picture] = readReport(asset.validationReport).facts.pictures ?? [];
+      if (!picture) continue;
+      const url = await this.storage.presignDownload(pictureObject('private', asset.id, picture.width), {
+        ttlSeconds: THUMBNAIL_TTL_SECONDS,
+      });
+      urls.set(asset.id, url);
+    }
+    return urls;
   }
 
   /**

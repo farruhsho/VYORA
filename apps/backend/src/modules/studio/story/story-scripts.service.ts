@@ -256,12 +256,19 @@ export class StoryScriptsService {
     const knownCharacters = new Set(characters.map(({ id }) => id));
     const knownLocations = new Set(locations.map(({ id }) => id));
     const checks: Check[] = [];
-    const add = (kind: Check['kind'], message: string, sceneId: string | null, blockId: string | null) =>
+    const add = (
+      kind: Check['kind'],
+      message: string,
+      params: Check['params'],
+      sceneId: string | null,
+      blockId: string | null,
+    ) =>
       checks.push({
         id: `${kind}:${sceneId ?? '-'}:${blockId ?? '-'}`,
         kind,
         severity: 'WARNING',
         message,
+        params,
         sceneId,
         blockId,
         // overrideScriptCheck is not bound in this build, and warnings do not block G1.
@@ -271,15 +278,29 @@ export class StoryScriptsService {
     for (const scene of content.scenes) {
       const { locationId, locationName } = scene.heading;
       if (locationId !== null && !knownLocations.has(locationId))
-        add('UNKNOWN_LOCATION', `The location "${locationName}" is not in this project`, scene.id, null);
+        add(
+          'UNKNOWN_LOCATION',
+          `The location "${locationName}" is not in this project`,
+          { location: locationName },
+          scene.id,
+          null,
+        );
       for (const block of scene.blocks) {
         if (block.type !== 'DIALOGUE') continue;
-        if (block.characterId === null)
-          add('UNKNOWN_CHARACTER', `"${block.speaker}" speaks but is not a character`, scene.id, block.id);
-        else if (!knownCharacters.has(block.characterId))
+        const { characterId, speaker } = block;
+        if (characterId === null)
           add(
             'UNKNOWN_CHARACTER',
-            `"${block.speaker}" is not a character of this project`,
+            `"${speaker}" speaks but is not a character`,
+            { speaker },
+            scene.id,
+            block.id,
+          );
+        else if (!knownCharacters.has(characterId))
+          add(
+            'UNKNOWN_CHARACTER',
+            `"${speaker}" is not a character of this project`,
+            { speaker },
             scene.id,
             block.id,
           );
@@ -288,7 +309,13 @@ export class StoryScriptsService {
     const target = project.targetEpisodeDurationSec;
     const runtime = runtimeSec ?? runtimeOf(content);
     if (target !== null && content.scenes.length > 0 && (runtime > target * 1.2 || runtime < target * 0.5))
-      add('RUNTIME', `The estimated runtime is ${runtime} s; the target is ${target} s`, null, null);
+      add(
+        'RUNTIME',
+        `The estimated runtime is ${runtime} s; the target is ${target} s`,
+        { runtimeSec: runtime, targetSec: target },
+        null,
+        null,
+      );
     return checks;
   }
 

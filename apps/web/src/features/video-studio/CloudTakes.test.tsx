@@ -172,14 +172,14 @@ describe('takes of a paid seller', () => {
     expect(within(card).queryByRole('button', { name: 'Изменить и снять снова' })).toBeNull();
   });
 
-  it('is not listed as the job on our GPU', async () => {
-    stubApi(({ route }) =>
+  it('is not listed as the job on our GPU: without a free model there is nothing to say about a GPU', async () => {
+    const calls = stubApi(({ route }) =>
       route.startsWith('GET /api/v1/ai/jobs?') ? json(page([paid({ status: 'RUNNING' })])) : undefined,
     );
     renderStudio(<NowOnGpu />, { segment: 'ru' });
-    await waitFor(() =>
-      expect(screen.getByTestId('studio-now-on-gpu')).toHaveTextContent('Сейчас ничего не выполняется.'),
-    );
+    await waitFor(() => expect(calls.some(({ route }) => route.includes('/ai/jobs?'))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByTestId('studio-now-on-gpu')).toBeNull();
   });
 
   it('the stage shows the price instead of a seed (ru)', async () => {

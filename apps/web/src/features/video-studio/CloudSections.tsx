@@ -23,14 +23,14 @@ import {
   type HappyWanAspectRatio,
   type HappyWanResolution,
 } from './cloud';
-import { FrameSlot, FrameThumb } from './FrameSlot';
+import { FrameSlot, FrameThumb, PictureCheck, refusalOf } from './FrameSlot';
 import type { ComposerValues, FrameRef, ModelView } from './logic';
 import { useStudioI18n } from './messages';
+import { IMAGE_MAX_MB, type PictureUploads } from './pictureUploads';
 import { useNow } from './TakeCard';
-import { IMAGE_MAX_BYTES, IMAGE_TYPES, UploadRefused, uploadImage } from './upload';
+import { IMAGE_MAX_BYTES, IMAGE_TYPES } from './upload';
 
 const QUICK_SECONDS = [3, 5, 10, 15, 30] as const;
-const MB = Math.round(IMAGE_MAX_BYTES / 1024 / 1024);
 
 export interface CloudSectionProps {
   values: ComposerValues;
@@ -41,11 +41,11 @@ export interface CloudSectionProps {
 export function CloudPictures({
   values,
   onChange,
-  projectId,
+  uploads,
   imageTakes,
   onGenerateFrame,
 }: CloudSectionProps & {
-  projectId: string;
+  uploads: PictureUploads;
   imageTakes: readonly FrameRef[];
   onGenerateFrame: () => void;
 }) {
@@ -73,7 +73,7 @@ export function CloudPictures({
         <>
           <FrameSlot
             label={s('frames.first')}
-            projectId={projectId}
+            upload={uploads.slot('first', (firstFrame) => onChange({ firstFrame }))}
             value={values.firstFrame}
             onChange={(firstFrame) => onChange({ firstFrame })}
             imageTakes={imageTakes}
@@ -83,7 +83,7 @@ export function CloudPictures({
           />
           <FrameSlot
             label={s('cloud.lastFrame')}
-            projectId={projectId}
+            upload={uploads.slot('last', (lastFrame) => onChange({ lastFrame }))}
             value={values.lastFrame}
             onChange={(lastFrame) => onChange({ lastFrame })}
             imageTakes={imageTakes}
@@ -96,7 +96,7 @@ export function CloudPictures({
         <ReferencePictures
           values={values}
           onChange={onChange}
-          projectId={projectId}
+          uploads={uploads}
           imageTakes={imageTakes}
           hint={s('cloud.picturesHint', { n: MAX_PICTURES })}
           full={s('cloud.picturesFull', { n: format.number(MAX_PICTURES) })}
@@ -109,19 +109,17 @@ export function CloudPictures({
 function ReferencePictures({
   values,
   onChange,
-  projectId,
+  uploads,
   imageTakes,
   hint,
   full,
 }: CloudSectionProps & {
-  projectId: string;
+  uploads: PictureUploads;
   imageTakes: readonly FrameRef[];
   hint: string;
   full: string;
 }) {
   const { s } = useStudioI18n();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const { pictures } = values;
 
@@ -132,31 +130,12 @@ function ReferencePictures({
         : [...now.pictures, { ...frame, kind: 'STYLE' as const }].slice(0, MAX_PICTURES),
     }));
 
-  const upload = async (files: File[]) => {
-    setBusy(true);
-    setError(null);
-    try {
-      // One after another, so the pictures keep the order in which they were chosen: the prompt names them by number.
-      for (const file of files.slice(0, MAX_PICTURES - pictures.length)) {
-        add(await uploadImage(file, projectId));
-      }
-    } catch (cause) {
-      setError(
-        cause instanceof UploadRefused
-          ? cause.reason === 'type'
-            ? s('frames.refusedType')
-            : s('frames.refusedSize', { mb: MB })
-          : s('frames.uploadFailed'),
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
+  const upload = uploads.slot('pictures', add);
 
   return (
     <div className="grid gap-2">
       <p className="text-caption text-fg-muted">{hint}</p>
-      {pictures.length > 0 && (
+      {pictures.length + upload.checking.length > 0 && (
         <ol className="flex flex-wrap gap-3" data-testid="studio-pictures">
           {pictures.map((picture, index) => (
             <li key={picture.assetId} className="grid justify-items-start gap-1">
@@ -176,6 +155,11 @@ function ReferencePictures({
               </span>
             </li>
           ))}
+          {upload.checking.map((picture) => (
+            <li key={picture.id}>
+              <PictureCheck picture={picture} />
+            </li>
+          ))}
         </ol>
       )}
       {pictures.length >= MAX_PICTURES ? (
@@ -184,15 +168,13 @@ function ReferencePictures({
         <>
           <Dropzone
             label={s('cloud.addPicture')}
-            hint={s('frames.uploadHint', { mb: MB })}
+            hint={s('frames.uploadHint', { mb: IMAGE_MAX_MB })}
             accept={IMAGE_TYPES}
             maxBytes={IMAGE_MAX_BYTES}
             multiple
-            busy={busy}
-            onFiles={(files) => void upload(files)}
-            onReject={(reason) =>
-              setError(reason === 'size' ? s('frames.refusedSize', { mb: MB }) : s('frames.refusedType'))
-            }
+            busy={upload.checking.length > 0}
+            onFiles={(files) => upload.start(files.slice(0, MAX_PICTURES - pictures.length))}
+            onReject={(reason) => upload.refuse(refusalOf(reason))}
             testId="studio-pictures-drop"
           />
           <div>
@@ -227,9 +209,9 @@ function ReferencePictures({
           )}
         </>
       )}
-      {error && (
+      {upload.error && (
         <span role="alert" className="text-caption text-danger">
-          {error}
+          {upload.error}
         </span>
       )}
     </div>

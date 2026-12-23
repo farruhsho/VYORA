@@ -18,8 +18,9 @@ import { decodeCursor, toPage } from '../../kernel/util/pagination';
 import type { RouteInput } from '../../kernel/http/route.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AiAdapterRegistry } from './ai-adapter.registry';
+import { isPaidSeller } from './adapters/adapter.types';
 import { inForce } from './ai-prices';
-import { AiRegistryService } from './ai-registry.service';
+import { AiRegistryService, RUNTIME_CONFIGURED } from './ai-registry.service';
 import { EXCLUSIONS, type ModelRow } from './ai.types';
 import { contractCapabilities, iso, isoDate, isoOrNull, micros } from './ai.views';
 
@@ -326,6 +327,18 @@ export class AiAdminService {
         credentials: { where: { status: 'ACTIVE' }, select: { id: true } },
       },
     });
+    const sellers = new Map<string, boolean>();
+    for (const { id, adapterKey } of rows) {
+      if (isPaidSeller(this.adapters.get(adapterKey)))
+        sellers.set(id, (await this.adapters.configured(adapterKey)).ok);
+    }
+    /** The key of a paid seller is on the integration page (D-045): neither the row nor its credentials know of it. */
+    const statusOf = ({ id, status }: (typeof rows)[number]) =>
+      sellers.has(id) && RUNTIME_CONFIGURED.has(status)
+        ? sellers.get(id)
+          ? 'ACTIVE'
+          : 'AWAITING_CONFIGURATION'
+        : status;
     return new Map(
       rows.map((row) => [
         row.id,
@@ -334,7 +347,7 @@ export class AiAdminService {
           key: row.key,
           displayName: row.displayName,
           adapterKey: row.adapterKey,
-          status: row.status,
+          status: statusOf(row),
           baseUrl: row.baseUrl,
           authScheme: row.authScheme,
           modalities: [...new Set(row.models.map(({ modality }) => modality))],
@@ -346,7 +359,7 @@ export class AiAdminService {
           attributionRequired: row.attributionRequired,
           dataRetentionNotes: row.dataRetentionNotes,
           isMock: row.isMock,
-          activeKeyCount: row.credentials.length,
+          activeKeyCount: row.credentials.length + (sellers.get(row.id) ? 1 : 0),
           modelCount: row.models.length,
           circuit: worstCircuit(row.models.map((model) => model.circuit?.state ?? 'CLOSED')),
           errorRate24h: null,

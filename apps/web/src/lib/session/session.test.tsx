@@ -65,6 +65,27 @@ describe('SessionProvider', () => {
     expect(calls.map(({ route }) => route)).toEqual(['POST /api/v1/guest-sessions']);
     expect(screen.getByTestId('app-toast')).toBeVisible();
   });
+  it('leaves no draft in the tab when the person signs out', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    sessionStorage.setItem('video-studio.draft.u.p1', '{"values":{"prompt":"A secret plot."}}');
+    sessionStorage.setItem('another', 'stays');
+    stubApi(({ route }) => (route.endsWith('/logout') ? new Response(null, { status: 204 }) : undefined));
+    function Leave() {
+      const { signOut } = useSession();
+      return <button onClick={() => void signOut()}>Leave</button>;
+    }
+    renderApp(
+      <SessionProvider hasSession hasGuest={false} allowGuest={false} initialMe={person([])}>
+        <Leave />
+      </SessionProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(Object.keys(sessionStorage)).toEqual(['another']);
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('SessionRecovery', () => {

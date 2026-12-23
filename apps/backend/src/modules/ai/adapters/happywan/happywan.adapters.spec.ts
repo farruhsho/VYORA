@@ -268,6 +268,7 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
         [{}, { durationSec: 1 }, 'cloud-duration'],
         [{}, { aspectRatio: '4:5' }, 'cloud-ratio'],
         [{ startImage: picture(), refs: [picture()] }, {}, 'cloud-frames-and-refs'],
+        [{ endImage: picture() }, {}, 'cloud-last-frame-alone'],
         [{ startImage: picture(JPEG, 120) }, {}, 'cloud-image-size'],
         [{ refs: [picture(), picture(JPEG, 900, 9000)] }, {}, 'cloud-image-ratio'],
       ];
@@ -303,6 +304,11 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
         // The seller repeated the key. It does not reach our log or the screen.
         expect(`${error.message} ${error.userText ?? ''}`).not.toContain(FAKE_FAL_KEY);
       }
+      // The check of a key is read on the integration page, so it does not send anybody there.
+      sellers.answer = () => ({ status: 401, json: { detail: 'Invalid key' } });
+      const { ok, message } = await fal().test();
+      expect([ok, message]).toEqual([false, expect.stringContaining('fal.ai не принял ключ')]);
+      expect(message).not.toContain('Интеграции');
     });
 
     it('says that a refusal with 422 may have cost money', async () => {

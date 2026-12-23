@@ -91,9 +91,11 @@ function useScrollRow(row: RefObject<HTMLElement | null>, value: string): boolea
     if (!element || element.scrollWidth <= element.clientWidth + 1) return;
     const chosen = element.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="page"]');
     if (!chosen) return;
-    // Only when the row is on the screen: "nearest" then moves the row and leaves the page where it is.
-    const { top, bottom } = element.getBoundingClientRect();
-    if (top >= 0 && bottom <= window.innerHeight) chosen.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // The row itself is moved, and never the page: the row can stand below the edge of the screen when it appears.
+    const [strip, tab] = [element.getBoundingClientRect(), chosen.getBoundingClientRect()];
+    if (tab.left < strip.left || tab.right > strip.right) {
+      element.scrollBy({ left: tab.left + tab.width / 2 - (strip.left + strip.width / 2) });
+    }
   }, [row, value]);
   return overflows;
 }

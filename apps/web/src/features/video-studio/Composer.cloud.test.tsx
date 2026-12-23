@@ -239,7 +239,10 @@ describe('Composer with HappyWan', () => {
 
   it.each([
     ['BUDGET_NOT_SET', 'Лимит расходов не задан'],
-    ['BUDGET_EXCEEDED', 'Не хватает лимита на сегодня: осталось 0,04 $.'],
+    [
+      'BUDGET_EXCEEDED',
+      'Не хватает лимита на сегодня: нужно 0,125 $ (цена и запас на секунду), осталось 0,04 $.',
+    ],
   ] as const)('%s links to the limits (ru)', async (code, text) => {
     const estimate = paidEstimate({
       estimateToken: null,

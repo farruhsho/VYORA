@@ -8,7 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: screenTitle((await staffLocale()).code, 'title.queue') };
 }
 
-/** «Очередь GPU» (spec 6): own jobs, or everybody's with `ai.queue.manage`. */
+/** «Очередь» (spec 6): own jobs, or everybody's with `ai.queue.manage`. */
 export default function QueueRoute() {
   return (
     <PermissionGate permission={['studio.generate', 'ai.queue.manage']}>
