@@ -181,10 +181,15 @@ function refusal(
         'fal.ai не принял ключ: он введён с ошибкой или удалён в кабинете fal.ai. Введите ключ ещё раз. Деньги не списаны',
     });
   }
-  if (status === 402 || status === 403) {
+  // "User is locked. Reason: Exhausted balance." The key is good: a new one would not help.
+  if (status === 402 || (status === 403 && /balance|top.?up/i.test(said ?? ''))) {
+    return new ProviderError('NO_MONEY', message, {
+      userText: 'На счёте fal.ai закончились деньги. Деньги не списаны',
+    });
+  }
+  if (status === 403) {
     return new ProviderError('AUTH', message, {
-      userText:
-        'fal.ai отказал в доступе: ключ без нужных прав или закончились деньги на счёте fal.ai. Деньги не списаны',
+      userText: 'fal.ai отказал в доступе: у ключа нет нужных прав. Деньги не списаны',
     });
   }
   if (status === 429) {

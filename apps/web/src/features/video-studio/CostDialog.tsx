@@ -7,6 +7,7 @@
 import type { AiEstimate, AiJobSummary } from '@platform/contracts';
 import { useState, type ReactNode } from 'react';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
+import { useBackCloses } from '@/lib/utils/useBackCloses';
 import { LIMITS, isCloudJob } from './cloud';
 import { isUnfinished } from './logic';
 import { useStudioI18n } from './messages';
@@ -16,12 +17,14 @@ export interface CostAsk {
   /** What the settings of the take say about the sound. Unknown when a finished job is repeated. */
   sound?: boolean;
   modelName?: string;
-  /** Names of the people whose photos go along. Unknown when a finished job is repeated. */
+  /** Names of the people whose photos go along, with whom they play. Unknown when a finished job is repeated. */
   actors?: readonly string[];
   /** Names of heroes whom the text names and nobody has chosen. */
   unchosen?: readonly string[];
   /** The shots of the clip, when the studio divided his text. */
   shots?: ReactNode;
+  /** What is made better in a new take. */
+  wishes?: string;
 }
 
 /** `ask(...)` opens the question and resolves true when the person accepts the price. Render `dialog` on the screen. */
@@ -49,6 +52,7 @@ export function useCancelQuestion() {
     question?.(ok);
     setQuestion(null);
   };
+  useBackCloses(question !== null, () => answer(false));
   return {
     ask: (jobs: readonly AiJobSummary[]): Promise<boolean> =>
       jobs.some((job) => isCloudJob(job) && isUnfinished(job.status))
@@ -84,6 +88,7 @@ const Rows = ({ rows }: { rows: readonly [string, string][] }) =>
 
 function CostDialog({ ask, onAnswer }: { ask: CostAsk; onAnswer: (ok: boolean) => void }) {
   const { s, t, format } = useStudioI18n();
+  useBackCloses(true, () => onAnswer(false));
   const { estimate } = ask;
   const total = estimate.totalMicrosUsd;
   const pricing = estimate.items[0]?.pricing ?? null;
@@ -118,9 +123,13 @@ function CostDialog({ ask, onAnswer }: { ask: CostAsk; onAnswer: (ok: boolean) =
     Math.round(pricing.netMicrosUsd / Math.max(1, pricing.perSecondMicrosUsd * pricing.seconds)),
   );
   const seconds = s('cloud.secondsValue', { n: pricing.seconds });
-  const cast: [string, string][] = ask.actors
-    ? [[s('cost.cloud.actors'), ask.actors.join(', ') || s('cost.cloud.nobody')]]
-    : [];
+  const bought: [string, string][] = [
+    // The shots have their seconds.
+    ...(ask.shots ? [] : [[s('cost.cloud.length'), seconds] as [string, string]]),
+    ...(ask.actors
+      ? [[s('cost.cloud.actors'), ask.actors.join(', ') || s('cost.cloud.nobody')] as [string, string]]
+      : []),
+  ];
   const details: [string, string][] = [
     ...(ask.modelName ? [[s('cost.cloud.model'), ask.modelName] as [string, string]] : []),
     [s('cost.cloud.seller'), pricing.seller],
@@ -163,26 +172,31 @@ function CostDialog({ ask, onAnswer }: { ask: CostAsk; onAnswer: (ok: boolean) =
       <div className="grid gap-4">
         {ask.shots}
         <div className="grid gap-1 empty:hidden">
-          <Rows rows={cast} />
+          <Rows rows={bought} />
+          {ask.wishes && (
+            <p className="text-body-sm text-fg-muted" dir="auto" data-testid="studio-cost-wishes">
+              {s('prompt.instruction', { text: ask.wishes })}
+            </p>
+          )}
           {ask.unchosen && ask.unchosen.length > 0 && (
             <p className="text-body-sm text-fg-muted" data-testid="studio-cost-unchosen">
               {s('actors.unchosen', { names: ask.unchosen.join(', '), n: ask.unchosen.length })}
             </p>
           )}
         </div>
-        {day !== null && month !== null && (
-          <p className="text-body-sm text-fg-muted">
-            {s('cloud.left', {
-              day: format.usdCents(day, Math.floor),
-              month: format.usdCents(month, Math.floor),
-            })}
-          </p>
-        )}
         {approval}
         <details className="text-caption" data-testid="studio-cost-details">
-          <summary className="cursor-pointer text-label-md">{s('shot.more')}</summary>
-          <div className="mt-2 grid gap-1.5 text-fg-muted">
+          <summary className="cursor-pointer py-3 text-label-md">{s('shot.more')}</summary>
+          <div className="grid gap-1.5 text-fg-muted">
             <Rows rows={details} />
+            {day !== null && month !== null && (
+              <p>
+                {s('cloud.left', {
+                  day: format.usdCents(day, Math.floor),
+                  month: format.usdCents(month, Math.floor),
+                })}
+              </p>
+            )}
             <p>{s('cost.cloud.about')}</p>
             {pricing.validUntil && (
               <p>{s('cost.cloud.until', { date: format.date(pricing.validUntil, 'dateTime') })}</p>

@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { api, keys } from './api';
 import {
+  FIX_CHECK,
   FIX_KEYS,
   FIX_LIMITS,
-  cloudLabelOf,
+  FIX_MONEY,
   fileWaitOf,
   lateCancelOf,
   moneyOf,
@@ -98,7 +99,10 @@ export interface TakeCardProps {
   onOpen?: () => void;
   onCancel?: () => void;
   onRetry?: () => void;
-  /** «Изменить и снять снова»: a paid seller refused the picture or the text, so the same take is not sent again. */
+  /**
+   * «Изменить и снять снова»: a paid seller refused the picture or the text, so the same take is not sent again. «Снять снова»:
+   * its answer was lost, so a new take is a new decision. Both fill the form, and the button there asks for the price.
+   */
   onEdit?: () => void;
   busy?: boolean;
 }
@@ -133,11 +137,8 @@ export function TakeCard({
   const clip = useAccessUrl(asset?.id, video && (hover || (wantsStill && seen)));
   const isTest = job.isTest || Boolean(asset?.isTest);
   const seller = sellerOf(job.modelKey);
-  const modelShort =
-    cloudLabelOf(job.modelKey) ??
-    (job.modelKey ?? '').split(/[./@]/).filter(Boolean).slice(-1)[0] ??
-    job.modelKey ??
-    '';
+  // Every paid take is one of HappyWan, so its name says nothing.
+  const modelShort = seller ? '' : ((job.modelKey ?? '').split(/[./@]/).filter(Boolean).slice(-1)[0] ?? '');
   const note = fileWaitOf(job) ?? lateCancelOf(job);
   const explained = serverTextOf(job, locale.code) ?? (note ? s(note) : null);
   const statusText = s(state.key, state.values);
@@ -240,8 +241,7 @@ export function TakeCard({
       </button>
       <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-fg-muted">
         <span className="text-label-md text-fg">{s('takes.takeNo', { n: takeNo })}</span>
-        {/* The name of a seller wraps: which one it was matters more than a tidy line. */}
-        {modelShort && <span className={seller ? 'min-w-0' : 'truncate'}>{modelShort}</span>}
+        {modelShort && <span className="truncate">{modelShort}</span>}
         {result?.seed && !seller && <span>{s('takes.seed', { seed: result.seed })}</span>}
       </span>
       {/* The server's own words can be long and name an address: below the picture nothing cuts them. */}
@@ -256,11 +256,18 @@ export function TakeCard({
           {s(money.key, moneyValues(money, format.usd))}
         </span>
       )}
-      {(state.fix === 'keys' || state.fix === 'limits') && (
-        <FixLink fix={state.fix === 'keys' ? FIX_KEYS : FIX_LIMITS} />
-      )}
-      {state.fix === 'edit' && onEdit && (
-        <Button size="sm" variant="secondary" label={s('job.editAgain')} onClick={onEdit} loading={busy} />
+      {state.fix === 'keys' && <FixLink fix={FIX_KEYS} />}
+      {state.fix === 'limits' && <FixLink fix={FIX_LIMITS} />}
+      {state.fix === 'money' && seller && <FixLink fix={FIX_MONEY[seller]} />}
+      {state.fix === 'check' && seller && <FixLink fix={FIX_CHECK[seller]} />}
+      {(state.fix === 'edit' || state.fix === 'check') && onEdit && (
+        <Button
+          size="sm"
+          variant="secondary"
+          label={s(state.fix === 'edit' ? 'job.editAgain' : 'job.shootAgain')}
+          onClick={onEdit}
+          loading={busy}
+        />
       )}
       {(state.canCancel && onCancel) || (state.canRetry && onRetry) ? (
         <span className="flex gap-1">

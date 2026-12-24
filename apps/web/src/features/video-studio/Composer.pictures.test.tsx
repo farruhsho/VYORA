@@ -3,12 +3,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, stubApi } from '../../../test/network';
 import { Composer } from './Composer';
-import { sessionDraft } from './draft';
+import { savedDraft } from './draft';
 import {
   PICTURE_ID,
   PROJECT_ID,
   falOption,
   modelOptions,
+  modelLine,
   openMore,
   option,
   paidEstimate,
@@ -45,8 +46,8 @@ const upload = (...files: File[]) => {
 };
 
 beforeEach(() => {
-  sessionStorage.clear();
   localStorage.clear();
+  sessionStorage.clear();
   URL.createObjectURL = vi.fn(() => 'blob:girl');
   URL.revokeObjectURL = vi.fn();
 });
@@ -158,21 +159,20 @@ describe('how the photo is used', () => {
 describe('the draft of the sandbox', () => {
   it('comes back after a reload with its model, words and pictures, and asks for a new link of the picture', async () => {
     api({ status: 'READY' });
-    const draft = sessionDraft('person-1', PROJECT_ID);
+    const draft = savedDraft('person-1', PROJECT_ID);
     const first = renderStudio(<Composer context={sandbox} draft={draft} />);
     await waitForHappyWan();
     write('A woman turns to the window.');
     upload();
-    await waitFor(() => expect(sessionStorage.getItem(sessionStorage.key(0)!)).toContain(PICTURE_ID), {
-      timeout: 3000,
-    });
-    const stored = Object.values({ ...sessionStorage }).join();
+    const read = () => localStorage.getItem(`video-studio.draft.person-1.${PROJECT_ID}`);
+    await waitFor(() => expect(read()).toContain(PICTURE_ID), { timeout: 3000 });
+    const stored = read();
     expect(stored).not.toContain('https://');
     expect(stored).not.toMatch(/token/i);
     first.unmount();
 
-    renderStudio(<Composer context={sandbox} draft={sessionDraft('person-1', PROJECT_ID)} />);
-    await waitFor(() => expect(screen.getByTestId('studio-model-picker')).toHaveTextContent('HappyWan'));
+    renderStudio(<Composer context={sandbox} draft={savedDraft('person-1', PROJECT_ID)} />);
+    await waitFor(() => expect(modelLine()).toHaveTextContent('HappyWan'));
     expect((screen.getByTestId('studio-prompt') as HTMLTextAreaElement).value).toContain('to the window.');
     expect(await within(screen.getByTestId('studio-frame-first')).findByRole('img')).toHaveAttribute(
       'src',
@@ -181,24 +181,24 @@ describe('the draft of the sandbox', () => {
   });
 
   it('belongs to one person, and a damaged one is an empty form', () => {
-    sessionStorage.setItem(
+    localStorage.setItem(
       `video-studio.draft.person-1.${PROJECT_ID}`,
       '{"values":{"prompt":7,"takes":99,"seconds":-1}}',
     );
-    const { values } = sessionDraft('person-1', PROJECT_ID).read()!;
+    const { values } = savedDraft('person-1', PROJECT_ID).read()!;
     expect(values).toMatchObject({ prompt: '', takes: 1, seconds: 5, firstFrame: null, pictures: [] });
-    expect(sessionDraft('person-2', PROJECT_ID).read()).toBeNull();
+    expect(savedDraft('person-2', PROJECT_ID).read()).toBeNull();
     // Written by the form that had the English words in the text.
-    sessionStorage.setItem(
+    localStorage.setItem(
       `video-studio.draft.person-1.${PROJECT_ID}`,
       JSON.stringify({ values: { prompt: `She turns. ${PROMPT_SUFFIX}`, takes: null } }),
     );
-    expect(sessionDraft('person-1', PROJECT_ID).read()!.values).toMatchObject({
+    expect(savedDraft('person-1', PROJECT_ID).read()!.values).toMatchObject({
       prompt: 'She turns.',
       filmWords: true,
       takes: null,
     });
-    sessionStorage.setItem(`video-studio.draft.person-2.${PROJECT_ID}`, 'not json');
-    expect(sessionDraft('person-2', PROJECT_ID).read()).toBeNull();
+    localStorage.setItem(`video-studio.draft.person-2.${PROJECT_ID}`, 'not json');
+    expect(savedDraft('person-2', PROJECT_ID).read()).toBeNull();
   });
 });

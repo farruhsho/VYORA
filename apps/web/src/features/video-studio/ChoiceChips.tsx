@@ -19,23 +19,27 @@ export function ChoiceChips({
   options,
   value,
   onChange,
+  inOneRow = false,
 }: {
   legend: string;
   options: readonly ChoiceChip[];
   value: string;
   onChange: (value: string) => void;
+  /** Short numbers: they share one row, also on the narrowest phone. */
+  inOneRow?: boolean;
 }) {
   const name = useId();
   return (
     <fieldset className="min-w-0">
       <legend className="mb-2 type-title-sm">{legend}</legend>
-      <div className="flex flex-wrap gap-1.5">
+      <div className={clsx('flex', inOneRow ? 'gap-1' : 'flex-wrap gap-1.5')}>
         {options.map((option) => (
           <label
             key={option.value}
             data-testid={option.testId}
             className={clsx(
-              'hit-area inline-flex min-h-9 min-w-11 cursor-pointer items-center justify-center rounded-chip border px-2.5 text-label-md max-sm:px-2 tabular-nums',
+              'inline-flex cursor-pointer items-center justify-center rounded-chip border text-label-md tabular-nums',
+              inOneRow ? 'min-h-11 min-w-0 max-w-14 flex-1' : 'hit-area min-h-9 min-w-11 px-2.5 max-sm:px-2',
               'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus',
               option.value === value
                 ? 'border-transparent bg-(--vy-chip-selected-bg) text-(--vy-chip-selected-fg)'

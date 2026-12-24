@@ -779,3 +779,18 @@ export function rejectTagToInstruction(
     .filter(Boolean)
     .join(' ');
 }
+
+/** The longest wish of his own for a new take: it has to fit into the instruction of a shot with every reason chosen. */
+export const REJECT_NOTE_MAX = 500;
+const NOTE_START = 'Most important in this new take: ';
+/** His own words about a take that is made again, on one line, as the model gets them. */
+export function rejectNoteToInstruction(note: string): string {
+  const words = note.replace(/\s+/gu, ' ').trim();
+  return words && `${NOTE_START}${words}`;
+}
+/** The wish of an earlier take, taken off again. It is always the end of what was sent. */
+export function splitRejectNote(sent: string): { prompt: string; note: string } {
+  const at = sent.lastIndexOf(` ${NOTE_START}`);
+  const note = at < 0 ? '' : sent.slice(at + NOTE_START.length + 1).trim();
+  return note && !note.includes('\n') ? { prompt: sent.slice(0, at), note } : { prompt: sent, note: '' };
+}

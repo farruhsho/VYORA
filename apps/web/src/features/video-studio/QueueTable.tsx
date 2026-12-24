@@ -279,7 +279,7 @@ export function QueueTable({
 
   return (
     <div className="grid gap-3" data-testid="studio-queue">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={s('queue.filters')}>
+      <div className="flex flex-wrap gap-x-1.5 gap-y-3" role="group" aria-label={s('queue.filters')}>
         {(Object.keys(QUEUE_FILTERS) as QueueFilter[]).map((id) => (
           <Chip
             key={id}

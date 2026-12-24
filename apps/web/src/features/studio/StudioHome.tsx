@@ -15,14 +15,16 @@ import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { CursorPager } from '@/components/ui/Pagination';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { Spinner } from '@/components/ui/Spinner';
 import { PageHeader } from '@/components/shell/StaffShell';
-import { useEpisodes, useFilmCounts } from '@/features/studio-board/hooks';
+import { useEpisodes, useFilmCounts, useFoundSandbox } from '@/features/studio-board/hooks';
 import { currentEpisode } from '@/features/studio-board/logic';
 import { useFilmStep } from '@/features/studio-board/useFilm';
 import { useScreensI18n, type ScreensKey } from '@/features/studio-board/messages';
 import { FIX_CONNECT } from '@/features/video-studio/cloud';
 import { useModelViews } from '@/features/video-studio/hooks';
-import { isMock } from '@/features/video-studio/logic';
+import { isBeingMade, isMock, isUnfinished } from '@/features/video-studio/logic';
+import { useTakeJobs } from '@/features/video-studio/TakesGrid';
 import { apiFor } from '@/lib/api/client';
 import { useSession } from '@/lib/session/provider';
 import { useCursorPages } from '@/lib/utils/useCursorPages';
@@ -68,6 +70,42 @@ function ConnectLine() {
     />
   ) : (
     <Banner variant="info" live={false} body={x('home.connectAsk')} />
+  );
+}
+
+/** The last clip that belongs to no series: he closed the page while it was being made, and here he sees what became of it. */
+function LastClip() {
+  const { can } = useSession();
+  const sandbox = useFoundSandbox(can('studio.generate')).data;
+  return sandbox ? <LastClipOf projectId={sandbox.id} /> : null;
+}
+function LastClipOf({ projectId }: { projectId: string }) {
+  const { x } = useScreensI18n();
+  const jobs = useTakeJobs({ kind: 'sandbox', projectId }).data?.items;
+  const last = jobs?.find(
+    ({ status, taskType }) => status !== 'CANCELLED' && taskType === 'VIDEO_GENERATION',
+  );
+  if (!last) return null;
+  const isReady = last.status === 'SUCCEEDED';
+  const isRunning = isBeingMade(last.status);
+  /** The rest has its reason and its buttons in the list. */
+  const isWatched = isReady || isRunning;
+  let state: ScreensKey = 'home.lastFailed';
+  if (isReady) state = 'home.lastReady';
+  else if (isRunning) state = 'home.lastRunning';
+  // The answer of the seller was lost: nobody can say that it is being filmed.
+  else if (isUnfinished(last.status)) state = 'home.lastUnknown';
+  return (
+    <Link
+      href={`/studio/generate?show=${isWatched ? 'takes' : 'list'}`}
+      className="-mt-3 flex min-h-14 items-center gap-3 rounded-card border border-line bg-surface-1 px-5 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-focus"
+      data-testid="home-last-clip"
+      data-status={last.status}
+    >
+      {isRunning && <Spinner size={18} />}
+      <span className="min-w-0 flex-1 text-title-sm">{x(state)}</span>
+      <span className="text-label-lg text-link">{x(isWatched ? 'home.lastWatch' : 'home.lastWhy')}</span>
+    </Link>
   );
 }
 
@@ -237,6 +275,7 @@ export function StudioHome() {
           )}
         </div>
       )}
+      <LastClip />
       <section className="grid gap-3" aria-labelledby="home-projects">
         <header className="flex items-center justify-between gap-3">
           <h2 id="home-projects" className="type-title-lg">

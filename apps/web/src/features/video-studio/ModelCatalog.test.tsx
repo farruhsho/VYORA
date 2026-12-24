@@ -260,6 +260,16 @@ describe('ModelCatalog', () => {
     expect(screen.getByTestId('studio-model-card')).toHaveTextContent('Not connected');
   });
 
+  it('in the form the models that are not installed stay folded: none of them can be chosen (ru)', async () => {
+    registryApi();
+    renderStudio(<ModelCatalog mode="picker" />, { segment: 'ru' });
+    const missing = await screen.findByTestId('studio-model-group-notInstalled');
+    expect(within(missing).getByText('Не установлены — нет файлов модели')).toBeVisible();
+    expect(within(missing).getByText('Wan 2.2-i2v-a14b')).not.toBeVisible();
+    const usable = screen.getByTestId('studio-model-group-recommended');
+    expect(within(usable).getByText('Wan 2.2 TI2V-5B')).toBeVisible();
+  });
+
   it('studio read view without registry access shows the options only, without the provider strip', async () => {
     const calls = registryApi();
     renderStudio(<ModelCatalog mode="studio-read" />);

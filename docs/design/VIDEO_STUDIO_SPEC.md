@@ -153,7 +153,8 @@ All live in `apps/web/src/features/video-studio/` and are used by both the Board
    - Autosave in shot context: setShotPrompt + updateShot every 10 s and on Generate; the composer shows «Сохранено 12:41».
 
 ### 3.2 Stage (centre, the Higgsfield results view)
-- StudioPreview is a plain `<video>` (9:16, loop, mute toggle) fed by the signed access-url. Controls: frame step ← →, scrub Slider, 0.5x/1x.
+- StudioPreview is a plain `<video>` (9:16, loop) fed by the signed access-url. It plays with sound; the sound button lies on the picture and the choice is remembered. Controls: frame step ← →, scrub Slider, 0.5x/1x (not on a phone).
+- While the newest take is being made it stands here with «Снимаем… 0:18» and no yellow button, and plays here when it is ready.
 - «Сравнить» opens a 2-up view with synced playback. 4-up is P2.
 - Metadata line: `model key@version · сид 2 · 73 кадра · 704×1280 · 1:38` plus a disclosure «Промпт этого дубля».
 - A «Модель изменилась после этого дубля» badge appears when the take's model key differs from the current routing.
@@ -164,8 +165,8 @@ All live in `apps/web/src/features/video-studio/` and are used by both the Board
   - «Новый сид»;
   - «Тот же сид, новый промпт»;
   - «Сделать первым кадром шота» (image takes; setShotPrompt FIRST_FRAME);
-  - «Брак…» (ReasonDialog with tags: Слёзы/жидкость как пятно, Частицы/снег, Чужие руки/люди в кадре, Лицо поплыло, Новый человек, Кадр темнеет, Мультяшные волосы, Слабое движение, Другое). In the MVP the reason is kept in sessionStorage and labelled «не сохраняется на сервере», because `ai.rateResult` is U-10.
-  - «Переснять с учётом брака» maps the tags to positive `instruction` text. Example: tears → "Her cheeks stay clean and dry; clear tears only brim on the lower lids."
+  - «Брак…» (ReasonDialog with tags: Слёзы/жидкость как пятно, Частицы/снег, Чужие руки/люди в кадре, Лицо поплыло, Новый человек, Кадр темнеет, Мультяшные волосы, Слабое движение, Другое) and a field «Своими словами»; a comment alone is enough. In the MVP the reason is kept in sessionStorage, because `ai.rateResult` is U-10.
+  - «Переснять» is the yellow button above the picture of a rejected take. It maps the tags to positive `instruction` text and adds his own words («Most important in this new take: …»); the form and the price dialog show both in his language. Example: tears → "Her cheeks stay clean and dry; clear tears only brim on the lower lids."
   - «В липсинк» is disabled: «Локальный раннер не подключён».
   - «Прикрепить к шоту…» (sandbox only) is P2 and hidden in the MVP.
 

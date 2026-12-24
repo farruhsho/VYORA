@@ -15,6 +15,7 @@ import {
   falOption,
   job,
   modelOptions,
+  modelLine,
   openMore,
   option,
   paidEstimate,
@@ -46,12 +47,12 @@ const write = (text: string) => fireEvent.change(prompt(), { target: { value: te
 
 /** Opens the list of models and chooses one of the paid rows by its position there. */
 async function choose(row = 0) {
-  fireEvent.click(screen.getByTestId('studio-model-picker'));
+  fireEvent.click(modelLine());
   const group = await screen.findByTestId('studio-model-group-cloud');
   fireEvent.click(within(group).getAllByTestId('studio-model-option')[row]!);
   await screen.findByTestId('studio-cloud-pictures');
 }
-const picker = () => screen.getByTestId('studio-model-picker');
+const picker = modelLine;
 const expectQuality = (name: string) => expect(screen.getByRole('radio', { name })).toBeChecked();
 const settingsIn = (call: Call) =>
   (
@@ -72,12 +73,13 @@ describe('Composer with HappyWan', () => {
     // What each quality is good for is said before the payment, not on the finished film.
     expectQuality('480p: проба');
     expect(screen.getByRole('radio', { name: '720p: для зрителей' })).toBeInTheDocument();
-    expect(generate()).toHaveTextContent('Создать · ≈ 0,13 $');
+    // Nothing to sell yet, so there is no price.
+    expect(generate()).toHaveTextContent(/^Создать$/);
     // Nothing of the local recipe, and only one next step.
     expect(screen.queryByRole('radio', { name: 'Чистовое' })).toBeNull();
-    expect(screen.getByTestId('studio-generate-blockers').textContent).toBe(
-      'Напишите, что происходит в кадре',
-    );
+    // The field with its example says that a text is missing.
+    expect(generate()).toBeDisabled();
+    expect(screen.queryByTestId('studio-generate-blockers')).toBeNull();
 
     openMore();
     const seconds = screen.getByTestId('studio-seconds');
@@ -189,6 +191,10 @@ describe('Composer with HappyWan', () => {
       route === 'POST /api/v1/ai/estimates' ? apiError('SERVICE_UNAVAILABLE', 503) : undefined,
     );
     renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
+    // An empty form has nothing to sell yet.
+    await screen.findByTestId('studio-resolution-480p');
+    expect(generate()).toHaveTextContent(/^Создать$/);
+    write('A woman turns.');
     // Half a cent is rounded up: the dialog never asks for more than the button said.
     await waitFor(() => expect(generate()).toHaveTextContent('Создать · ≈ 0,13 $'));
     fireEvent.click(screen.getByRole('radio', { name: '10 с' }));
@@ -292,8 +298,9 @@ describe('Composer with HappyWan', () => {
         : apiError('SERVICE_UNAVAILABLE', 503);
     });
     renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
-    await waitFor(() => expect(generate()).toHaveTextContent('≈ 0,13 $'));
+    await screen.findByTestId('studio-resolution-480p');
     write('A woman turns.');
+    expect(generate()).toHaveTextContent('≈ 0,13 $');
     await waitFor(() => expect(generate()).toHaveTextContent('≈ 0,90 $'), { timeout: 3000 });
     fireEvent.click(screen.getByRole('radio', { name: '10 с' }));
     expect(generate()).toHaveTextContent('≈ 0,25 $');
@@ -311,7 +318,7 @@ describe('Composer with HappyWan', () => {
         : undefined,
     );
     renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
-    await waitFor(() => expect(generate()).toHaveTextContent('≈'));
+    await screen.findByTestId('studio-resolution-480p');
     write('A woman turns.');
     const reason = () => screen.getByTestId('studio-generate-blockers');
     await waitFor(() => expect(reason()).toHaveTextContent('Лимит расходов не задан'), { timeout: 3000 });
@@ -322,7 +329,9 @@ describe('Composer with HappyWan', () => {
     });
     expect(reason()).toHaveTextContent('Лимит расходов не задан');
     write('');
-    await waitFor(() => expect(reason()).not.toHaveTextContent('Лимит расходов не задан'), { timeout: 3000 });
+    await waitFor(() => expect(screen.queryByTestId('studio-generate-blockers')).toBeNull(), {
+      timeout: 3000,
+    });
   });
 
   it('asks with the price of the server and sends exactly what was confirmed (ru)', async () => {
@@ -346,12 +355,13 @@ describe('Composer with HappyWan', () => {
 
     const dialog = await screen.findByTestId('studio-cost-dialog');
     expect(dialog).toHaveTextContent('Создать за 0,125 $?');
-    // In sight: the price, that it cannot be taken back, and what is left. The rest opens with a press.
+    // In sight: the price, the length and until when it can be taken back. The rest opens with a press.
     await waitFor(() =>
-      expect(within(dialog).getByText('После начала съёмки отменить нельзя.')).toBeVisible(),
+      expect(within(dialog).getByText('Отменить можно, пока продавец не начал снимать.')).toBeVisible(),
     );
-    expect(within(dialog).getByText(/^Останется в лимите:/)).toBeVisible();
+    expect(within(dialog).getByText('5 секунд')).toBeVisible();
     const details = within(dialog).getByTestId('studio-cost-details');
+    expect(within(details).getByText(/^Останется в лимите:/)).not.toBeVisible();
     expect(within(details).getByText('fal.ai')).not.toBeVisible();
     fireEvent.click(within(details).getByText('Подробнее'));
     expect(details).toHaveTextContent('Продавецfal.ai');
@@ -508,18 +518,35 @@ describe('Composer with HappyWan', () => {
     expect(screen.queryByTestId('studio-lint')).toBeNull();
   });
 
-  it('says that Russian works and English is more exact, without a warning (ru)', async () => {
-    api();
-    renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
-    await waitFor(() => expect(generate()).toBeInTheDocument());
-    write('Она оборачивается.');
-    await choose();
-    expect(screen.getByTestId('studio-cloud-cyrillic')).toHaveTextContent(
-      'Можно и по-русски, но английский текст модель понимает точнее.',
+  it.each([
+    ['REAL_PERSON', 'Илон Маск', 'Это имя настоящего человека: Илон Маск. Замените его'],
+    ['PROTECTED_WORK', 'Batman', 'Это чужой фильм или герой: Batman. Замените его'],
+    ['MINORS', '16-летний', 'Студия снимает только взрослых: 16-летний'],
+  ])('says in Russian which words the server does not take: %s (ru)', async (rule, word, line) => {
+    api(({ route }) =>
+      route === 'POST /api/v1/ai/estimates'
+        ? json(
+            paidEstimate({
+              estimateToken: null,
+              blockers: [
+                {
+                  code: 'PROMPT_BLOCKED',
+                  message: `Prompt blocked: ${rule}`,
+                  itemIndex: 0,
+                  found: { rule, word },
+                },
+              ],
+            }),
+          )
+        : undefined,
     );
-    await waitFor(() => expect(generate()).toBeEnabled());
-    write('She turns.');
-    expect(screen.queryByTestId('studio-cloud-cyrillic')).toBeNull();
+    renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
+    await screen.findByTestId('studio-resolution-480p');
+    write('Somebody turns.');
+    const reason = () => screen.getByTestId('studio-generate-blockers');
+    await waitFor(() => expect(reason()).toHaveTextContent(line), { timeout: 3000 });
+    expect(reason()).not.toHaveTextContent('Prompt blocked');
+    expect(generate()).toBeDisabled();
   });
 
   it('keeps the chosen model through a visit to the frame mode', async () => {

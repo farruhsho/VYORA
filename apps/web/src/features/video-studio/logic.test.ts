@@ -1,4 +1,4 @@
-import { PROMPT_SUFFIX, lintPrompt } from '@platform/contracts/dist/video-studio';
+import { PROMPT_SUFFIX, lintPrompt, rejectNoteToInstruction } from '@platform/contracts/dist/video-studio';
 import type { GenerationJobStatus } from '@platform/contracts';
 import { describe, expect, it } from 'vitest';
 import { lateCancelOf } from './cloud';
@@ -313,7 +313,18 @@ describe('composer requests', () => {
       sizeId: 'draft',
       seed: '9',
       rejects: [],
+      rejectNote: '',
       clip: null,
+    });
+  });
+
+  it('a repeat of a corrected take has its wish in the form again, not in his text', () => {
+    const wish = 'Марк должен стоять у окна';
+    const sent = `She turns. ${rejectNoteToInstruction(wish)}`;
+    expect(valuesFromJobInput({ prompt: sent }, 'VIDEO_GENERATION', null)).toMatchObject({
+      prompt: 'She turns.',
+      rejects: [],
+      rejectNote: wish,
     });
   });
 

@@ -625,14 +625,34 @@ class Reading {
     this.numberTo = new Map(this.numbers.map((num) => [num.to, num]));
   }
 
-  hasMinor(): boolean {
+  /** The words that name a child, or null. */
+  minor(): string | null {
+    const word = (at: number): readonly [number, number] | null => (at < 0 ? null : [at, at]);
     // The ages first: the adult ones are needed by the rules about words.
-    return (
-      this.tokens.some(({ word }) => word.isChild) ||
-      this.hasPieces() ||
-      this.hasMinorAge() ||
-      this.tokens.some((token, at) => this.isMinorAt(token, at))
-    );
+    const found =
+      word(this.tokens.findIndex((token) => token.word.isChild)) ??
+      this.pieces() ??
+      this.minorAge() ??
+      this.minorWords();
+    if (!found) return null;
+    return this.tokens
+      .slice(found[0], found[1] + 1)
+      .map(({ raw, gap, level }, at) => `${at === 0 ? '' : level === 0 ? gap : `${gap} `}${raw}`)
+      .join('')
+      .normalize('NFC');
+  }
+
+  /** «little boy», not «little» alone: the person has to know the words again. */
+  private minorWords(): readonly [number, number] | null {
+    const isHit = (at: number): boolean => {
+      const token = this.tokens[at];
+      return token !== undefined && this.isMinorAt(token, at);
+    };
+    const from = this.tokens.findIndex((_, at) => isHit(at));
+    if (from < 0) return null;
+    let to = from;
+    while (!this.isBreakAfter(to) && isHit(to + 1)) to += 1;
+    return [from, to];
   }
 
   private en(at: number): string {
@@ -682,7 +702,7 @@ class Reading {
   }
 
   /** "b-o-y", "d e v o c h k a", "school-girl", "k1d", "devo4ka". */
-  private hasPieces(): boolean {
+  private pieces(): readonly [number, number] | null {
     const isSingle = (token: Token | undefined): boolean => token?.raw.length === 1;
     const isHit = (from: number, to: number): boolean => {
       if (to === from) return false;
@@ -708,17 +728,17 @@ class Reading {
             ? `letters${token.gap}`
             : '';
       if (next !== '' && next === kind) continue;
-      if (kind !== '' && isHit(from, at - 1)) return true;
+      if (kind !== '' && isHit(from, at - 1)) return [from, at - 1];
       from = next === '' ? at : at - 1;
       kind = next;
     }
-    return false;
+    return null;
   }
 
   // ---- ages ----
 
-  private hasMinorAge(): boolean {
-    let isFound = false;
+  private minorAge(): readonly [number, number] | null {
+    let found: readonly [number, number] | null = null;
     const adult = (from: number, to: number): void => {
       this.adultFrom.set(from, to);
       this.adultTo.set(to, from);
@@ -727,17 +747,17 @@ class Reading {
       const age = compactAge(token.word.ru);
       if (age === null) return;
       if (age >= ADULT) adult(at, at);
-      else if (this.isAgeOfPerson(at, at, age)) isFound = true;
+      else if (this.isAgeOfPerson(at, at, age)) found ??= [at, at];
     });
     for (const num of this.numbers) {
-      if (this.isLimit(num)) return true;
+      if (this.isLimit(num)) return [num.from, num.to];
       const end = this.ageEnd(num);
       if (end !== null) {
         if (num.min >= ADULT) adult(num.from, end);
-        else return true;
-      } else if (this.isBareMinorAge(num)) return true;
+        else return [num.from, end];
+      } else if (this.isBareMinorAge(num)) return [num.from, num.to];
     }
-    return isFound;
+    return found;
   }
 
   /**
@@ -1256,7 +1276,12 @@ function compactAge(ru: string): number | null {
 const agreement = (ru: string): string =>
   ru.slice(-2).replace(/я/g, 'а').replace(/ю/g, 'у').replace(/и/g, 'ы').replace(/е/g, 'о');
 
+/** The words that put a child or a person under 18 into the picture, as they stand in the text; null when there are none. */
+export function minorIn(text: string): string | null {
+  return CHILD_PICTURE.exec(text)?.[0] ?? new Reading(text).minor();
+}
+
 /** True when the text puts a child or a person under 18 into the picture. */
 export function mentionsMinor(text: string): boolean {
-  return CHILD_PICTURE.test(text) || new Reading(text).hasMinor();
+  return minorIn(text) !== null;
 }

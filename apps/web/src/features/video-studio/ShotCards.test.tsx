@@ -27,7 +27,7 @@ const many = (n: number): ClipPlan => ({
   shots: Array.from({ length: n }, (_, i) => ({ ...his.shots[1]!, id: `s${i + 1}`, seconds: 2 })),
 });
 
-interface Options extends Partial<Omit<ShotCardsProps, 'plan' | 'tools'>> {
+interface Options extends Partial<Omit<ShotCardsProps, 'plan'>> {
   segment?: string;
 }
 /** The form in small: it keeps the plan and knows how it was at first. */
@@ -44,6 +44,7 @@ function show(plan: ClipPlan, { segment = 'ru', how = 'shots', message = null, .
         plan={now}
         how={way}
         message={message}
+        minor={null}
         cast={cast}
         tools={tools}
         isStale={false}
@@ -94,8 +95,8 @@ describe('the closed cards', () => {
     expect(button(3)).toHaveAccessibleName(
       'Кадр 3, 5 секунд Крупно, внутри Alex’s expression changes from relaxed confidence to genuine shock',
     );
-    // Beside the cards there is one small link, and nothing else.
-    expect(screen.getAllByRole('button')).toHaveLength(4);
+    // Beside the cards there is one small link and the × of the view that he did not write, and nothing else.
+    expect(screen.getAllByRole('button')).toHaveLength(5);
     expect(screen.getByTestId('studio-shots-how')).toHaveTextContent('Весь текст сразу');
     expect(screen.queryByTestId('studio-shots-message')).toBeNull();
     expect(screen.queryByTestId('studio-shots-undo')).toBeNull();
@@ -278,9 +279,21 @@ describe('taking shots out and putting them back', () => {
     open(2);
     fireEvent.click(screen.getByTestId('studio-shot-remove'));
     expect(button(1)).toHaveFocus();
-    expect(sum()).toBe('1 кадр · 3 с');
+    // Its seconds stand on the card.
+    expect(screen.queryByTestId('studio-shots-sum')).toBeNull();
+    expect(button(1)).toHaveAccessibleName(/^Кадр 1, 3 секунды/);
     open(1);
     expect(screen.queryByTestId('studio-shot-remove')).toBeNull();
+  });
+
+  it('takes the view of the studio away with one press on its closed card', () => {
+    const { state } = show(his);
+    press(screen.getByRole('button', { name: /^Убрать кадр/ }));
+    expect(state.plan.shots.map(({ id }) => id)).toEqual(['s1', 's2']);
+    expect(screen.queryByTestId('studio-shot-form')).toBeNull();
+    expect(button(1)).toHaveFocus();
+    // His own shots are not lost by one wrong touch.
+    expect(screen.queryByTestId('studio-shot-take-away')).toBeNull();
   });
 
   it('undoes everything with one press', () => {
@@ -316,7 +329,7 @@ describe('his whole text', () => {
     expect(cards()).toHaveLength(2);
     expect(sum()).toBe('11 с');
     expect(button(1)).toHaveTextContent('Машина снаружи');
-    expect(button(2)).toHaveAccessibleName('8 секунд Весь ваш текст · на кадры разделит модель');
+    expect(button(2)).toHaveAccessibleName(/^8 секунд Снимем по порядку, как вы написали/);
     open(2);
     const form = within(screen.getByTestId('studio-shot-form'));
     expect(form.getAllByRole('group')).toHaveLength(1);
@@ -336,22 +349,43 @@ describe('his whole text', () => {
     fireEvent.click(screen.getByTestId('studio-shot-remove'));
     expect(cards()).toHaveLength(1);
     expect(state.plan.shots.some(({ id }) => id === 'studio')).toBe(false);
-    expect(button(1)).toHaveTextContent('Весь ваш текст');
+    expect(button(1)).toHaveTextContent('Снимем по порядку, как вы написали');
     expect(button(1)).toHaveFocus();
+    // Its seconds stand on the card, not a second time above it.
+    expect(button(1)).toHaveAccessibleName(/^8 секунд /);
+    expect(screen.queryByTestId('studio-shots-sum')).toBeNull();
+  });
+
+  it('lists the shots that the studio found in it, to be read only', () => {
+    show(his, { how: 'story' });
+    const found = screen.getByTestId('studio-shots-found');
+    expect(found).toHaveTextContent('Alex’s hand holding a modern smartphone');
+    expect(found).toHaveTextContent('Alex’s expression changes');
+    // The view that the studio adds has its own card.
+    expect(found).not.toHaveTextContent('Машина снаружи');
+    expect(within(found).queryByRole('button')).toBeNull();
+    open(2);
+    expect(screen.queryByTestId('studio-shots-found')).toBeNull();
+  });
+  it('has no list for a text of one moment, and a short one for a very long text', () => {
+    const { again } = show(tools.removeShot(tools.removeShot(his, 'studio'), 's2'), { how: 'story' });
+    expect(screen.queryByTestId('studio-shots-found')).toBeNull();
+    again({ plan: many(20), how: 'story' });
+    expect(within(screen.getByTestId('studio-shots-found')).getAllByText(/Alex’s hand/)).toHaveLength(6);
   });
 });
 
 describe('the one message', () => {
   const words = () => screen.getByTestId('studio-shots-message').textContent;
   it.each([
-    ['child', 'Студия снимает только взрослых', 'The studio films adults only'],
+    ['child', 'Студия снимает только взрослых: мальчик', 'The studio films adults only: мальчик'],
     ['first-frame', 'Клип начнётся с вашего фото', 'The clip will start with your photo'],
   ] as const)('%s has no press', (message, ru, en) => {
-    const { unmount } = show(his, { message });
+    const { unmount } = show(his, { message, minor: 'мальчик' });
     expect(words()).toBe(ru);
     expect(within(screen.getByTestId('studio-shots-message')).queryByRole('button')).toBeNull();
     unmount();
-    show(his, { message, segment: 'en' });
+    show(his, { message, minor: 'мальчик', segment: 'en' });
     expect(words()).toBe(en);
   });
 
@@ -400,10 +434,32 @@ describe('the one message', () => {
     expect(words()).toBe('В тексте нет роли: Вера');
   });
 
-  it('who-speaks opens the card and asks in its field', () => {
+  it('who-speaks names the line and offers the people of the text', () => {
     const asked = without(spoken);
     const { state } = show(asked, { message: 'who-speaks' });
-    press(screen.getByRole('button', { name: 'Кто говорит эту фразу?' }));
+    expect(words()).toContain('Кто говорит «Уходи»?');
+    const names = screen.getAllByTestId('studio-shots-says').map((one) => one.textContent);
+    expect(names).toEqual([...tools.peopleOf(asked).map((name) => name), 'За кадром']);
+    press(screen.getByRole('button', { name: 'Вера' }));
+    expect(state.plan.shots.find(({ line }) => line)!.line).toMatchObject({
+      words: 'Уходи',
+      speaker: 'Вера',
+      offScreen: false,
+    });
+    expect(state.plan.notes).not.toContain('who-speaks');
+  });
+  it('who-speaks takes a voice from off the picture for an answer', () => {
+    const { state } = show(without(spoken), { message: 'who-speaks' });
+    press(screen.getByRole('button', { name: 'За кадром' }));
+    expect(state.plan.shots.find(({ line }) => line)!.line).toMatchObject({ speaker: null, offScreen: true });
+    expect(state.plan.notes).not.toContain('who-speaks');
+  });
+
+  it('who-speaks opens the card and asks in its field when the text names nobody', () => {
+    const asked = without(spoken);
+    const nobody = { ...tools, peopleOf: () => [] };
+    const { state } = show(asked, { message: 'who-speaks', tools: nobody });
+    press(screen.getByRole('button', { name: 'Кто говорит «Уходи»?' }));
     expect(screen.getByLabelText('Кто говорит')).toHaveFocus();
     typeIn('studio-shot-speaker', 'Марк');
     expect(state.plan.notes).not.toContain('who-speaks');
@@ -411,7 +467,7 @@ describe('the one message', () => {
 
   it('has the way between shots and whole text at one place, whatever is asked below', () => {
     const { again, state } = show(without(spoken), { how: 'story' });
-    press(screen.getByRole('button', { name: 'Показать кадры' }));
+    press(screen.getByRole('button', { name: 'Снять по кадрам' }));
     expect(state.how).toBe('shots');
     again({ message: 'who-speaks' });
     // The same button, so the keyboard does not lose its place.
@@ -422,6 +478,19 @@ describe('the one message', () => {
     expect(words()).toBe('Проверьте кадры: студия могла что-то упустить');
   });
 
+  it('names his words that are on no card', () => {
+    show({ ...his, lost: ['пустая', 'улица'] }, { message: 'unsure-shots' });
+    expect(words()).toBe('Не вошло: пустая улица');
+  });
+
+  it('says which brands were taken out, once each', () => {
+    const plan = planOf('Парень надевает кроссовки Nike. Он выходит на улицу. Он садится в BMW и уезжает.');
+    const { again } = show(plan);
+    expect(screen.getByTestId('studio-shots-brands')).toHaveTextContent(/^Убраны марки: BMW, Nike$/);
+    again({ plan: spoken });
+    expect(screen.queryByTestId('studio-shots-brands')).toBeNull();
+  });
+
   it('no-photo leads to the actors', () => {
     const onActors = vi.fn();
     show(his, { message: 'no-photo', onActors, cast: tools.castOf(his, []) });
@@ -430,8 +499,8 @@ describe('the one message', () => {
   });
 
   it('can stand alone, when there are no cards', () => {
-    renderApp(<ClipMessageLine message="child" />, 'ru');
-    expect(words()).toBe('Студия снимает только взрослых');
+    renderApp(<ClipMessageLine message="child" minor="16-летний" />, 'ru');
+    expect(words()).toBe('Студия снимает только взрослых: 16-летний');
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
@@ -449,7 +518,15 @@ describe('the shots in the price dialog', () => {
     unmount();
     renderApp(<ShotLines plan={his} how="story" tools={tools} />, 'ru');
     expect(sum()).toBe('11 с');
-    expect(lines()).toEqual(['3 сМашина снаружи', 'Весь ваш текст · на кадры разделит модель']);
+    expect(lines()).toEqual(['3 сМашина снаружи', 'Снимем по порядку, как вы написали']);
+  });
+
+  it('say that nobody was named for a line', () => {
+    const { unmount } = renderApp(<ShotLines plan={without(spoken)} how="shots" tools={tools} />, 'ru');
+    expect(screen.getByTestId('studio-cost-voice')).toHaveTextContent('Уходи');
+    unmount();
+    renderApp(<ShotLines plan={spoken} how="shots" tools={tools} />, 'ru');
+    expect(screen.queryByTestId('studio-cost-voice')).toBeNull();
   });
 });
 

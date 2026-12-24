@@ -1,12 +1,13 @@
 import type { AiJobInput } from '@platform/contracts';
-import { mentionsMinor } from '@platform/contracts/dist/minors';
+import { minorIn } from '@platform/contracts/dist/minors';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { REAL_PERSON_BLOCKLIST, type BlocklistEntry } from './safety-blocklist';
 
-export type SafetyVerdict = { ok: true } | { ok: false; rule: string };
+/** `word`: what was found, as he wrote it, so that he can change it. */
+export type SafetyVerdict = { ok: true } | { ok: false; rule: string; word: string };
 
-const MINORS: SafetyVerdict = { ok: false, rule: 'MINORS' };
+const minors = (word: string): SafetyVerdict => ({ ok: false, rule: 'MINORS', word });
 
 /** The words of a job or of the prompt of a shot. */
 export interface PromptInput extends Pick<AiJobInput, 'prompt' | 'text' | 'settings'> {
@@ -43,7 +44,8 @@ export class PromptSafetyService {
    * text has been replaced by then.
    */
   async checkInput({ prompt, negativePrompt, text, settings }: PromptInput): Promise<SafetyVerdict> {
-    if (mentionsMinor(settings?.onePrompt?.text ?? '')) return MINORS;
+    const minor = minorIn(settings?.onePrompt?.text ?? '');
+    if (minor !== null) return minors(minor);
     return this.check(prompt, negativePrompt, text);
   }
 
@@ -51,10 +53,23 @@ export class PromptSafetyService {
     const written = texts.filter((text): text is string => !!text?.trim());
     if (written.length === 0) return { ok: true };
     // One by one: an adult in the negative prompt does not make a boy in the prompt older.
-    if (written.some(mentionsMinor)) return MINORS;
-    const normalized = ` ${normalizeForSafety(written.join('\n'))} `;
-    const hits = (names: readonly string[]) => names.some((name) => normalized.includes(` ${name} `));
-    for (const entry of this.builtIn) if (hits(entry.names)) return { ok: false, rule: entry.list };
+    for (const text of written) {
+      const minor = minorIn(text);
+      if (minor !== null) return minors(minor);
+    }
+    const all = written.join('\n');
+    const normalized = ` ${normalizeForSafety(all)} `;
+    const found = (rule: string, names: readonly string[]): SafetyVerdict | null => {
+      // «Илон Маск» says more than «Маск».
+      const [name] = names
+        .filter((one) => normalized.includes(` ${one} `))
+        .sort((a, b) => b.length - a.length);
+      return name === undefined ? null : { ok: false, rule, word: asWritten(all, name) };
+    };
+    for (const entry of this.builtIn) {
+      const verdict = found(entry.list, entry.names);
+      if (verdict) return verdict;
+    }
     const terms = await this.prisma.aiSafetyTerm.findMany({
       select: { list: true, normalizedTerm: true, aliases: true },
     });
@@ -62,10 +77,25 @@ export class PromptSafetyService {
       const names = [term.normalizedTerm, ...term.aliases.map(normalizeForSafety)].filter(
         (name) => name !== '',
       );
-      if (hits(names)) return { ok: false, rule: term.list };
+      const verdict = found(term.list, names);
+      if (verdict) return verdict;
     }
     return { ok: true };
   }
+}
+
+/** The found name with his own capital letters and punctuation. */
+function asWritten(text: string, name: string): string {
+  const words = [...text.matchAll(/\S+/g)];
+  const count = name.split(' ').length;
+  for (let size = 1; size <= count; size += 1) {
+    for (let at = 0; at + size <= words.length; at += 1) {
+      const last = words[at + size - 1]!;
+      const own = text.slice(words[at]!.index, last.index + last[0].length);
+      if (normalizeForSafety(own) === name) return own.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    }
+  }
+  return name;
 }
 
 function normalizeBlocklist(entries: readonly BlocklistEntry[]): { list: string; names: string[] }[] {

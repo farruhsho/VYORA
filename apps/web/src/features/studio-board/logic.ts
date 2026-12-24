@@ -202,11 +202,19 @@ export const SCENE_TARGET_MS = 5000;
 export const SCENE_MIN_MS = 4000;
 export const SCENE_MAX_MS = 6000;
 
+type WithLength = Pick<Shot, 'durationMs'> & Partial<Pick<Shot, 'selectedTake' | 'settings'>>;
+/** How long a shot really is: its chosen take, before that the cards of its text, and otherwise what the script plans. */
+export function shotLength({ durationMs, selectedTake, settings }: WithLength): number {
+  const taken = selectedTake?.result.durationMs ?? selectedTake?.result.asset?.durationMs;
+  if (taken) return taken;
+  return settings?.onePrompt?.plan && settings.durationSec ? settings.durationSec * 1000 : durationMs;
+}
+
 export function sceneLength(
   scene: Pick<SceneSummary, 'durationTargetMs'>,
-  shots: readonly Pick<Shot, 'durationMs'>[],
+  shots: readonly WithLength[],
 ): { totalMs: number; targetMs: number; warning: 'short' | 'long' | null } {
-  const totalMs = shots.reduce((sum, shot) => sum + shot.durationMs, 0);
+  const totalMs = shots.reduce((sum, shot) => sum + shotLength(shot), 0);
   const targetMs = scene.durationTargetMs ?? SCENE_TARGET_MS;
   // A scene of one place with several shots has a length of its own; without one, a scene is 4 to 6 seconds.
   const [min, max] = scene.durationTargetMs ? [targetMs * 0.8, targetMs * 1.2] : [SCENE_MIN_MS, SCENE_MAX_MS];

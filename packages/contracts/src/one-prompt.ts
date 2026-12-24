@@ -62,6 +62,8 @@ export interface ClipShot {
   sounds: string[];
   join: 'start' | 'cut' | 'sound' | 'movement' | 'look';
   edited: boolean;
+  /** What is seen or said on the card is his now, not only its seconds or its side: the whole text says it like that too. */
+  retold?: boolean | undefined;
 }
 
 export interface ClipPlan {
@@ -71,8 +73,9 @@ export interface ClipPlan {
   sure: boolean;
   notes: ClipNote[];
   shots: ClipShot[];
-  /** Length of the card «Весь ваш текст». */
+  /** Length of the card «Весь ваш текст». It goes with the cards until he sets it himself. */
   wholeSeconds: number;
+  ownLength?: boolean | undefined;
   shared: {
     style: string[];
     place: string[];
@@ -442,6 +445,8 @@ interface Token {
   tags: ReadonlySet<WordTag>;
   /** Index of the spoken line. */
   line: number;
+  /** Where the last word of the spoken line ends, behind the words of the author. */
+  until?: number;
 }
 const TOKEN =
   /(?<gap>\s*)(?:(?<word>\d+(?:[:.,]\d+)+(?:am|pm)?|(?:Mr|Mrs|Ms|Dr|St|a\.m|p\.m)\.|[\p{L}\p{N}]+(?:['’‑-][\p{L}\p{N}]+)*)|(?<mark>\S))/gu;
@@ -452,7 +457,12 @@ interface Edit {
   text: string;
   why: ClipNote | null;
   line?: number;
+  /** Spoken as the end of the line before it: his whole text keeps the words. */
+  isSpoken?: boolean;
+  /** Where that end stands. */
+  until?: number;
 }
+const endOf = ({ to, until = to }: Token): number => Math.max(to, until);
 function tokensOf(text: string, edits: readonly Edit[], lang: Lang): Token[] {
   const out: Token[] = [];
   const read = (part: string, at: number | null, edit?: Edit) => {
@@ -487,6 +497,7 @@ function tokensOf(text: string, edits: readonly Edit[], lang: Lang): Token[] {
         kind: 'line',
         tags: NO_TAGS,
         line: edit.line,
+        ...(edit.until === undefined ? {} : { until: edit.until }),
       });
     else read(edit.text, null, edit);
     at = edit.to;
@@ -842,6 +853,19 @@ interface Taken {
   story: string;
   /** The text with everything that was taken out or exchanged blanked. */
   open: string;
+  /** Nobody can tell which words behind a dash are spoken. */
+  isUnclear: boolean;
+  /** «сначала покажи пустую улицу»: pictures he asks for himself, the first of them at the start of the film. */
+  shown: Shown[];
+}
+interface Shown {
+  /** Where he begins to ask for it. */
+  start: number;
+  from: number;
+  to: number;
+  /** «Видим …» */
+  lead: string;
+  isFirst: boolean;
 }
 
 const FORBIDS =
@@ -895,12 +919,36 @@ const UNIT =
   '\\s*-?\\s*(?<unit>s|secs?|seconds?|min|minutes?|с|сек|секунд\\p{L}*|мин|минут\\p{L}*)(?![\\p{L}\\p{N}])';
 const FILM =
   '(?:video|clip|film|movie|reel|short|trailer|teaser|видео|ролик\\p{L}*|клип\\p{L}*|фильм\\p{L}*|рилс\\p{L}*|трейлер\\p{L}*)';
+/** The words of a request, before the story begins. */
+const REQUEST_WORDS =
+  '(?:hi|hello|please|can|could|you|make|create|generate|film|shoot|i|want|need|me|an?|the|video|clip|reel|vertical(?:ly)?|for|of|in|about|around|привет|здравствуйте|пожалуйста|сделай(?:те)?|сними(?:те)?|создай(?:те)?|снять|сделать|создать|нужн[оаы]|нужен|надо|хочу|мне|видео|ролик|клип|вертикальн\\p{L}+|на|в|длиной|около|примерно)(?!\\p{L})[\\s,]*';
+/** Nothing but such words and a length: it is said to the studio, and the story begins behind it. */
+const ONLY_REQUEST = new RegExp(
+  `^(?:${REQUEST_WORDS})*(?:\\d{1,3}(?:\\s*[-–—]\\s*\\d{1,3})?\\s*-?\\s*(?:s|secs?|seconds?|с|сек|секунд\\p{L}*|мин|минут\\p{L}*|min|minutes?)(?!\\p{L})[\\s,]*)(?:${REQUEST_WORDS})*[:.—–-]+\\s*`,
+  'iu',
+);
+const REQUEST_AND_LENGTH = new RegExp(
+  `^(?:${REQUEST_WORDS})*\\d{1,3}\\s*(?:s|secs?|seconds?|с|сек|секунд\\p{L}*)(?!\\p{L})[\\s,]*(?:${REQUEST_WORDS})*(?<=,\\s*)(?=\\p{L})`,
+  'iu',
+);
+/** The same with a comma behind it, when a sentence of its own follows: «Снимите, пожалуйста, 15 секунд, повар режет лук». */
+function requestBefore(open: string, lang: Lang): string {
+  const head = REQUEST_AND_LENGTH.exec(open)?.[0] ?? '';
+  if (!/(?<!\p{L})(?:сними|сделай|создай|снять|сделать|создать|make|create|generate|film|shoot)/iu.test(head))
+    return '';
+  const next = open.slice(head.length).split(/[.,!?…;:\n]/u)[0]!;
+  if (/^(?:как|пока|когда|где|что|how|while|when|where|that)(?!\p{L})/iu.test(next)) return '';
+  const { verbs } = verbsOf(tokensOf(next, [], lang), { lang, names: new Set(), isPast: false });
+  return verbs.some(({ isIng, under, subject }) => !isIng && !under && subject.at >= 0) ? head : '';
+}
 /** "Duration: 15-18 seconds", "a 20 second video", «ролик на 20 секунд», «Длина 12 секунд». Never the length of one shot. */
 const LENGTHS: readonly RegExp[] = [
   `(?<!(?:each|every|per|one|shot|scene|clip|кажд\\p{L}+|кадр\\p{L}*|сцен\\p{L}*) )(?:(?:total |overall |video |clip |film |общая )?(?:length|duration|runtime|running time|длина|длительность|продолжительность|хронометраж))(?: of (?:the )?${FILM}| ${FILM})?\\s*(?::|=|-|—|is|must be|should be)?\\s*(?:about|around|approx\\.?|approximately|up to|max\\.?|~|около|примерно|до)?\\s*${SPAN}${UNIT}`,
   `(?<![\\p{L}\\p{N}])${SPAN}${UNIT}(?: long)?(?: \\p{L}+){0,3} ${FILM}(?!\\p{L})`,
   `(?<!\\p{L})${FILM}(?: (?:of|for|на|в|длиной(?: в)?|about|около|примерно))?,?\\s*\\(?${SPAN}${UNIT}`,
   `(?<!\\p{L})(?:make it|keep it|total(?: of)?|всего|итого)\\s*:?\\s*${SPAN}${UNIT}`,
+  // «Снимите, пожалуйста, 15 секунд: …», "15 seconds, vertical. …"
+  `(?<=^(?:${REQUEST_WORDS})*)${SPAN}${UNIT}(?=\\s*[,.:;—–\\n-]|\\s+(?:вертикальн|vertical))`,
 ].map((rule) => new RegExp(rule, 'iu'));
 function wishedSeconds(open: string): Taken['wished'] {
   const hit = LENGTHS.map((rule) => rule.exec(open)).find((found) => found !== null);
@@ -924,15 +972,17 @@ function takeOut({ text, lang }: Prepared): Taken {
     wished: null,
     story: '',
     open: '',
+    isUnclear: false,
+    shown: [],
   };
   // Taken parts are blanked with the same number of characters, so every place in the text stays true.
   let open = text;
   const blank = (from: number, to: number) => {
     open = open.slice(0, from) + '\uE000'.repeat(to - from) + open.slice(to);
   };
-  const edit: TakeEdit = (from, to, by, why, { line, shown = by } = {}) => {
+  const edit: TakeEdit = (from, to, by, why, { line, shown = by, isSpoken = false } = {}) => {
     if (to <= from) return;
-    out.edits.push({ from, to, text: by, why, ...(line === undefined ? {} : { line }) });
+    out.edits.push({ from, to, text: by, why, isSpoken, ...(line === undefined ? {} : { line }) });
     if (why) out.changed.push({ from: tidy(text.slice(from, to)), to: shown, why });
     blank(from, to);
   };
@@ -943,6 +993,9 @@ function takeOut({ text, lang }: Prepared): Taken {
     Object.assign(out, negativeOf(negative.items));
   }
   out.wished = wishedSeconds(open);
+  // «Снимите пожалуйста 15 секунд: повар режет лук»: the length stands on the card, and the story begins with the cook
+  const asked = ONLY_REQUEST.exec(open)?.[0] ?? requestBefore(open, lang);
+  if (asked.length < open.trimEnd().length) edit(0, asked.length, '', null);
   const request = REQUEST[lang].exec(open);
   // The name of the film is not filmed; it stays only where his whole text goes out.
   const heading = request ? 0 : headingOf(open, lang);
@@ -968,6 +1021,7 @@ function takeOut({ text, lang }: Prepared): Taken {
     out.edits = out.edits.filter((item) => !inside.includes(item));
     edit(0, length, '', null);
   }
+  takeShown(out, () => open, edit);
   // "Total length 20 seconds." is no picture
   if (out.wished) {
     const { from, to } = out.wished;
@@ -1000,6 +1054,85 @@ function takeOut({ text, lang }: Prepared): Taken {
   return out;
 }
 
+/** "But first show an empty street", «Сначала покажи море на закате», «Начни с крупного плана глаз», «Сначала видно море». */
+const SHOW_FIRST =
+  /(?<=^|[.!?…\n\uE000]\s*|(?<comma>,)\s*)(?<head>(?:(?:но|а|и|but|and)\s+)?(?:(?:сначала|сперва|для начала|в (?:самом )?начале(?: (?:видео|фильма|клипа|ролика))?|first|at first|at the (?:start|beginning)|in the beginning|to begin with),?\s+(?:(?:надо |нужно )?(?<see>покажи(?:те)?|показать|показываем|мы видим|видим|show(?: us)?|we see|you see)|(?<seen>видно|видн[аы]|виден))|(?<start>начни(?:те)?|начать|начинаем|(?:start|begin|open)(?: the (?:video|film|clip))?)\s+(?:с|со|with|on)))\s+(?!,|как(?!\p{L})|how(?!\p{L})|that(?!\p{L}))(?<what>[^.!?…\n\uE000]+)/giu;
+/** The same later on: «Потом покажи город сверху», «Покажи пустую улицу», "Then show the city", «А в конце видим море». */
+const SHOW_LATER =
+  /(?<=^|[.!?…\n\uE000]\s*|(?<comma>,)\s*)(?<head>(?:(?:но|а|и|but|and)\s+)?(?:(?:потом|затем|после этого|дальше|далее|then|after that|next|(?:в (?:самом )?конце|под конец|в финале|finally|at the end|in the end)(?: (?:видео|фильма|клипа|ролика|of the (?:video|film|clip)))?),?\s+(?:(?:надо |нужно )?(?<see>покажи(?:те)?|показать|показываем|мы видим|видим|show(?: us)?|we see|you see)|(?<seen>видно|видн[аы]|виден))|(?<!^\s*)(?<plain>покажи(?:те)?|show(?: us)?)))\s+(?!,|как(?!\p{L})|how(?!\p{L})|that(?!\p{L}))(?<what>[^.!?…\n\uE000]+)/giu;
+const NEXT_SHOWN =
+  /(?<end>,?\s+|,\s*)(?:(?:а|и|and)\s+)?(?:потом|затем|после(?: этого)?|then|after that)\s+(?:(?:покажи(?:те)?|show)\s+)?/iu;
+/** Ends of what he wants to see: «, а в конце крупно кольцо». */
+const SHOWN_ENDS = /,\s*(?:(?:а|и|но|and|but)\s+)?(?:в конце|под конец|at the end|finally)(?!\p{L})/iu;
+/** «Сначала покажи, как девушка бежит»: at the start of the text it is simply the first event. */
+const SHOW_HOW =
+  /^\s*(?:(?:сначала|сперва|в (?:самом )?начале|first),?\s+)?(?:покажи(?:те)?|показать|show(?: us)?),?\s+(?:как|how)\s+/iu;
+function takeShown(out: Taken, open: () => string, edit: TakeEdit): void {
+  const how = SHOW_HOW.exec(open())?.[0];
+  if (how) edit(0, how.length - 1, '', null);
+  const text = open();
+  const hit = how ? undefined : [...text.matchAll(SHOW_FIRST)][0];
+  // «Сначала девушка плачет»: the first event is the first one without this word too
+  const word = hit || how ? undefined : /^\s*(?:сначала|сперва),?\s+(?=\p{L})/iu.exec(text)?.[0];
+  if (word) edit(0, word.length - 1, '', null);
+  if (hit) takeAsked(hit, true, out, text, edit);
+  // the places stay true: what was taken is blanked, and nothing is moved
+  for (const later of open().matchAll(SHOW_LATER)) takeAsked(later, false, out, text, edit);
+}
+/** The words of one such request go, and what he wants to see becomes a sentence of its own. */
+function takeAsked(
+  hit: RegExpMatchArray & { index: number },
+  isOpening: boolean,
+  out: Taken,
+  text: string,
+  edit: TakeEdit,
+): void {
+  const { comma, head = '', see, plain: bare, start, what = '' } = hit.groups ?? {};
+  const lang: Lang = /\p{Script=Cyrillic}/u.test(head) ? 'ru' : 'en';
+  /** «девушка бежит по мосту»: an event, and it is read like any other. */
+  const isEvent = (words: string): boolean => {
+    const tokens = tokensOf(words.split(',')[0]!, [], lang);
+    const { verbs } = verbsOf(tokens, { lang, names: new Set(), isPast: false });
+    return verbs.some(({ isIng, subject }) => !isIng && subject.kind !== 'none');
+  };
+  const from = hit.index + head.length + /^\s*/u.exec(hit[0].slice(head.length))![0].length;
+  const own = what.slice(0, SHOWN_ENDS.exec(what)?.index ?? what.length);
+  const lead = lang === 'en' ? '' : see || bare ? 'Видим' : start ? 'Видео начинается с' : 'Видно';
+  let at = from;
+  let begin = hit.index;
+  let rest = own;
+  let isFirst = true;
+  const count = out.shown.length;
+  while (rest.trim()) {
+    const next = NEXT_SHOWN.exec(rest);
+    const words = next ? rest.slice(0, next.index) : rest;
+    if (isEvent(words)) break;
+    out.shown.push({
+      start: begin,
+      from: at,
+      to: at + words.length,
+      lead: isFirst || !start ? lead : 'Видим',
+      isFirst: isFirst && isOpening,
+    });
+    if (!next) {
+      at += words.length;
+      break;
+    }
+    const to = at + next.index + next[0].length;
+    // the space stays, so that a sentence can begin behind it
+    edit(at + next.index, at + next.index + 1, '.', null);
+    edit(at + next.index + 1, to - 1, '', null);
+    rest = rest.slice(next.index + next[0].length);
+    [at, begin] = [to, to];
+    isFirst = false;
+  }
+  if (out.shown.length === count) return;
+  if (comma) edit(text.lastIndexOf(',', hit.index), text.lastIndexOf(',', hit.index) + 1, '.', null);
+  edit(hit.index, from - 1, '', null);
+  // «…, а в конце крупно кольцо»: a sentence of its own
+  if (text[at] === ',') edit(at, at + 1, '.', null);
+}
+
 /** Length of a first line like «Промпт для видео «Последний рейс»», "Vertical video prompt - Dead Calm". */
 function headingOf(text: string, lang: Lang): number {
   const line = /^[^\n]{3,120}(?=\n)/u.exec(text)?.[0].trimEnd() ?? '';
@@ -1024,7 +1157,7 @@ function storyOf(text: string, edits: readonly Edit[]): string {
   let out = '';
   let at = 0;
   for (const edit of [...edits].sort((a, b) => a.from - b.from)) {
-    if (edit.line !== undefined) continue;
+    if (edit.line !== undefined || edit.isSpoken) continue;
     out += text.slice(at, edit.from) + edit.text;
     at = edit.to;
   }
@@ -1042,7 +1175,7 @@ type TakeEdit = (
   to: number,
   by: string,
   why: ClipNote | null,
-  more?: { line?: number; shown?: string },
+  more?: { line?: number; shown?: string; isSpoken?: boolean },
 ) => void;
 
 /**
@@ -1053,12 +1186,6 @@ const PAIRS =
   /«([^«»]{1,600})»|“([^“”]{1,600})”|„([^„“”]{1,600})[“”]|"([^"\n]{1,600})"|(?<=^|[\s(:—–])['‘](?=\p{L})((?:[^'‘’"\n\uE000]|['’](?=[\p{L}\s])){1,300}?[.!?…,])['’](?![\p{L}\p{N}])/gu;
 /** The same without a mark at the end: says 'no way' */
 const SINGLE = /(?<=^|[\s(:—–])['‘](?=\p{L})((?:[^'‘’"\n\uE000]|['’](?=\p{L})){1,300})['’](?![\p{L}\p{N}])/gu;
-/** «— Реплика, — говорит Вера. — Ещё слова.» */
-const dashSpeech = new RegExp(
-  `(^|\\n|[.!?…:]\\s+)[—–-]\\s+([^—–\\n]{2,300}?)\\s*[—–]\\s*(?=[^.!?\\n]{0,40}?${whole(SAY.ru).source})`,
-  'giu',
-);
-const DASH_LINE = /(^|\n)[—–]\s+([^\n]{2,300})/gu;
 /** "Voice-over: I never came back.", «Реплика: Вера: Уходи»: a line without quotation marks. */
 const LABELLED_LINE = new RegExp(
   `(?<=(?:^|\\n)[^\\S\\n]*(?:${labelRule(wordsOfLabel('line', 'voice'))})[^\\S\\n]*:[^\\S\\n]*)(?<head>(?<who>[\\p{L}-]{2,20})(?: ?\\([^()\\n]{1,30}\\))?: ?)?(?<words>[^\\n"«“„\\uE000]{2,300})(?=\\n|$)`,
@@ -1076,7 +1203,7 @@ function takeQuotes(out: Taken, open: () => string, edit: TakeEdit, lang: Lang):
     out.quotes.push({ from, to, words: words.trim(), kind: 'line', speaker, isOpenEnd });
     edit(from, to, '', null, { line: out.quotes.length - 1 });
   };
-  takeDashes(open, speak);
+  takeDashes(out, open, edit, lang);
   for (const { index, 0: all, groups = {} } of open().matchAll(LABELLED_LINE)) {
     const words = groups.words ?? '';
     // "Voice-over: soft female voice, slow" tells how it sounds
@@ -1110,7 +1237,7 @@ function takeQuotes(out: Taken, open: () => string, edit: TakeEdit, lang: Lang):
       const start = from + open().slice(from, to).indexOf(inner);
       const [, first = '', author = '', second = ''] = split;
       speak(from, start + first.length, `${first} ${second}`.replace(/\s+/gu, ' '));
-      edit(start + first.length + author.length, to, '', null);
+      edit(start + first.length + author.length, to, '', null, { isSpoken: true });
     } else speak(from, to, inner, quote.speaker);
   }
   for (const { index, 0: all, groups = {} } of open().matchAll(MESSAGE_WORDS)) {
@@ -1121,20 +1248,138 @@ function takeQuotes(out: Taken, open: () => string, edit: TakeEdit, lang: Lang):
 }
 type Speak = (from: number, to: number, words: string, speaker?: string | null, isOpenEnd?: boolean) => void;
 
-/** «— Ты опоздал, — говорит она. — Садись.» */
-function takeDashes(open: () => string, speak: Speak): void {
-  for (const hit of open().matchAll(dashSpeech)) {
-    const from = hit.index + hit[1]!.length;
-    const to = hit.index + hit[0].length;
-    if (open().slice(from, to).includes('\uE000')) continue;
-    speak(from, to, hit[2]!);
-    // the same person goes on behind the words of the author
-    const rest = open().slice(to).split('\n', 1)[0]!;
-    const more = /^([^.!?—–]{1,60}[.,!?]\s+)[—–-]\s+([^—–]{2,300})$/u.exec(rest);
-    if (more) speak(to + more[1]!.length, to + rest.length, more[2]!);
+/** Where a dash changes from the words to the author, or back: «Уходи, — говорит он. — Сейчас же.» */
+const DASH_TURN = /(?<mark>[.,!?…:;])["»”]?[^\S\n]+[—–-][^\S\n]+/gu;
+/** A dash that can open the words of somebody: at the start of a line, or behind a sentence. */
+const DASH_OPENS = /(?:^[^\S\n]*|[.!?…:][^\S\n]+)(?<dash>[—–-])[^\S\n]+(?=[«"“„…]?[\p{L}\d])/gu;
+/** Said to somebody, also without «ты»: "Wait.", «Уходи.» */
+const CALL =
+  /^(?:(?:\p{L}+, )?(?:стой|беги|иди|уйди|уходи|молчи|замолчи|смотри|посмотри|слушай|послушай|подожди|садись|прости|извини|помоги|возьми|дай|отдай|скажи|верь|поверь|останься|вставай|отпусти|пусти|открой|закрой|забудь|звони|позвони|держи|держись|береги|живи|давай|пойд[её]м|поехали|хватит|спасибо|пожалуйста|алло|привет|пока|прощай|здравствуй|добрый|ладно|хорошо|конечно|никогда|правда|ничего)(?:те)?|(?:wait|stop|please|sorry|hello|hi|hey|goodbye|leave|run|go|come|listen|look|shut|never|okay|ok|fine|thanks|thank))(?!\p{L})/iu;
+const isTalk = (text: string): boolean => TALK.test(text) || CALL.test(text.trim());
+/**
+ * «Девушка роняет бокал.» behind the words of somebody is the story again: a person of the third kind does something now.
+ * Null when somebody is spoken to; what nobody can tell is not clear.
+ */
+function toldIn(sentence: string, lang: Lang): { isPicture: boolean; isClear: boolean } | null {
+  if (isTalk(sentence)) return null;
+  const tokens = tokensOf(sentence, [], lang);
+  const { verbs } = verbsOf(tokens, { lang, names: new Set(), isPast: false });
+  const verb = verbs.find(({ isIng }) => !isIng);
+  const word = verb ? wordAt(tokens, verb.at) : '';
+  const isNow = lang === 'ru' ? /[еиуюая]т(?:ся)?$/u.test(word) : LEXICON.en.verbs.get(word)?.form === 's';
+  const isSomebody = (token: Token | undefined) =>
+    token !== undefined && (is(token, 'person') || NAME_SETS.any.has(token.low));
+  const doer = verb && tokens[verb.subject.at];
+  const isClear = isNow && isSomebody(doer) && !PRONOUNS.test(doer!.low);
+  // "He is dead." may be spoken, "The train leaves." as well; most of the time they are not
+  const [first] = tokens;
+  return { isPicture: isNow || isSomebody(first) || PRONOUNS.test(first?.low ?? ''), isClear };
+}
+/** How much of these words is spoken. The first sentence is; the others as long as somebody is spoken to. */
+function spokenIn(words: string, lang: Lang): { length: number; isClear: boolean } {
+  let length = 0;
+  let isClear = true;
+  for (const [k, sentence] of words.split(/(?<=[.!?…]["»”]?)(?=\s)/u).entries()) {
+    const told = k === 0 ? null : toldIn(sentence, lang);
+    if (told && !told.isClear) isClear = false;
+    if (told?.isPicture) break;
+    length += sentence.length;
   }
-  for (const hit of open().matchAll(DASH_LINE))
-    if (!hit[0].includes('\uE000')) speak(hit.index + hit[1]!.length, hit.index + hit[0].length, hit[2]!);
+  return { length, isClear };
+}
+
+/**
+ * «— Ты опоздал, — врёт она и отводит глаза. — Садись.» Behind «, — », «? — » and «! — » the author tells, whatever his
+ * verb is; only a new dash gives the word back to somebody.
+ */
+function takeDashes(out: Taken, open: () => string, edit: TakeEdit, lang: Lang): void {
+  let start = 0;
+  for (const line of open().split('\n')) {
+    takeDashesOf(line, start, out, edit, lang);
+    start += line.length + 1;
+  }
+}
+/** The shot of this line holds the words up to here. */
+function goesOnTo({ edits, quotes }: Taken, quote: Quote, until: number): void {
+  for (const own of edits) if (own.line === quotes.indexOf(quote)) own.until = until;
+}
+function takeDashesOf(line: string, start: number, out: Taken, edit: TakeEdit, lang: Lang): void {
+  const turns = [...line.matchAll(DASH_TURN)].map((hit) => ({
+    mark: hit.groups!.mark!,
+    from: hit.index + 1,
+    to: hit.index + hit[0].length,
+  }));
+  /** The author goes on in small letters: «— Стойте! — вбегает девушка». */
+  const isAuthorAt = ({ mark, to }: (typeof turns)[number]): boolean => {
+    const rest = line.slice(to);
+    if (mark === ',' || /^\p{Ll}/u.test(rest)) return true;
+    const [sentence = ''] = rest.split(/(?<=[.!?…,])\s/u);
+    return toldIn(sentence, lang)?.isClear === true;
+  };
+  let at = 0;
+  /** The line whose author has just spoken, when nothing else has happened since. */
+  let own: { quote: Quote; isSame: boolean } | null = null;
+  for (const hit of line.matchAll(DASH_OPENS)) {
+    const dash = hit.index + hit[0].indexOf(hit.groups!.dash!);
+    if (dash < at) continue;
+    const from = hit.index + hit[0].length;
+    const isFirst = line.slice(0, dash).trim() === '';
+    const turn = turns.find(({ from: place }) => place > from);
+    const end = turn ? turn.from : line.length;
+    const words = line.slice(from, end);
+    if (words.includes('\uE000') || !/\p{L}/u.test(words)) continue;
+    const author = turn && isAuthorAt(turn) ? turn : null;
+    const { length, isClear } = spokenIn(words, lang);
+    const [head = ''] = words.split(/(?<=[.!?…])\s/u);
+    // «- Кот прыгает»: a hyphen is a list, unless an author stands behind it
+    const isHyphen = hit.groups!.dash === '-' && !author && own === null;
+    if (isHyphen) continue;
+    const isSpoken =
+      author !== null || own !== null || isTalk(head) || (isFirst && !toldIn(head, lang)?.isClear);
+    if (!isSpoken) {
+      out.isUnclear = true;
+      continue;
+    }
+    if (!isClear || (!author && own === null && !isTalk(head))) out.isUnclear = true;
+    const isWhole = length === words.length;
+    const to = isWhole && author ? author.to : from + length;
+    const text = words.slice(0, length).trim();
+    if (own?.isSame && !author) {
+      // «— Привет, — говорит он. — Ты меня не узнала?»: one voice, unless the first words ask for an answer
+      own.quote.words = `${own.quote.words.replace(/,$/u, '.')} ${text}`;
+      edit(start + dash, start + to, '', null, { isSpoken: true });
+      goesOnTo(out, own.quote, start + to);
+    } else {
+      const quote: Quote = { from: start + dash, to: start + to, words: text, kind: 'line', speaker: null };
+      out.quotes.push(quote);
+      edit(quote.from, quote.to, '', null, { line: out.quotes.length - 1 });
+      own = null;
+      if (author && isWhole) {
+        const next = turns.find(({ from: place }) => place > author.to);
+        const told = line.slice(author.to, next?.from ?? line.length);
+        const isOnly = !/[.!?…]\s+\S/u.test(told);
+        own = { quote, isSame: next?.mark === ',' || (isOnly && !/\?$/u.test(text)) };
+        at = author.to;
+        // «, — говорит он, — и вы опоздали»: this dash opens words as well, though no sentence ends before it
+        if (next?.mark === ',') {
+          const rest = line.slice(next.to);
+          const after = turns.find(({ from: place }) => place > next.to);
+          const more = rest.slice(0, after ? after.from - next.to : undefined);
+          const spoken = spokenIn(more, lang);
+          if (!spoken.isClear) out.isUnclear = true;
+          quote.words = `${quote.words} ${more.slice(0, spoken.length).trim()}`;
+          // his comma becomes the end of the sentence
+          edit(start + next.from - 1, start + next.to + spoken.length, '.', null, { isSpoken: true });
+          goesOnTo(out, quote, start + next.to + spoken.length);
+          at = next.to + spoken.length;
+          own = null;
+        }
+        continue;
+      }
+    }
+    own = null;
+    at = to;
+  }
 }
 
 /** «Тимур: На работе.», "ANNA (quietly): Where were you?": a line without quotation marks. */
@@ -1324,6 +1569,30 @@ const DECLINED: Readonly<Record<string, Record<Case, string>>> = {
     ins: 'автомобилем',
     pre: 'автомобиле',
   },
+  газировка: {
+    nom: 'газировка',
+    gen: 'газировки',
+    dat: 'газировке',
+    acc: 'газировку',
+    ins: 'газировкой',
+    pre: 'газировке',
+  },
+  кофейня: {
+    nom: 'кофейня',
+    gen: 'кофейни',
+    dat: 'кофейне',
+    acc: 'кофейню',
+    ins: 'кофейней',
+    pre: 'кофейне',
+  },
+  закусочная: {
+    nom: 'закусочная',
+    gen: 'закусочной',
+    dat: 'закусочной',
+    acc: 'закусочную',
+    ins: 'закусочной',
+    pre: 'закусочной',
+  },
   'онлайн-сериал': {
     nom: 'онлайн-сериал',
     gen: 'онлайн-сериала',
@@ -1420,11 +1689,12 @@ function caseOfBrand(word: string, text: string): Case {
   if (byAdjective) return byAdjective;
   // «Анна видит BMW», but «подъезжает BMW»
   const isSeen =
-    /^\p{L}+(?:[еёи]т|[уюая]т|л|ла|ли)$/iu.test(prep) &&
-    !/^(?:сто|жд|ед|ех|мч|лет|взл|рев|гуд|сигнал|тормоз|горит|исчез|свора|\p{L}*(?:езж|еха|еде|мча|плыв))/iu.test(
-      prep,
-    ) &&
-    russianStem(plain(prep)) !== null;
+    /^(?:покупа|купил|заказ|продаё|продае)\p{L}*$/iu.test(prep) ||
+    (/^\p{L}+(?:[еёи]т|[уюая]т|л|ла|ли)$/iu.test(prep) &&
+      !/^(?:сто|жд|ед|ех|мч|лет|взл|рев|гуд|сигнал|тормоз|горит|исчез|свора|\p{L}*(?:езж|еха|еде|мча|плыв))/iu.test(
+        prep,
+      ) &&
+      russianStem(plain(prep)) !== null);
   return isSeen ? 'acc' : 'nom';
 }
 function russianBrand(to: string, word: string, before: string, isCar: boolean): string {
@@ -1455,6 +1725,20 @@ function russianBrand(to: string, word: string, before: string, isCar: boolean):
   );
 }
 
+/** «iPhone 15 Pro» is a smartphone, and "15 Pro" goes away with the name. */
+const PHONE_MODEL =
+  /^(?: ?(?:1?\d(?! ?(?:times?|раза?|seconds?|секунд\p{L}*|people|человек\p{L}*)(?!\p{L}))|x[rs]?|se|pro|air|max|plus|mini|ultra|про|макс|плюс|мини))+(?![\p{L}\d])/iu;
+/** «iPhone 15 и часы», "iPhone 15 rings", but «iPhone 10 минут» and "iPhone 3 cards": there the number counts what follows. */
+function phoneModel(after: string, lang: Lang): string {
+  const found = PHONE_MODEL.exec(after)?.[0] ?? '';
+  const next = plain(/^\s+(\p{L}+)/u.exec(after.slice(found.length))?.[1] ?? '');
+  const isCount =
+    /\d$/u.test(found) &&
+    next !== '' &&
+    !isFunctionWord(next, lang) &&
+    (lang === 'en' ? LEXICON.en.verbs.get(next)?.form !== 's' : russianStem(next) === null);
+  return isCount ? found.replace(/ ?\d+$/u, '') : found;
+}
 /** "S-Class", "911", "Phantom", "Model S": the name of the car goes on behind its maker. */
 const CAR_MODEL =
   /^(?:[ -](?:\p{L}-(?:class|klasse|класс\p{L}*)|model [sxy3]|\p{L}{1,2}\d{1,3}|\d{3}\p{L}?|\d\p{L}{1,2}|amg|gt|phantom|ghost|cullinan|wraith|continental|flying spur|bentayga|cayenne|panamera|macan|taycan|carrera|aventador|huracan|urus|gallardo|testarossa|quattroporte|levante|ghibli|escalade|defender|sport|vogue|roma)(?![\p{L}\d]))+/iu;
@@ -1463,7 +1747,10 @@ function exchangeBrands(open: () => string, edit: TakeEdit, lang: Lang): void {
     for (const hit of open().matchAll(whole(brand.is, 'giu'))) {
       const from = hit.index;
       const end = from + hit[0].length;
-      const model = brand.kind === 'car' ? (CAR_MODEL.exec(open().slice(end, end + 40))?.[0] ?? '') : '';
+      const behind = open().slice(end, end + 40);
+      const isDevice = /^(?:iphone|macbook|айфон|макбук)/iu.test(hit[0]);
+      const model =
+        (brand.kind === 'car' ? CAR_MODEL.exec(behind)?.[0] : isDevice && phoneModel(behind, lang)) || '';
       const to = end + model.length;
       const before = open()
         .slice(Math.max(0, from - 60), from)
@@ -1500,7 +1787,22 @@ function russianWords({ ru, kind }: Brand, word: string, before: string): string
   const hasAdjective = /\p{L}+(?:ый|ий|ая|яя|ую|юю|ого|его|ому|ему|ым|им|ом|ем|ой)\s+$/iu.test(before);
   if (kind === 'car' || kind === 'look')
     return russianBrand((hasAdjective && ru.after) || ru.to, word, before, kind === 'car');
-  if (kind === 'plain') return ru.alone ?? ru.to;
+  if (kind === 'plain') {
+    // «девушка в Nike», «надевает Gucci»: nothing stands there that could be without a logo
+    if (!ru.alone && /(?<!\p{L})в\s+$/iu.test(before)) return `одежде ${ru.to}`;
+    if (!ru.alone && /(?<!\p{L})(?:носит|наде\p{L}+|покупа\p{L}+|купил\p{L}*)\s+$/iu.test(before))
+      return `одежду ${ru.to}`;
+    if (!ru.alone) return ru.to;
+    // «банка Coca-Cola», «заходит в Starbucks»
+    const isOf = /(?<!\p{L})(?:банк|бутыл|стакан|глот|вывеск|витрин|двер|вход|столик|касс)\p{L}*\s+$/iu.test(
+      before,
+    );
+    const isInto =
+      /(?<!\p{L})(?:захо|заш|вход|вош|ид[её]т|идут|ш[её]л|шла|вбег|забег|веч?д[её]т)\p{L}*\s+в\s+$/iu.test(
+        before,
+      );
+    return DECLINED[ru.alone]?.[isOf ? 'gen' : isInto ? 'acc' : caseOfBrand(word, before)] ?? ru.alone;
+  }
   // айфоном → смартфоном: the ending goes over
   const own = /^(?:айфон|макбук|ватсап|вотсап|телеграм|инстаграм|тикток)(\p{L}*)$/iu.exec(word)?.[1];
   const ending =
@@ -2110,6 +2412,7 @@ function nominativeOf(low: string): string {
   // «старушку», «блондинке»: no man ends in two such letters
   if (/[бвгджзлмнпрстфхцчшщ]к(?:у|е|ой)$/u.test(low)) return low.replace(/(?:у|е|ой)$/u, 'а');
   if (/ую$/u.test(low)) return low.replace(/ую$/u, 'ая');
+  if (low === 'бывшей') return 'бывшая';
   const stem = low.replace(
     /(?:ами|ями|ого|его|ому|ему|ой|ей|ою|ею|ом|ем|ов|ев|ам|ям|ах|ях|у|ю|а|я|ы|и|е)$/u,
     '',
@@ -2482,7 +2785,7 @@ function subjectBehind(
 }
 /** With «-ся» the thing does it, without «-ся» somebody does it to the thing. */
 const RU_TRANSITIVE =
-  /^(?:повор|поверн|откры|закры|разбив|разбил|лома|остан|включ|выключ|подним|подня|опуск|зажиг|зажег|завод|двига|крут|разры|разорв|захлоп|распах)/u;
+  /^(?:повор|поверн|отвод|отвел|отвед|закаты|откры|закры|разбив|разбил|лома|остан|включ|выключ|подним|подня|опуск|зажиг|зажег|завод|двига|крут|разры|разорв|захлоп|распах)/u;
 /** «Марк», not «Марку»: the one who does it. */
 const isNominative = ({ low }: Token, { names }: Speech): boolean =>
   NAME_SETS.any.has(low) || (names.has(low) && !/(?:у|ю|ом|ем|ой|ою|е|ами)$/u.test(low));
@@ -3153,7 +3456,10 @@ function sentencesOf(tokens: readonly Token[], text: string, lang: Lang): Token[
         token.kind === 'line' ||
         isLowerStart(tokens, at, text, lang);
       // `"Stop!" she says` is one sentence, `"Stop!" She turns away.` are two
-      const isSaying = previous.kind === 'line' && isAuthor(tokens, at, text, lang);
+      const isSaying =
+        previous.kind === 'line' &&
+        // «— Открой, — Марк колотит в дверь»: the comma holds both together
+        (/,\s*[—–-]\s*$/u.test(text.slice(previous.from, previous.to)) || isAuthor(tokens, at, text, lang));
       const isWrapped = isNew && !ends && /^\p{Ll}/u.test(token.text) && lineWidth(tokens, at) > 60;
       // the name stands alone on the line above the words
       const isCue = token.kind === 'line' && current.length === 1 && /^\p{Lu}[\p{L}-]+$/u.test(previous.text);
@@ -3236,6 +3542,9 @@ function marksIn(open: string): Mark[] {
       return i === 0 ? start === 0 : start > 0;
     });
     if (!isInOrder) continue;
+    // «… дверь номер 1. Анна … номер 2.»: these numbers end a sentence, and the last one stands at the end of the text
+    const next = hits.length + 1;
+    if (hits[0]!.groups?.n && new RegExp(`(?<!\\d)${next}[.!?…]?\\s*$`, 'u').test(open)) continue;
     return hits.map(({ index, 0: all, groups = {} }) => ({
       from: index,
       to: index + all.length,
@@ -3338,7 +3647,7 @@ function unitsOf(tokens: readonly Token[], text: string, marks: readonly Mark[],
         isLoose: false,
         isLinked: false,
         labelAt: sentence.slice(0, sentence.length - rest.length).map(({ from }) => from),
-        src: text.slice(sentence[0]!.from, Math.max(...sentence.map(({ to }) => to))),
+        src: text.slice(sentence[0]!.from, Math.max(...sentence.map(endOf))),
         line,
       });
     }
@@ -3634,6 +3943,10 @@ function russianPlace(search: Search, at: number, place: Place): void {
     out.exit = null;
     return add('inside', 'place');
   }
+  // «светит фонарём в машину», «заглядывает в автобус»: he stands outside
+  const isIntoIt = /^(?:в|во)$/u.test(prep) && /[ую]$/u.test(low) && isRide(place.where);
+  if (isIntoIt && /^(?:свет|посвет|загляд|загля|стуч|стреля|целит)/u.test(wordIn(search, verb?.at ?? -1)))
+    return add('outside', 'near');
   const isLeft = !prep && /^(?:покида|покину)/u.test(wordIn(search, verbBefore(search, at)?.at ?? -1));
   const isAt = /(?:е|и|ах|ях|у)$/u.test(low);
   if (isLeft || (/^(?:из|с)$/u.test(prep) && isMoving(search, verb, 'exit')))
@@ -5376,6 +5689,43 @@ const MANNER: Record<Lang, readonly (readonly [RegExp, string])[]> = {
 const isSpeakerHead = (tokens: readonly Token[], first: number, colon: number): boolean =>
   (tokens[first + 1]?.text === ',' && colon > first) || tokens[first + 1]?.kind === 'line';
 
+/** What a person does with words, though the verb can mean more: «бросает она», «цедит он», «замечает Марк». */
+const SAID_SO =
+  /^(?:брос|кида|цед|тян|роня|реж|отреза|обрыва|выдав|выпал|начин|начал|конча|заканч|закон|замеча|замет|вставл|встав)/u;
+/** Nobody says a word in the same picture in which he says none. */
+const SILENT =
+  /(?<!\p{L})(?:(?:по|за|про)?молч\p{L}*|не отвеча\p{L}*|says nothing|(?:is|stays|falls) silent|does(?: not|n['’]t) (?:answer|reply))(?!\p{L})/iu;
+const THOUGHT = /^(?:дума|подума|think|thought)/u;
+/**
+ * The verb behind the words tells who said them, whatever it is: «— Я ухожу, — бросает она и хлопает дверью». It is a
+ * picture as well when it shows something: «— Береги себя, — плачет она», «— Стойте! — вбегает девушка».
+ */
+function authorIn(
+  tokens: readonly Token[],
+  verbs: readonly Verb[],
+  { text, lang }: Story,
+): { verb: Verb; said: Token[] } | null {
+  const at = tokens.findIndex(
+    (token, k) =>
+      token.kind === 'line' &&
+      (/[—–-]\s*$/u.test(text.slice(token.from, token.to)) ||
+        tokens.slice(k + 1, k + 4).some(({ text: own }) => /^[—–-]$/u.test(own))),
+  );
+  const verb = at < 0 ? undefined : verbs.find((own) => !own.isIng && own.at > at);
+  if (!verb) return null;
+  const between = tokens.slice(at + 1, verb.at);
+  if (between.filter(({ kind }) => kind === 'word').length > 3) return null;
+  const end = tokens.findIndex(({ kind, low }, k) => k > verb.at && (kind !== 'word' || RU_CONJ.has(low)));
+  const behind = tokens.slice(verb.at + 1, end < 0 ? tokens.length : end);
+  const isThroughTeeth = /сквозь зубы/u.test(showOf(behind));
+  const word = tokens[verb.at]!.low;
+  const isOnlySaid =
+    lang === 'ru' &&
+    (verb.cls === 'SPEECH' || SAID_SO.test(word)) &&
+    (isThroughTeeth || !behind.some((token, k) => verb.at + 1 + k !== verb.subject.at && isRuNoun(token)));
+  return { verb, said: isOnlySaid ? [tokens[verb.at]!, ...(isThroughTeeth ? behind : [])] : [] };
+}
+
 /** A sentence with a spoken line. */
 function readLine(tokens: readonly Token[], unit: Unit, size: ShotSize | null, story: Story): void {
   const { lang, cast, speech, quotes, moments } = story;
@@ -5383,8 +5733,11 @@ function readLine(tokens: readonly Token[], unit: Unit, size: ShotSize | null, s
   const { verbs } = verbsOf(tokens, speech);
   const speaks = verbs.filter(({ cls }) => cls === 'SPEECH');
   const colon = tokens.findIndex(({ text }, k) => text === ':' && tokens[k + 1]?.kind === 'line');
+  const author = authorIn(tokens, verbs, story);
+  if (author && THOUGHT.test(wordAt(tokens, author.verb.at))) story.doubts.add('quote');
   const speaking =
     speaks.at(-1) ??
+    author?.verb ??
     (colon > 0 || verbs.length > 0 ? verbs.filter(({ at }) => colon < 0 || at < colon).at(-1) : undefined);
   const subject = speaking?.subject ?? NOBODY;
   // «слышит голос жены: …», "hears his brother's voice"
@@ -5395,6 +5748,9 @@ function readLine(tokens: readonly Token[], unit: Unit, size: ShotSize | null, s
     unit.label === 'voice' ||
     subject.kind === 'voice' ||
     (subject.at < 0 && has(tokens, 'voice')) ||
+    // «— Не прыгай! — раздаётся крик за спиной»
+    (/^(?:крик|окрик|оклик|возглас|вопль|шепот)$/u.test(wordAt(tokens, subject.at)) &&
+      /^(?:разда|донос|донес|слыш|послыш|звуч)/u.test(speaking ? wordAt(tokens, speaking.at) : '')) ||
     // "In the dark somebody whispers"
     /^(?:somebody|someone|кто-то)$/u.test(wordAt(tokens, subject.at));
   const named = said.find(({ speaker }) => speaker !== null)?.speaker ?? null;
@@ -5417,7 +5773,35 @@ function readLine(tokens: readonly Token[], unit: Unit, size: ShotSize | null, s
     who = is(tokens[caller], 'person')
       ? whoIs(tokens, caller, cast, speech)
       : whoIs(tokens, caller, cast, { ...speech, names: new Set([...speech.names, tokens[caller]!.low]) });
+  // «— Подпишите, — бросает юрист»: nobody else can stand there, though no list knows the word
+  const behind = author ? author.verb.at + 1 : -1;
+  const stranger = lang === 'ru' ? tokens[behind] : undefined;
+  if (
+    !who &&
+    !isVoice &&
+    !named &&
+    stranger?.tags.size === 0 &&
+    isRuNoun(stranger) &&
+    !RU_OBLIQUE.test(stranger.low)
+  ) {
+    who = whoIs(tokens, behind, cast, { ...speech, names: new Set([...speech.names, stranger.low]) });
+    story.doubts.add('unknown');
+  }
   if (who && isManyOf(who, tokens, subject, story)) story.doubts.add('who');
+  // «Анна сидит. — Я беременна, — Марк роняет стакан»: somebody else acts behind the dash, and nobody said who speaks
+  const spokenAt = tokens.findIndex(({ kind }) => kind === 'line');
+  const lastSeen = moments.filter((moment) => moment.who !== null).at(-1)?.who?.key;
+  const isAnswer =
+    who !== null &&
+    lastSeen !== undefined &&
+    lastSeen !== who.key &&
+    !named &&
+    author !== null &&
+    speaking === author.verb &&
+    speaking.cls !== 'SPEECH' &&
+    subject.at > spokenAt &&
+    subject.at < speaking.at;
+  if (isAnswer) story.doubts.add('who');
   const isCaller = who !== null && isOnThePhone(who, tokens, story);
   // «Жена берёт трубку: «Алло?»»: he only hears it
   if (isCaller) for (const { from } of tokens) story.aside.add(from);
@@ -5439,7 +5823,7 @@ function readLine(tokens: readonly Token[], unit: Unit, size: ShotSize | null, s
   const line: NonNullable<ClipShot['line']> = {
     speaker: isVoice
       ? voiceOf(tokens, lang)
-      : isSomeOne
+      : isSomeOne || isAnswer
         ? null
         : who && !/^(?:he|she|they|он|она|они)$/u.test(who.name)
           ? cap(who.name)
@@ -5450,21 +5834,41 @@ function readLine(tokens: readonly Token[], unit: Unit, size: ShotSize | null, s
   };
   if (who && !isCaller) remember(who, cast);
   // what else happens in the sentence, without "he says"
+  const isSaid = (verb: Verb) => verb === author?.verb && author.said.length > 0;
+  for (const { from } of author?.said ?? []) story.aside.add(from);
   const rest = actionsOf(tokens, verbs, lang).filter(
-    ({ main }) => main.cls !== 'SPEECH' && !(main === speaking && (isCaller || has2(['STATE'], main.cls))),
+    ({ main }) =>
+      main.cls !== 'SPEECH' &&
+      !isSaid(main) &&
+      !(main === speaking && (isCaller || has2(['STATE'], main.cls))),
   );
   const own = strip(
     rest
       .flatMap(({ from, to }) => tokens.slice(from, to))
-      .filter(({ kind, text }) => kind !== 'line' && text !== ':'),
+      // «снимает маску: «…», — вздыхает он»
+      .filter(
+        ({ kind, text }, k, all) =>
+          kind !== 'line' && text !== ':' && !(text === '—' && all[k - 1]?.text === ','),
+      ),
   );
   while (own.length > 1 && BINDS[lang].test(own[0]!.low)) own.shift();
   const events = rest.flatMap((action) => action.verbs);
   if (own.length === 0 && speaking) own.push(...asideOf(tokens, speaking, lang));
+  // «плачет она» → «она плачет»
+  const [verb, doer] = own;
+  if (
+    lang === 'ru' &&
+    author &&
+    verb?.from === tokens[author.verb.at]!.from &&
+    /^(?:он|она|они)$/u.test(doer?.low ?? '')
+  ) {
+    own.splice(0, 2, doer!, verb);
+    [verb.gap, doer!.gap] = [' ', verb.gap];
+  }
   const last = moments.at(-1);
   const isSpeaker = last !== undefined && who !== null && last.who?.key === who.key;
   if (events.length === 0 && last && !last.line && last.shot === null && !size) {
-    const isFace = isSpeaker && has2(['FACE', 'SEE'], last.cls);
+    const isFace = isSpeaker && has2(['FACE', 'SEE'], last.cls) && !SILENT.test(last.text);
     const isWithObject =
       last.cls === 'OBJECT' &&
       last.subject === 'thing' &&
@@ -5882,6 +6286,46 @@ function cutSide(tokens: Token[], { shot }: Unit, story: Story): Token[] {
   return strip(tokens.slice(1));
 }
 
+/** What he wants to see, also when nothing happens in it: a shot of its own, and the first one stands at the start. */
+function readAsked(unit: Unit, { start, lead, isFirst }: Shown, story: Story): void {
+  const { lang, moments, speech, doubts } = story;
+  const own = strip(unit.tokens);
+  if (own.length === 0) return;
+  for (const { from } of own) story.used.add(from);
+  const { verbs } = verbsOf(own, speech);
+  const moment = momentOf(own, verbs, own, unit, story);
+  const words = showOf(own);
+  const isView = has(own, 'open', 'room', 'building', 'house', 'weather', 'light', ...CONTAINER_TAGS);
+  const size: ShotSize = /(?<!\p{L})(?:крупн|close-?up)/iu.test(words)
+    ? 'close'
+    : has(own, 'person', 'animal')
+      ? 'medium'
+      : isView
+        ? 'wide'
+        : 'detail';
+  Object.assign(moment, {
+    text: lead ? `${lead} ${words}` : cap(words),
+    size,
+    needsName: false,
+    isOpened: true,
+    src: story.text.slice(start, Math.max(...unit.tokens.map(endOf))),
+    ...(verbs.length === 0 ? { cls: 'OBJECT', events: [{ cls: 'OBJECT', base: '', isNot: false }] } : {}),
+  });
+  // "First show a black car": it is seen from outside, and nobody has got into it
+  const isRideSeen = own.some((token) => isRide(containerOf(token)?.where ?? null));
+  if (moments.length === 0 && !isRideSeen) placeMoment(moment, verbs, story);
+  else {
+    moment.spot = { side: has(own, 'room', 'furniture') ? 'inside' : 'outside', where: null };
+    moment.isTold = true;
+  }
+  if (isFirst && moments.length > 0) {
+    // the ones that were there keep their order behind it
+    if (moments.some(({ shot }) => shot !== null)) doubts.add('order');
+    moments.unshift(moment);
+  } else moments.push(moment);
+  if (lang === 'ru' && verbs.length > 0) doubts.add('fragment');
+}
+
 /** "Wide shot of", "we see", «в кадре»: words about the film before the picture. */
 function readHead(own: Token[], story: Story): { tokens: Token[] } & Camera {
   const { lang, shared, doubts } = story;
@@ -6220,7 +6664,7 @@ const isNothing = ({ events }: Moment): boolean =>
     events[0]!.base,
   );
 const srcOf = (tokens: readonly Token[], { text }: Story): string =>
-  text.slice(Math.min(...tokens.map(({ from }) => from)), Math.max(...tokens.map(({ to }) => to)));
+  text.slice(Math.min(...tokens.map(({ from }) => from)), Math.max(...tokens.map(endOf)));
 
 /** «Ночь, вокзал, Анна ждёт поезд, холодный свет»: what stands around the event belongs to the setup. */
 function trimSetup(actions: Action[], tokens: readonly Token[], story: Story, unit: Unit): void {
@@ -6999,6 +7443,9 @@ function examine(raw: string, isSplit = false): { division: Division; doubts: st
     });
   const story = newStory(tokens, prepared, taken, isSplit);
   if (isMended) story.doubts.add('fragment');
+  // a line that still holds the words of the author: «Стой, — врёт он»
+  if (taken.isUnclear || taken.quotes.some(({ words }) => /[.,!?…]\s+[—–-]\s/u.test(words)))
+    story.doubts.add('quote');
   const asked = tokensOf(taken.asked, [], lang);
   addShared(
     asked.filter((_, k) => kindOf(asked.slice(k, k + 1)) !== 'DROP'),
@@ -7019,7 +7466,11 @@ function examine(raw: string, isSplit = false): { division: Division; doubts: st
     }
   for (const unit of units) {
     const before = story.moments.length;
-    readUnit(unit, story);
+    const shown = taken.shown.find(({ from, to }) =>
+      unit.tokens.every((token) => (token.from >= from && token.from < to) || token.kind === 'mark'),
+    );
+    if (shown && unit.shot === null) readAsked(unit, shown, story);
+    else readUnit(unit, story);
     if (story.isNumbered && unit.shot === null && story.moments.length > before) story.doubts.add('lead');
   }
   if (story.pending && story.moments.length > 0) {
@@ -7053,8 +7504,13 @@ const DECKS = /(?<!\p{L})(?:yacht|ferry|liner|vessel|sailboat|яхт|паром|
 const ON_BOARD =
   /(?<!\p{L})(?:deck|cabin|inside|interior|bridge|engine room|saloon|dining|палуб|кают|внутри|салон|трюм|рубк|мостик)/iu;
 
+/** «Покажи город сверху» as a note about the place: he asked for a picture, and nobody would film it. */
+const ASKS_TO_SHOW =
+  /(?<!\p{L})(?:покаж\p{L}*|показать|показыва\p{L}*|видно|видим|show(?:s|ing)?|we see|you see)(?!\p{L})/iu;
 /** Signs of a wrong plan that only the whole film shows. */
 function checkWhole({ moments, shared, doubts, lang, text, speech, cast: { people } }: Story): void {
+  if ([...shared.place, ...shared.light, ...shared.style].some((note) => ASKS_TO_SHOW.test(note)))
+    doubts.add('film-words');
   const isAboard = moments.some(({ spot }) => spot.side === 'inside' && spot.where === 'ship');
   if (isAboard && DECKS.test(text) && !ON_BOARD.test(text.replace(/below deck|под палубой/giu, '')))
     doubts.add('side');
@@ -7227,7 +7683,7 @@ function unsaid(
     if (kindOf([token]) === 'DROP' || is(token, 'film') || THEN[lang].test(low)) return true;
     // told as "off-screen voice" and "stays completely still"
     if (isVoice && is(token, 'voice')) return true;
-    if (/^(?:move|шевел|двига)/u.test(low) && NOT_MOVING[lang].some(([rule]) => rule.test(story)))
+    if (/^(?:move|шевел|двига|мест)/u.test(low) && NOT_MOVING[lang].some(([rule]) => rule.test(story)))
       return true;
     const verb = lang === 'en' ? LEXICON.en.verbs.get(low) : russianStem(low);
     return verb?.classes.includes('SPEECH') === true || MANNER[lang].some(([rule]) => rule.test(low));
@@ -7239,6 +7695,12 @@ function planOf(story: Story, taken: Taken, tokens: readonly Token[], lost: stri
   const { moments, lang, shared, cast, container, doubts } = story;
   const count = moments.length;
   const drivers = new Set(moments.flatMap((moment) => (isDriver(moment, story) ? [moment.who!.key] : [])));
+  const isDriverAlone =
+    drivers.size > 0 &&
+    !moments.some(({ who, spot }) => who && spot.where === 'car' && !drivers.has(who.key));
+  /** «Она жмёт на газ», «Сзади загораются фары»: without a name the camera looks at who drives, not at an empty back seat. */
+  const isAtWheel = ({ who, text }: Moment): boolean =>
+    who ? drivers.has(who.key) : !ON_A_SEAT.test(text) && (isDriverAlone || AT_THE_WHEEL[lang].test(text));
   // The cards have room for so much; the whole text still goes out in the other form.
   const fit = (text: string, max: number): string => {
     if (text.length <= max) return text;
@@ -7259,7 +7721,7 @@ function planOf(story: Story, taken: Taken, tokens: readonly Token[], lost: stri
       src: moment.src,
       seconds: secondsOfShot(moment, size, at, count, lang),
       size,
-      at: cameraOf(moment, size, who !== null && drivers.has(who.key)),
+      at: cameraOf(moment, size, isAtWheel(moment)),
       move: moment.move,
       cameraWords: moment.cameraWords,
       action: fit(actionOf(moment, story), ONE_PROMPT.maxActionChars),
@@ -7427,6 +7889,21 @@ function placeOn(shot: ClipShot, side: Side, container: Container | null): Camer
         : 'room.eye';
 }
 
+/**
+ * The length of the whole text goes with the cards: nobody pays for a card he took out, and a card he made longer has its
+ * time there too. A length that he set himself stays.
+ */
+function wholeWith(plan: ClipPlan, shots: readonly ClipShot[]): number {
+  if (plan.ownLength) return plan.wholeSeconds;
+  const room = ONE_PROMPT.filmSec.max - (openingIn(plan)?.seconds ?? 0);
+  const [before, now] = [plan.shots, shots].map((own) => sumOf(own.filter(({ id }) => id !== 'studio')));
+  // only the view of the studio is left: nothing to measure by
+  if (!before) return plan.wholeSeconds;
+  // a crowded text has more seconds than its cards, and every card has its part of them
+  const share = plan.wholeSeconds / Math.min(before, room);
+  return clamp(Math.round(now! * share), ONE_PROMPT.filmSec.min, room);
+}
+
 export interface ShotChange {
   action?: string;
   seconds?: number;
@@ -7438,7 +7915,9 @@ export function changeShot(plan: ClipPlan, id: string, change: ShotChange): Clip
   const { min, max } = ONE_PROMPT.shotSec;
   if (id === 'whole') {
     const room = ONE_PROMPT.filmSec.max - (openingIn(plan)?.seconds ?? 0);
-    return change.seconds === undefined ? plan : { ...plan, wholeSeconds: clamp(change.seconds, min, room) };
+    return change.seconds === undefined
+      ? plan
+      : { ...plan, wholeSeconds: clamp(change.seconds, min, room), ownLength: true };
   }
   if (!plan.shots.some((shot) => shot.id === id)) return plan;
   const shots = plan.shots.map((shot): ClipShot => {
@@ -7452,27 +7931,40 @@ export function changeShot(plan: ClipPlan, id: string, change: ShotChange): Clip
             ...change.line,
             words: change.line.words.trim().slice(0, ONE_PROMPT.maxLineChars),
           };
+    const isOther =
+      (change.action !== undefined && change.action.trim() !== shot.action) ||
+      (change.line !== undefined && JSON.stringify(line) !== JSON.stringify(shot.line));
     return {
       ...shot,
       // an empty field is no shot: his sentence comes back
       action: action || (line ? '' : shot.action),
       line: line?.words ? line : null,
+      retold: isRetold(shot) || isOther,
       seconds: change.seconds === undefined ? shot.seconds : clamp(change.seconds, min, max),
       at: change.side ? placeOn(shot, change.side, plan.container) : shot.at,
       edited: true,
     };
   });
-  const next = { ...plan, shots };
+  const wholeSeconds = Math.max(
+    wholeWith(plan, shots),
+    // at least as long as the card he has just set
+    plan.ownLength || id === 'studio' ? 0 : (shots.find((shot) => shot.id === id)?.seconds ?? 0),
+  );
+  const next = { ...plan, shots, wholeSeconds };
   return settle({ ...next, offerOutside: isFirstInside(next) });
 }
+/** An earlier version did not write down what he had changed on a card. */
+const isRetold = ({ id, edited, retold }: ClipShot): boolean => id !== 'studio' && (retold ?? edited);
 
 /** The last card stays: a film without a shot is nothing. */
 export function removeShot(plan: ClipPlan, id: string): ClipPlan {
   const gone = plan.shots.find((shot) => shot.id === id);
   if (!gone || plan.shots.length < 2) return plan;
+  const shots = plan.shots.filter((shot) => shot !== gone);
   const next = {
     ...plan,
-    shots: plan.shots.filter((shot) => shot !== gone),
+    shots,
+    wholeSeconds: wholeWith(plan, shots),
     removed: [...plan.removed, gone.src],
   };
   return settle({ ...next, offerOutside: isFirstInside(next) });
@@ -7516,9 +8008,9 @@ export function keepChanges(before: ClipPlan, after: ClipPlan): ClipPlan {
   const removed: string[] = [];
   let shots = after.shots.map((shot) => {
     const own = changes.get(shot.id);
-    return own
-      ? { ...shot, action: own.action, line: own.line, seconds: own.seconds, at: own.at, edited: true }
-      : shot;
+    if (!own) return shot;
+    const words = isRetold(own) ? { action: own.action, line: own.line } : {};
+    return { ...shot, ...words, seconds: own.seconds, at: own.at, edited: true, retold: isRetold(own) };
   });
   for (const src of before.removed) {
     const hit = src === '' ? shots.find(({ id }) => id === 'studio') : next(src);
@@ -7526,7 +8018,7 @@ export function keepChanges(before: ClipPlan, after: ClipPlan): ClipPlan {
     shots = shots.filter(({ id }) => id !== hit.id);
     removed.push(src);
   }
-  let plan: ClipPlan = { ...after, shots, removed, cast };
+  let plan: ClipPlan = { ...after, shots, wholeSeconds: wholeWith(after, shots), removed, cast };
   plan = settle({ ...plan, offerOutside: isFirstInside(plan) });
   const own = openingIn(before);
   if (!own?.edited || plan.container === null) return plan;
@@ -7560,13 +8052,22 @@ const sexOfName = (name: string): Person['sex'] => {
   });
   return sexes.find((sex) => sex !== null) ?? null;
 };
-/** Everybody of the text who can have a face. */
-const peopleOf = (plan: ClipPlan): string[] =>
+/** Everybody of the text who can have a face, in every spelling: «муж» of a shot and «Муж» of a line. */
+const namesOf = (plan: ClipPlan): string[] =>
   uniq([
     ...plan.shared.people.map(({ name }) => name),
     ...plan.shots.flatMap(({ person, line }) => [person, line?.offScreen ? null : (line?.speaker ?? null)]),
   ]).filter((name): name is string => name !== null && !PRONOUN.test(plain(name)));
 
+/** The same people, each of them once. */
+export const peopleOf = (plan: ClipPlan): string[] =>
+  namesOf(plan).filter((name, at, all) => all.findIndex((own) => plain(own) === plain(name)) === at);
+
+/** Only what he said about these actors counts: whoever is taken off is asked for again when he comes back. */
+export const castWithin = (plan: ClipPlan, actors: readonly string[]): ClipPlan => {
+  const cast = plan.cast.filter(({ actor }) => actors.includes(actor));
+  return cast.length === plan.cast.length ? plan : { ...plan, cast };
+};
 /** He says whom of his text an actor plays, or that it is nobody. */
 export const playedBy = (plan: ClipPlan, actor: string, name: string | null): ClipPlan => ({
   ...plan,
@@ -7586,6 +8087,8 @@ export interface Casting {
   asked: { actor: string; people: string[] } | null;
   /** Actors who play nobody of the text. */
   idle: string[];
+  /** Who plays somebody with another name. `isSaid`: he said so himself, so he can say something else. Null: nobody. */
+  roles: { actor: string; name: string | null; isSaid: boolean }[];
 }
 const HE_OR_SHE = {
   f: /(?<!\p{L})(?:she|her|она|е[её]|ей|ней|нею)(?!\p{L})/iu,
@@ -7596,7 +8099,7 @@ const HE_OR_SHE = {
  * Nothing is guessed: an actor whom the text does not know is asked for.
  */
 export function castOf(plan: ClipPlan, actors: readonly string[]): Casting {
-  const people = peopleOf(plan);
+  const people = namesOf(plan);
   const found = new Map<string, string>();
   for (const name of people) {
     const actor = actors.find((own) => spelled(own) === spelled(name));
@@ -7645,7 +8148,13 @@ export function castOf(plan: ClipPlan, actors: readonly string[]): Casting {
   const asked = asks !== undefined && open.length > 0 ? { actor: asks, people: open } : null;
   const idle =
     people.length > 0 && !asked ? [...free, ...actors.filter((actor) => unused.includes(actor))] : [];
-  if (found.size + pronouns.length === 0) return { plan, known: [], withoutPhoto, asked, idle };
+  const isSaid = (actor: string) => plan.cast.some((own) => own.actor === actor);
+  const roles = actors.flatMap((actor): Casting['roles'] => {
+    const [name] = [...found].find(([own, by]) => by === actor && spelled(own) !== spelled(actor)) ?? [];
+    if (name) return [{ actor, name, isSaid: isSaid(actor) }];
+    return unused.includes(actor) && people.length > 0 ? [{ actor, name: null, isSaid: true }] : [];
+  });
+  if (found.size + pronouns.length === 0) return { plan, known: [], withoutPhoto, asked, idle, roles };
   const rename = (name: string | null) => (name === null ? null : (found.get(name) ?? name));
   const inText = (text: string) =>
     [...found].reduce((out, [name, actor]) => {
@@ -7677,6 +8186,7 @@ export function castOf(plan: ClipPlan, actors: readonly string[]): Casting {
     withoutPhoto,
     asked,
     idle,
+    roles,
   };
 }
 
@@ -7884,6 +8394,208 @@ export function changesIn({ changed, story }: ClipPlan, how: FilmHow): ClipPlan[
   const own = plain(tidy(story));
   return changed.filter(({ from }) => !own.includes(plain(from)));
 }
+/** What stands on a card, as a sentence of the text. */
+const sentenceOf = ({ action, line }: ClipShot, lang: Lang): string => {
+  const words = line && (lang === 'en' ? `“${line.words}”` : `«${line.words}»`);
+  return [action && ended(cap(action)), words && `${line!.speaker ? `${cap(line!.speaker)}: ` : ''}${words}`]
+    .filter(Boolean)
+    .join(' ');
+};
+/** Where the words of a card stand in the whole text. The studio may have exchanged a few of them. */
+function placeInStory(story: string, src: string, from: number): { from: number; to: number } | null {
+  const at = story.indexOf(src, from);
+  if (at >= 0) return { from: at, to: at + src.length };
+  const words = [...story.matchAll(/[\p{L}\p{N}]+/gu)].filter(({ index }) => index >= from);
+  const low = words.map(({ 0: word }) => plain(word));
+  const own = wordsOfText(src);
+  let best = { score: 0, first: 0, last: 0 };
+  low.forEach((_, first) => {
+    let last = first - 1;
+    let score = 0;
+    for (const word of own) {
+      const next = low.slice(last + 1, last + 6).indexOf(word);
+      if (next < 0) continue;
+      last += next + 1;
+      score += 1;
+    }
+    const isBetter = score > best.score || (score === best.score && last - first < best.last - best.first);
+    if (isBetter && own.includes(low[first]!)) best = { score, first, last };
+  });
+  if (best.score < Math.max(1, own.length * 0.6)) return null;
+  const last = words[best.last]!;
+  let to = last.index + last[0].length;
+  let start = words[best.first]!.index;
+  // the first or the last word itself was exchanged: up to the next mark
+  if (plain(own.at(-1)!) !== plain(last[0])) to += /^[^.,;:!?…\n]*/u.exec(story.slice(to))![0].length;
+  if (plain(own[0]!) !== plain(words[best.first]![0]))
+    start -= /[^.,;:!?…\n]*$/u.exec(story.slice(0, start))![0].trimStart().length;
+  return { from: start, to };
+}
+/**
+ * His whole text as the cards are now: the sentence of a card he took out is not told, and a card with other words says what
+ * stands on it. Everything else stays as he wrote it, also in a sentence out of which one of two shots was taken.
+ */
+function storyNow({ story, shots, removed, language }: ClipPlan): string {
+  if (!removed.some(Boolean) && !shots.some(isRetold)) return story;
+  /** One sentence of his, or a part of it. Without cards it was taken out. */
+  type Piece = { from: number; to: number; raw: string; cards: ClipShot[]; isTouched: boolean };
+  const pieces: Piece[] = [];
+  const cards = shots.filter(({ id }) => id !== 'studio');
+  const gone = removed.filter(Boolean);
+  const numberOf = ({ id }: ClipShot) => Number(id.slice(1));
+  const missing = Array.from({ length: cards.length + gone.length }, (_, k) => k + 1).filter(
+    (number) => !cards.some((shot) => numberOf(shot) === number),
+  );
+  /** «Он бежит. Он падает. Он бежит.»: which of the equal sentences is the one of this card? */
+  const rankOf = (shot: ClipShot): number => {
+    const before = (number: number) => number < numberOf(shot);
+    const same = cards.filter((own) => own.src === shot.src && before(numberOf(own))).length;
+    const goneBefore = missing.filter(before).length;
+    const goneSame = gone.filter((src) => src === shot.src).length;
+    return same + (goneSame === gone.length ? goneBefore : 0);
+  };
+  /** False: the words of a changed card stand nowhere. */
+  const add = (src: string, card: ClipShot | null, rank = 0): boolean => {
+    const isTouched = card === null || isRetold(card);
+    let first: { from: number; to: number } | null = null;
+    const free: { from: number; to: number }[] = [];
+    let ownPlace: { from: number; to: number } | null = null;
+    for (let from = 0, k = 0; ; k += 1) {
+      const place = placeInStory(story, src, from);
+      if (!place) break;
+      first ??= place;
+      if (!pieces.some((own) => own.from < place.to && place.from < own.to)) {
+        free.push(place);
+        if (k === rank) ownPlace = place;
+      }
+      from = place.to;
+    }
+    const place = ownPlace ?? free[0];
+    if (place) {
+      const raw = story.slice(place.from, place.to);
+      return pieces.push({ ...place, raw, cards: card ? [card] : [], isTouched }) > 0;
+    }
+    // two cards of one sentence
+    const shared = first && pieces.find((own) => own.from < first.to && first.from < own.to);
+    if (!shared) return !isTouched;
+    if (card) shared.cards.push(card);
+    shared.isTouched ||= isTouched;
+    return true;
+  };
+  const isFound = [
+    ...cards.map((shot) => add(shot.src, shot, rankOf(shot))),
+    ...gone.map((src) => add(src, null)),
+  ];
+  // then the cards themselves are the text
+  if (isFound.includes(false)) return cards.map((shot) => sentenceOf(shot, language)).join(' ');
+  pieces.sort((a, b) => a.from - b.from);
+  const told = (piece: Piece) => piece.cards.map((shot) => sentenceOf(shot, language)).join(' ');
+  const textOf = (piece: Piece) => (piece.isTouched ? told(piece) : piece.raw);
+  // «Марк сидит в кресле. Он встаёт.»: without the first sentence nobody knows who he is, so the next one says the name
+  pieces.forEach((piece, k) => {
+    const [card] = piece.cards;
+    const name = [card?.person, card?.line?.speaker].find((own) => own && !PRONOUN.test(plain(own)));
+    if (!name || piece.isTouched) return;
+    const stem = plain(name)
+      .split(' ')
+      .at(-1)!
+      .replace(/(?<=\p{L}{3})[аеийоуыьэюя]$/u, '');
+    const isNamed = (own: Piece) =>
+      plain(own.cards.length > 0 ? textOf(own) : own.raw)
+        .split(/[^\p{L}\p{N}]+/u)
+        .some((word) => word.startsWith(stem));
+    if (isNamed(piece) || pieces.slice(0, k).filter(isNamed).at(-1)?.cards.length !== 0) return;
+    piece.raw = piece.raw
+      .replace(/^([—–-]\s*)?(?:он|она|he|she)(?!\p{L})/iu, (_, dash: string = '') => dash + cap(name))
+      .replace(/(?<=[—–-]\s*\p{L}+\s)(?:он|она)(?!\p{L})/u, name)
+      .replace(/(?<=[”"]\s)(?:he|she)(?!\p{L})/u, name);
+  });
+  const marks = marksIn(story);
+  /** «Кадр 2 (4 с): », "2. ": the number of his shot goes with its sentence. */
+  const withoutSign = (head: string, end: number): string => {
+    const start = end - head.length;
+    const mark = marks.find(
+      (own) => own.to > start && own.to <= end && !/[\p{L}\p{N}]/u.test(story.slice(own.to, end)),
+    );
+    if (mark)
+      return story.slice(start, Math.max(start, mark.from + (/[.;]/u.test(story[mark.from]!) ? 1 : 0)));
+    return head.replace(/(?:[«“"„(]|(?<=^|\n)[^\S\n]*(?:[—–•*-]|\d{1,2}[.)])\s*)$/u, '');
+  };
+  const isEnd = (text: string) => /[.!?…\n]/u.test(text);
+  const groups: Piece[][] = [];
+  for (const piece of pieces) {
+    const last = groups.at(-1)?.at(-1);
+    if (last && !isEnd(story.slice(last.to - 2, piece.from))) groups.at(-1)!.push(piece);
+    else groups.push([piece]);
+  }
+  /** «…, потом садится»: half a sentence that does not say what its card says, for example who does it. */
+  const isHalf = ({ raw, cards: own }: Piece) => {
+    const words = wordsOfText(raw);
+    return own.some(({ action }) => wordsOfText(action).some((word) => !words.includes(word)));
+  };
+  const left = (group: readonly Piece[]): string => {
+    const texts: string[] = [];
+    let run: Piece[] = [];
+    const flush = () => {
+      const [first] = run;
+      if (!first) return;
+      const isWhole = first === group[0] || !isHalf(first);
+      // as he wrote it, with the words between two shots
+      const own = run
+        .map(({ raw, from }, k) => (k > 0 ? story.slice(run[k - 1]!.to, from) : '') + raw)
+        .join('');
+      if (isWhole) texts.push(ended(cap(own)));
+      else texts.push(...run.map((piece) => (isHalf(piece) ? told(piece) : ended(cap(piece.raw)))));
+      run = [];
+    };
+    for (const piece of group) {
+      if (!piece.isTouched) run.push(piece);
+      else {
+        flush();
+        texts.push(told(piece));
+      }
+    }
+    flush();
+    return texts.filter(Boolean).join(' ');
+  };
+  let out = '';
+  let at = 0;
+  const isOther = (piece: Piece) => piece.isTouched || piece.raw !== story.slice(piece.from, piece.to);
+  for (const group of groups.filter((own) => own.some(isOther))) {
+    const { from } = group[0]!;
+    const { to } = group.at(-1)!;
+    const text = left(group);
+    const end = to + /^[»”"’)]*[.!?…,;]*[»”"’)]*/u.exec(story.slice(to))![0].length;
+    // «— Уходи.», "3. He falls": the sign before the sentence goes with it
+    const head = story.slice(at, from);
+    out += text ? head : withoutSign(head, from);
+    out += text;
+    // a line that is empty now goes as well
+    const isLineGone = !text && /(?:^|\n)\s*$/u.test(out) && story[end] === '\n';
+    at = isLineGone ? end + 1 : end;
+  }
+  return (out + story.slice(at))
+    .replace(/[^\S\n]+/gu, ' ')
+    .replace(/ ?\n ?/gu, '\n')
+    .replace(/\n{3,}/gu, '\n\n')
+    .trim();
+}
+/** «Девушка (рыжая, в плаще) бежит» became «Девушка падает»: the card never showed her look, so it must not go away. */
+function lostLooks({ shared, story, shots }: ClipPlan, now: string): string[] {
+  if (now === story) return [];
+  const inBrackets = plain([...story.matchAll(/\(([^()]*)\)/gu)].map(([, words]) => words).join('; '));
+  const sent = plain(now);
+  return shared.people.flatMap(({ name, look }) => {
+    const isLost = look
+      .split(/,\s*/u)
+      .some((own) => inBrackets.includes(plain(own)) && !sent.includes(plain(own)));
+    const isThere = shots.some(({ person, line }) =>
+      [person, line?.speaker].some((own) => own && plain(own) === plain(name)),
+    );
+    return isLost && isThere ? [`${cap(name)}: ${ended(look)}`] : [];
+  });
+}
+
 /** In doubt: his whole text, the model chooses the cuts. Only the outside view of the studio stands before it. */
 function composeStory(plan: ClipPlan): string {
   const opening = openingIn(plan);
@@ -7893,11 +8605,14 @@ function composeStory(plan: ClipPlan): string {
     out.push(
       `Shot 1 (0:00–${clock(start)}): ${SIZE_TEXT[opening.size]}, ${cameraText(opening, plan)}. ${ended(opening.action)} No people in this shot.`,
     );
+  const now = storyNow(plan);
+  const looks = lostLooks(plan, now);
   out.push(
     `From ${clock(start)} until ${clock(start + plan.wholeSeconds)} film this story in its own order, every event in a shot of its own, 2 to 5 seconds each, with hard cuts:`,
-    plan.story,
+    now,
     '',
   );
+  if (looks.length > 0) out.push(`People: ${looks.join(' ')}`);
   if (plan.keep.length > 0) out.push(`Always: ${ended(plan.keep.join(', '))}`);
   out.push(closingLines(plan, 'story'));
   return out.join('\n');
@@ -7934,6 +8649,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown, max: number = ONE_PROMPT.maxTextChars): value is string =>
   typeof value === 'string' && value.length <= max;
+const isFlag = (value: unknown): boolean => value === undefined || typeof value === 'boolean';
 const areTexts = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => isText(item));
 
@@ -7970,6 +8686,7 @@ export function checkPlan(value: unknown, text: string): string[] {
       Number(value.wholeSeconds) <= ONE_PROMPT.filmSec.max,
     'wholeSeconds',
   );
+  need(isFlag(value.ownLength), 'ownLength');
   need(
     Array.isArray(value.changed) &&
       value.changed.every(
@@ -8021,6 +8738,7 @@ export function checkPlan(value: unknown, text: string): string[] {
       `${name}: words`,
     );
     need(areTexts(shot.sounds) && typeof shot.edited === 'boolean', `${name}: sounds`);
+    need(isFlag(shot.retold), `${name}: retold`);
     const { line } = shot;
     const hasLine =
       isRecord(line) &&
@@ -8038,7 +8756,14 @@ export function checkPlan(value: unknown, text: string): string[] {
     // his own words, in the order of his text
     const start = placeOfWords(words, wordsOfText(shot.src), from);
     need(shot.src !== '' && start >= 0, `${name}: not in the text`);
-    from = Math.max(from, start);
+    // «Но сначала покажи пустую улицу»: the first card may come from a later sentence
+    const next: unknown = shots[i + 1];
+    const isAhead =
+      from === 0 &&
+      isRecord(next) &&
+      isText(next.src) &&
+      placeOfWords(words, wordsOfText(next.src), start) < 0;
+    if (!isAhead) from = Math.max(from, start);
   });
   return faults;
 }

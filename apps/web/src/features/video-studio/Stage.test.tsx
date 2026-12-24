@@ -1,12 +1,12 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { actorPrompt } from '@/features/studio-actors/prompt';
 import { actor } from '@/features/studio-actors/testing';
 import { json, stubApi } from '../../../test/network';
 import { DownloadButton } from './DownloadButton';
-import { readReject } from './rejects';
+import { readReject, writeReject } from './rejects';
 import { putShot, saveInTurn } from './shotSaves';
 import { Stage } from './Stage';
 import { PICTURE_ID, SHOT_ID, job, jobDetail, picture, renderStudio, result, shot } from './testing';
@@ -35,6 +35,12 @@ function stub(summary: ReturnType<typeof take>) {
     return undefined;
   });
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+  sessionStorage.clear();
+  localStorage.clear();
+});
 
 describe('Stage', () => {
   it('«Выбрать этот дубль» in place of another take says what follows and selects only after the confirm (ru)', async () => {
@@ -163,15 +169,14 @@ describe('Stage', () => {
     expect(screen.queryByRole('button', { name: 'Выбрать этот дубль' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Брак…' }));
     const dialog = await screen.findByTestId('studio-reject-dialog');
-    expect(dialog).toHaveTextContent('не сохраняется на сервере');
+    expect(dialog).toHaveTextContent('Отметьте, что не так, и мы переснимем с учётом этого.');
+    expect(within(dialog).getByRole('button', { name: 'Отметить' })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Слёзы/жидкость как пятно' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Отметить брак' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отметить' }));
     expect(readReject(current.result.id)?.tags).toEqual(['tears']);
 
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Переснять с учётом брака' })).toBeEnabled(),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Переснять с учётом брака' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Переснять' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Переснять' }));
     expect(onReuse).toHaveBeenCalledWith(
       expect.objectContaining({
         rejects: ['tears'],
@@ -181,6 +186,93 @@ describe('Stage', () => {
     );
     // What does not exist yet is not offered: it would look like a fault of this video.
     expect(screen.queryByText(/липсинк|раннер/i)).toBeNull();
+  });
+
+  it('keeps the mark until the page is closed when the browser refuses to store it (ru)', async () => {
+    const current = take();
+    stub(current);
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    const onReuse = vi.fn();
+    renderStudio(<Stage context={{ kind: 'sandbox' }} take={current} onReuse={onReuse} />, { segment: 'ru' });
+    fireEvent.click(screen.getByRole('button', { name: 'Брак…' }));
+    const dialog = await screen.findByTestId('studio-reject-dialog');
+    fireEvent.change(within(dialog).getByLabelText('Своими словами'), { target: { value: 'Левая рука' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отметить' }));
+    const again = await screen.findByTestId('studio-reshoot');
+    await waitFor(() => expect(again).toBeEnabled());
+    fireEvent.click(again);
+    expect(onReuse).toHaveBeenCalledWith(expect.objectContaining({ rejectNote: 'Левая рука' }));
+    refuse.mockRestore();
+    writeReject(current.result.id, null);
+    expect(readReject(current.result.id)).toBeNull();
+  });
+
+  it('takes a wish alone in his own words, makes the new take the next step, and gives the wish to the form', async () => {
+    const current = take();
+    stub(current);
+    const onReuse = vi.fn();
+    renderStudio(<Stage context={{ kind: 'shot', shot: shot() }} take={current} onReuse={onReuse} />, {
+      segment: 'ru',
+    });
+    const choose = screen.getByRole('button', { name: 'Выбрать этот дубль' });
+    expect(choose).toHaveClass('bg-(--vy-button-primary-bg)');
+    expect(screen.queryByTestId('studio-reshoot')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Брак…' }));
+    const dialog = await screen.findByTestId('studio-reject-dialog');
+    // «Другое» alone does not say what to do better.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Другое' }));
+    fireEvent.change(within(dialog).getByLabelText('Своими словами'), {
+      target: { value: 'Марк должен стоять у окна' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Другое' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отметить' }));
+    const again = await screen.findByTestId('studio-reshoot');
+    expect(again).toHaveClass('bg-(--vy-button-primary-bg)');
+    expect(choose).not.toHaveClass('bg-(--vy-button-primary-bg)');
+    await waitFor(() => expect(again).toBeEnabled());
+    // It stands above the picture: the focus brings it into sight.
+    expect(again).toHaveFocus();
+    fireEvent.click(again);
+    expect(onReuse).toHaveBeenCalledWith(
+      expect.objectContaining({ rejects: [], rejectNote: 'Марк должен стоять у окна' }),
+    );
+  });
+
+  it('shows the clip that is being made in the place where it will play (ru)', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-20T10:00:18.000Z'), toFake: ['Date'] });
+    const summary = job({
+      status: 'RUNNING',
+      modelKey: 'fal-ai.happywan@2026-12-07',
+      startedAt: '2026-12-20T10:00:00.000Z',
+    });
+    const running = { job: summary, result: null, takeNo: 4 };
+    renderStudio(<Stage context={{ kind: 'sandbox' }} take={take()} running={running} />, { segment: 'ru' });
+    expect(screen.getByTestId('studio-stage-running')).toHaveTextContent('Дубль 4');
+    expect(screen.getByTestId('studio-stage-running')).toHaveTextContent('Снимаем…');
+    expect(screen.getByTestId('studio-stage-elapsed')).toHaveTextContent('0:18');
+    // No older take and no yellow button in its place.
+    expect(screen.queryByTestId('studio-stage')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('plays with sound, and remembers when he switches it off', async () => {
+    const current = take();
+    stub(current);
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    const ui = <Stage context={{ kind: 'sandbox' }} take={current} />;
+    const first = renderStudio(ui, { segment: 'ru' });
+    const video = () => screen.findByLabelText<HTMLVideoElement>('Дубль 3', { selector: 'video' });
+    expect((await video()).muted).toBe(false);
+    fireEvent.click(screen.getByTestId('studio-preview-surface'));
+    expect(play.mock.contexts[0]).toHaveProperty('muted', false);
+    fireEvent.click(screen.getByTestId('studio-preview-sound'));
+    expect((await video()).muted).toBe(true);
+    first.unmount();
+    renderStudio(ui, { segment: 'ru' });
+    expect((await video()).muted).toBe(true);
+    play.mockRestore();
   });
 
   it('opens the video on the whole screen, also on an iPhone', async () => {

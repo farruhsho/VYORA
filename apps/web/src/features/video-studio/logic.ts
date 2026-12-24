@@ -23,6 +23,7 @@ import {
   durationFromFrames,
   framesFromDuration,
   recipeErrors,
+  splitRejectNote,
   stripPresetMarkers,
   type LintFinding,
   type RejectTag,
@@ -281,6 +282,18 @@ export function gpuStateOf(test: AiProviderTest | null | undefined): GpuState {
   return 'error';
 }
 
+/** Nothing of the old words is left at the start or at the end: another text, however it came into the field. */
+export function isOtherText(before: string, now: string): boolean {
+  if (before.trim() === '') return false;
+  if (now.trim() === '') return true;
+  const room = Math.min(before.length, now.length);
+  let start = 0;
+  while (start < room && before[start] === now[start]) start += 1;
+  let end = 0;
+  while (end < room - start && before.at(-1 - end) === now.at(-1 - end)) end += 1;
+  return start + end < room / 4;
+}
+
 // ---- jobs ------------------------------------------------------------------------------------------
 
 /** Statuses that still change by themselves: the takes poll every 3 s while one of them is visible (spec 3.3). */
@@ -291,6 +304,9 @@ export const UNFINISHED: ReadonlySet<GenerationJobStatus> = new Set([
   'UNKNOWN_NEEDS_RECONCILE',
 ]);
 export const isUnfinished = (status: GenerationJobStatus): boolean => UNFINISHED.has(status);
+/** It comes by itself. Of a take with a lost answer nobody knows that. */
+export const isBeingMade = (status: GenerationJobStatus): boolean =>
+  status !== 'UNKNOWN_NEEDS_RECONCILE' && isUnfinished(status);
 export const POLL_MS = 3000;
 
 export type CardTone = 'neutral' | 'running' | 'done' | 'danger' | 'warning' | 'muted';
@@ -379,7 +395,9 @@ export function cardStateOf(
             ? cloud
               ? 'job.cloud.submitting'
               : 'job.submitting'
-            : 'job.generating';
+            : cloud
+              ? 'job.cloud.filming'
+              : 'job.generating';
       return { ...base, tone: 'running', key, canCancel: true, elapsedSec: seconds(job.startedAt, now) };
     }
     case 'SUCCEEDED':
@@ -476,11 +494,16 @@ const RESHOOT_WORDS = REJECT_TAGS.flatMap(({ id, instruction, instructionWithCut
  * The words of a reshoot stand at the end of what was sent. Taken off and read back, so a repeat has them again and a second
  * reshoot does not add the first one.
  */
-function splitReshoot(sent: string): Pick<ComposerValues, 'prompt' | 'rejects'> {
+function splitReshoot(sent: string): Pick<ComposerValues, 'prompt' | 'rejects' | 'rejectNote'> {
+  const { prompt: withReasons, note } = splitRejectNote(sent);
+  const { prompt, rejects } = splitReasons(withReasons);
+  return { prompt, rejects, rejectNote: note };
+}
+function splitReasons(sent: string): Pick<ComposerValues, 'prompt' | 'rejects'> {
   const text = sent.trimEnd();
   const last = RESHOOT_WORDS.find(({ end }) => text.endsWith(end));
   if (!last) return { prompt: sent, rejects: [] };
-  const { prompt, rejects } = splitReshoot(text.slice(0, -last.end.length));
+  const { prompt, rejects } = splitReasons(text.slice(0, -last.end.length));
   return { prompt, rejects: [...rejects, last.id] };
 }
 
@@ -524,6 +547,8 @@ export interface ComposerValues extends CloudValues {
   refs: FrameRef[];
   /** What was wrong with the take that is made again (spec 3.2). The request turns it into words. */
   rejects: readonly RejectTag[];
+  /** The same in his own words. */
+  rejectNote: string;
   /**
    * The shots that the studio made of `prompt`, which stays what he typed. Null: not divided yet, or nothing to divide.
    * `clipRequest` keeps it in step with the text.
@@ -545,6 +570,7 @@ export const EMPTY_VALUES: ComposerValues = {
   lastFrame: null,
   refs: [],
   rejects: [],
+  rejectNote: '',
   clip: null,
   ...CLOUD_DEFAULTS,
 };
@@ -626,11 +652,14 @@ export function valuesFromJobInput(
     ? framesFromDuration(settings.durationSec, settings.fps ?? RECIPE.fps)
     : null;
   const draft = RECIPE.sizes.find((size) => size.id === 'draft')!;
-  const { prompt, rejects } =
-    typeof input.prompt === 'string' ? splitReshoot(input.prompt) : { prompt: null, rejects: [] };
+  const { prompt, rejects, rejectNote } =
+    typeof input.prompt === 'string'
+      ? splitReshoot(input.prompt)
+      : { prompt: null, rejects: [], rejectNote: '' };
   const texts = {
     ...(prompt === null ? {} : { prompt: withoutFilmWords(prompt), clip: null }),
     rejects,
+    rejectNote,
     negativePrompt: typeof input.negativePrompt === 'string' ? input.negativePrompt : '',
   };
   const cloud = mode === 'VIDEO' ? cloudValuesOf(settings) : null;

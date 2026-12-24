@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { json, stubApi } from '../../../test/network';
 import { renderStudio, result, shot } from '@/features/video-studio/testing';
+import { sceneLength, shotLength } from './logic';
 import { ShotCard } from './ShotCard';
 
 const show = (one: Shot, onOpen = vi.fn(), onDelete = vi.fn()) => {
@@ -41,6 +42,20 @@ describe('ShotCard', () => {
     expect(button.querySelector('img')).toBe(picture);
     fireEvent.click(button);
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('has the length of its chosen take, or of the cards of its text, not of the plan (ru)', () => {
+    const cards = { onePrompt: { text: 'x', how: 'shots', plan: {} }, durationSec: 11 } as never;
+    expect(shotLength(shot({ durationMs: 5000 }))).toBe(5000);
+    expect(shotLength(shot({ durationMs: 5000, settings: { durationSec: 8 } as never }))).toBe(5000);
+    expect(shotLength(shot({ durationMs: 5000, settings: cards }))).toBe(11_000);
+    const long = result({ durationMs: 29_000 });
+    const taken = shot({ durationMs: 5000, settings: cards, selectedTake: { result: long } as never });
+    show(taken);
+    expect(screen.getByText('29,0 с')).toBeInTheDocument();
+    expect(sceneLength({ durationTargetMs: 10_000 }, [taken, shot({ durationMs: 5000 })]).totalMs).toBe(
+      34_000,
+    );
   });
 
   it('brings its open menu into the window (ru)', () => {

@@ -24,7 +24,10 @@ import {
   isValidFrameCount,
   lintPrompt,
   recipeErrors,
+  REJECT_NOTE_MAX,
+  rejectNoteToInstruction,
   rejectTagToInstruction,
+  splitRejectNote,
   removePresetGroup,
   stripPresetMarkers,
   type LintInput,
@@ -345,6 +348,24 @@ test('rejectTagToInstruction gives positive English text, in order, without repe
     assert.ok(!/\b(no|not|never|don't|without)\b/i.test(text), `${t.id} is positive`);
   }
   assert.equal(REJECT_TAGS.length, 9);
+});
+
+test('his own wish for a new take goes to the model and is read back from it', () => {
+  const words = rejectNoteToInstruction('  He must hold\nthe phone in his left hand ');
+  assert.ok(words.endsWith('He must hold the phone in his left hand'));
+  assert.equal(rejectNoteToInstruction(' \n '), '');
+  const sent = `A man reads. ${rejectTagToInstruction(['newPerson'])} ${words}`;
+  assert.deepEqual(splitRejectNote(sent), {
+    prompt: `A man reads. ${rejectTagToInstruction(['newPerson'])}`,
+    note: 'He must hold the phone in his left hand',
+  });
+  assert.deepEqual(splitRejectNote('A man reads.'), { prompt: 'A man reads.', note: '' });
+  // Every reason and the longest wish together fit into the instruction of a shot.
+  const all = REJECT_TAGS.map(({ id }) => id);
+  for (const hasCuts of [true, false]) {
+    const longest = `${rejectTagToInstruction(all, { hasCuts })} ${rejectNoteToInstruction('x'.repeat(REJECT_NOTE_MAX))}`;
+    assert.ok(longest.length <= 2000, String(longest.length));
+  }
 });
 
 test('rejectTagToInstruction for a clip with cuts is true for each shot, also for a view without people', () => {

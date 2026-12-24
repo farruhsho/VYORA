@@ -103,6 +103,8 @@ export interface CastMember {
 export interface MoreSettingsProps {
   /** With the number of takes of this moment. */
   values: ComposerValues & { takes: number };
+  /** The line that names the model and changes it. */
+  model: ReactNode;
   onChange: ComposerChange;
   onMode: (mode: StudioMode) => void;
   /** Which kind of model makes the take. Null while nobody knows it. */
@@ -127,6 +129,7 @@ export interface MoreSettingsProps {
 
 export function MoreSettings({
   values,
+  model,
   onChange,
   onMode,
   kind,
@@ -156,6 +159,7 @@ export function MoreSettings({
           { id: 'IMAGE', label: s('composer.mode.image') },
         ]}
       />
+      {model}
 
       {hints.length > 0 && (
         <Part title={s('prompt.lintTitle')}>
@@ -240,6 +244,8 @@ export function MoreSettings({
 
       <Part title={s('prompt.about')}>
         <p className="text-caption text-fg-muted">{s('prompt.negativeHidden')}</p>
+        {/* The seller documents English and Chinese only. No reason to stop: a take can start with Russian words. */}
+        {kind === 'cloud' && <p className="text-caption text-fg-muted">{s('cloud.promptCyrillic')}</p>}
         {kind === 'recipe' && (
           <Switch
             checked={values.filmWords}

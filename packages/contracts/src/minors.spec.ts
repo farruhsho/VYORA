@@ -1,5 +1,5 @@
 /** Unit tests of the rule about minors. Node's own test runner on the built file, like `script-text.spec.ts`. */
-import { mentionsMinor } from './minors';
+import { mentionsMinor, minorIn } from './minors';
 
 declare const require: (id: string) => unknown;
 const { describe, it } = require('node:test') as Record<
@@ -438,6 +438,22 @@ describe('mentionsMinor', () => {
     assert.equal(mentionsMinor(street.repeat(300)), false);
     assert.equal(mentionsMinor(long), true);
     assert.equal(mentionsMinor(long), true);
+  });
+
+  it('names the words it found', () => {
+    const cases: [string, string | null][] = [
+      ['Анна наливает 16-летний виски.', '16-летний'],
+      ['Детское кресло пустое.', 'Детское'],
+      ['Входит шестнадцатилетняя героиня.', 'шестнадцатилетняя'],
+      ['Ей 15 лет.', '15 лет'],
+      ['A 15-year-old girl waves.', '15-year-old'],
+      ['A b-o-y waves.', 'b-o-y'],
+      ['Two kids on a swing', 'kids'],
+      ['Anna pours a drink. A little boy opens the door.', 'little boy'],
+      ['Маленькая девочка, мальчик и кот.', 'девочка'],
+      ['A 30-year-old woman waves.', null],
+    ];
+    for (const [text, words] of cases) assert.equal(minorIn(text), words, text);
   });
 
   it('stays quick on 20,000 characters made to be slow', () => {

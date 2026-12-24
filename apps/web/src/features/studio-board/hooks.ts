@@ -142,6 +142,26 @@ export function useEpisodeJobs(episodeId: string, enabled = true) {
   });
 }
 
+async function findSandbox(
+  userId: string,
+  signal: AbortSignal,
+): Promise<{ id: string; title: string } | null> {
+  const title = sandboxTitle(userId);
+  const found = await api.studio.listProjects({ query: { q: title, ownerId: userId, limit: 5 } }, { signal });
+  const own = found.items.find((project) => project.title.toLowerCase() === title);
+  return own ? { id: own.id, title: own.title } : null;
+}
+
+/** The sandbox project when there is one already: a page that only looks at the clips makes nothing. */
+export function useFoundSandbox(isWanted: boolean) {
+  const userId = useSession().me?.id ?? '';
+  return useQuery({
+    queryKey: [...boardKeys.sandbox(userId), 'found'],
+    enabled: isWanted && Boolean(userId),
+    queryFn: ({ signal }) => findSandbox(userId, signal),
+  });
+}
+
 /**
  * The person's sandbox project («Песочница»), found by its reserved title or created on first use (README of
  * studio/story). The server answers a second create with the existing project, so two tabs never make two.
@@ -155,16 +175,10 @@ export function useSandboxProject() {
     enabled: Boolean(userId),
     staleTime: Infinity,
     queryFn: async ({ signal }): Promise<{ id: string; title: string } | null> => {
-      const title = sandboxTitle(userId);
-      const found = await api.studio.listProjects(
-        { query: { q: title, ownerId: userId, limit: 5 } },
-        { signal },
-      );
-      const own = found.items.find((project) => project.title.toLowerCase() === title);
-      if (own) return { id: own.id, title: own.title };
-      if (!mayCreate) return null;
+      const own = await findSandbox(userId, signal);
+      if (own || !mayCreate) return own;
       const created: Project = await api.studio.createProject({
-        body: { title, originalLanguageCode: 'ru', publishable: false },
+        body: { title: sandboxTitle(userId), originalLanguageCode: 'ru', publishable: false },
         idempotencyKey: newIdempotencyKey(),
       });
       return { id: created.id, title: created.title };

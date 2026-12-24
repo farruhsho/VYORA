@@ -56,7 +56,15 @@ export const CAR =
 export const DOORS = 'Anna opens the door. She sees the empty room. She drops the keys.';
 
 /** Opens «Ещё настройки» of the clip form. */
-export const openMore = () => fireEvent.click(screen.getByTestId('studio-more'));
+export const openMore = () => {
+  const button = screen.getByTestId('studio-more');
+  if (button.getAttribute('aria-expanded') !== 'true') fireEvent.click(button);
+};
+/** The line with the name of the model, which stands under «Ещё настройки». */
+export const modelLine = () => {
+  openMore();
+  return screen.getByTestId('studio-model-picker');
+};
 
 export const option = (change: Partial<AiModelOption> = {}): AiModelOption => ({
   modelId: WAN_ID,

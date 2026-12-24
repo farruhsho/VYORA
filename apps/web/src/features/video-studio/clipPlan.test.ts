@@ -131,6 +131,20 @@ describe('his changes', () => {
     expect(doubtful.plan!.shots.map(({ src }) => src)).not.toContain('She walks away.');
   });
 
+  it('take the seconds of a removed card off the length of his whole text, also while he goes on typing', () => {
+    const clip = divided(DOORS);
+    const before = tools.totalSeconds(clip.plan!, 'story');
+    const gone = clip.plan!.shots.find(({ id }) => id !== 'studio')!;
+    const fewer = changed(clip, (plan) => tools.removeShot(plan, gone.id));
+    const after = tools.totalSeconds(fewer.plan!, 'story');
+    expect(after).toBeLessThanOrEqual(before - gone.seconds);
+    // This is no length of his own: a new sentence adds its time again.
+    const more = divided(`${DOORS} She cries.`, fewer);
+    expect(more.plan!.removed).toEqual([gone.src]);
+    expect(tools.totalSeconds(more.plan!, 'story')).toBeGreaterThan(after);
+    expect(withoutChanges(fewer, tools).plan!.wholeSeconds).toBe(clip.plan!.wholeSeconds);
+  });
+
   it('keep the length of his whole text', () => {
     const own = changed(divided(DOORS), (plan) => tools.changeShot(plan, 'whole', { seconds: 20 }));
     expect(isClipChanged(own)).toBe(true);

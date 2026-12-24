@@ -10,14 +10,16 @@ import { ONE_PROMPT } from '@platform/contracts/dist/one-prompt-limits';
 /** Loaded with `import()`: no file of the first bundle takes a value from it. */
 export type OnePromptModule = typeof import('@platform/contracts/dist/one-prompt');
 export type ClipTools = OnePromptModule &
-  Pick<typeof import('@platform/contracts/dist/minors'), 'mentionsMinor'>;
+  Pick<typeof import('@platform/contracts/dist/minors'), 'minorIn'> &
+  Pick<typeof import('@platform/contracts/dist/script-text'), 'secondsOfScript'>;
 
 export async function loadClipTools(): Promise<ClipTools> {
-  const [rules, { mentionsMinor }] = await Promise.all([
+  const [rules, { minorIn }, { secondsOfScript }] = await Promise.all([
     import('@platform/contracts/dist/one-prompt'),
     import('@platform/contracts/dist/minors'),
+    import('@platform/contracts/dist/script-text'),
   ]);
-  return { ...rules, mentionsMinor };
+  return { ...rules, minorIn, secondsOfScript };
 }
 
 /** The one line about his text, the first that is true. */
@@ -40,6 +42,8 @@ export interface KeptClip {
   text: string;
   how: ClipHow;
   plan: unknown;
+  /** Only in a draft: he said that he wants one clip of this script, so he is not asked again. */
+  isHowChosen?: boolean;
 }
 
 export interface Clip {
@@ -78,7 +82,7 @@ export const isWorthDividing = (text: string): boolean =>
 export const filmHowOf = ({ plan, how }: Clip): FilmHow | null =>
   plan === null || how === 'single' ? null : how;
 
-const isDivided = (clip: ClipSource['clip']): clip is Clip => clip !== null && 'division' in clip;
+export const isDivided = (clip: ClipSource['clip']): clip is Clip => clip !== null && 'division' in clip;
 
 const startsWithPhoto = ({ source, firstFrame }: ClipSource): boolean =>
   source === 'frames' && firstFrame !== null;
@@ -113,9 +117,9 @@ const startOf = (plan: ClipPlan | null, isShot: boolean): ClipHow =>
 
 const hasChangedShots = ({ shots, removed }: ClipPlan): boolean =>
   removed.length > 0 || shots.some(({ edited }) => edited);
-/** Seconds that he gave to the card with his whole text. */
+/** Seconds that he gave to the card with his whole text. Without them its length goes with the cards. */
 const ownWholeSeconds = ({ plan, division }: Pick<Clip, 'plan' | 'division'>): number | null =>
-  plan && division.kind === 'film' && plan.wholeSeconds !== division.plan.wholeSeconds
+  plan?.ownLength && division.kind === 'film' && plan.wholeSeconds !== division.plan.wholeSeconds
     ? plan.wholeSeconds
     : null;
 
@@ -137,6 +141,14 @@ export function withoutChanges(clip: Clip, tools: ClipTools): Clip {
 /** He said whom an actor plays. Null: nobody. */
 export const withPlayer = (clip: Clip, actor: string, name: string | null, tools: ClipTools): Clip =>
   clip.plan ? { ...clip, plan: tools.playedBy(clip.plan, actor, name) } : clip;
+/** What he said about anybody else is forgotten, so whoever comes back is asked for again. */
+export function withPlayersOf(clip: Clip, actors: readonly string[], tools: ClipTools): Clip {
+  const plan = clip.plan && tools.castWithin(clip.plan, actors);
+  return plan === clip.plan ? clip : { ...clip, plan };
+}
+/** One more look at whom this actor plays. */
+export const askedAgain = (clip: Clip, actor: string, tools: ClipTools): Clip =>
+  withPlayersOf(clip, clip.plan?.cast.map((own) => own.actor).filter((own) => own !== actor) ?? [], tools);
 export const filmedAs = (clip: Clip, how: ClipHow): Clip => ({ ...clip, how, isHowChosen: true });
 
 const sentencesOf = (text: string, plan: ClipPlan | null): string[] =>
@@ -173,7 +185,10 @@ function checked(kept: KeptClip, firstFrame: boolean, isShot: boolean, tools: Cl
     division,
     plan,
     how,
-    isHowChosen: cards !== null && (how !== startOf(cards, isShot) || isClipChanged({ plan, division })),
+    isHowChosen:
+      cards === null
+        ? division.kind === 'script' && kept.isHowChosen === true
+        : how !== startOf(cards, isShot) || isClipChanged({ plan, division }),
     startsWithPhoto: firstFrame,
     earlier: null,
   };

@@ -140,14 +140,14 @@ describe('AccountSettings', () => {
   it('leaves no draft of the studio in this tab after signing out everywhere', async () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign });
-    sessionStorage.setItem('video-studio.draft.u.p1', '{"values":{"prompt":"A secret plot."}}');
+    localStorage.setItem('video-studio.draft.u.p1', '{"values":{"prompt":"A secret plot."}}');
     const calls = start(() => undefined);
     press('Sign out everywhere');
     const dialog = await screen.findByRole('dialog', { name: 'Sign out on all devices?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out everywhere' }));
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
     expect(bodies(calls, '/auth/logout-all')).toEqual([{ keepCurrent: false }]);
-    expect(sessionStorage).toHaveLength(0);
+    expect(localStorage.getItem('video-studio.draft.u.p1')).toBeNull();
     vi.unstubAllGlobals();
   });
 });

@@ -119,6 +119,11 @@
   [dir='rtl'] {
     --app-dir: -1;
   }
+  /* The clip form has its price at the lower edge and the line with the environment at the upper one: what gets the focus
+     or opens must not stand behind them. */
+  :root:has([data-price-bar]) {
+    scroll-padding-block: 2.5rem 7rem;
+  }
   [data-theme='light'] {
     color-scheme: light;
   }
@@ -202,7 +207,12 @@
   }
   html:has(dialog[open]) {
     overflow: hidden;
-    scrollbar-gutter: stable;
+  }
+  /* The place of the scroll bar stays free, so nothing jumps. A phone has none, and there it would be a dark strip. */
+  @media (pointer: fine) {
+    html:has(dialog[open]) {
+      scrollbar-gutter: stable;
+    }
   }
   /* A phone shows the player alone: the page behind it does not move. */
   @media (width < 52.5rem) {

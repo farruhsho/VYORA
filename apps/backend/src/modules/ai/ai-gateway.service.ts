@@ -1,5 +1,6 @@
 import {
   permissionScope,
+  type AiBlocker,
   type AiEstimate,
   type AiEstimatePricing,
   type AiJobItem,
@@ -76,11 +77,8 @@ interface RetryBody {
   costCapMicrosUsd?: number | undefined;
 }
 
-type BlockerCode = AiEstimate['blockers'][number]['code'];
-interface Blocker {
-  code: BlockerCode;
-  message: string;
-  itemIndex: number | null;
+type BlockerCode = AiBlocker['code'];
+interface Blocker extends AiBlocker {
   error: AppError;
 }
 
@@ -654,8 +652,8 @@ export class AiGatewayService {
 
     for (const [itemIndex, item] of cmd.items.entries()) {
       const prompt = item.input.prompt;
-      const block = (code: BlockerCode, message: string, error: AppError) =>
-        blockers.push({ code, message, itemIndex, error });
+      const block = (code: BlockerCode, message: string, error: AppError, found?: AiBlocker['found']) =>
+        blockers.push({ code, message, itemIndex, error, ...(found ? { found } : {}) });
       if (needsPrompt(item.taskType) && !prompt) {
         throw new AppError('VALIDATION_FAILED', [
           { path: `body.items.${itemIndex}.input.prompt`, code: 'custom', message: 'A prompt is required' },
@@ -666,7 +664,8 @@ export class AiGatewayService {
         block(
           'PROMPT_BLOCKED',
           `Prompt blocked: ${verdict.rule}`,
-          new AppError('PROMPT_BLOCKED', { rule: verdict.rule }),
+          new AppError('PROMPT_BLOCKED', { rule: verdict.rule, word: verdict.word }),
+          { rule: verdict.rule, word: verdict.word },
         );
       }
       const refs = await this.checkReferences(tx, actor, item, projectId);
@@ -875,7 +874,12 @@ export class AiGatewayService {
         ],
         thresholdMicrosUsd: Number(thresholdMicros),
       },
-      blockers: plan.blockers.map(({ code, message, itemIndex }) => ({ code, message, itemIndex })),
+      blockers: plan.blockers.map(({ code, message, itemIndex, found }) => ({
+        code,
+        message,
+        itemIndex,
+        ...(found ? { found } : {}),
+      })),
       warnings: plan.warnings,
       etaSec: plan.etaSec,
     };

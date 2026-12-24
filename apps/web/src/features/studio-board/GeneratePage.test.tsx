@@ -2,7 +2,7 @@ import type { Shot } from '@platform/contracts';
 import { HEADERS } from '@platform/contracts/dist/common';
 import { screenplayFromText } from '@platform/contracts/dist/script-text';
 import { useState } from 'react';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { apiError, json, type Call } from '../../../test/network';
 import {
@@ -20,6 +20,7 @@ import {
   result,
   shot,
 } from '@/features/video-studio/testing';
+import { PHONE } from '@/lib/utils/useMediaQuery';
 import { GeneratePage } from './GeneratePage';
 import {
   EPISODE_ID,
@@ -96,7 +97,7 @@ describe('GeneratePage', () => {
     const first = renderStudio(<GeneratePage />, { permissions: CREATE });
     fireEvent.change(await screen.findByTestId('studio-prompt'), { target: { value: 'A long prompt.' } });
     await waitFor(() =>
-      expect(sessionStorage.getItem(`video-studio.draft.${ME_ID}.${SANDBOX_ID}`)).toContain('A long prompt.'),
+      expect(localStorage.getItem(`video-studio.draft.${ME_ID}.${SANDBOX_ID}`)).toContain('A long prompt.'),
     );
     first.unmount();
     renderStudio(<GeneratePage />, { permissions: CREATE });
@@ -140,6 +141,64 @@ describe('GeneratePage', () => {
     fireEvent.click(within(panes).getByRole('tab', { name: 'Дубли · 0' }));
     expect(part('Дубли')).not.toHaveClass('max-md:hidden');
     expect(part('Съёмка')).toHaveClass('max-md:hidden');
+  });
+
+  describe('a clip of its own that is being made', () => {
+    const old = job({ id: 'old', status: 'SUCCEEDED', taskType: 'VIDEO_GENERATION' });
+    const paid = { taskType: 'VIDEO_GENERATION' as const, modelKey: 'fal-ai.happywan@2026-12-07' };
+    /** The list of takes, newest first. */
+    const world = (takes: { now: ReturnType<typeof job>[] }) =>
+      stubStudio(({ route }) => {
+        if (route.startsWith('GET /api/v1/studio/projects?'))
+          return json(page([project({ id: SANDBOX_ID, title: SANDBOX_TITLE, publishable: false })]));
+        if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page(takes.now));
+        const one = takes.now.find(({ id }) => route === `GET /api/v1/ai/jobs/${id}`);
+        return one
+          ? json(jobDetail(one, one.status === 'SUCCEEDED' ? [result({ jobId: one.id })] : []))
+          : undefined;
+      });
+    /** The part of the page. The viewer in it has the same name. */
+    const stage = () => screen.getAllByRole('region', { name: 'Просмотр' })[0]!;
+
+    it('is what the page opens on, in the place where it will play (ru)', async () => {
+      const running = job({ id: 'new', status: 'RUNNING', ...paid });
+      world({ now: [running, old] });
+      renderStudio(<GeneratePage />, { segment: 'ru', permissions: CREATE });
+      expect(await screen.findByTestId('studio-stage-running')).toHaveTextContent('Дубль 2');
+      expect(stage()).not.toHaveClass('max-md:hidden');
+      expect(screen.getByRole('region', { name: 'Съёмка' })).toHaveClass('max-md:hidden');
+      // No yellow button leads to an older film meanwhile.
+      fireEvent.click(screen.getByRole('tab', { name: /^Дубли/ }));
+      expect(screen.queryByRole('button', { name: 'Смотреть дубль' })).toBeNull();
+    });
+
+    it('is not in the way of the form once it is there', async () => {
+      world({ now: [old] });
+      renderStudio(<GeneratePage />, { segment: 'ru', permissions: CREATE });
+      await screen.findByTestId('studio-stage');
+      expect(stage()).toHaveClass('max-md:hidden');
+    });
+
+    it('comes back to the form with the Back button of a phone', async () => {
+      const wide = window.matchMedia;
+      window.matchMedia = ((query: string) => ({
+        ...wide(query),
+        matches: query === PHONE,
+      })) as typeof wide;
+      try {
+        window.history.pushState({}, '', '/studio/generate');
+        world({ now: [job({ id: 'new', status: 'RUNNING', ...paid }), old] });
+        renderStudio(<GeneratePage />, { segment: 'ru', permissions: CREATE });
+        await screen.findByTestId('studio-stage-running');
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        act(() => window.history.back());
+        await waitFor(() => expect(stage()).toHaveClass('max-md:hidden'));
+        expect(screen.getByRole('region', { name: 'Съёмка' })).not.toHaveClass('max-md:hidden');
+        expect(window.location.pathname).toBe('/studio/generate');
+      } finally {
+        window.matchMedia = wide;
+      }
+    });
   });
 
   it('says why there is no sandbox when the person may not create projects', async () => {

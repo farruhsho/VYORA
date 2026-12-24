@@ -124,7 +124,7 @@ export function Sheet({
             )}
           </header>
           {/* A bar that sticks to the lower edge would stop at the padding. `--sheet-end` lets it reach the edge. */}
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-(--sheet-end) [--sheet-end:1.5rem]">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-(--sheet-end) [--sheet-end:1.5rem] has-data-price-bar:scroll-pb-28">
             {children}
           </div>
           {footer && (

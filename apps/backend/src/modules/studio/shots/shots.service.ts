@@ -181,7 +181,7 @@ export class ShotsService {
         where: { id: shotId, prompt: null },
         data: { isPromptRefused: true },
       });
-      throw new AppError('PROMPT_BLOCKED', { rule: verdict.rule });
+      throw new AppError('PROMPT_BLOCKED', { rule: verdict.rule, word: verdict.word });
     }
     const references = body.references ? dedupe(body.references) : null;
     if (references) await this.requireFrames(actor, project, references);

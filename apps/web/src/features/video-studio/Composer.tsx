@@ -18,6 +18,7 @@ import { ApiError } from '@platform/contracts/dist/client';
 import {
   PROMPT_SUFFIX,
   RECIPE,
+  REJECT_TAGS,
   activePresets,
   applyPreset,
   findPreset,
@@ -29,7 +30,8 @@ import {
 } from '@platform/contracts/dist/video-studio';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
@@ -43,20 +45,23 @@ import { api, keys } from './api';
 import { modelOf } from './autoModel';
 import { ChoiceChips } from './ChoiceChips';
 import {
+  askedAgain,
   clipOf,
   filmHowOf,
   filmedAs,
   isClipChanged,
   isClipFresh,
+  isDivided,
   isUnread,
   isWorthDividing,
   withCards,
   withPlayer,
+  withPlayersOf,
   withTextOfCards,
   withoutChanges,
   type Clip,
 } from './clipPlan';
-import { clipRequest, type ClipRequest } from './clipRequest';
+import { clipRequest, withRoles, type ClipRequest } from './clipRequest';
 import {
   CLOUD_DEFAULTS,
   EXPLAINED_CODES,
@@ -66,14 +71,14 @@ import {
   cloudProblems,
   cloudSecondsOf,
   cloudValuesOf,
-  hasCyrillic,
   isSmaller,
   listPriceOf,
   usesFrames,
   withSource,
   type CloudBlocker,
+  type ServerReason,
 } from './cloud';
-import { CloudChips, CyrillicNote, type ComposerChange } from './CloudSections';
+import { CloudChips, type ComposerChange } from './CloudSections';
 import { useCostQuestion } from './CostDialog';
 import { NO_MODELS, type ChosenModels, type DraftStore } from './draft';
 import { FixLink } from './FixLink';
@@ -87,6 +92,7 @@ import {
   etaParts,
   generateBlockers,
   isMock,
+  isOtherText,
   ownText,
   recipePromptOf,
   takesOf,
@@ -97,7 +103,7 @@ import {
   type GpuState,
   type ModelView,
 } from './logic';
-import { ModelPicker } from './ModelPicker';
+import { ModelRow, ModelSheet } from './ModelPicker';
 import { useStudioI18n, type StudioKey } from './messages';
 import { Disclosure, MoreSettings } from './MoreSettings';
 import { PhotoArea } from './PhotoArea';
@@ -160,6 +166,8 @@ const PROMPT_END = 2_000;
 const TYPED_MS = 600;
 /** Nobody types so much with one key. */
 const PASTED_CHARS = 40;
+/** His wish belongs to the film that he saw. */
+const NO_WISHES: Pick<ComposerValues, 'rejects' | 'rejectNote'> = { rejects: [], rejectNote: '' };
 const FRAMINGS: readonly StudioFraming[] = ['CLOSE_UP', 'TALKING', 'MEDIUM', 'WIDE'];
 
 function initialValues(context: ComposerContext): ComposerValues {
@@ -237,22 +245,12 @@ const baseOf = (context: ComposerContext): string =>
         context.shot.references.map(({ kind, asset }) => [kind, asset.id]),
       ]);
 
-/** A reason of the server why a take cannot start: its code, and its own words when it has some. */
-interface ServerBlocker {
-  code: string;
-  message: string | null;
-}
-const NO_BLOCKERS: readonly ServerBlocker[] = [];
+const NO_BLOCKERS: readonly ServerReason[] = [];
 /** These are solved in the list of models, so they get a button that opens it. */
 const SOLVED_BY_MODEL: ReadonlySet<StudioKey> = new Set<StudioKey>([
   'generate.blocked.noModel',
   'generate.blocked.noFiles',
   'generate.blocked.paid',
-]);
-/** Nothing is wrong: it is the next step, or a moment to wait. */
-const NEXT_STEP: ReadonlySet<StudioKey> = new Set<StudioKey>([
-  'generate.blocked.prompt',
-  'generate.blocked.pictureLoading',
 ]);
 
 /**
@@ -270,8 +268,9 @@ export function roundPrice(
   });
 }
 
-function codeOf(error: unknown): string | null {
-  return error instanceof ApiError ? error.code : null;
+/** A refusal of the server, with the word of the text that it is about. */
+function reasonOf(error: ApiError, message: string | null): ServerReason {
+  return { code: error.code, message, ...(error.is('PROMPT_BLOCKED') ? { found: error.details } : {}) };
 }
 
 export function Composer({
@@ -298,12 +297,16 @@ export function Composer({
   const [form, setForm] = useState<ComposerValues>(() => kept?.values ?? openedValues(context, me?.id));
   /** A form that nobody touched is never saved: opening a shot must not change it. A kept draft was touched. */
   const [opened, setOpened] = useState(kept ? null : form);
+  /** The form as it was before another text came into it; `isWhole`: with other settings and pictures as well. */
+  const [replaced, setReplaced] = useState<{ form: ComposerValues; isWhole: boolean } | null>(null);
+  /** The text of the last clip that was ordered here. */
+  const [ordered, setOrdered] = useState<string | null>(kept?.ordered ?? null);
   const [appliedNonce, setAppliedNonce] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // The answer of the last start call, tagged with the form and the GPU state it was given for. It counts only
   // while both are unchanged: an edit or ComfyUI coming back clears it, so it can never lock Generate for good.
   const [server, setServer] = useState<{
-    blockers: ServerBlocker[];
+    blockers: ServerReason[];
     message: string | null;
     form: ComposerValues;
     gpu: GpuState;
@@ -332,7 +335,13 @@ export function Composer({
   // Values from «Повторить настройки» and friends, applied once per nonce while rendering (no effect needed).
   if (apply && apply.nonce !== appliedNonce) {
     setAppliedNonce(apply.nonce);
-    const { mode, modelId, firstFrame, source } = apply.values;
+    const { mode, modelId, firstFrame, source, prompt } = apply.values;
+    if (prompt !== undefined) {
+      // It comes from a finished take.
+      setOrdered(prompt.trim());
+      const isLost = ownText(form.prompt) !== '' && form.prompt.trim() !== prompt.trim();
+      setReplaced(isLost ? { form, isWhole: true } : null);
+    }
     setForm((now) => ({
       ...now,
       ...(mode && mode !== now.mode && modelId === undefined ? { modelId: chosen[mode].modelId } : {}),
@@ -354,7 +363,7 @@ export function Composer({
    * The model of a repeated take is gone, so another one stands in for it. It gets its usual number of takes: two free ones
    * must not come back as two paid ones.
    */
-  const replaced = model !== null && form.modelId !== null && model.modelId !== form.modelId;
+  const isModelGone = model !== null && form.modelId !== null && model.modelId !== form.modelId;
   /** HappyWan makes this take: a paid seller on the internet instead of our GPU. */
   const cloud = form.mode === 'VIDEO' && Boolean(model?.cloud);
   /** The actors of the series: a take gets the photos that they have now. */
@@ -382,11 +391,11 @@ export function Composer({
     ? form.actors.filter((one) => currentCast([one], actorsNow).length === 0).map(({ name }) => name)
     : [];
   const values = useMemo(() => {
-    const now = replaced ? { ...form, modelId: null, takes: null } : form;
+    const now = isModelGone ? { ...form, modelId: null, takes: null } : form;
     return now.actors.length === 0 || !actorsNow
       ? now
       : { ...now, actors: currentCast(now.actors, actorsNow) };
-  }, [form, replaced, actorsNow]);
+  }, [form, isModelGone, actorsNow]);
   /** Heroes whom the text names and nobody has chosen: a video that starts with a photo cannot have them anyway. */
   const unchosen = usesFrames(values)
     ? []
@@ -395,7 +404,7 @@ export function Composer({
         .map(({ name }) => name);
   const change: ComposerChange = (update) =>
     setForm((form) => {
-      const now = replaced ? { ...form, modelId: null, takes: null } : form;
+      const now = isModelGone ? { ...form, modelId: null, takes: null } : form;
       return { ...now, ...(typeof update === 'function' ? update(now) : update) };
     });
   const storedAsCloud = shot !== null && cloudValuesOf(shot.settings) !== null;
@@ -431,6 +440,13 @@ export function Composer({
   /** The cards are older than the text or the photo. */
   const isStale = cloud && tools !== null && !isClipFresh(form);
   if (isStale && !isTyping) settled = { ...settled, clip: clipOf(settled, tools, isShot) };
+  // Who is taken out of the take is asked for again when he comes back.
+  if (cloud && tools && isDivided(settled.clip)) {
+    // A renamed actor is known under both names.
+    const names = [...settled.actors, ...values.actors].map(({ name }) => name);
+    const clip = withPlayersOf(settled.clip, names, tools);
+    if (clip !== settled.clip) settled = { ...settled, clip };
+  }
   if (settled !== form) {
     setForm(settled);
     if (form === opened) setOpened(settled);
@@ -479,14 +495,18 @@ export function Composer({
   // Nothing to say about a text that is not there yet.
   const promptEmpty = ownText(values.prompt) === '';
   const lint = promptEmpty ? [] : found;
-  /** One line about the text at a time: the message of the cards, a hint, the note about the language, the missing photo. */
+  /** One line about the text at a time: the message of the cards, a hint, the missing photo. */
   const isAsked = request.message !== null && request.message !== 'no-photo';
   /** The rest of the hints stands under «Ещё настройки». */
   const inSight = isAsked ? 0 : 1;
-  /** The name of an actor is no foreign text. */
-  const words = actorPartOf(values).shown.reduce((text, name) => text.replaceAll(name, ''), request.words);
-  const foreign = cloud && !isAsked && lint.length === 0 && hasCyrillic(ownText(words));
-  const message = isAsked || (lint.length === 0 && !foreign) ? request.message : null;
+  const message = isAsked || lint.length === 0 ? request.message : null;
+  /** What the new take will do better, in his language. The model gets it in English, with his own words as they are. */
+  const wishes = [
+    ...REJECT_TAGS.flatMap(({ id, labelKey }) =>
+      id !== 'other' && values.rejects.includes(id) ? [sKey(labelKey)] : [],
+    ),
+    values.rejectNote.trim(),
+  ].filter(Boolean);
   const errors = composerErrors(values);
   /** The lines about the actors go in front of the text and need room as well. */
   const promptMax = PROMPT_MAX - (cloud ? actorPartOf(values).lines.length : 0);
@@ -521,7 +541,7 @@ export function Composer({
   });
 
   const blockersOf = (
-    answers: readonly ServerBlocker[],
+    answers: readonly ServerReason[],
     budgets: Parameters<typeof cloudBlockers>[0]['budgets'],
   ): CloudBlocker[] => [
     ...(cloud
@@ -572,7 +592,6 @@ export function Composer({
   const isPriced = !estimate.isPlaceholderData && !isStale;
   /** What stopped the last request stays in sight until the answer for this one is there. */
   const answer = isPriced || isTyping || isStale || estimate.isFetching ? estimate.data : undefined;
-  const estimateError = codeOf(estimate.error);
   // A newer estimate knows better than the last start call: the key or the limit may be there by now.
   const startAnswers =
     cloud && live && estimate.dataUpdatedAt > live.at ? [] : (live?.blockers ?? NO_BLOCKERS);
@@ -580,7 +599,7 @@ export function Composer({
     [
       ...startAnswers,
       ...(answer?.blockers ?? NO_BLOCKERS),
-      ...(estimateError ? [{ code: estimateError, message: null }] : []),
+      ...(estimate.error instanceof ApiError ? [reasonOf(estimate.error, null)] : []),
     ],
     answer?.budgets ?? [],
   );
@@ -601,7 +620,8 @@ export function Composer({
       ? total || listPriceOf(model?.pricing, { ...values, seconds: request.seconds, takes }, clockNow)
       : null;
   const generateLabel = cloud
-    ? cloudPrice === null
+    ? // Without a text there is nothing to buy yet.
+      cloudPrice === null || promptEmpty
       ? s('generate.noPrice')
       : s('generate.cloud', { n: takes, price: roundPrice(cloudPrice, format) })
     : model?.local
@@ -626,8 +646,8 @@ export function Composer({
     latest.current = { form, values };
   }, [form, values]);
   useEffect(() => {
-    if (form !== opened) draft?.write({ values, chosen, base });
-  }, [draft, form, opened, values, chosen, base]);
+    if (form !== opened) draft?.write({ values, chosen, base, ordered });
+  }, [draft, form, opened, values, chosen, base, ordered]);
   const occupied = submitting || uploads.busy;
   useEffect(() => {
     if (!occupied || !onBusy) return;
@@ -746,7 +766,7 @@ export function Composer({
     }
     setSubmitting(true);
     setServer(null);
-    const failed = (answers: ServerBlocker[], message: string | null) => {
+    const failed = (answers: ServerReason[], message: string | null) => {
       // For HappyWan the known reasons have a line and a link of their own, so only the others need the server's words.
       const own = cloud && answers.some(({ code }) => EXPLAINED_CODES.has(code));
       setServer({
@@ -803,11 +823,12 @@ export function Composer({
           const isConfirmed = await cost.ask({
             estimate: forEstimate,
             ...(cloud ? { modelName: model.name, sound: snapshot.sound, unchosen } : {}),
+            ...(wishes.length > 0 ? { wishes: wishes.join('; ') } : {}),
             ...(askedFilm && asked.clip?.plan && tools
               ? { shots: <ShotLines plan={asked.clip.plan} how={askedFilm} tools={tools} /> }
               : {}),
             // A clip on its own can do without people. In a series the person has to know that nobody plays.
-            ...(cloud && (shot || shown.length > 0) ? { actors: shown } : {}),
+            ...(cloud && (shot || shown.length > 0) ? { actors: withRoles(shown, asked.cast?.roles) } : {}),
           });
           // Another tab may have written the shot while the question stood there. With the shot of the question in its place
           // again, the server starts exactly that one, or nothing when the price was for something else.
@@ -832,7 +853,9 @@ export function Composer({
             ? s('generate.pendingApproval')
             : s('generate.started', { n: result.jobs.length }),
       });
-      if (snapshot.rejects.length > 0) change({ rejects: [] });
+      if (wishes.length > 0) change(NO_WISHES);
+      setOrdered(snapshot.prompt.trim());
+      setReplaced(null);
       void client.invalidateQueries({ queryKey: keys.all });
       onSubmitted?.({
         outcome: result.outcome,
@@ -841,9 +864,8 @@ export function Composer({
         mode: snapshot.mode,
       });
     } catch (error) {
-      const code = codeOf(error);
       const message = spendErrorText({ s, t }, error);
-      failed(code ? [{ code, message }] : [], message);
+      failed(error instanceof ApiError ? [reasonOf(error, message)] : [], message);
       // The takes may have started all the same: the list shows them.
       if (error instanceof AnswerLost) void client.invalidateQueries({ queryKey: keys.all });
     } finally {
@@ -876,6 +898,60 @@ export function Composer({
   // ---- what is shown ----------------------------------------------------------------------------------
 
   const filmAs = (how: Clip['how']) => changeClip((now) => filmedAs(now, how));
+  const toText = () => textPart.current?.querySelector('textarea')?.focus();
+  const typeText = (prompt: string) => {
+    const isOther = isOtherText(form.prompt, prompt);
+    change({ prompt, ...(isOther ? NO_WISHES : {}) });
+    setTyped(prompt);
+    // A word that he deletes by hand is no text to bring back.
+    setReplaced(isOther && form.prompt.trim().length > PASTED_CHARS ? { form, isWhole: false } : null);
+    setPasted(prompt.length - values.prompt.length > PASTED_CHARS);
+  };
+  /** The text goes, and one press brings it back with its cards. What had to be better in the last take goes with it. */
+  const replaceText = (prompt: string) => {
+    typeText(prompt);
+    change({ prompt, ...NO_WISHES });
+    if (!promptEmpty) setReplaced({ form, isWhole: false });
+  };
+  /**
+   * The next clip: its text is pasted into the field where the last one still stands. Without this it would land in the
+   * middle of the old words. A short piece, or a paste over marked words, is an edit of the old text.
+   */
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const { selectionStart, selectionEnd } = event.currentTarget;
+    const pasted = event.clipboardData.getData('text/plain').slice(0, promptMax);
+    if (promptEmpty || form.prompt.trim() !== ordered) return;
+    if (selectionStart !== selectionEnd || pasted.trim().length <= PASTED_CHARS) return;
+    event.preventDefault();
+    replaceText(pasted);
+  };
+  const clearText = () => {
+    replaceText('');
+    setTyped(null);
+    toText();
+  };
+  const bringBack = () => {
+    if (!replaced) return;
+    const { prompt, clip, rejects, rejectNote } = replaced.form;
+    // A photo, an actor or a length that he has chosen since then stays, unless they came with the other text.
+    if (replaced.isWhole) setForm(replaced.form);
+    else change({ prompt, clip, rejects, rejectNote });
+    setReplaced(null);
+    setTyped(null);
+    toText();
+  };
+  /** The question stands above the actors, often out of sight. */
+  const isQuestionNext = useRef(false);
+  const askRole = (actor: string) => {
+    if (!tools) return;
+    isQuestionNext.current = true;
+    changeClip((now) => askedAgain(now, actor, tools));
+  };
+  useEffect(() => {
+    if (!isQuestionNext.current) return;
+    isQuestionNext.current = false;
+    textPart.current?.parentElement?.querySelector<HTMLElement>('[data-message="who-plays"] button')?.focus();
+  });
   const toActors = () => actorsRow.current?.querySelector<HTMLElement>('button, a')?.focus();
 
   const kind = cloud ? 'cloud' : model?.local ? 'recipe' : null;
@@ -883,7 +959,10 @@ export function Composer({
   /** The message of the cards says what to do first. */
   const isStopped = request.isStopped && !isStale;
   const blocker = isStopped ? undefined : blockers[0];
+  /** The empty field with its example says that a text is missing. */
+  const reason = blocker?.key === 'generate.blocked.prompt' ? undefined : blocker;
   const summary = [
+    ...(model && !cloud ? [model.name] : []),
     ...(cloud && values.ratio !== EMPTY_VALUES.ratio && !usesFrames(values) ? [values.ratio] : []),
     ...(cloud && !values.sound ? [s('more.noSound')] : []),
     ...(video && values.lastFrame && (!cloud || values.source === 'frames') ? [s('more.lastFrame')] : []),
@@ -902,6 +981,20 @@ export function Composer({
             <section ref={textPart} className="grid gap-2">
               <FormField
                 label={s(video ? 'prompt.title' : 'prompt.titleImage')}
+                {...(promptEmpty
+                  ? {}
+                  : {
+                      action: (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          iconStart={X}
+                          label={s('prompt.clear')}
+                          onClick={clearText}
+                          testId="studio-prompt-clear"
+                        />
+                      ),
+                    })}
                 {...(values.prompt.length > promptMax - PROMPT_END
                   ? { counter: { current: values.prompt.length, max: promptMax } }
                   : {})}
@@ -909,42 +1002,51 @@ export function Composer({
                 <Input
                   multiline
                   value={values.prompt}
-                  onChange={(prompt) => {
-                    change({ prompt });
-                    setTyped(prompt);
-                    setPasted(prompt.length - values.prompt.length > PASTED_CHARS);
-                  }}
+                  onChange={typeText}
+                  onPaste={onPaste}
                   // The cards have to be seen before anything is paid.
-                  {...(cards ? { short: isPasted ? ('always' as const) : ('unfocused' as const) } : {})}
+                  short={cards !== null || isPasted}
                   placeholder={s(video ? 'prompt.placeholder' : 'prompt.placeholderImage')}
                   maxLength={promptMax}
                   testId="studio-prompt"
                 />
               </FormField>
-              {request.instruction && (
+              {replaced && (
+                <Button
+                  size="sm"
+                  variant="link"
+                  label={s('prompt.back')}
+                  onClick={bringBack}
+                  testId="studio-prompt-back"
+                />
+              )}
+              {wishes.length > 0 && (
                 <p
                   className="flex flex-wrap items-center gap-2 text-caption text-fg-muted"
                   data-testid="studio-instruction"
                 >
-                  {s('prompt.instruction', { text: request.instruction })}
+                  <span dir="auto">{s('prompt.instruction', { text: wishes.join('; ') })}</span>
                   <Button
                     size="sm"
                     variant="ghost"
                     label={s('prompt.clearInstruction')}
-                    onClick={() => change({ rejects: [] })}
+                    onClick={() => change(NO_WISHES)}
                   />
                 </p>
               )}
-              {foreign && <CyrillicNote />}
               <LintHints hints={lint.slice(0, inSight)} onFix={togglePreset} testId="studio-lint" />
               {!film && message && (
                 <ClipMessageLine
                   message={message}
+                  minor={request.minor}
                   {...(onScript ? { onScript: () => onScript(ownText(form.prompt)) } : {})}
                   onAnyway={() => {
                     filmAs('single');
+                    // As long as the script says, up to the longest clip.
+                    const seconds = tools?.secondsOfScript(form.prompt) ?? 0;
+                    if (seconds > 0) change({ seconds: cloudSecondsOf(seconds * 1000) });
                     // The pressed button goes away with its line.
-                    textPart.current?.querySelector('textarea')?.focus();
+                    toText();
                   }}
                 />
               )}
@@ -969,6 +1071,7 @@ export function Composer({
               <ShotCards
                 {...cards}
                 message={message}
+                minor={request.minor}
                 cast={request.cast}
                 isStale={isStale}
                 isDisabled={submitting}
@@ -992,7 +1095,8 @@ export function Composer({
                   gone={goneActors}
                   // The message about the photo says the same.
                   unchosen={message === 'no-photo' ? [] : unchosen}
-                  sandbox={context.kind === 'sandbox'}
+                  roles={request.cast?.roles ?? []}
+                  onAskRole={askRole}
                 />
               </div>
             )}
@@ -1023,50 +1127,49 @@ export function Composer({
               </>
             )}
 
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-              <ModelPicker
-                taskType={taskType}
-                projectId={context.projectId}
-                value={model}
-                loading={modelsLoading}
-                hasModels={views.some((view) => !isMock(view))}
-                open={picking}
-                onOpenChange={setPicking}
-                onChange={chooseModel}
+            <Disclosure name="more" label={s('more.title')} summary={summary} testId="studio-more">
+              <MoreSettings
+                model={
+                  <ModelRow
+                    value={model}
+                    loading={modelsLoading}
+                    hasModels={views.some((view) => !isMock(view))}
+                    onOpen={() => setPicking(true)}
+                  />
+                }
+                values={{ ...values, takes }}
+                onChange={change}
+                onMode={setMode}
+                kind={kind}
+                lastFrame={model?.lastFrame === true}
+                uploads={uploads}
+                imageTakes={imageTakes}
+                cast={cast}
+                hints={lint.slice(inSight)}
+                onPreset={togglePreset}
+                how={clip?.plan ? clip.how : null}
+                onHow={filmAs}
+                sent={{
+                  sent: request.sent,
+                  changed: cards ? cards.tools.changesIn(cards.plan, cards.how) : [],
+                }}
+                left={
+                  cloud && blockers.length === 0 && dayLeft !== null && monthLeft !== null
+                    ? {
+                        day: format.usdCents(dayLeft, Math.floor),
+                        month: format.usdCents(monthLeft, Math.floor),
+                      }
+                    : null
+                }
               />
-              <Disclosure name="more" label={s('more.title')} summary={summary} testId="studio-more">
-                <MoreSettings
-                  values={{ ...values, takes }}
-                  onChange={change}
-                  onMode={setMode}
-                  kind={kind}
-                  lastFrame={model?.lastFrame === true}
-                  uploads={uploads}
-                  imageTakes={imageTakes}
-                  cast={cast}
-                  hints={lint.slice(inSight)}
-                  onPreset={togglePreset}
-                  how={clip?.plan ? clip.how : null}
-                  onHow={filmAs}
-                  sent={{
-                    sent: request.sent,
-                    changed: cards ? cards.tools.changesIn(cards.plan, cards.how) : [],
-                  }}
-                  left={
-                    cloud && blockers.length === 0 && dayLeft !== null && monthLeft !== null
-                      ? {
-                          day: format.usdCents(dayLeft, Math.floor),
-                          month: format.usdCents(monthLeft, Math.floor),
-                        }
-                      : null
-                  }
-                />
-              </Disclosure>
-            </div>
+            </Disclosure>
           </div>
 
           {!locked && (
-            <footer className="sticky bottom-[calc(-1*var(--sheet-end,0px))] z-(--vy-z-sticky) mb-[calc(-1*var(--sheet-end,0px))] grid gap-2 border-t border-line-subtle bg-surface-raised p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <footer
+              className="sticky bottom-[calc(-1*var(--sheet-end,0px))] z-(--vy-z-sticky) mb-[calc(-1*var(--sheet-end,0px))] grid gap-2 border-t border-line-subtle bg-surface-raised p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+              data-price-bar
+            >
               <Button
                 variant="primary"
                 size="lg"
@@ -1075,28 +1178,29 @@ export function Composer({
                 loading={submitting}
                 // Nothing can start before the list of models is there, and then the button names the price.
                 disabled={isStopped || blocker !== undefined || model === null || isWaiting}
-                describedBy={blocker ? `${reasonsId}-blocker` : undefined}
+                describedBy={reason ? `${reasonsId}-blocker` : undefined}
                 onClick={() => void generate()}
                 testId="studio-generate"
               />
               {/* One reason at a time, the most important first: when it is solved, the next one comes. */}
               <div aria-live="polite" className="empty:hidden">
-                {blocker && (
+                {reason && (
                   <div
                     className={clsx(
                       'flex flex-wrap items-center gap-2 text-caption',
-                      NEXT_STEP.has(blocker.key) ? 'text-fg-muted' : 'text-danger',
+                      // Nothing is wrong, it is a moment to wait.
+                      reason.key === 'generate.blocked.pictureLoading' ? 'text-fg-muted' : 'text-danger',
                     )}
                     data-testid="studio-generate-blockers"
                   >
                     <span
                       id={`${reasonsId}-blocker`}
-                      dir={blocker.key === 'generate.blocked.server' ? 'auto' : undefined}
+                      dir={reason.key === 'generate.blocked.server' ? 'auto' : undefined}
                     >
-                      {s(blocker.key, blocker.values)}
+                      {s(reason.key, reason.values)}
                     </span>
-                    {blocker.fix && <FixLink fix={blocker.fix} button />}
-                    {SOLVED_BY_MODEL.has(blocker.key) && (
+                    {reason.fix && <FixLink fix={reason.fix} button />}
+                    {SOLVED_BY_MODEL.has(reason.key) && (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -1105,7 +1209,7 @@ export function Composer({
                         testId="studio-choose-model"
                       />
                     )}
-                    {blocker.key === 'generate.blocked.comfyDown' && gpu.recheck && (
+                    {reason.key === 'generate.blocked.comfyDown' && gpu.recheck && (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -1146,6 +1250,14 @@ export function Composer({
         </div>
       </fieldset>
       {cost.dialog}
+      <ModelSheet
+        taskType={taskType}
+        projectId={context.projectId}
+        value={model}
+        open={picking}
+        onClose={() => setPicking(false)}
+        onChange={chooseModel}
+      />
     </>
   );
 }

@@ -60,16 +60,6 @@ export function CloudChips({ values, onChange, hasLength }: LengthProps) {
   );
 }
 
-/** The seller documents English and Chinese only. Good to know, and no reason to stop: a take can start with Russian words. */
-export function CyrillicNote() {
-  const { s } = useStudioI18n();
-  return (
-    <p role="note" className="text-caption text-fg-muted" data-testid="studio-cloud-cyrillic">
-      {s('cloud.promptCyrillic')}
-    </p>
-  );
-}
-
 /** Length by the second, format and sound. */
 export function CloudParams({ values, onChange, hasLength }: LengthProps) {
   const { s } = useStudioI18n();

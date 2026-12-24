@@ -8,15 +8,19 @@ Specification: `docs/design/ONE_PROMPT.md`. Files, all in `packages/contracts/`:
 - `divide(text: string): Division` = `{kind:'film', plan: ClipPlan}` or `{kind:'one'|'script'|'long-text'|'empty'}`. Never throws.
 - `filmOf(plan, {firstFrame: boolean}): ClipPlan` begins with his photo when there is one.
 - `totalSeconds(plan, how: 'shots'|'story'): number` is the length to price and to send.
-- `changeShot(plan, id, {action?, seconds?, side?, line?}): ClipPlan`; id `'whole'` = the card «Весь ваш текст», seconds only.
+- `changeShot(plan, id, {action?, seconds?, side?, line?}): ClipPlan`; id `'whole'` = the card of the whole text, seconds only.
 - `removeShot(plan, id)`, `showOutside(plan)`, `keepChanges(before, after)`: each returns a new `ClipPlan`.
-- `castOf(plan, actors: readonly string[]): {plan, known, withoutPhoto, asked: {actor, people} | null, idle}`: the same name, his own answer
+- `castOf(plan, actors: readonly string[]): {plan, known, withoutPhoto, asked: {actor, people} | null, idle, roles}`: the same name, his own answer
   (`playedBy(plan, actor, name | null)`, kept in `plan.cast`), or the only one who can be meant. Otherwise `asked`; `idle` play nobody.
 - `changesIn(plan, how)`: what was replaced in the text that is really sent.
-- `composeClip(plan, {how, known: readonly string[], sound: boolean}): string` is the text for HappyWan.
+- `castWithin(plan, actors)`: forgets what he said about everybody else. `roles` of `castOf` names who plays somebody with another name.
+- `composeClip(plan, {how, known: readonly string[], sound: boolean}): string` is the text for HappyWan. `how: 'story'` leaves out the sentences of
+  removed cards and puts the words of changed cards in (`storyNow`); everything else stays as he wrote it. `retold` says that the words of a card
+  are his, `edited` also that only its seconds or its side are. `wholeSeconds` goes with the cards until he sets it (`ownLength`).
 - `singleText(text, {noCuts: boolean}): string` for «Одним планом».
 - `checkPlan(value: unknown, text: string): string[]`, `[]` = usable. For stored plans and a later text model.
-`one-prompt-schema.ts` (zod): `ClipPlanSchema ClipShotSchema ClipLineSchema ClipNoteSchema CameraPlaceSchema`. `minors.ts`: `mentionsMinor(text: string): boolean`.
+`one-prompt-schema.ts` (zod): `ClipPlanSchema ClipShotSchema ClipLineSchema ClipNoteSchema CameraPlaceSchema`. `minors.ts`: `minorIn(text: string): string | null`, the
+words it found, and `mentionsMinor(text: string): boolean`.
 
 ## Text, cards, request (one pure function `clipRequest(values)` for price, estimate, autosave and start)
 ```ts
@@ -31,7 +35,7 @@ const durationSec = totalSeconds(cast.plan, how);           // always equals the
 ```
 - `too-long` stops the cards only. The whole text always fits into 45 s with the outside view, so such a plan starts as 'story'. More than 22
   shots: store `plan: null` with a job; a draft keeps them.
-- Unsure: show «Весь ваш текст» (`plan.wholeSeconds`), it sends every word of his. Sure: show the cards. Always show them before payment.
+- Unsure: show the card «Снимем по порядку, как вы написали» (`plan.wholeSeconds`), it sends every word of his. Sure: show the cards. Always show them before payment.
 - `offerOutside` → the button «Добавить вид снаружи» → `showOutside(plan)`. `changed` → what was replaced. `who-speaks` → ask who speaks.
 - Inside or outside on a card: `sideOf(shot.at)`.
 - Load lazily: `await import('@platform/contracts/dist/one-prompt')`. Minified 343 KB, 132 KB gzip. Do not add it to `index.ts` for that reason.

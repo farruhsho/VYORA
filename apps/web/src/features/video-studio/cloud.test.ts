@@ -10,7 +10,6 @@ import {
   cloudSettingsOf,
   cloudValuesOf,
   fileWaitOf,
-  hasCyrillic,
   listPriceOf,
   moneyOf,
   serverTextOf,
@@ -320,8 +319,6 @@ describe('a paid take after the start', () => {
       sellerOf('alibaba.happywan'),
       sellerOf('wan22.ti2v5b'),
     ]).toEqual(['fal', 'alibaba', null]);
-    expect(hasCyrillic('A woman turns. Она молчит.')).toBe(true);
-    expect(hasCyrillic('一个女人转身')).toBe(false);
   });
 
   it('names Prime by the version at the end of its key', () => {

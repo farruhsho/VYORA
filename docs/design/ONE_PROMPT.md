@@ -19,9 +19,9 @@ His prompt looks like this. The line of a card keeps the language of his text (r
 | 2 · 3 с | Деталь, внутри | Alex’s hand holding a modern smartphone; the screen lights up with a new message |
 | 3 · 5 с | Крупно, внутри | Alex’s expression changes from relaxed confidence to genuine shock |
 
-Heading «Как это будет снято», under it «3 кадра · 11 с» (the column is 288 px wide on his laptop) and at its right, always at the same place, the way to the other view: «Весь текст сразу» or «Показать кадры». «снаружи / внутри» stands only on clips that have both. After a change the link «Вернуть как было» appears below the cards, so that they do not move under his finger. Nothing else is in sight. A pasted text takes four lines once its cards are there, and the price dialog names the shots again, one line each.
+Heading «Как это будет снято», under it «3 кадра · 11 с» (the column is 288 px wide on his laptop) and at its right, always at the same place, the way to the other view: «Весь текст сразу» or «Снять по кадрам» (it changes what is bought, so it does not sound like a look). «снаружи / внутри» stands only on clips that have both. After a change the link «Вернуть как было» appears below the cards, so that they do not move under his finger. Nothing else is in sight. A pasted text takes four lines once its cards are there, and the price dialog names the shots again, one line each.
 
-**When the rules are not sure** (section 2, step 9) there are at most two cards: the studio's outside view, if there is one, and «Весь ваш текст · на кадры разделит модель». The second has only «Секунды». A text whose cards are longer than 45 seconds goes out whole as well, sure or not, and is filmed in 45 seconds: one line names the real length. Only when he looks at the shots is the button blocked, and one press («Уместить в 45 секунд») goes back. A changed card counts as his choice of «По кадрам».
+**When the rules are not sure** (section 2, step 9) there are at most two cards: the studio's outside view, if there is one, and «Снимем по порядку, как вы написали» with the shots that were found as grey lines to read. The second has only «Секунды». Cards he removed or changed count here too: `composeClip` leaves their sentences out of the whole text or puts his new words in, and everything else stays as he wrote it (a changed length alone changes no word). The length of the whole text goes with the cards, so nobody pays for a removed one, until he sets that length himself. A text whose cards are longer than 45 seconds goes out whole as well, sure or not, and is filmed in 45 seconds: one line names the real length. Only when he looks at the shots is the button blocked, and one press («Уместить в 45 секунд») goes back. A changed card counts as his choice of «По кадрам».
 
 **A pressed card** opens in place, one at a time: «Что видно» (text), «Секунды» (2, 3, 4, 5, 6, 8, 10), «Камера» («Снаружи» / «Внутри», only on clips with a vehicle or a building, and not on the view that the studio added), «Реплика» and «Кто говорит» (only when there is a line), then «Готово» and «Убрать кадр» (not on the last remaining card). When he edits the text again, a changed or removed card keeps his change as long as its sentence is still there.
 
@@ -42,7 +42,7 @@ New keys `onePrompt.*` in `apps/web/src/i18n/messages/{ru,en}/studio.json`:
 | `added` | добавила студия | added by the studio |
 | `size.wide` `.medium` `.close` `.detail`, `side.outside` `.inside` | Общий план · Средний план · Крупно · Деталь, снаружи · внутри | Wide shot · Medium shot · Close-up · Detail, outside · inside |
 | `outside.car` `.train` `.bus` `.plane` `.ship` `.house` `.building` | Машина / Поезд / Автобус / Самолёт / Корабль / Дом / Здание снаружи | The car / train / bus / plane / ship / house / building from outside |
-| `whole` | Весь ваш текст · на кадры разделит модель | Your whole text · the model divides it |
+| `whole` | Снимем по порядку, как вы написали | Filmed in order, as you wrote it |
 | `seen` `seconds` `camera` `line` `speaker` | Что видно · Секунды · Камера · Реплика · Кто говорит | What is seen · Seconds · Camera · Line · Who speaks |
 | `done` `remove` `undo` `showOutside` | Готово · Убрать кадр · Вернуть как было · Добавить вид снаружи · 3 с | Done · Remove shot · Undo my changes · Add an outside view · 3 s |
 | `name.shot` (heard, not seen) | Кадр 3, 5 секунд | Shot 3, 5 seconds |
@@ -55,13 +55,13 @@ One message at a time above the cards, the first that applies. The first four al
 
 | Code | Russian | English | Press |
 |---|---|---|---|
-| `child` (from `mentionsMinor`) | Студия снимает только взрослых | The studio films adults only | none |
+| `child` (from `minorIn`) | Студия снимает только взрослых: {word} | The studio films adults only: {word} | none |
 | `script` | Похоже на сценарий серии | This looks like a series script | «Снять сериал по сценарию» opens the import with his text · «Всё равно снять клип» |
 | `too-long`, cards only | Длиннее 45 секунд | Over 45 seconds | «Уместить в 45 секунд» |
 | `who-plays` | Кого играет {actor}? | Whom does {actor} play? | one button for each person left, and «Никого» |
-| `who-speaks` | Кто говорит эту фразу? | Who says this line? | opens the card |
+| `who-speaks` | Кто говорит «{line}»? | Who says “{line}”? | one button for each person of the text, and «За кадром»; without people it opens the card |
 | `squeezed`, whole text | Событий на {seconds} с, клип не длиннее 45 с | The events take {seconds} s, a clip is 45 s at most | none |
-| `unsure`, cards | Проверьте кадры: студия могла что-то упустить | Check the shots: the studio may have missed something | none |
+| `unsure`, cards | Не вошло: {words}; without lost words: Проверьте кадры: студия могла что-то упустить | Left out: {words}; Check the shots: the studio may have missed something | none |
 | `first-frame` | Клип начнётся с вашего фото | The clip will start with your photo | none |
 | `cyrillic` | the existing `cloud.promptCyrillic`, tested on the text that is sent (transliteration becomes Cyrillic there) | the same | none |
 | `idle-actor` | В тексте нет роли: {actor} | No role in the text: {actor} | none |
@@ -76,7 +76,7 @@ Seconds and price now depend on the text, and today the form prices a text 800 m
 - `ComposerValues` gets `clip: { text, how, plan } | null`; `prompt` stays the text he typed. **One pure function `clipRequest(values)`** gives prompt, seconds and settings. The list price, the estimate, `cloudProblems`, the autosave and the start all use it, and nothing else builds a request. It divides again by itself when `clip.text` is not the present text.
 - While the cards are older than the text (at most 600 ms) the button names no price; a press then divides the new text first and asks the price for exactly that. While the rules are being loaded the button is blocked, and a shot that has cards is not saved. The total of the server is shown only when it was asked for exactly this request, otherwise the list price.
 - `takes` stays 1 unless he changes it under «Ещё настройки»; the button then shows the whole sum. The exact price, seconds and seller stand in `CostDialog`, from the signed estimate of the same body, before anything is paid.
-- **Reshoot, a fault that exists today:** «Переснять с учётом брака» sends `input.instruction`, but nothing in `modules/ai` reads it; only `generateShot` adds it to the text (`promptWith`). In the sandbox a paid repeat is the old text again. In the sandbox `clipRequest` adds it to the text the same way and does not send the field; on the board it stays a field of `generateShot`, because the stored text of a shot must not keep it. For clips with cuts `rejectTagToInstruction` gets wordings that fit: "the same person … from the first to the last frame" contradicts an outside view without people.
+- **Reshoot, a fault that existed until 24 December (K-052):** «Переснять с учётом брака» sent `input.instruction`, but nothing in `modules/ai` reads it; only `generateShot` adds it to the text (`promptWith`). In the sandbox a paid repeat is the old text again. In the sandbox `clipRequest` adds it to the text the same way and does not send the field; on the board it stays a field of `generateShot`, because the stored text of a shot must not keep it. For clips with cuts `rejectTagToInstruction` gets wordings that fit: "the same person … from the first to the last frame" contradicts an outside view without people.
 
 ## 2. The pure module `packages/contracts/src/one-prompt.ts`
 Pure TypeScript, no zod, no dependency, imported as `@platform/contracts/dist/one-prompt` like `script-text`. The word lists go into `one-prompt-words.ts`. The base is `split.mjs` and `words.mjs`; the steps, tables and texts are in `split.md`, sections 4 to 8. **It is not enough to port them.** On `corpus.json` and `unseen.json`, on which they were tuned, 49 of 60 are exact. On 12 new ordinary prompts (`third.json`, `node check-third.mjs`) the draft made none without a fault, and called 9 of them sure. The seven laws below are what the port has to add.
@@ -94,10 +94,12 @@ export interface ClipShot {
   move: CameraMove | null; cameraWords: string | null; action: string; person: string | null;
   line: { speaker: string | null; offScreen: boolean; words: string; manner: string | null } | null;
   sounds: string[]; join: 'start' | 'cut' | 'sound' | 'movement' | 'look'; edited: boolean;
+  retold?: boolean;                 // what is seen or said is his now, not only the seconds: the whole text says it too
 }
 export interface ClipPlan {
   v: 1; madeBy: 'rules' | 'model'; language: 'en' | 'ru'; sure: boolean; notes: ClipNote[];
-  shots: ClipShot[]; wholeSeconds: number;   // length of the card «Весь ваш текст»: at first the sum of the shots found, at least 5
+  shots: ClipShot[]; wholeSeconds: number;   // length of the card «Весь ваш текст»: at first the sum of the shots found, at least 5; then it goes with the cards
+  ownLength?: boolean;              // he set wholeSeconds himself, so it stays
   shared: { style: string[]; place: string[]; light: string[]; people: { name: string; look: string }[]; placeKnown: boolean; crowd: boolean; music: boolean };
   container: Container | null;      // car, train, bus, plane, ship, house, building
   offerOutside: boolean;

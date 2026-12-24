@@ -13,7 +13,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { HelpTip } from '@/components/ui/HelpTip';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
-import { sessionDraft } from '@/features/video-studio/draft';
+import { savedDraft } from '@/features/video-studio/draft';
 import { QueueDrawer } from '@/features/video-studio/QueueDrawer';
 import { rememberQuality } from '@/features/video-studio/remembered';
 import type { StageNext } from '@/features/video-studio/Stage';
@@ -69,16 +69,16 @@ function TopStrip({ title, help, children }: { title?: string; help?: string; ch
   );
 }
 
-function SandboxGenerator() {
+function SandboxGenerator({ start }: { start: WorkspacePane }) {
   const { s } = useScreensI18n();
   const { me, can } = useSession();
   const sandbox = useSandboxProject();
   const [script, setScript] = useState<string | null>(null);
   const mayMakeSeries = can('studio.project.create') && can('studio.project.edit');
   const [userId, projectId] = [me?.id, sandbox.data?.id];
-  // Nothing of the sandbox is saved on the server before a take starts, so a reload would lose it.
+  // Nothing of the sandbox is saved on the server before a take starts, so a closed page would lose it.
   const draft = useMemo(
-    () => (userId && projectId ? sessionDraft(userId, projectId) : undefined),
+    () => (userId && projectId ? savedDraft(userId, projectId) : undefined),
     [userId, projectId],
   );
   let body: React.ReactNode;
@@ -93,6 +93,7 @@ function SandboxGenerator() {
       <ShotWorkspace
         page
         context={{ kind: 'sandbox', projectId: sandbox.data.id }}
+        start={start}
         {...(draft ? { draft } : {})}
         {...(mayMakeSeries ? { onScript: setScript } : {})}
       />
@@ -227,14 +228,21 @@ function ShotGenerator({ shotId, start }: { shotId: string; start: WorkspacePane
   );
 }
 
+/** `?show=`: what a phone shows first instead of the form. */
+const START_OF: Readonly<Record<string, WorkspacePane>> = { takes: 'stage', list: 'takes' };
+
 export function GeneratePage() {
   const params = useSearchParams();
   const shotId = params.get('shot');
-  // The board of a phone leads here also to choose a take.
-  const start = params.get('show') === 'takes' ? 'stage' : 'composer';
+  // The board of a phone leads here also to choose a take, and the home page to the last clip.
+  const start = START_OF[params.get('show') ?? ''] ?? 'composer';
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="generate-page">
-      {shotId ? <ShotGenerator key={shotId} shotId={shotId} start={start} /> : <SandboxGenerator />}
+      {shotId ? (
+        <ShotGenerator key={shotId} shotId={shotId} start={start} />
+      ) : (
+        <SandboxGenerator start={start} />
+      )}
     </div>
   );
 }

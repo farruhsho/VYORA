@@ -11,7 +11,7 @@ import { clsx } from 'clsx';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { useAccessUrl } from '@/features/video-studio/TakeCard';
-import { seconds, shotWords, type ChipTone, type ShotChip } from './logic';
+import { seconds, shotLength, shotWords, type ChipTone, type ShotChip } from './logic';
 import { useScreensI18n } from './messages';
 
 const TONE: Record<ChipTone, string> = {
@@ -242,7 +242,7 @@ export function ShotCard({
         <span className="text-label-md text-fg tabular-nums">{number}</span>
         <span aria-hidden>·</span>
         <span className="tabular-nums">
-          {x('shot.duration', { sec: seconds(shot.durationMs, locale.code) })}
+          {x('shot.duration', { sec: seconds(shotLength(shot), locale.code) })}
         </span>
         {shot.cameraMovement && (
           <span className="truncate rounded-chip bg-surface-3 px-1.5" dir="auto">

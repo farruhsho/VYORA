@@ -7,6 +7,7 @@ import {
   PROJECT_ID,
   STUDIO_PERMISSIONS,
   falOption,
+  job,
   modelOptions,
   page,
   renderStudio,
@@ -14,6 +15,7 @@ import {
 } from '@/features/video-studio/testing';
 import {
   EPISODE_ID,
+  ME_ID,
   episode,
   filmJob,
   project,
@@ -64,6 +66,37 @@ describe('StudioHome', () => {
     expect(await screen.findByTestId('import-dialog')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Пустой проект без сценария' }));
     expect(await screen.findByTestId('projects-new-dialog')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['RUNNING', 'Клип снимается', 'Смотреть', 'takes'],
+    ['SUCCEEDED', 'Клип готов', 'Смотреть', 'takes'],
+    ['FAILED_NEEDS_REVIEW', 'Клип не получился', 'Почему', 'list'],
+    ['UNKNOWN_NEEDS_RECONCILE', 'Неизвестно, готов ли клип', 'Почему', 'list'],
+  ] as const)('says what became of the last clip: %s (ru)', async (status, state, press, show) => {
+    const sandbox = project({ id: 'box', title: `sandbox-${ME_ID}`, publishable: false });
+    const cancelled = job({ id: 'c', status: 'CANCELLED', taskType: 'VIDEO_GENERATION' });
+    const last = job({ id: 'l', status, taskType: 'VIDEO_GENERATION' });
+    world(({ route }) => {
+      if (route.startsWith('GET /api/v1/studio/projects?') && route.includes('q=sandbox'))
+        return json(page([sandbox]));
+      if (route.startsWith('GET /api/v1/ai/jobs?'))
+        return json(page(route.includes('box') ? [cancelled, last] : []));
+      return undefined;
+    });
+    renderStudio(<StudioHome />, { segment: 'ru', permissions: PERMISSIONS });
+    const line = await screen.findByTestId('home-last-clip');
+    expect(line).toHaveTextContent(`${state}${press}`);
+    expect(line).toHaveAttribute('href', `/studio/generate?show=${show}`);
+  });
+
+  it('has no line about a clip before the first one, and creates nothing by looking (ru)', async () => {
+    const calls = world();
+    renderStudio(<StudioHome />, { segment: 'ru', permissions: PERMISSIONS });
+    await screen.findByTestId('home-project');
+    await waitFor(() => expect(calls.some(({ route }) => route.includes('q=sandbox'))).toBe(true));
+    expect(screen.queryByTestId('home-last-clip')).toBeNull();
+    expect(calls.some(({ route }) => route.startsWith('POST'))).toBe(false);
   });
 
   it('continues with the episode that is not published yet, or on the page of the series (ru)', async () => {

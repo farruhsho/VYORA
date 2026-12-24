@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { JobStatus } from '@/components/ui/JobStatus';
 import { Sheet } from '@/components/ui/Sheet';
+import { useBackCloses } from '@/lib/utils/useBackCloses';
 import { isCloudJob } from './cloud';
 import { useGpuStatus } from './hooks';
 import { cardStateOf, clock, etaParts } from './logic';
@@ -76,6 +77,7 @@ export function QueueDrawer({
 }) {
   const { s, format } = useStudioI18n();
   const [open, setOpen] = useState(false);
+  useBackCloses(open, () => setOpen(false));
   const active = useQueueJobs('active', projectId);
   const count = (active.data?.items ?? []).filter(
     (job) => job.status !== 'PENDING_APPROVAL' && job.status !== 'BLOCKED_BUDGET',

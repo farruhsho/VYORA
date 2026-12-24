@@ -1,7 +1,7 @@
 import type { AiJobSummary } from '@platform/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { json, stubApi, type Call } from '../../../test/network';
+import { apiError, json, stubApi, type Call } from '../../../test/network';
 import { ModelCatalog } from './ModelCatalog';
 import { NowOnGpu } from './QueueDrawer';
 import { Stage } from './Stage';
@@ -52,11 +52,25 @@ function grid(
 }
 
 describe('takes of a paid seller', () => {
+  it('asks again for the picture of a clip when it had to wait', async () => {
+    const take = paid({ status: 'SUCCEEDED', actualCostMicrosUsd: 125_000 });
+    let asked = 0;
+    grid(take, ({ route }) => {
+      if (route !== `GET /api/v1/ai/jobs/${take.id}`) return undefined;
+      asked += 1;
+      return asked === 1
+        ? apiError('RATE_LIMITED', 429, { details: { retryAfterSeconds: 0 } })
+        : json(jobDetail(take, [result()], { prompt: 'She turns.' }));
+    });
+    const card = await screen.findByTestId('studio-take-card');
+    await waitFor(() => expect(card.querySelector('img')).not.toBeNull());
+    expect(asked).toBe(2);
+  });
+
   it('says who works on it and what it costs, never ComfyUI or the GPU (ru)', async () => {
     grid(paid({ status: 'SUBMITTING', reservedMicrosUsd: 150_000 }));
     const card = await screen.findByTestId('studio-take-card');
     expect(card).toHaveTextContent('Отправляем продавцу');
-    expect(card).toHaveTextContent('HappyWan · fal.ai');
     expect(within(card).getByTestId('studio-take-money')).toHaveTextContent('Цена 0,125 $');
     expect(card).not.toHaveTextContent('ComfyUI');
   });
@@ -100,6 +114,46 @@ describe('takes of a paid seller', () => {
     expect(card).toHaveTextContent('The seller refused the settings or a picture');
     expect(card).not.toHaveTextContent('Русский текст');
     expect(within(card).getByTestId('studio-take-money')).toHaveTextContent('Counted in full: $0.125');
+  });
+
+  it('an empty account is topped up at the seller, and the key is not doubted (ru)', async () => {
+    grid(failed('AUTH_OR_QUOTA', { errorCode: 'NO_MONEY', errorMessage: 'Exhausted balance' }));
+    const card = await screen.findByTestId('studio-take-card');
+    expect(card).toHaveTextContent('На счёте продавца закончились деньги');
+    expect(card).not.toHaveTextContent('Ключ');
+    const link = within(card).getByRole('link', { name: /^Пополнить счёт fal\.ai/ });
+    expect(link).toHaveAttribute('href', 'https://fal.ai/dashboard/billing');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(within(card).getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(within(card).queryByRole('link', { name: /Ввести ключ/ })).toBeNull();
+  });
+
+  it('a take whose answer was lost can be looked for at the seller, or shot again as a new one (ru)', async () => {
+    const take = paid({
+      status: 'FAILED_NEEDS_REVIEW',
+      errorClass: 'UNKNOWN_STATE',
+      actualCostMicrosUsd: 125_000,
+    });
+    const { onReuse, calls } = grid(take, ({ route }) =>
+      route === `GET /api/v1/ai/jobs/${take.id}`
+        ? json(
+            jobDetail(take, [], {
+              prompt: 'She turns.',
+              settings: { resolution: '480p', durationSec: 5, nativeAudio: true, count: 1 },
+            }),
+          )
+        : undefined,
+    );
+    const card = await screen.findByTestId('studio-take-card');
+    expect(within(card).getByRole('link', { name: /^Проверить на fal\.ai/ })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^https:\/\/fal\.ai\//),
+    );
+    fireEvent.click(within(card).getByRole('button', { name: 'Снять снова' }));
+    // Into the form, where the price is asked for: nothing is bought by this press.
+    await waitFor(() => expect(onReuse).toHaveBeenCalled());
+    expect(onReuse.mock.calls[0]![0]).toMatchObject({ prompt: 'She turns.', seconds: 5 });
+    expect(calls.some(({ route }) => route.startsWith('POST'))).toBe(false);
   });
 
   it('links to the keys when the key was refused, and to nothing when the answer was lost (ru)', async () => {
@@ -215,9 +269,9 @@ describe('takes of a paid seller', () => {
       />,
       { segment: 'ru' },
     );
-    expect(await screen.findByTestId('studio-stage-meta')).toHaveTextContent(
-      'HappyWan · fal.ai · 480×854 · 0:03 · Потрачено 0,125 $',
-    );
+    expect(await screen.findByTestId('studio-stage-meta')).toHaveTextContent(/^Потрачено 0,125 \$$/);
+    // Its size stands with its text.
+    expect(await screen.findByText('480×854 · 0:03')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Новый сид' })).toBeNull();
     expect(screen.queryByText('Модель изменилась после этого дубля')).toBeNull();
   });

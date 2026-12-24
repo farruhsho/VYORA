@@ -8,11 +8,12 @@
 import type { ClipPlan, ClipShot, ShotChange } from '@platform/contracts/dist/one-prompt';
 import { ONE_PROMPT } from '@platform/contracts/dist/one-prompt-limits';
 import { clsx } from 'clsx';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { useState, type ReactNode, type Ref } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
+import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { ChoiceChips } from './ChoiceChips';
 import { useStudioI18n } from './messages';
@@ -38,6 +39,7 @@ export function ShotCard({
   isOpen,
   isLocked,
   onToggle,
+  onRemove,
   text,
   children,
 }: {
@@ -52,6 +54,8 @@ export function ShotCard({
   isOpen: boolean;
   isLocked: boolean;
   onToggle: () => void;
+  /** Takes the closed card away with one press: for the one that he did not write. */
+  onRemove?: () => void;
   /** What is seen, and what is said. */
   text: ReactNode;
   /** The fields of the opened card. */
@@ -62,7 +66,7 @@ export function ShotCard({
   return (
     <li
       className={clsx(
-        'min-w-0 rounded-control border',
+        'relative min-w-0 rounded-control border',
         ABOVE_THE_BUTTON,
         isOpen ? 'border-line bg-surface-2' : 'border-line-subtle bg-surface-1',
       )}
@@ -102,16 +106,31 @@ export function ShotCard({
             {caption}
             {isAdded && <Badge label={s('onePrompt.added')} />}
           </span>
-          <ChevronDown
-            size={16}
-            aria-hidden
-            className={clsx('shrink-0 text-fg-subtle', isOpen && 'rotate-180')}
-          />
+          {onRemove && !isOpen ? (
+            <span className="w-8 shrink-0" />
+          ) : (
+            <ChevronDown
+              size={16}
+              aria-hidden
+              className={clsx('shrink-0 text-fg-subtle', isOpen && 'rotate-180')}
+            />
+          )}
         </span>
         <span id={part('text')} className="text-body-sm break-words empty:hidden">
           {text}
         </span>
       </button>
+      {onRemove && !isOpen && (
+        <span className="absolute end-0 top-0">
+          <IconButton
+            icon={X}
+            label={s('onePrompt.remove')}
+            disabled={isLocked}
+            onClick={onRemove}
+            testId="studio-shot-take-away"
+          />
+        </span>
+      )}
       {isOpen && (
         <div id={part('form')} className="grid gap-4 px-3 pt-1 pb-3" data-testid="studio-shot-form">
           {children}
@@ -134,6 +153,7 @@ function SecondsChips({
   const { s, format } = useStudioI18n();
   return (
     <ChoiceChips
+      inOneRow
       legend={s('onePrompt.seconds')}
       value={String(value)}
       onChange={(seconds) => onChange(Number(seconds))}
@@ -250,7 +270,7 @@ export function ShotFields({
   );
 }
 
-/** The card «Весь ваш текст»: the model makes the shots, so only the length of all of them can be chosen. */
+/** The card with his whole text: the model makes the shots, so only the length of all of them can be chosen. */
 export function WholeFields({
   plan,
   room,

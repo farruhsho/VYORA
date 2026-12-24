@@ -77,7 +77,14 @@ export interface AdapterJobInput {
 }
 
 export type ProviderErrorCode =
-  'INVALID_INPUT' | 'TRANSIENT' | 'UNKNOWN_STATE' | 'PROVIDER_CAPACITY' | 'CONTENT_REJECTED' | 'AUTH';
+  | 'INVALID_INPUT'
+  | 'TRANSIENT'
+  | 'UNKNOWN_STATE'
+  | 'PROVIDER_CAPACITY'
+  | 'CONTENT_REJECTED'
+  | 'AUTH'
+  /** The account at the seller is empty. The key is good. */
+  | 'NO_MONEY';
 
 /**
  * What went wrong at the provider. `mayHaveBeenAccepted` is true when the request may have reached it (for example a

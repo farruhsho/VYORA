@@ -1,7 +1,7 @@
 import { HEADERS } from '@platform/contracts/dist/common';
 import { screenplayFromText } from '@platform/contracts/dist/script-text';
 import type { Script, Shot } from '@platform/contracts';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, json, type Call } from '../../../test/network';
 import {
@@ -12,6 +12,7 @@ import {
   falOption,
   job,
   jobDetail,
+  modelLine,
   modelOptions,
   option,
   page,
@@ -22,6 +23,7 @@ import {
   shot,
 } from '@/features/video-studio/testing';
 import { actor } from '@/features/studio-actors/testing';
+import { writeReject } from '@/features/video-studio/rejects';
 import { BoardPage } from './BoardPage';
 import {
   EPISODE_ID,
@@ -212,7 +214,7 @@ describe('BoardPage', () => {
     renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
     const panel = await screen.findByTestId('board-shot-panel');
     const prompt = () => screen.getByTestId('studio-prompt') as HTMLTextAreaElement;
-    fireEvent.click(within(panel).getByTestId('studio-model-picker'));
+    fireEvent.click(modelLine());
     const paid = await screen.findByTestId('studio-model-group-cloud');
     fireEvent.click(within(paid).getAllByTestId('studio-model-option')[0]!);
     await screen.findByTestId('studio-cloud-pictures');
@@ -225,7 +227,7 @@ describe('BoardPage', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Развернуть' }));
     await screen.findByTestId('board-shot-expanded');
     expect(prompt().value).toBe('My own words.');
-    expect(screen.getByTestId('studio-model-picker')).toHaveTextContent('HappyWan');
+    expect(modelLine()).toHaveTextContent('HappyWan');
 
     // «Повторить настройки» of a take works in the side sheet too, and later words win over it.
     fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
@@ -277,8 +279,30 @@ describe('BoardPage', () => {
     ]);
     expect(cards.map((card) => card.hasAttribute('data-gap'))).toEqual([false, false, false, false, true]);
     expect(screen.getAllByText('⚠ нет выбранного дубля')).toHaveLength(1);
-    expect(screen.getByText(/12,5 с из 5,0/)).toBeInTheDocument();
+    // Four shots by their plan, and one by its chosen take.
+    expect(screen.getByText(/13,0 с из 5,0/)).toBeInTheDocument();
     expect(screen.getByText(/Длинно: нужно 4–6 с/)).toBeInTheDocument();
+  });
+
+  it('does not lead to choosing a take that was marked as bad (ru)', async () => {
+    const made = job({ status: 'SUCCEEDED', shotId: SHOT_ID });
+    const bad = result({ jobId: made.id });
+    world({
+      scenes: [sceneSummary({ shotCount: 2 })],
+      shots: [shot({ status: 'GENERATED' }), shot({ id: 'next', shotNumber: 3 })],
+      extra: ({ route }) => {
+        if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page([made]));
+        if (route === `GET /api/v1/ai/jobs/${made.id}`) return json(jobDetail(made, [bad]));
+        return undefined;
+      },
+    });
+    renderStudio(<BoardPage projectId={PROJECT_ID} episodeId={EPISODE_ID} />, { segment: 'ru' });
+    // The board of a phone has its own.
+    const next = () => screen.getAllByTestId('board-next')[0];
+    await waitFor(() => expect(next()).toHaveTextContent('Выбрать дубль: шот 1.2'));
+    act(() => writeReject(bad.id, { tags: ['newPerson'], note: '', at: '2026-12-24T10:00:00.000Z' }));
+    await waitFor(() => expect(next()).toHaveTextContent('Переснять шот 1.2'));
+    act(() => writeReject(bad.id, null));
   });
 
   it('opens the shot panel from ?shot= and shows its tabs (ru)', async () => {

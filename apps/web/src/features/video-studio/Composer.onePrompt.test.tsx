@@ -5,14 +5,15 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AiJobItem, GenerationSettings, Shot } from '@platform/contracts';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AREN_ID, actor, reference, uuid } from '@/features/studio-actors/testing';
 import freshA from '../../../../../packages/contracts/test/one-prompt.fresh-a.json';
 import freshB from '../../../../../packages/contracts/test/one-prompt.fresh-b.json';
 import { json, stubApi, type Call } from '../../../test/network';
 import { Composer, type ComposerApply } from './Composer';
-import { sessionDraft } from './draft';
+import { savedDraft } from './draft';
 import { valuesFromJobInput } from './logic';
 import {
   BRIDGE,
@@ -95,7 +96,8 @@ const onBoard = (change: Partial<Shot>) => ({
 const generate = () => screen.getByTestId('studio-generate');
 const prompt = () => screen.getByTestId('studio-prompt') as HTMLTextAreaElement;
 const write = (text: string) => fireEvent.change(prompt(), { target: { value: text } });
-const isThere = () => waitFor(() => expect(generate()).toHaveTextContent('≈'));
+/** The list of models is there, and HappyWan makes the take. */
+const isThere = () => screen.findByTestId('studio-resolution-480p');
 const cards = () => screen.getAllByTestId('studio-shot');
 const newCards = async (n: number) => {
   await waitFor(
@@ -200,7 +202,9 @@ describe('one prompt in the clip form', () => {
       .map((card) => [...card.querySelectorAll('[dir="auto"]')].map((one) => one.textContent!));
     const { input, dialog } = await buy();
     // The dialog covers the cards on a phone, so it says what they say.
-    if (n > 0) expect(dialog).toHaveTextContent(screen.getByTestId('studio-shots-sum').textContent!);
+    const length =
+      screen.queryByTestId('studio-shots-sum') ?? screen.queryByText(/^\d+ с$/, { selector: 'ol *' });
+    if (n > 0) expect(dialog).toHaveTextContent(length!.textContent!);
     expect(prompt().value).toBe(text);
     if (input.prompt !== text) expect(input.settings.onePrompt!.text).toBe(text);
     // What a card says is in the text that is paid for, and a whole text loses no word.
@@ -352,7 +356,7 @@ describe('one prompt in the clip form', () => {
     await isThere();
     write(DOORS);
     await newCards(1);
-    expect(cards()[0]).toHaveTextContent('Весь ваш текст · на кадры разделит модель');
+    expect(cards()[0]).toHaveTextContent('Снимем по порядку, как вы написали');
     fireEvent.click(screen.getByTestId('studio-shots-how'));
     await newCards(3);
     expect(messages()).toEqual(['unsure-shots']);
@@ -399,7 +403,7 @@ describe('one prompt in the clip form', () => {
     // It begins as his whole text, which always fits.
     await newCards(1);
     expect(messages()).toEqual(['squeezed']);
-    expect(screen.getByTestId('studio-shots-sum')).toHaveTextContent('45 с');
+    expect(cards()[0]).toHaveTextContent('45 с');
     await waitFor(() => expect(generate()).toBeEnabled());
     fireEvent.click(screen.getByTestId('studio-shots-how'));
     await newCards(18);
@@ -444,31 +448,27 @@ describe('one prompt in the clip form', () => {
     ]);
   });
 
-  it('makes the field with his text low once its cards are there, and leaves it alone while he types', async () => {
+  it('makes the field with his text low once its cards are there, also while he types and after a paste', async () => {
     server();
     open();
     await isThere();
-    write(BRIDGE);
+    write('Anna');
     expect(prompt()).toHaveClass('max-h-64');
-    await newCards(2);
+    // As much at once is a paste: it does not push the cards out of sight, not even before they are there.
+    write(BRIDGE);
     expect(prompt()).toHaveClass('max-h-28');
+    await newCards(2);
     write(`${BRIDGE}!`);
-    expect(prompt()).toHaveClass('max-h-64', 'not-focus:max-h-28');
+    expect(prompt()).toHaveClass('max-h-28');
   });
 
   it('says one thing about a text at a time', async () => {
     server();
     open();
     await isThere();
-    // Russian words: the note about the language goes before the missing photo.
-    write('Лена стоит у окна ночью. Она берёт телефон. Она улыбается.');
-    await newCards(2);
-    expect(screen.getByTestId('studio-cloud-cyrillic')).toBeInTheDocument();
-    expect(messages()).toEqual([]);
     write(BRIDGE);
     await newCards(2);
     await waitFor(() => expect(messages()).toEqual(['no-photo']));
-    expect(screen.queryByTestId('studio-cloud-cyrillic')).toBeNull();
     // The message leads to the actors.
     fireEvent.click(await screen.findByTestId('studio-shots-answer'));
     await waitFor(() =>
@@ -536,7 +536,7 @@ describe('the cards come back', () => {
 
   it('after a reload, with the actors', async () => {
     server();
-    const draft = () => sessionDraft('person-1', PROJECT_ID);
+    const draft = () => savedDraft('person-1', PROJECT_ID);
     const first = open({ draft: draft() });
     await isThere();
     await pickActor('Лена');
@@ -556,7 +556,7 @@ describe('the cards come back', () => {
 
   it('after a reload in the middle of a word, with the last key and what he changed', async () => {
     const { buy } = server();
-    const draft = () => sessionDraft('person-1', PROJECT_ID);
+    const draft = () => savedDraft('person-1', PROJECT_ID);
     const first = open({ draft: draft() });
     await isThere();
     write(CAR);
@@ -593,7 +593,10 @@ describe('the cards come back', () => {
     expect(prompt().value).toBe(CAR);
     expect(screen.getByTestId('studio-shots-sum')).toHaveTextContent('3 кадра · 14 с');
     const words = 'Each person stays the same after every cut';
-    expect(screen.getByTestId('studio-instruction')).toHaveTextContent(words);
+    // He reads what will be better in his own language. The model gets it in English.
+    expect(screen.getByTestId('studio-instruction')).toHaveTextContent(
+      'Исправим в новом дубле: Новый человек',
+    );
     openMore();
     expect(screen.getByTestId('studio-sent')).toHaveTextContent(words);
     const { input: second } = await reshoot();
@@ -606,6 +609,290 @@ describe('the cards come back', () => {
     // Said once: the next take of the form is a new one.
     await waitFor(() => expect(screen.queryByTestId('studio-instruction')).toBeNull());
     expect([of(JOBS).length, again(JOBS).length]).toEqual([2, 2]);
+  });
+});
+
+/** What the two testers found on 24 December. */
+describe('what he sees is what he buys', () => {
+  const doors = Array.from({ length: 26 }, (_, i) => `Anna opens door number ${i + 1}.`).join(' ');
+
+  it('leaves the shots that he took out also out of his whole text, and takes his changed words into it', async () => {
+    const { buy } = server();
+    open();
+    await isThere();
+    write(doors);
+    await newCards(1);
+    fireEvent.click(screen.getByTestId('studio-shots-how'));
+    await newCards(26);
+    openCard(5);
+    fireEvent.click(screen.getByTestId('studio-shot-remove'));
+    await newCards(25);
+    openCard(2);
+    fireEvent.change(screen.getByTestId('studio-shot-action'), { target: { value: 'Anna sings' } });
+    fireEvent.click(screen.getByTestId('studio-shots-fit'));
+    await newCards(1);
+    const { input } = await buy();
+    expect(input.prompt).toContain('door number 4');
+    expect(input.prompt).not.toContain('door number 5');
+    expect(input.prompt).not.toMatch(/door number 2\b/);
+    expect(input.prompt).toContain('Anna sings');
+    expect(input.settings.durationSec).toBe(45);
+  }, 15_000);
+
+  it('says who plays whom, asks again when he presses it, and names the roles before he pays', async () => {
+    const { buy } = server({ actors: [actor(), actor({ id: AREN_ID, name: 'Вера' })] });
+    open();
+    await isThere();
+    await pickActor('Лена');
+    write('Anna sits in a cafe at night. Kate walks in. Anna stands up and leaves. Kate cries.');
+    await waitFor(() => expect(messages()).toEqual(['who-plays']), { timeout: 5000 });
+    expect(screen.queryByTestId('studio-actors-roles')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kate' }));
+    const role = () => within(screen.getByTestId('studio-actors-roles')).getByRole('button');
+    expect(role()).toHaveTextContent('Лена · Kate');
+
+    // A wrong press is taken back where it is shown.
+    fireEvent.click(role());
+    expect(messages()).toEqual(['who-plays']);
+    expect(screen.getByRole('button', { name: 'Anna' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Anna' }));
+    expect(role()).toHaveTextContent('Лена · Anna');
+
+    // Taken off and chosen again he is asked for again.
+    await pickActor('Лена');
+    expect(screen.queryByTestId('studio-actors-roles')).toBeNull();
+    await pickActor('Лена');
+    await waitFor(() => expect(messages()).toEqual(['who-plays']));
+    fireEvent.click(screen.getByRole('button', { name: 'Kate' }));
+    await waitFor(() => expect(generate()).toBeEnabled());
+    const { input, dialog } = await buy();
+    expect(dialog).toHaveTextContent('Лена · Kate');
+    expect(input.prompt).toContain('Anna sits in a cafe');
+    expect(input.prompt).not.toMatch(/Kate/);
+  });
+
+  it('films a script as one clip of the length that the script has, and does not ask about it again', async () => {
+    const { buy } = server();
+    const draft = () => savedDraft('person-1', PROJECT_ID);
+    const first = open({ draft: draft() });
+    await isThere();
+    write('INT. KITCHEN - NIGHT\nVera stands at the window.\nINT. HALL - NIGHT\nVera opens the door.');
+    await waitFor(() => expect(messages()).toEqual(['script']), { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Всё равно снять клип' }));
+    await waitFor(() => expect(chip('studio-seconds-10')).toBeChecked());
+    first.unmount();
+    open({ draft: draft() });
+    await isThere();
+    await waitFor(() => expect(generate()).toBeEnabled());
+    expect(messages()).toEqual([]);
+    const { input, dialog } = await buy();
+    expect(input.settings.durationSec).toBe(10);
+    // The cards name their seconds. Without them the length stands beside the price.
+    expect(dialog).toHaveTextContent('Длина10 секунд');
+  });
+
+  it('names the word that shows a child', async () => {
+    server();
+    open();
+    await isThere();
+    write('Anna pours a drink. A little boy opens the door.');
+    await waitFor(() => expect(messages()).toEqual(['child']), { timeout: 5000 });
+    expect(screen.getByTestId('studio-shots-message')).toHaveTextContent(
+      /^Студия снимает только взрослых: little boy$/,
+    );
+  });
+
+  it('says that nobody was named for a line before he pays', async () => {
+    const { buy } = server();
+    open();
+    await isThere();
+    write('Anna and Kate stand on a bridge at night. "Goodbye." Kate turns away.');
+    await waitFor(() => expect(messages()).toEqual(['who-speaks']), { timeout: 5000 });
+    expect(screen.getByTestId('studio-shots-message')).toHaveTextContent('Кто говорит «Goodbye»?');
+    await waitFor(() => expect(generate()).toBeEnabled());
+    const { dialog } = await buy();
+    expect(within(dialog).getByTestId('studio-cost-voice')).toHaveTextContent('Goodbye');
+  });
+});
+
+describe('a new take of a bad one', () => {
+  const rejected = { rejects: ['newPerson' as const], rejectNote: 'He must hold the phone in his left hand' };
+
+  it('sends the wish in his own words, and shows it before the price', async () => {
+    const { of, buy } = server();
+    open({ apply: { nonce: 1, values: { prompt: BRIDGE, ...rejected } } });
+    await newCards(2);
+    expect(screen.getByTestId('studio-instruction')).toHaveTextContent(
+      'Исправим в новом дубле: Новый человек; He must hold the phone in his left hand',
+    );
+    const { input, dialog } = await buy();
+    expect(input.prompt).toContain('He must hold the phone in his left hand');
+    expect(input.prompt).toContain('Each person stays the same after every cut');
+    expect(within(dialog).getByTestId('studio-cost-wishes')).toHaveTextContent(
+      'He must hold the phone in his left hand',
+    );
+    // Said once: the next take of the form is a new one.
+    await waitFor(() => expect(screen.queryByTestId('studio-instruction')).toBeNull());
+    expect(of(JOBS)).toHaveLength(2);
+  });
+
+  it('forgets the wish with the text that it was about, and brings both back', async () => {
+    const { buy } = server();
+    open({ apply: { nonce: 1, values: { prompt: BRIDGE, ...rejected } } });
+    await newCards(2);
+    const wish = () => screen.queryByTestId('studio-instruction');
+    fireEvent.click(screen.getByRole('button', { name: 'Очистить' }));
+    expect(wish()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть мой текст' }));
+    expect(prompt()).toHaveValue(BRIDGE);
+    expect(wish()).toHaveTextContent('He must hold the phone in his left hand');
+
+    // The next text is pasted over the old one, marked or not.
+    const field = prompt();
+    field.setSelectionRange(5, 5);
+    fireEvent.paste(field, { clipboardData: { getData: () => CAR } });
+    expect(wish()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть мой текст' }));
+    expect(wish()).not.toBeNull();
+    // A word more is still the same film.
+    write(`${BRIDGE} It rains.`);
+    expect(wish()).not.toBeNull();
+    write(CAR);
+    expect(wish()).toBeNull();
+    expect(screen.getByTestId('studio-prompt-back')).toBeInTheDocument();
+    await newCards(3);
+    const { input, dialog } = await buy();
+    expect(input.prompt).not.toMatch(/left hand|new take/);
+    expect(within(dialog).queryByTestId('studio-cost-wishes')).toBeNull();
+    // A word deleted by hand is no text to bring back.
+    write('He');
+    write('');
+    expect(screen.queryByTestId('studio-prompt-back')).toBeNull();
+  });
+
+  it('sends a wish alone, also for a shot of the board, and leaves it out of the stored text', async () => {
+    const { of } = server();
+    open({
+      ...onBoard({ prompt: 'Anna stands in the room.' }),
+      apply: { nonce: 1, values: { rejects: ['other'], rejectNote: 'Марк должен стоять у окна' } },
+    });
+    await isThere();
+    await waitFor(() => expect(generate()).toBeEnabled());
+    fireEvent.click(generate());
+    fireEvent.click(
+      await within(await screen.findByTestId('studio-cost-dialog')).findByRole('button', {
+        name: /^Создать за/,
+      }),
+    );
+    await waitFor(() => expect(of(START)).toHaveLength(2));
+    for (const start of of(START))
+      expect(start.body).toMatchObject({ instruction: expect.stringContaining('Марк должен стоять у окна') });
+    for (const save of of(SAVE)) expect(JSON.stringify(save.body)).not.toContain('у окна');
+  });
+});
+
+describe('the next text', () => {
+  const paste = (text: string, change: { from?: number; to?: number } = {}) => {
+    const field = prompt();
+    field.setSelectionRange(change.from ?? 5, change.to ?? change.from ?? 5);
+    return fireEvent.paste(field, { clipboardData: { getData: () => text } });
+  };
+
+  it('takes the place of a text that was ordered already, and the old one comes back with one press', async () => {
+    const { buy } = server();
+    open();
+    await isThere();
+    write(BRIDGE);
+    await newCards(2);
+    // Not ordered yet: this is an edit, and the browser puts it where the cursor stands.
+    expect(paste(CAR)).toBe(true);
+    await buy();
+    expect(paste('and slowly')).toBe(true);
+    expect(paste(CAR, { from: 0, to: 9 })).toBe(true);
+    expect(prompt().value).toBe(BRIDGE);
+    expect(paste(CAR)).toBe(false);
+    expect(prompt().value).toBe(CAR);
+    await newCards(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть мой текст' }));
+    expect(prompt().value).toBe(BRIDGE);
+    await newCards(2);
+    expect(screen.queryByTestId('studio-prompt-back')).toBeNull();
+  });
+
+  it('starts with an empty field after one press, which can be taken back', async () => {
+    server();
+    open();
+    await isThere();
+    expect(screen.queryByTestId('studio-prompt-clear')).toBeNull();
+    write(BRIDGE);
+    await newCards(2);
+    openCard(2);
+    fireEvent.click(chip('studio-shot-seconds-8'));
+    fireEvent.click(screen.getByRole('button', { name: 'Очистить' }));
+    expect(prompt()).toHaveValue('');
+    expect(prompt()).toHaveFocus();
+    expect(generate()).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть мой текст' }));
+    expect(prompt()).toHaveValue(BRIDGE);
+    await newCards(2);
+    // With what he had changed in it.
+    expect(screen.getByTestId('studio-shots-undo')).toBeInTheDocument();
+    // With his next word the old text is no longer offered.
+    fireEvent.click(screen.getByRole('button', { name: 'Очистить' }));
+    write('A cat.');
+    expect(screen.queryByTestId('studio-prompt-back')).toBeNull();
+  });
+
+  it('comes back without taking away what he has chosen since then', async () => {
+    server();
+    open();
+    await isThere();
+    write(BRIDGE);
+    await newCards(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Очистить' }));
+    fireEvent.click(chip('studio-resolution-720p'));
+    await pickActor('Лена');
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть мой текст' }));
+    expect(prompt()).toHaveValue(BRIDGE);
+    expect(chip('studio-resolution-720p')).toBeChecked();
+    expect(
+      await within(screen.getByTestId('studio-actors')).findByRole('button', { name: 'Лена' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('is not lost when the settings of an earlier take come into the form', async () => {
+    server();
+    const values = { prompt: CAR, rejects: [], rejectNote: '' };
+    let reuse: (apply: ComposerApply) => void = () => {};
+    function Page() {
+      const [apply, setApply] = useState<ComposerApply>();
+      reuse = setApply;
+      return <Composer context={sandbox} {...(apply ? { apply } : {})} />;
+    }
+    renderStudio(<Page />, { segment: 'ru' });
+    await isThere();
+    write('My own new text. It rains.');
+    act(() => reuse({ nonce: 1, values }));
+    expect(prompt()).toHaveValue(CAR);
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть мой текст' }));
+    expect(prompt()).toHaveValue('My own new text. It rains.');
+    // Nothing is offered when nothing was lost.
+    act(() => reuse({ nonce: 2, values: { ...values, prompt: prompt().value } }));
+    expect(screen.queryByTestId('studio-prompt-back')).toBeNull();
+  });
+
+  it('is still there when the page was closed before he ordered anything', async () => {
+    server();
+    const first = open({ draft: savedDraft('person-1', PROJECT_ID) });
+    await isThere();
+    write(CAR);
+    await newCards(3);
+    first.unmount();
+    // A new tab has no memory of the old one.
+    sessionStorage.clear();
+    open({ draft: savedDraft('person-1', PROJECT_ID) });
+    expect(prompt()).toHaveValue(CAR);
+    await newCards(3);
   });
 });
 

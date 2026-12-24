@@ -428,7 +428,11 @@ describe('AI gateway (dev-mock, embedded Postgres)', () => {
       expect(replaced.blockers).toEqual([]);
       const sent = await estimate([filmItem({}, film.prompt.replaceAll('Alex', 'Elon Musk'))]);
       expect(sent.blockers).toEqual([
-        expect.objectContaining({ code: 'PROMPT_BLOCKED', message: 'Prompt blocked: REAL_PERSON' }),
+        expect.objectContaining({
+          code: 'PROMPT_BLOCKED',
+          message: 'Prompt blocked: REAL_PERSON',
+          found: { rule: 'REAL_PERSON', word: 'Elon Musk' },
+        }),
       ]);
     });
 
