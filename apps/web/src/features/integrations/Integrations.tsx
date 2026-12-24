@@ -59,15 +59,20 @@ interface IntegrationsProps {
   order?: readonly string[];
 }
 
+/** The list of all services: every part of the page reads the same one, so one password fills them all. */
+export function useIntegrations() {
+  return useConfirmedQuery({
+    queryKey: keys.integrations,
+    queryFn: ({ signal }) => api.admin.listIntegrations(undefined, { signal }),
+  });
+}
+
 /**
  * Credentials of the outside services. Values are write-only: the page shows whether each field is set and a masked
  * hint, never the value. A saved credential is tested at once, and the result stays beside it.
  */
 export function Integrations(props: IntegrationsProps) {
-  const { query, dialog } = useConfirmedQuery({
-    queryKey: keys.integrations,
-    queryFn: ({ signal }) => api.admin.listIntegrations(undefined, { signal }),
-  });
+  const { query, dialog } = useIntegrations();
   return (
     <>
       <IntegrationCards {...props} query={query} />

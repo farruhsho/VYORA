@@ -219,19 +219,19 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
   };
 
   return (
-    <div className="media-compact md:px-8 md:pb-12">
-      <div className="md:flex md:justify-center md:gap-6 md:pt-2 lg:gap-8">
+    <div className="media-compact player-frame:px-8 player-frame:pb-12">
+      <div className="player-frame:flex player-frame:justify-center player-frame:gap-6 player-frame:pt-2 player-frame:lg:gap-8">
         <div
           ref={frame}
           className={clsx(
-            'relative bg-canvas md:me-18 md:h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] md:bg-transparent',
+            'relative bg-canvas player-frame:me-18 player-frame:h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] player-frame:bg-transparent',
             'fullscreen:me-0! fullscreen:grid fullscreen:h-dvh! fullscreen:place-items-center fullscreen:bg-canvas',
-            'max-md:fixed max-md:inset-0 max-md:z-(--vy-z-player-controls) max-md:h-dvh',
+            'player-full:fixed player-full:inset-0 player-full:z-(--vy-z-player-controls) player-full:h-dvh',
           )}
           data-testid="app-watch"
           data-full
         >
-          <div className="h-full md:aspect-cover">
+          <div className="h-full player-frame:aspect-cover">
             <PlayerPager
               label={series.title}
               items={entries}
@@ -269,7 +269,7 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
                       />
                     }
                     rail={
-                      <span className="contents md:hidden">
+                      <span className="contents player-frame:hidden">
                         <ActionRail series={series} like={like} favorite={favorite} onShare={shareIt}>
                           {!film && (
                             <IconButton
@@ -357,7 +357,7 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
                         {!film && (
                           // On a phone the list is in the action column; from 840 px that column stands beside the
                           // frame, and up to 1200 px no panel of episodes does.
-                          <span className="max-md:hidden lg:hidden">
+                          <span className="player-full:hidden lg:hidden">
                             <IconButton
                               icon={ListVideo}
                               variant="player"
@@ -369,7 +369,7 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
                             />
                           </span>
                         )}
-                        <span className="max-md:hidden">
+                        <span className="player-full:hidden">
                           <IconButton
                             icon={wide ? Minimize : Maximize}
                             variant="player"
@@ -389,7 +389,7 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
         {!film && list.data && (
           <aside
             aria-label={t('player.episodes')}
-            className="hidden h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] w-90 shrink-0 overflow-y-auto overscroll-contain rounded-card bg-surface-1 p-4 lg:block"
+            className="hidden h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] w-90 shrink-0 overflow-y-auto overscroll-contain rounded-card bg-surface-1 p-4 player-frame:lg:block"
           >
             <h2 className="type-title-md">{t('player.episodes')}</h2>
             <p className="mt-1 mb-4 text-body-sm text-fg-muted">

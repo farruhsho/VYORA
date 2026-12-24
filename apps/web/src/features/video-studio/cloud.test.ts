@@ -377,8 +377,9 @@ describe('a paid take after the start', () => {
 
   it('says what happened to the money', () => {
     const paid = { modelKey: 'fal-ai.happywan@2026-12-07', estimateMicrosUsd: 125_000 };
-    expect(moneyOf(job({ ...paid, status: 'RUNNING', reservedMicrosUsd: 125_000 }))).toEqual({
-      key: 'job.cloud.held',
+    // The limit holds back a second more, but the person agreed to this price.
+    expect(moneyOf(job({ ...paid, status: 'RUNNING', reservedMicrosUsd: 150_000 }))).toEqual({
+      key: 'job.cloud.price',
       micros: 125_000,
     });
     expect(moneyOf(job({ ...paid, status: 'SUCCEEDED', actualCostMicrosUsd: 100_000 }))).toEqual({

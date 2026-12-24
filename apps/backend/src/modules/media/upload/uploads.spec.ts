@@ -11,6 +11,7 @@ import { HOUR, MINUTE } from '../../../kernel/util/time';
 import { Clips, captions, ffmpeg } from '../clips.fixture-spec';
 import { MediaAssetsService } from '../media-assets.service';
 import { MediaTestApp, fetchBytes, sha256, type UploadOptions } from '../media.fixture-spec';
+import { pictureObject } from './intake.service';
 import { MalwareScanner } from './malware-scanner';
 
 const { media } = routes;
@@ -342,6 +343,14 @@ describe('uploads', () => {
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toBe('image/webp');
       expect(response.headers.get('cache-control')).toContain('immutable');
+    });
+
+    it('leave out the one whose file is gone, and still show the others', async () => {
+      const lost = await test.upload(creator.client, 'IMAGE', await clips.picture());
+      const kept = await test.upload(creator.client, 'IMAGE', await clips.picture());
+      await test.app.get(StorageService).delete(pictureObject('private', lost.id, 720));
+      const images = await test.app.get(MediaAssetsService).images([lost.id, kept.id]);
+      expect([...images.keys()]).toEqual([kept.id]);
     });
 
     it('carry the place of the face once somebody marked it', async () => {

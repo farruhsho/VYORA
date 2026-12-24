@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * What the clip form remembers on this computer: which model a person used last, the quality of the last take of a series,
- * which parts of the form are open, and the last test of our own GPU. Never a word of a prompt, a price or a key.
+ * What the studio remembers on this computer: which model a person used last, the quality of the last take of a series,
+ * which film was opened, which parts of the form are open, and the last test of our own GPU. Never a word of a prompt, a price or a key.
  */
 import {
   isHappyWanResolution,
@@ -69,6 +69,20 @@ export function rememberQuality(
   resolution: HappyWanResolution,
 ): void {
   if (userId) save(qualityKey(userId, projectId), resolution);
+}
+
+const filmKey = (userId: string, episodeId: string) => `video-studio.film.${userId}.${episodeId}`;
+
+/** The film of the episode that this person opened last, by its file: the card then offers what comes after watching. */
+export const useSeenFilm = (userId: string | undefined, episodeId: string): string | null =>
+  useSyncExternalStore(
+    subscribe,
+    () => (userId ? read(filmKey(userId, episodeId)) : null),
+    () => null,
+  );
+
+export function rememberSeenFilm(userId: string | undefined, episodeId: string, assetId: string): void {
+  if (userId) save(filmKey(userId, episodeId), assetId);
 }
 
 const TEST = 'video-studio.connection-test';

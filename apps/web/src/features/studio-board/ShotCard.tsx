@@ -2,8 +2,8 @@
 
 /**
  * One shot on the board (spec 4): a 9:16 thumbnail (chosen take that loops on hover, else the newest take, else the key
- * frame, else the words about what happens in it), `1.2 · 2,5 с · camera`, a ⚠ badge for prompt warnings, the status chip and
- * a red outline while its takes wait for a choice. Enter opens the shot; the board moves the focus with the arrow keys.
+ * frame, else the words about what happens in it, else the request to write them), `1.2 · 2,5 с · camera`, a ⚠ badge for
+ * prompt warnings, the status chip and a red outline while its takes wait for a choice. Enter opens the shot; the board moves the focus with the arrow keys.
  */
 import type { AiResult, Shot } from '@platform/contracts';
 import { AlertTriangle, MoreHorizontal } from 'lucide-react';
@@ -66,6 +66,8 @@ function ShotMenu({ label, actions }: { label: string; actions: readonly ShotCar
     if (!open) return;
     const edge = scrollerOf(button.current!).getBoundingClientRect().left;
     setHasNoRoom(button.current!.getBoundingClientRect().right - list.current!.offsetWidth < edge);
+    // The last card of the window: «Удалить» would open under its edge.
+    list.current!.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [open]);
   const items = () => [
     ...(box.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []),
@@ -121,7 +123,7 @@ function ShotMenu({ label, actions }: { label: string; actions: readonly ShotCar
           role="menu"
           aria-label={label}
           className={clsx(
-            'absolute mt-1 grid min-w-44 gap-0.5 rounded-control border border-line bg-surface-2 p-1 shadow-e3',
+            'absolute mt-1 grid min-w-44 scroll-mb-4 gap-0.5 rounded-control border border-line bg-surface-2 p-1 shadow-e3',
             hasNoRoom ? 'start-0' : 'end-0',
           )}
         >
@@ -193,7 +195,9 @@ export function ShotCard({
       <button
         ref={cardRef}
         type="button"
-        className="relative block aspect-[9/16] w-full overflow-hidden rounded-frame bg-surface-2 text-start focus-visible:outline-2 focus-visible:outline-focus"
+        // The clip appears while the hand is already pressing. A press that lets go over another element than it began on is
+        // no click, so neither the picture nor the clip takes the press: the button does.
+        className="relative block aspect-[9/16] w-full overflow-hidden rounded-frame bg-surface-2 text-start focus-visible:outline-2 focus-visible:outline-focus [&_img]:pointer-events-none [&_video]:pointer-events-none"
         aria-label={`${x('shot.label', { n: number })} · ${status}${waits ? ` · ${x('shot.gap')}` : ''}`}
         onClick={onOpen}
         onKeyDown={onKeyNav}
@@ -203,25 +207,26 @@ export function ShotCard({
         onBlur={() => setHover(false)}
         data-shot-button={shot.id}
       >
-        {hover && loops && clip.data ? (
+        {thumb ? (
+          // eslint-disable-next-line @next/next/no-img-element -- signed media thumbnail
+          <img src={thumb} alt="" className="size-full object-cover" />
+        ) : (
+          <span className="grid size-full place-items-center p-2 text-center text-caption text-fg-muted">
+            <span className="line-clamp-6 wrap-break-word hyphens-auto" dir="auto">
+              {words || x('shot.noWords')}
+            </span>
+          </span>
+        )}
+        {hover && loops && clip.data && (
           <video
             src={clip.data.url}
-            className="size-full object-cover"
+            className="absolute inset-0 size-full object-cover"
             autoPlay
             muted
             loop
             playsInline
             aria-hidden
           />
-        ) : thumb ? (
-          // eslint-disable-next-line @next/next/no-img-element -- signed media thumbnail
-          <img src={thumb} alt="" className="size-full object-cover" />
-        ) : (
-          <span className="grid size-full place-items-center p-2 text-center text-caption text-fg-muted">
-            <span className="line-clamp-6 wrap-break-word hyphens-auto" dir="auto">
-              {words || x('shot.noKey')}
-            </span>
-          </span>
         )}
         <span className="absolute inset-x-1 bottom-1 flex flex-wrap gap-1">
           {test && <Badge variant="danger" label={x('common.test')} onMedia />}

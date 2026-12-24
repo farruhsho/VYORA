@@ -67,9 +67,15 @@ const show = (props: Partial<Parameters<typeof SeriesFromScript>[0]> = {}) => {
   renderStudio(<SeriesFromScript onClose={onClose} {...props} />, { segment: 'ru', permissions });
   return onClose;
 };
-const paste = async (text: string) => {
+const write = async (text: string) => {
   fireEvent.change(await screen.findByTestId('import-text'), { target: { value: text } });
   await screen.findByTestId('import-found');
+};
+/** Like the browser: the paste is told first, then the field has its new text. */
+const paste = (text: string) => {
+  const field = screen.getByTestId('import-text');
+  fireEvent.paste(field);
+  fireEvent.change(field, { target: { value: text } });
 };
 const choose = (file: File) => {
   const input = screen.getByTestId('import-file').querySelector('input')!;
@@ -85,7 +91,7 @@ describe('SeriesFromScript', () => {
     const onClose = show();
     expect(screen.getByTestId('import-create')).toBeDisabled();
     expect(screen.getByText(/До кнопки «Создать» он никуда не уйдёт/)).toBeInTheDocument();
-    await paste(FILM);
+    await write(FILM);
     expect(screen.getByTestId('import-found')).toHaveTextContent('1 сцена · 2 шота · 10 с');
     // Who wrote the texts for the shooting is said where they are approved, not here too.
     expect(screen.queryByText(/программа составила сама/)).not.toBeInTheDocument();
@@ -121,12 +127,44 @@ describe('SeriesFromScript', () => {
     expect(sent(calls, VERSION)[0]!.body).toEqual({ revision: 77 });
   });
 
+  it('folds a pasted text like a file, so the title and what it waits for stay in sight (ru)', async () => {
+    answers();
+    show();
+    paste('ИНТ. КРЫША — НОЧЬ');
+    expect(await screen.findByText('В тексте не видно ни сцен, ни действия.')).toBeInTheDocument();
+    // What is written by hand stays open, also when it makes the text whole.
+    await write('ИНТ. КРЫША — НОЧЬ\n\nОна ждёт.');
+    expect(screen.getByTestId('import-text')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('import-text'), { target: { value: '' } });
+
+    const untitled = 'ИНТ. КРЫША — НОЧЬ\n\nОна ждёт.\n\nОн входит.';
+    paste(untitled);
+    const found = await screen.findByTestId('import-found');
+    expect(found).toHaveTextContent('1 сцена · 2 шота · 10 с');
+    expect(screen.queryByTestId('import-text')).not.toBeInTheDocument();
+    expect(screen.getByTestId('import-create')).toBeDisabled();
+    const title = screen.getByTestId('import-title');
+    expect(title).toHaveAccessibleDescription('Напишите название, и можно создавать.');
+    const firstShot = screen.getByRole('button', { name: /01 · 5 с · Она ждёт/ });
+    expect(title.compareDocumentPosition(firstShot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Исправить текст' }));
+    expect(screen.getByTestId('import-text')).toHaveValue(untitled);
+    // A line pasted into it does not close it again.
+    paste(`${untitled}\n\nОна уходит.`);
+    await waitFor(() => expect(screen.getByTestId('import-found')).toHaveTextContent('3 шота'));
+    expect(screen.getByTestId('import-text')).toBeInTheDocument();
+    // Only this window has the pasted words.
+    fireEvent.click(screen.getByRole('button', { name: 'Другой файл или текст' }));
+    expect(await screen.findByRole('dialog', { name: 'Убрать этот текст?' })).toBeInTheDocument();
+  });
+
   it('asks before it closes with a text in it, and keeps the text (ru)', async () => {
     answers();
     const onClose = show();
     const dialog = screen.getByRole('dialog');
     const pressEscape = () => fireEvent(dialog, new Event('cancel', { cancelable: true }));
-    await paste(FILM);
+    await write(FILM);
     pressEscape();
     const question = await screen.findByRole('dialog', { name: 'Закрыть без сохранения?' });
     expect(onClose).not.toHaveBeenCalled();
@@ -142,7 +180,7 @@ describe('SeriesFromScript', () => {
     answers();
     show();
     const other = () => fireEvent.click(screen.getByRole('button', { name: 'Другой файл или текст' }));
-    await paste(FILM);
+    await write(FILM);
     other();
     const question = await screen.findByRole('dialog', { name: 'Убрать этот текст?' });
     fireEvent.click(within(question).getByRole('button', { name: 'Отмена' }));
@@ -170,7 +208,7 @@ describe('SeriesFromScript', () => {
       route === PROJECT && (tries += 1) === 1 ? apiError('INTERNAL', 503) : undefined,
     );
     show();
-    await paste(FILM);
+    await write(FILM);
     create();
     expect(await screen.findByText(/второго сериала не будет/)).toBeInTheDocument();
     // The series may exist under this name already.
@@ -205,7 +243,7 @@ describe('SeriesFromScript', () => {
       return undefined;
     });
     show();
-    await paste(FILM);
+    await write(FILM);
     create();
     await screen.findByTestId('app-banner-danger');
     create();
@@ -226,7 +264,7 @@ describe('SeriesFromScript', () => {
       return undefined;
     });
     show();
-    await paste(FILM);
+    await write(FILM);
     create();
     expect(await screen.findByText('В этой серии уже есть другой сценарий.')).toBeInTheDocument();
     expect(sent(calls, VERSION)).toHaveLength(0);
@@ -273,7 +311,7 @@ describe('SeriesFromScript', () => {
     const calls = answers();
     show({ series: { id: PROJECT_ID, nextEpisodeNumber: 4 } });
     expect(screen.getByRole('dialog', { name: 'Серия 4 из сценария' })).toBeInTheDocument();
-    await paste(FILM);
+    await write(FILM);
     expect(within(screen.getByRole('dialog')).getByTestId('import-create')).toHaveTextContent(
       'Создать серию',
     );

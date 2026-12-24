@@ -105,7 +105,7 @@ export function Sheet({
           <header
             className={clsx(
               'flex shrink-0 items-center gap-2 ps-6 pe-3',
-              hideTitle ? 'h-0' : 'min-h-14 py-3',
+              hideTitle ? 'h-0' : 'min-h-14 py-1.5',
             )}
           >
             <h2

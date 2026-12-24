@@ -2,11 +2,16 @@
 
 import { useQuery, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { ReauthCancelled } from '@/lib/api/errors';
 import { useReauth } from './useReauth';
 
 type Options<T> = Omit<UseQueryOptions<T>, 'queryFn' | 'refetchOnWindowFocus' | 'refetchOnReconnect'> & {
   queryFn: (context: { signal: AbortSignal }) => Promise<T>;
 };
+
+/** The window was closed without a password, and there is nothing to show yet: `ErrorState` asks again. */
+export const waitsForPassword = ({ data, error }: Pick<UseQueryResult, 'data' | 'error'>): boolean =>
+  data === undefined && error instanceof ReauthCancelled;
 
 /**
  * `useQuery` for what the API shows only after a fresh password (a route with a sensitive permission). When the API asks,

@@ -82,7 +82,7 @@ describe('the title of a sheet', () => {
     const heading = screen.getByRole('heading', { name: title });
     expect(heading).toHaveClass('line-clamp-2', 'min-w-0');
     expect(heading).toHaveAttribute('title', title);
-    expect(heading.closest('header')).toHaveClass('min-h-14', 'py-3');
+    expect(heading.closest('header')).toHaveClass('min-h-14', 'py-1.5');
   });
   it('gives no room when it only names the dialog', () => {
     renderApp(
@@ -92,7 +92,27 @@ describe('the title of a sheet', () => {
     );
     const header = screen.getByRole('heading', { name: 'Comments' }).closest('header');
     expect(header).toHaveClass('h-0');
-    expect(header).not.toHaveClass('py-3');
+    expect(header).not.toHaveClass('py-1.5');
+  });
+});
+
+describe('the buttons of a dialog', () => {
+  it('stand with the main one first when a phone has no room for both in one row', () => {
+    renderApp(
+      <Dialog
+        open
+        onClose={() => {}}
+        title="Keys"
+        primaryAction={{ label: 'Save' }}
+        secondaryAction={{ label: 'Cancel' }}
+      >
+        <p>Text</p>
+      </Dialog>,
+    );
+    expect(screen.getByRole('button', { name: 'Save' }).closest('footer')).toHaveClass(
+      'flex-wrap-reverse',
+      'max-sm:*:grow',
+    );
   });
 });
 

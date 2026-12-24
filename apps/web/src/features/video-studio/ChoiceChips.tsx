@@ -11,7 +11,8 @@ export interface ChoiceChip {
 
 /**
  * One choice of a few as small chips: length, quality. Native radio buttons inside, so the arrow keys move between them and
- * the whole row is one stop for the Tab key.
+ * the whole row is one stop for the Tab key. The chips are narrow, because the three qualities have to stand in one row of
+ * the shot panel (344 px beside its scroll bar) and of a phone of 360 px.
  */
 export function ChoiceChips({
   legend,
@@ -28,13 +29,13 @@ export function ChoiceChips({
   return (
     <fieldset className="min-w-0">
       <legend className="mb-2 type-title-sm">{legend}</legend>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {options.map((option) => (
           <label
             key={option.value}
             data-testid={option.testId}
             className={clsx(
-              'hit-area inline-flex min-h-9 min-w-11 cursor-pointer items-center justify-center rounded-chip border px-3 text-label-md tabular-nums',
+              'hit-area inline-flex min-h-9 min-w-11 cursor-pointer items-center justify-center rounded-chip border px-2.5 text-label-md max-sm:px-2 tabular-nums',
               'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus',
               option.value === value
                 ? 'border-transparent bg-(--vy-chip-selected-bg) text-(--vy-chip-selected-fg)'

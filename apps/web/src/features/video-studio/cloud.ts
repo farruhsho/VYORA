@@ -229,6 +229,10 @@ const hasEnded = (rate: SellerRate, now: number): boolean =>
 export const perSecondAt = (rate: SellerRate, now = Date.now()): number | null =>
   hasEnded(rate, now) ? rate.nextPerSecondMicrosUsd : rate.perSecondMicrosUsd;
 
+/** `480p` is smaller than `720p`. */
+export const isSmaller = (one: HappyWanResolution, other: HappyWanResolution): boolean =>
+  parseInt(one, 10) < parseInt(other, 10);
+
 /** What the takes cost by the price list, tax included. Null while no price is known. */
 export function listPriceOf(
   pricing: AiSellerPricing | null | undefined,
@@ -431,7 +435,7 @@ export function cloudFailureOf(job: Pick<AiJobSummary, 'errorClass' | 'errorCode
 
 const CENT = 10_000;
 
-/** The money of one take in words: held back, spent, counted in full after a lost answer, or nothing. */
+/** The money of one take in words: its price while it is made, then spent, counted in full after a lost answer, or nothing. */
 export function moneyOf(
   job: Pick<AiJobSummary, 'status' | 'reservedMicrosUsd' | 'actualCostMicrosUsd' | 'estimateMicrosUsd'>,
 ): { key: StudioKey; micros: number; confirmed?: number } | null {
@@ -454,8 +458,9 @@ export function moneyOf(
         micros: spent,
       };
     default: {
-      const held = job.reservedMicrosUsd || job.estimateMicrosUsd || 0;
-      return held > 0 ? { key: 'job.cloud.held', micros: held } : null;
+      // The limit holds back one second more than that, in case the video is longer. The person agreed to this price.
+      const price = job.estimateMicrosUsd || job.reservedMicrosUsd || 0;
+      return price > 0 ? { key: 'job.cloud.price', micros: price } : null;
     }
   }
 }

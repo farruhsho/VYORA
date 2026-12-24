@@ -1,15 +1,17 @@
 import type {
+  AdminEpisodeDetail,
   AdminHomeRails,
   AdminPublicationReview,
   AdminSeriesDetail,
   AdminSeriesListItem,
   PermissionName,
 } from '@platform/contracts';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi } from '../../../test/network';
 import { person, renderAs } from '@/features/account/testing';
 import { Categories, slugOf } from './Categories';
+import { EpisodeDetail } from './EpisodeDetail';
 import { PublishingQueue } from './PublishingQueue';
 import { SeriesDetail } from './SeriesDetail';
 import { SeriesList } from './SeriesList';
@@ -200,6 +202,82 @@ describe('content admin', () => {
     const dialog = await screen.findByTestId('app-publication-review');
     await within(dialog).findByText('You produced this episode, so someone else has to approve it.');
     expect(within(dialog).getByRole('button', { name: 'Publish now' })).toBeDisabled();
+  });
+
+  it('leads a finished draft to the check, and rounds its length like the board (ru)', async () => {
+    const episode: AdminEpisodeDetail = {
+      id: EPISODE,
+      seriesId: SERIES,
+      seriesTitle: 'Ранг: Пепел',
+      seasonNumber: 1,
+      episodeNumber: 1,
+      title: 'Пепел',
+      kind: 'EPISODE',
+      sequenceIndex: 1,
+      status: 'DRAFT',
+      // The board says 1:20 about this film.
+      durationMs: 79_600,
+      access: { effectiveAccess: 'FREE', effectivePrice: null } as AdminEpisodeDetail['access'],
+      audioLanguages: ['ru'],
+      subtitleLanguages: [],
+      processing: 'READY',
+      qcResult: null,
+      publishAt: null,
+      publishedAt: null,
+      updatedAt: item.updatedAt,
+      version: 1,
+      originalLanguageCode: 'ru',
+      origin: 'AI_PRODUCED',
+      isAiGenerated: true,
+      poster: null,
+      translations: [],
+      qc: null,
+      creditsStartMs: null,
+      ratingOverride: null,
+      geo: null,
+      rightsChecklistStatus: null,
+      hasRightsRecord: false,
+      unlockCount: 0,
+      firstPublishedAt: null,
+      unpublishedAt: null,
+      removedAt: null,
+      createdAt: item.updatedAt,
+    };
+    const server = (change: Partial<AdminEpisodeDetail>) =>
+      stubApi(({ route }) =>
+        route === `GET /api/v1/admin/episodes/${EPISODE}`
+          ? json({ ...episode, ...change })
+          : apiError('NOT_FOUND', 404),
+      );
+    const open = (change: Partial<AdminEpisodeDetail>) => {
+      server(change);
+      return renderAs(staff(), <EpisodeDetail episodeId={EPISODE} />, 'ru');
+    };
+    const view = open({});
+    const submit = await screen.findByRole('button', { name: 'Отправить на проверку' });
+    expect(submit).toHaveClass('bg-(--vy-button-primary-bg)');
+    expect(screen.getByText('1:20')).toBeInTheDocument();
+    view.unmount();
+    // «К публикации» leads here while the video is still being prepared: the button turns yellow by itself.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const early = open({ processing: 'PROCESSING' });
+    expect(await screen.findByRole('button', { name: 'Отправить на проверку' })).not.toHaveClass(
+      'bg-(--vy-button-primary-bg)',
+    );
+    server({});
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Отправить на проверку' })).toHaveClass(
+        'bg-(--vy-button-primary-bg)',
+      ),
+    );
+    vi.useRealTimers();
+    early.unmount();
+    // Without a video the check would refuse it.
+    open({ processing: null });
+    expect(await screen.findByRole('button', { name: 'Отправить на проверку' })).not.toHaveClass(
+      'bg-(--vy-button-primary-bg)',
+    );
   });
 
   it('names the missing poster when publishing a series is refused', async () => {

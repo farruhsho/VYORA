@@ -21,11 +21,14 @@ import {
   errorWords,
   faultyShot,
   gapsOf,
+  isSmallFilm,
   isUnderWay,
   minutesOf,
   notesOf,
   outdatedWords,
   phaseOf,
+  smallShotsOf,
+  smallWords,
   whyNotEpisodeVideo,
   type FilmAction,
   type FilmPhase,
@@ -34,7 +37,9 @@ import { useScreensI18n, type ScreensKey } from './messages';
 import { useFilmUrl, useList, type Film } from './useFilm';
 
 /** Where a press on the name of a shot leads: into the panel of the board, or on a phone to the page of the shot. */
-export type ShotTarget = Pick<ButtonProps, 'href'> | Pick<ButtonProps, 'onClick'>;
+export type ShotTarget = Pick<ButtonProps, 'href' | 'onClick'>;
+
+const clockOf = (durationMs: number | null | undefined) => clock(Math.round((durationMs ?? 0) / 1000));
 
 const PHASE_WORDS: Partial<Record<FilmPhase, ScreensKey>> = {
   queued: 'film.queued',
@@ -53,6 +58,7 @@ export function FilmCard({
   publication,
   onWatch,
   targetOf,
+  reshoot,
 }: {
   film: Film;
   /** The shots of the film, in its order. */
@@ -67,6 +73,8 @@ export function FilmCard({
   onWatch: () => void;
   /** Null: this person cannot open the shot here, or another button does it. */
   targetOf: (shot: Shot) => ShotTarget | null;
+  /** «Снять в 720p»: the first shot that is too small for viewers, with the price of all of them. Null when it cannot be shot. */
+  reshoot: { label: string; target: ShotTarget } | null;
 }) {
   const { x, s, t, locale } = useScreensI18n();
   const { can } = useSession();
@@ -104,7 +112,16 @@ export function FilmCard({
   const asksForFilm = action === 'join' || action === 'again';
   const isReady = phase === 'ready';
   const gaps = plan && gapsOf(plan, shots, isTaken, removed);
-  const why = isReady && plan ? whyNotEpisodeVideo(plan) : null;
+  /** Shots that are too small for viewers. What the film lacks comes first. */
+  const small =
+    isReady && plan && plan.missing.length === 0 && plan.skippedShotIds.length === 0
+      ? smallShotsOf(shots)
+      : [];
+  const isSmall = plan !== null && isSmallFilm(plan);
+  // Once every shot is large the film only has to be joined again.
+  const why =
+    isReady && plan && !(isSmall && plan.isOutdated && small.length === 0) ? whyNotEpisodeVideo(plan) : null;
+  const smaller = isSmall ? null : smallWords(small, list);
   const notes = isReady && plan ? notesOf(plan, shots) : [];
   const faulty = faultyShot(job, failure?.refusal ?? null, shots);
   /** The shot that spoils the film, or the first one that it lacks. */
@@ -114,12 +131,19 @@ export function FilmCard({
   const isShotFirst = target !== null && faulty !== null && (failure?.refusal != null || !plan?.isOutdated);
   /** Nothing is left to do on the board: the way goes on to the page where the episode is published. */
   const onward = film.isEpisodeVideo && action === 'watch' ? publication : null;
+  const again = small.length > 0 ? reshoot : null;
+  /** A small film was watched, or some of its shots are large already: the way to viewers goes on with the next shot. */
+  const isAgainFirst = !isShotFirst && again !== null && isSmall && (film.isSeen || plan!.isOutdated);
+  /** The film is good and was watched: watching it once more is not the next step. */
+  const isPublishFirst = !isShotFirst && !onward && film.mayPublish && film.isSeen;
 
   let state: string;
   if (phase === 'none')
     state = isAllTaken ? x('film.allTaken') : x('home.shot', { done: taken.length, total: shots.length });
-  else if (phase === 'ready')
-    state = x('film.ready', { length: clock(Math.round((plan?.durationMs ?? 0) / 1000)) });
+  else if (phase === 'ready') state = x('film.ready', { length: clockOf(plan?.durationMs) });
+  // He has just stopped the new film himself. What there is to watch is the one before it.
+  else if (phase === 'cancelled' && film.earlier && film.file)
+    state = x('film.earlier', { length: clockOf(film.earlier.film?.durationMs) });
   else if (phase === 'failed') {
     const words = errorWords(job!);
     state = x(words.key, words.values);
@@ -134,7 +158,8 @@ export function FilmCard({
     gaps && gaps.scenes.length > 0 && x('film.noScenes', { list: list(gaps.scenes), n: gaps.scenes.length }),
     gaps && gaps.shots.length > 0 && x('film.noShots', { list: list(gaps.shots), n: gaps.shots.length }),
     why && x(why.key, why.values),
-    film.isEpisodeVideo && x('film.published'),
+    smaller && x(smaller.key, smaller.values),
+    film.isEpisodeVideo && phase !== 'failed' && x('film.published'),
   ].filter((line) => typeof line === 'string');
 
   const looks = (isNext: boolean): Pick<ButtonProps, 'variant' | 'size'> =>
@@ -145,6 +170,19 @@ export function FilmCard({
       label={x('film.openShot', { n: `${wanted.sceneNumber}.${wanted.shotNumber}` })}
       {...target}
       testId="film-open-shot"
+    />
+  );
+
+  const shootAgain = again && (
+    <Button {...looks(isAgainFirst)} label={again.label} {...again.target} testId="film-reshoot" />
+  );
+  const publish = film.mayPublish && (
+    <Button
+      {...looks(isPublishFirst)}
+      label={x('film.publish')}
+      loading={busy === 'publish'}
+      onClick={film.publish}
+      testId="film-publish"
     />
   );
 
@@ -190,9 +228,11 @@ export function FilmCard({
       <div className="flex flex-wrap items-center gap-2 empty:hidden">
         {isShotFirst && openShot}
         {onward && <Button {...looks(true)} label={x('film.onward')} href={onward} testId="film-onward" />}
+        {isAgainFirst && shootAgain}
+        {isPublishFirst && publish}
         {action && (
           <Button
-            {...looks(!isShotFirst && !onward)}
+            {...looks(!isShotFirst && !onward && !isAgainFirst && !isPublishFirst)}
             iconStart={action === 'watch' ? Play : Clapperboard}
             label={x(actionWords(action, isAllTaken))}
             loading={busy === 'join' || busy === 'retry'}
@@ -204,15 +244,8 @@ export function FilmCard({
           <Button size="sm" iconStart={Play} label={x('film.watch')} onClick={onWatch} testId="film-watch" />
         )}
         {film.file && <DownloadButton assetId={film.file} />}
-        {film.mayPublish && (
-          <Button
-            size="sm"
-            label={x('film.publish')}
-            loading={busy === 'publish'}
-            onClick={film.publish}
-            testId="film-publish"
-          />
-        )}
+        {!isPublishFirst && publish}
+        {!isAgainFirst && shootAgain}
         {!isShotFirst && openShot}
         {(phase === 'queued' || phase === 'running') && (mayJoin || can('ai.queue.manage')) && (
           <Button

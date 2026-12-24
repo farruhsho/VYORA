@@ -66,6 +66,8 @@ describe('useReauth', () => {
       <Probe action={asksFirst()} />,
     );
     press('Do it');
+    const dialog = await screen.findByRole('dialog', { name: "Confirm it's you" });
+    expect(dialog).toHaveTextContent('Enter your password and the code from your app.');
     type(
       (await screen.findByLabelText('Password')).getAttribute('name') === 'password' ? 'Password' : '',
       'pw',

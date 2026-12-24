@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi, type Call } from '../../../test/network';
 import { Composer } from './Composer';
+import { memoryDrafts, raiseQuality } from './draft';
 import type { AiModelOption } from './logic';
 import {
   ALIBABA_ID,
@@ -202,7 +203,7 @@ describe('Composer with HappyWan', () => {
     expect(generate()).toHaveTextContent('Создать 2 дубля · ≈ 1,20 $');
   });
 
-  it('starts the next new shot of the series with the quality of the last take, and changes no other (ru)', async () => {
+  it('starts a new or a smaller shot of the series with the quality of the last take, and changes no other (ru)', async () => {
     const start = `POST /api/v1/studio/shots/${SHOT_ID}/generate`;
     const calls = api(({ route, body }) => {
       if (route === `PUT /api/v1/studio/shots/${SHOT_ID}/prompt`) return json(shot());
@@ -248,12 +249,37 @@ describe('Composer with HappyWan', () => {
     expectQuality('720p: для зрителей');
     expect(generate()).toHaveTextContent('Создать · ≈ 0,25 $');
     second.unmount();
-    // A shot that has a take keeps what it was made with, and another series knows nothing of this one.
-    const shotOnce = await open({ status: 'GENERATED' });
-    expectQuality('480p: проба');
-    shotOnce.unmount();
+    // A series is shot again for viewers: 720p is chosen once, not in every shot. The price stands on the button.
+    const again = await open({ status: 'GENERATED' });
+    expectQuality('720p: для зрителей');
+    expect(generate()).toHaveTextContent('Создать · ≈ 0,25 $');
+    again.unmount();
+    // A larger shot stays large, and another series knows nothing of this one.
+    const large = await open({ status: 'GENERATED', settings: { ...ofScript, resolution: '1080p' } });
+    expectQuality('1080p');
+    large.unmount();
     await open({}, SCENE_ID);
     expectQuality('480p: проба');
+  });
+
+  it('opens a kept form with the larger quality that a button of the board has named (ru)', async () => {
+    api();
+    const draft = memoryDrafts()('shot');
+    const context = { kind: 'shot' as const, projectId: PROJECT_ID, shot: shot({ prompt: 'She turns.' }) };
+    const open = () => renderStudio(<Composer context={context} draft={draft} />, { segment: 'ru' });
+    const first = open();
+    fireEvent.change(await screen.findByTestId('studio-prompt'), { target: { value: 'She turns away.' } });
+    await waitFor(() => expect(picker()).toHaveTextContent('HappyWan · fal.ai'));
+    expectQuality('480p: проба');
+    first.unmount();
+    raiseQuality(draft, '720p');
+    const second = open();
+    await waitFor(() => expect(picker()).toHaveTextContent('HappyWan · fal.ai'));
+    expectQuality('720p: для зрителей');
+    expect(screen.getByTestId('studio-prompt')).toHaveValue('She turns away.');
+    second.unmount();
+    raiseQuality(draft, '480p');
+    expect(draft.read()!.values.resolution).toBe('720p');
   });
 
   it('asks with the price of the server and sends exactly what was confirmed (ru)', async () => {

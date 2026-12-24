@@ -174,11 +174,14 @@ It is needed only on the board. One clip is already one file. Takes of the sandb
 | takes missing | Снято 14 из 16 | 14 of 16 shot | «Собрать что есть» / Join what there is |
 | all there | Всё снято | Everything is shot | «Собрать серию» / Join the episode; under it «Бесплатно · около 2 минут» / Free · about 2 minutes (calculated from the shots that have a take) |
 | waiting, running | В очереди · Собираем серию · 40 % | In the queue · Joining the episode · 40 % | «Отменить» / Cancel |
-| ready | player with sound, length | the same | «Скачать» / Download, «Сделать видео серии» / Use as the episode video |
+| ready | player with sound, length | the same | «Смотреть фильм», «Скачать» / Download, «Сделать видео серии» / Use as the episode video, which is the yellow one once the film was watched |
+| ready, in 480p | Снято в 480p. Для зрителей нужно 720p | Shot at 480p. Viewers need 720p | «Снять в 720p: 3 шота · ≈ 0,75 $» / Shoot in 720p: 3 shots · ≈ $0.75, yellow once the film was watched. It opens the first small shot with 720p chosen; after its take was chosen the way leads to the next one. The price is a sum for reading: each shot is paid in its own dialog |
+| ready in 720p, some shots smaller | Шот 1.1 снят в 480p | Shot 1.1 is in 480p | the same button, never yellow |
 | other takes chosen since | Вы выбрали другие дубли | You have chosen other takes | «Собрать заново» / Join again |
 | shots filmed since | Есть новые шоты | There are new shots | «Собрать заново» / Join again |
 | anything else that changes the film: a shot deleted, another order | Доска с тех пор изменилась | The board has changed since | «Собрать заново» / Join again |
-| cancelled, or failed, while an older film is there | the text of the state | the same | the button of the state, and «Смотреть фильм» with «Скачать» for the older film |
+| cancelled, while an older film is there | Прежний фильм · 1:12 | Earlier film · 1:12 | «Смотреть фильм» with «Скачать» for that film; «Это видео серии» stays while it is true |
+| failed, while an older film is there | the text of the state | the same | the button of the state, and «Смотреть фильм» with «Скачать» for the older film |
 | shots skipped that still have no take | Без шотов 2.3 и 4.1 | Without shots 2.3 and 4.1 | «Открыть шот 2.3» / Open shot 2.3 |
 | failed | the text of the error code | the same | «Повторить» / Try again; when one shot is the cause, «Открыть шот 2.3» is the main button |
 

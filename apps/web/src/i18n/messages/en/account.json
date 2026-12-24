@@ -127,6 +127,7 @@
   "restoreSubmit": "Keep my account",
   "reauthTitle": "Confirm it's you",
   "reauthBody": "Enter your password to go on.",
+  "reauthBodyCode": "Enter your password and the code from your app.",
   "reauthWrong": "Password: that's not it. Try again.",
   "reauthCode": "Code from your app",
   "reauthCodeHelp": "Or one of your recovery codes.",

@@ -10,12 +10,13 @@ import { useI18n } from '@/i18n/provider';
 
 /**
  * The name over the picture on a phone, where the site has no top bar: white, half transparent, with a soft shadow, a
- * slim line of its own above the bar of the screen. It leads to the catalog, where the tabs and the account are.
+ * slim line of its own above the bar of the screen. It leads to the catalog, where the tabs and the account are. A
+ * phone held sideways has no room for the line.
  */
 export function PlayerWordmark() {
   const { t, path } = useI18n();
   return (
-    <div className="pointer-events-none flex justify-center pt-[calc(env(safe-area-inset-top,0px)+0.375rem)] md:hidden">
+    <div className="pointer-events-none flex justify-center pt-[calc(env(safe-area-inset-top,0px)+0.375rem)] player-frame:hidden low:hidden">
       <Link
         href={path(routes.discover)}
         aria-label={t('nav.home')}
@@ -48,7 +49,7 @@ export function PlayerTopBar({
   return (
     <div>
       <PlayerWordmark />
-      <div className="flex min-h-14 items-center gap-1 px-1 md:pt-[env(safe-area-inset-top,0px)]">
+      <div className="flex min-h-14 items-center gap-1 px-1 player-frame:pt-[env(safe-area-inset-top,0px)] low:px-[max(0.25rem,env(safe-area-inset-left,0px))] low:pt-[env(safe-area-inset-top,0px)]">
         <IconButton
           icon={ArrowLeft}
           variant="player"

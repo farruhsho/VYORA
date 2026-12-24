@@ -135,6 +135,23 @@ describe('Alerts', () => {
     expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/admin/system/health');
   });
 
+  it('says how long ago a problem began, as people say it (ru)', async () => {
+    const since = new Date(Date.now() - 23 * 3_600_000 - 60_000).toISOString();
+    const alert = {
+      id: 'x',
+      kind: 'DEAD_LETTERS',
+      severity: 'P1',
+      count: 3,
+      message: 'x',
+      since,
+      path: '/admin',
+    };
+    stubApi(() => json({ items: [alert] }));
+    renderAs(ANALYST, <Alerts />, 'ru');
+    // The whole text: «с 23 часа назад» is not Russian.
+    expect(await screen.findByText('23 часа назад')).toBeInTheDocument();
+  });
+
   it('says so when nothing needs attention', async () => {
     stubApi(() => json({ items: [] }));
     renderAs(ANALYST, <Alerts />);
@@ -420,6 +437,8 @@ describe('ReportsScreen', () => {
     expect(await screen.findByRole('heading', { name: 'Reports', level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Titles' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
+    // Without a column of its own width a wide table would stretch the page of a phone instead of scrolling.
+    expect(screen.getByRole('tabpanel').querySelector('.grid')).toHaveClass('grid-cols-1');
     expect(screen.queryByRole('tab', { name: 'Unlocks and ads' })).not.toBeInTheDocument();
   });
 

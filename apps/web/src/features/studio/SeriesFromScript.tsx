@@ -6,7 +6,7 @@
  */
 import { FileText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useDeferredValue, useId, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
@@ -74,9 +74,11 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
   /** The words of the chosen file: what differs from them the person typed, and only that can be lost. */
   const [fileText, setFileText] = useState('');
   const [isLeaving, setLeaving] = useState(false);
-  const [isFromFile, setFromFile] = useState(false);
   const [reading, setReading] = useState(false);
-  const [editing, setEditing] = useState(false);
+  /** The text came whole, from a file or the clipboard: what was found in it is shown in its place. */
+  const [isFolded, setFolded] = useState(false);
+  const isPasting = useRef(false);
+  const foundLine = useRef<HTMLParagraphElement>(null);
   /** Null until the person writes a title: then the one from the text is shown. The name of a file is no title. */
   const [ownTitle, setOwnTitle] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,8 +90,8 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
   const script = useMemo(() => importScript(settled, (n) => x('script.scene', { n })), [settled, x]);
   const title = (ownTitle ?? script?.title ?? '').trim();
   const isReady = script !== null && script.problem === null;
-  // Text that was typed or pasted stays in its field; the text of a file opens with a press.
-  const showText = !isFromFile || !isReady || editing;
+  // Text that is being typed stays in its field. A whole text would push the title under the edge of the window.
+  const showText = !isFolded || !isReady;
   const mayCreate =
     isReady && settled === raw && (series !== undefined || (title !== '' && !isSandboxTitle(title)));
 
@@ -100,8 +102,7 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
       const text = await readScriptFile(file);
       setRaw(text);
       setFileText(text);
-      setFromFile(true);
-      setEditing(false);
+      setFolded(true);
     } catch (caught) {
       setError(x(fileProblemKey(caught instanceof ScriptFileError ? caught.problem : 'BROKEN')));
     } finally {
@@ -109,11 +110,22 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
     }
   };
 
+  const write = (text: string) => {
+    setRaw(text);
+    // A word that is pasted into a finished text changes it by hand, like typing does.
+    setFolded(isPasting.current && !isReady);
+    isPasting.current = false;
+  };
+
+  // The field of a pasted text goes away together with the focus in it.
+  useEffect(() => {
+    if (!showText && document.activeElement === document.body) foundLine.current?.focus();
+  }, [showText]);
+
   const startAgain = () => {
     setRaw('');
     setFileText('');
-    setFromFile(false);
-    setEditing(false);
+    setFolded(false);
     setError(null);
     setLeaving(false);
     if (!isTitleFixed) setOwnTitle(null);
@@ -173,17 +185,19 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
                   <FileText size={24} strokeWidth={1.75} aria-hidden />
                 </Dropzone>
               )}
-              <FormField label={x(isReady ? 'script.label' : 'import.paste')}>
-                <Input
-                  multiline
-                  value={raw}
-                  onChange={setRaw}
-                  placeholder={x('script.placeholder')}
-                  maxLength={MAX_TEXT_CHARS}
-                  readOnly={busy}
-                  testId="import-text"
-                />
-              </FormField>
+              <div onPaste={() => (isPasting.current = true)}>
+                <FormField label={x(isReady ? 'script.label' : 'import.paste')}>
+                  <Input
+                    multiline
+                    value={raw}
+                    onChange={write}
+                    placeholder={x('script.placeholder')}
+                    maxLength={MAX_TEXT_CHARS}
+                    readOnly={busy}
+                    testId="import-text"
+                  />
+                </FormField>
+              </div>
               {!isReady && (
                 <div className="flex flex-wrap items-center text-caption text-fg-muted">
                   <span className="min-w-0">{x('import.private')}</span>
@@ -197,36 +211,19 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
           )}
           {isReady && (
             <>
-              <div className="grid gap-1">
-                <p className="type-title-md" role="status" data-testid="import-found">
-                  {found(script.scenes)}
-                </p>
-              </div>
-              <ScriptOutline scenes={script.scenes} />
-              <ScriptRemarks remarks={script.remarks} />
-              <LeftOut lines={script.leftOut} />
-              <div className="flex flex-wrap gap-2">
-                {!showText && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    label={x('import.editText')}
-                    disabled={busy}
-                    onClick={() => setEditing(true)}
-                  />
-                )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  label={x('import.otherText')}
-                  disabled={busy}
-                  onClick={() => (raw === fileText ? startAgain() : setLeaving(true))}
-                />
-              </div>
+              <p
+                ref={foundLine}
+                tabIndex={-1}
+                className="type-title-md"
+                role="status"
+                data-testid="import-found"
+              >
+                {found(script.scenes)}
+              </p>
+              {/* Before the list of shots: without a title the button stays grey, and he has to see why. */}
               <FormField
                 label={x(series ? 'import.episodeName' : 'import.name')}
                 required={!series}
-                // The one thing that the button still waits for.
                 helper={!series && title === '' ? x('import.nameAsk') : undefined}
               >
                 <Input
@@ -237,6 +234,27 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
                   testId="import-title"
                 />
               </FormField>
+              <ScriptOutline scenes={script.scenes} />
+              <ScriptRemarks remarks={script.remarks} />
+              <LeftOut lines={script.leftOut} />
+              <div className="flex flex-wrap gap-2">
+                {!showText && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    label={x('import.editText')}
+                    disabled={busy}
+                    onClick={() => setFolded(false)}
+                  />
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  label={x('import.otherText')}
+                  disabled={busy}
+                  onClick={() => (raw === fileText ? startAgain() : setLeaving(true))}
+                />
+              </div>
             </>
           )}
           {error && (

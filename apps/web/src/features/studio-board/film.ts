@@ -4,6 +4,14 @@
  */
 import type { FilmNote, MediaEpisode, RenderFilm, RenderJob, Shot } from '@platform/contracts';
 import { ApiError } from '@platform/contracts/dist/client';
+import { modelOf } from '@/features/video-studio/autoModel';
+import {
+  cloudSecondsOf,
+  cloudValuesOf,
+  listPriceOf,
+  type HappyWanResolution,
+} from '@/features/video-studio/cloud';
+import type { ModelView } from '@/features/video-studio/logic';
 import { isScreensKey, type ScreensKey } from './messages';
 
 /** A message of the `studioScreens` namespace with its values. */
@@ -218,10 +226,61 @@ export function outdatedWords(
 /** Viewers get at least 720 pixels across (BR-1010). The server checks it too. */
 const MIN_WIDTH = 720;
 
+/** The quality with that width: the cheapest one for viewers. */
+export const VIEWER_QUALITY: HappyWanResolution = '720p';
+
+export const isSmallFilm = (film: Pick<RenderFilm, 'width'>): boolean => film.width < MIN_WIDTH;
+
+const widthOf = (shot: Shot): number | null => shot.selectedTake?.result.asset?.width ?? null;
+const isSmallShot = (shot: Shot): boolean => (widthOf(shot) ?? MIN_WIDTH) < MIN_WIDTH;
+
+/** The shots whose chosen take is too small for viewers. */
+export const smallShotsOf = (shots: readonly Shot[]): Shot[] => shots.filter(isSmallShot);
+
+/** «Шот 1.1 снят в 480p», when the rest of the film is larger. */
+export function smallWords(small: readonly Shot[], list: ListWords): Words | null {
+  if (small.length === 0) return null;
+  const p = Math.min(...small.map((shot) => widthOf(shot)!));
+  return { key: 'film.smallShots', values: { list: list(small.map(numberOf)), n: small.length, p } };
+}
+
+/** A small film is shot again shot by shot: the shot after `now`, once that one has a take for viewers. */
+export function nextSmallShot(
+  job: RenderJob | null | undefined,
+  shots: readonly Shot[],
+  now: Shot | null | undefined,
+): Shot | null {
+  if (!now || !job?.film || !isSmallFilm(job.film) || isSmallShot(now)) return null;
+  return smallShotsOf(shots).find(({ id }) => id !== now.id) ?? null;
+}
+
+/**
+ * What one take for viewers of each of these shots costs by the price list, with the model that its form opens with. Null
+ * when a price is not known, and when a free model would make a take: then there is no quality to choose either.
+ */
+export function viewerPriceOf(
+  views: readonly ModelView[],
+  shots: readonly Shot[],
+  lastUsedId: string | null,
+  now = Date.now(),
+): number | null {
+  let sum = 0;
+  for (const shot of shots) {
+    const model = modelOf(views, shot.selectedModelId, lastUsedId, now);
+    const seconds = cloudValuesOf(shot.settings)?.seconds ?? cloudSecondsOf(shot.durationMs);
+    const price = model?.cloud
+      ? listPriceOf(model.pricing, { resolution: VIEWER_QUALITY, seconds, takes: 1 }, now)
+      : null;
+    if (price === null) return null;
+    sum += price;
+  }
+  return sum;
+}
+
 /** Why a finished film cannot be the video of its episode. Null when it can, or when it lacks a part, which is said already. */
 export function whyNotEpisodeVideo(film: RenderFilm): Words | null {
   if (film.canBeEpisodeVideo || film.missing.length > 0 || film.skippedShotIds.length > 0) return null;
-  return film.width < MIN_WIDTH
+  return isSmallFilm(film)
     ? { key: 'film.small', values: { p: film.width, need: MIN_WIDTH } }
     : { key: 'film.silent' };
 }

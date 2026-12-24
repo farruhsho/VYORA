@@ -77,7 +77,8 @@ export function Dialog({
             {children && <div className={clsx(description && 'mt-5')}>{children}</div>}
           </div>
           {(primaryAction || secondaryAction) && (
-            <footer className="flex flex-wrap justify-end gap-3 border-t border-line-subtle px-6 py-4">
+            // Two long labels take two rows on a phone: then the main button stands first and both reach the edges.
+            <footer className="flex flex-wrap-reverse justify-end gap-3 border-t border-line-subtle px-6 py-4 max-sm:*:grow">
               {secondaryAction && <Button variant="ghost" {...secondaryAction} />}
               {primaryAction && <Button variant="primary" {...primaryAction} />}
             </footer>

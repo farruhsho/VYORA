@@ -6,9 +6,9 @@ import type {
   RightsType,
   UploadSession,
 } from '@platform/contracts';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { MediaAsset, MediaKind, MediaStatus, Prisma } from '@prisma/client';
-import { AppError, notFound } from '../../common/errors/app-error';
+import { AppError, isAppError, notFound } from '../../common/errors/app-error';
 import { AppConfig } from '../../config/app-config.service';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { Clock } from '../../kernel/clock/clock';
@@ -86,6 +86,9 @@ export type StoredFile = DerivedFile & { id: string; facts: StoredFacts };
 export class MediaAssetsService {
   /** Pictures that are known to be public. They are never withdrawn one by one, so the answer stays true. */
   private readonly published = new Set<string>();
+  /** Pictures without a file, which the log has named already. */
+  private readonly lost = new Set<string>();
+  private readonly logger = new Logger('Media');
 
   constructor(
     private readonly prisma: PrismaService,
@@ -210,7 +213,10 @@ export class MediaAssetsService {
     return this.storage.presignDownload(objectOf(asset), { ttlSeconds });
   }
 
-  /** Pictures for viewers (poster, cover): stable addresses. Unknown, deleted and unfinished files are missing. */
+  /**
+   * Pictures for viewers (poster, cover): stable addresses. Unknown, deleted and unfinished files are missing, and so is
+   * a picture whose file is gone from the storage: a page of twenty series must not fail because of one cover.
+   */
   async images(assetIds: readonly string[], maxWidth = 720): Promise<Map<string, ImageView>> {
     if (assetIds.length === 0) return new Map();
     const rows = await this.prisma.mediaAsset.findMany({
@@ -222,7 +228,7 @@ export class MediaAssetsService {
         const { pictures = [], dominantColor = null } = readReport(row.validationReport).facts;
         const picture = pictures.find(({ width }) => width >= maxWidth) ?? pictures.at(-1);
         if (!picture) return null;
-        await this.publish(row.id, picture.width);
+        if (!(await this.isPublished(row.id, picture.width))) return null;
         const url = `${this.config.get('PUBLIC_MEDIA_URL')}/public/${pictureObject('public', row.id, picture.width).key}`;
         return [row.id, { url, ...picture, dominantColor, focus: focusOf(row.focus) }];
       }),
@@ -493,6 +499,21 @@ export class MediaAssetsService {
   }
 
   /** Copies a small picture to the public bucket, the first time somebody is going to see it. */
+  /** False when the storage does not have the file. The log says so once, not on every page. */
+  private async isPublished(assetId: string, width: number): Promise<boolean> {
+    try {
+      await this.publish(assetId, width);
+      this.lost.delete(assetId);
+      return true;
+    } catch (error) {
+      if (!isAppError(error, 'NOT_FOUND')) throw error;
+      if (!this.lost.has(assetId)) this.logger.warn(`The file of picture ${assetId} is not in the storage`);
+      if (this.lost.size >= 10_000) this.lost.clear();
+      this.lost.add(assetId);
+      return false;
+    }
+  }
+
   private async publish(assetId: string, width: number): Promise<void> {
     const target = pictureObject('public', assetId, width);
     if (this.published.has(target.key)) return;

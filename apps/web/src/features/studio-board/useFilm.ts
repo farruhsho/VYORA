@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/features/video-studio/api';
 import { isUnfinished } from '@/features/video-studio/logic';
+import { rememberSeenFilm, useSeenFilm } from '@/features/video-studio/remembered';
 import { describeError } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
 import {
@@ -140,6 +141,10 @@ export interface Film {
   job: RenderJob | null | undefined;
   /** What can be watched: the file of this film, or of the one before it when this one was cancelled or failed. */
   file: string | null;
+  /** The film that `file` belongs to when the newest one was cancelled or failed. */
+  earlier: RenderJob | null;
+  /** This person has opened the newest film. */
+  isSeen: boolean;
   loadError: unknown;
   reload: () => void;
   busy: Press | null;
@@ -149,7 +154,7 @@ export interface Film {
   cancel: () => void;
   /** «Сделать видео серии» may be pressed. */
   mayPublish: boolean;
-  /** This film is the video of the episode already, also when the board has other takes since. */
+  /** The film that can be watched is the video of the episode already, also when the board has other takes since. */
   isEpisodeVideo: boolean;
   publish: () => void;
   question: PublishQuestion | null;
@@ -164,6 +169,7 @@ export function useFilm({
   jobs,
   enabled,
   isAllTaken,
+  isWatching,
 }: {
   episodeId: string;
   /** The shots of the film. */
@@ -173,9 +179,11 @@ export function useFilm({
   /** False while there is nothing that could be joined. */
   enabled: boolean;
   isAllTaken: boolean;
+  /** The film is open over the page. */
+  isWatching: boolean;
 }): Film {
   const { x, t } = useScreensI18n();
-  const { can } = useSession();
+  const { can, me } = useSession();
   const toast = useToast();
   const client = useQueryClient();
   const list = useList();
@@ -187,7 +195,13 @@ export function useFilm({
   const isExpected = useCallback(() => Date.now() < lookUntil.current, []);
   const query = useFilmJob(episodeId, enabled, isExpected);
   const job = query.data;
-  const earlier = useEarlierFilm(episodeId, job).data;
+  const earlier = useEarlierFilm(episodeId, job).data ?? null;
+  const assetId = fileOf(job ?? null);
+  const file = assetId ?? fileOf(earlier);
+  const seen = useSeenFilm(me?.id, episodeId);
+  useEffect(() => {
+    if (isWatching && file !== null) rememberSeenFilm(me?.id, episodeId, file);
+  }, [isWatching, file, me?.id, episodeId]);
   const look = useCallback(() => {
     lookUntil.current = Date.now() + FIRST_FILM_MS;
     void client.invalidateQueries({ queryKey: boardKeys.film(episodeId) });
@@ -276,15 +290,14 @@ export function useFilm({
 
   // ---- the video of the episode --------------------------------------------------------------------------
 
-  const assetId = fileOf(job ?? null);
   const unchosen = job?.film ? unchosenOf(job.film, shots) : [];
   const media = useQuery({
     queryKey: boardKeys.episodeMedia(episodeId),
     queryFn: ({ signal }) => api.media.getEpisodeMedia({ params: { episodeId } }, { signal }),
-    enabled: can('content.edit') && assetId !== null,
+    enabled: can('content.edit') && file !== null,
   });
   // The film stays the video of the episode when the board has other takes by now.
-  const isEpisodeVideo = assetId !== null && media.data !== undefined && isVideoOf(media.data, assetId);
+  const isEpisodeVideo = file !== null && media.data !== undefined && isVideoOf(media.data, file);
   const mayPublish =
     can('content.edit') &&
     phaseOf(job ?? null) === 'ready' &&
@@ -349,7 +362,9 @@ export function useFilm({
 
   return {
     job,
-    file: assetId ?? fileOf(earlier ?? null),
+    file,
+    earlier,
+    isSeen: assetId !== null && seen === assetId,
     loadError: job === undefined ? query.error : null,
     reload: () => void query.refetch(),
     busy,

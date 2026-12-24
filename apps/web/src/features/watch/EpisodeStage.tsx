@@ -342,7 +342,7 @@ export function EpisodeStage({
         rail ? (
           <>
             {rail}
-            <span className="contents md:hidden">{menuButton}</span>
+            <span className="contents player-frame:hidden">{menuButton}</span>
           </>
         ) : undefined
       }
@@ -377,11 +377,14 @@ export function EpisodeStage({
     <>
       {below ? (
         <div className="flex size-full flex-col">
-          {/* The bar below keeps the home indicator free: the player adds nothing at its bottom. */}
-          <div className="relative min-h-0 flex-1 max-md:[--app-player-inset-bottom:0px]">{player}</div>
+          {/* The bar below keeps the home indicator free: the player adds nothing at its bottom. A low window has no room
+              for the bar. */}
+          <div className="relative min-h-0 flex-1 player-full:[--app-player-inset-bottom:0px] low:[--app-player-inset-bottom:env(safe-area-inset-bottom,0px)]">
+            {player}
+          </div>
           {/* It leaves with the bars over the film; a tap on its place brings them back and does nothing else. */}
           <div
-            className="transition-opacity duration-(--vy-duration-fade) in-data-[chrome=hidden]:opacity-0 md:hidden"
+            className="transition-opacity duration-(--vy-duration-fade) in-data-[chrome=hidden]:opacity-0 player-frame:hidden low:hidden"
             onClickCapture={(event) => {
               if (document.documentElement.dataset.chrome !== 'hidden') return;
               event.preventDefault();

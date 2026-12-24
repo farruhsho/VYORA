@@ -83,7 +83,6 @@
   "alertsTitle": "Needs attention",
   "alertsNone": "Nothing needs attention right now.",
   "alertOpen": "Open",
-  "alertSince": "since {when}",
   "alert_AUDIT_CHAIN_BROKEN": "The audit log chain is broken",
   "alert_WEBHOOK_FAILURES": "{count, plural, one {# webhook event failed} other {# webhook events failed}}",
   "alert_PAYMENT_PROVIDER_ERROR": "{count, plural, one {# payment provider reports an error} other {# payment providers report an error}}",

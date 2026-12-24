@@ -40,11 +40,13 @@ import { SeriesPath } from '@/features/studio/SeriesPath';
 import { useActors } from '@/features/studio-actors/useActors';
 import { api } from '@/features/video-studio/api';
 import { GpuChip } from '@/features/video-studio/GpuChip';
-import { memoryDrafts } from '@/features/video-studio/draft';
+import { roundPrice } from '@/features/video-studio/Composer';
+import { memoryDrafts, raiseQuality } from '@/features/video-studio/draft';
 import { useGpuStatus, useModelViews } from '@/features/video-studio/hooks';
 import { AUTO_SHOT_MS, isMock, offersCloud, queuePositions } from '@/features/video-studio/logic';
 import { QueueDrawer } from '@/features/video-studio/QueueDrawer';
 import { useQueueJobs } from '@/features/video-studio/QueueTable';
+import { lastModelOf, rememberQuality } from '@/features/video-studio/remembered';
 import type { StageNext } from '@/features/video-studio/Stage';
 import { runTwoStep, type RunAnswer } from '@/features/video-studio/spend';
 import { spendErrorText } from '@/features/video-studio/spendError';
@@ -53,6 +55,7 @@ import { useNow } from '@/features/video-studio/TakeCard';
 import { describeError } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
 import { AutoShotsDialog, KeepStaleDialog, SceneDialog, ShootSceneDialog } from './BoardDialogs';
+import { VIEWER_QUALITY, nextSmallShot, smallShotsOf, viewerPriceOf } from './film';
 import { FilmCard, FilmDialogs } from './FilmCard';
 import {
   boardKeys,
@@ -239,8 +242,8 @@ function NarrowShots({
 }
 
 export function BoardPage({ projectId, episodeId }: { projectId: string; episodeId: string }) {
-  const { x, s, t, locale, story } = useScreensI18n();
-  const { can } = useSession();
+  const { x, s, t, locale, format, story } = useScreensI18n();
+  const { can, me } = useSession();
   const toast = useToast();
   const client = useQueryClient();
   const router = useRouter();
@@ -337,6 +340,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
     jobs: jobsQuery.data?.items,
     enabled: counts.takes > 0,
     isAllTaken: counts.shots > 0 && counts.takes === counts.shots,
+    isWatching: watching !== null,
   });
   const sceneGate = new Map(scenes.map((scene) => [scene.id, scene.gate.state]));
 
@@ -375,10 +379,30 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
     setShotId(null);
     toNextStep();
   };
-  const afterChoice =
-    nextShot && nextShot.id !== openShot?.id
-      ? { label: x('board.next.go', { n: numberOf(nextShot) }), onClick: () => openStep(nextShot) }
-      : { label: x(step?.kind === 'film' ? 'film.go' : 'board.next.board'), onClick: leaveShot };
+  /** The form of the shot has to open with the quality that the button has named. */
+  const chooseViewerQuality = (shot: Shot) => {
+    rememberQuality(me?.id, projectId, VIEWER_QUALITY);
+    raiseQuality(draftOf(shot.id), VIEWER_QUALITY);
+  };
+  const nextSmall = isShooting ? nextSmallShot(joined.job, film.shots, openShot) : null;
+  const shootLarge = (shot: Shot) => {
+    chooseViewerQuality(shot);
+    open(shot);
+  };
+  let afterChoice: StageNext = {
+    label: x(step?.kind === 'film' ? 'film.go' : 'board.next.board'),
+    onClick: leaveShot,
+  };
+  if (nextShot && nextShot.id !== openShot?.id)
+    afterChoice = {
+      label: x('board.next.go', { n: numberOf(nextShot) }),
+      onClick: () => openStep(nextShot),
+    };
+  else if (nextSmall)
+    afterChoice = {
+      label: x('board.next.go', { n: numberOf(nextSmall) }),
+      onClick: () => shootLarge(nextSmall),
+    };
   const scriptLock = lockOf(script.data);
   let wayOut: StageNext = { label: x('board.next.board'), onClick: leaveShot };
   if (scriptLock?.way === 'check') wayOut = { label: x('script.toCheck'), onClick: leaveShot };
@@ -430,6 +454,22 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
   // ---- what stands above the scenes, for a computer and for a phone ----------------------------------
 
   const phonePage = (shot: Shot) => `/studio/generate?shot=${shot.id}${waits(shot) ? '&show=takes' : ''}`;
+  const small = isShooting ? smallShotsOf(film.shots) : [];
+  const smallPrice = viewerPriceOf(models.views, small, lastModelOf(me?.id, 'VIDEO'));
+  const reshootOf = (isPhone: boolean) => {
+    const [first] = small;
+    if (!first || smallPrice === null) return null;
+    return {
+      label: x('film.reshoot', {
+        p: parseInt(VIEWER_QUALITY, 10),
+        n: small.length,
+        price: roundPrice(smallPrice, format),
+      }),
+      target: isPhone
+        ? { href: `/studio/generate?shot=${first.id}`, onClick: () => chooseViewerQuality(first) }
+        : { onClick: () => shootLarge(first) },
+    };
+  };
   const topOf = (isPhone: boolean) => (
     <div className="grid gap-3 empty:hidden" data-next-step>
       {step?.kind === 'shots' && (
@@ -473,6 +513,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
             if (!isPhone) return { onClick: () => openStep(shot) };
             return mayGenerate ? { href: phonePage(shot) } : null;
           }}
+          reshoot={reshootOf(isPhone)}
         />
       )}
     </div>

@@ -173,9 +173,7 @@ export function AlertList({ items }: { items: readonly AnalyticsAlert[] }) {
                   {r.has(key) ? r(key, { count: alert.count }) : alert.message}
                 </span>
               </span>
-              <span className="text-caption text-fg-subtle">
-                {r('alertSince', { when: format.relative(alert.since) })}
-              </span>
+              <span className="text-caption text-fg-subtle">{format.relative(alert.since)}</span>
             </span>
             <Button
               variant="secondary"

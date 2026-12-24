@@ -418,7 +418,7 @@
   "job.cloud.notCharged": "No money was spent",
   "job.cloud.countedInFull": "Counted in full: {price}",
   "job.cloud.spent": "Spent {price}",
-  "job.cloud.held": "On hold: {price}",
+  "job.cloud.price": "Price {price}",
   "job.editAgain": "Change and shoot again",
   "lint.cloud-resolution": "Choose 480p, 720p or 1080p",
   "lint.cloud-duration": "Length: whole seconds from 2 to 45",

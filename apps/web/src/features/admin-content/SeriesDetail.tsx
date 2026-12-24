@@ -72,7 +72,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     <>
       {back}
       <PageHeader title={series.title} actions={<Publication series={series} />} />
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <StateBadge group="seriesStatus" value={series.status} />
         <Button
           size="sm"

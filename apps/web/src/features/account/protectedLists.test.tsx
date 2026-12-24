@@ -11,12 +11,14 @@ import { RoleMatrix } from '@/features/people/RoleMatrix';
 import { StaffList } from '@/features/people/StaffList';
 import { FlagList } from '@/features/settings/platform/Flags';
 import { PaymentProviders } from '@/features/settings/platform/PaymentProviders';
+import { PlatformSettings } from '@/features/settings/platform/PlatformSettings';
 import { RefundRequests } from '@/features/trust/RefundRequests';
 import { person, renderAs } from './testing';
 
+let search = new URLSearchParams();
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => search,
   useRouter: () => ({ replace: () => undefined, push: () => undefined }),
 }));
 
@@ -73,5 +75,23 @@ describe('a list that needs a fresh password', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     // Only what was refused is asked for again.
     expect([...loaded].filter((route) => !refused.has(route))).toEqual([]);
+  });
+
+  it.each([
+    ['the ads page', '', <AdsScreen key="1" environment="PRODUCTION" />],
+    ['the services', 'tab=integrations', <PlatformSettings key="2" environment="PRODUCTION" />],
+  ])('asks once on a page with two of them after «Отмена»: %s (ru)', async (_, address, page) => {
+    search = new URLSearchParams(address);
+    stubApi(() => apiError('REAUTH_REQUIRED', 403));
+    const both = person({
+      ...owner,
+      permissions: [...owner.permissions, 'ai.credential.manage', 'economy.reward_limit.edit'],
+    });
+    renderAs(both, page, 'ru');
+    const dialog = await screen.findByRole('dialog', { name: 'Подтвердите, что это вы' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findAllByText('Подтвердите, что это вы')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Продолжить' })).toHaveLength(1);
   });
 });

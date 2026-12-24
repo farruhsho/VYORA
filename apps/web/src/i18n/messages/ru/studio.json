@@ -418,7 +418,7 @@
   "job.cloud.notCharged": "Деньги не списаны",
   "job.cloud.countedInFull": "Учтена полная цена: {price}",
   "job.cloud.spent": "Потрачено {price}",
-  "job.cloud.held": "Отложено {price}",
+  "job.cloud.price": "Цена {price}",
   "job.editAgain": "Изменить и снять снова",
   "lint.cloud-resolution": "Выберите качество 480p, 720p или 1080p",
   "lint.cloud-duration": "Длина: целое число секунд от 2 до 45",

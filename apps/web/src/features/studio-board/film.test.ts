@@ -1,6 +1,7 @@
 import { ApiError } from '@platform/contracts/dist/client';
 import { describe, expect, it } from 'vitest';
-import { result, shot } from '@/features/video-studio/testing';
+import type { ModelView } from '@/features/video-studio/logic';
+import { falPricing, result, shot } from '@/features/video-studio/testing';
 import {
   actionOf,
   actionWords,
@@ -12,12 +13,16 @@ import {
   isUnderWay,
   isVideoOf,
   minutesOf,
+  nextSmallShot,
   notesOf,
   outdatedWords,
   phaseOf,
   refusalOf,
   refusalWords,
+  smallShotsOf,
+  smallWords,
   unchosenOf,
+  viewerPriceOf,
   whyNotEpisodeVideo,
 } from './film';
 import { filmJob } from './testing';
@@ -202,6 +207,62 @@ describe('what a film lacks', () => {
       { code: 'QUIET', shots: ['1.1', '2.3'] },
       { code: 'BLACK', shots: ['10.1'] },
     ]);
+  });
+});
+
+describe('shots that are too small for viewers', () => {
+  const sized = (id: string, shotNumber: number, width: number | null) => {
+    const made = result({ id: `take-${id}` });
+    return shot({
+      id,
+      shotNumber,
+      durationMs: 5000,
+      selectedTake: { result: { ...made, asset: { ...made.asset!, width } }, isSelected: true } as never,
+    });
+  };
+  const list = (parts: readonly string[]) => parts.join(', ');
+  const [a, b, c] = [sized('a', 1, 480), sized('b', 2, 720), sized('c', 3, 480)];
+
+  it('names them, and leaves out what nobody has chosen or measured', () => {
+    const shots = [a, b, c, shot({ id: 'd' }), sized('e', 5, null)];
+    expect(smallShotsOf(shots)).toEqual([a, c]);
+    expect(smallWords([a, c], list)).toEqual({
+      key: 'film.smallShots',
+      values: { list: '1.1, 1.3', n: 2, p: 480 },
+    });
+    expect(smallWords([], list)).toBeNull();
+  });
+
+  it('goes on to the next one only while a small film is shot again', () => {
+    const small = filmJob({}, { width: 480 });
+    expect(nextSmallShot(small, [a, b, c], b)).toBe(a);
+    expect(nextSmallShot(small, [b, sized('c', 3, 720)], b)).toBeNull();
+    // Another small take of a small shot is no step to viewers, and a large film can have a small shot on purpose.
+    expect(nextSmallShot(small, [a, b, c], a)).toBeNull();
+    expect(nextSmallShot(filmJob(), [a, b, c], b)).toBeNull();
+    expect(nextSmallShot(null, [a, b, c], b)).toBeNull();
+    expect(nextSmallShot(small, [a, b, c], null)).toBeNull();
+  });
+
+  it('adds up what they cost in 720p, or names no price', () => {
+    const view = (change: Partial<ModelView> = {}) =>
+      ({
+        modelId: 'fal',
+        key: 'fal-ai.happywan@2026-12-07',
+        cloud: true,
+        paid: true,
+        available: true,
+        group: 'cloud',
+        reasons: [],
+        pricing: falPricing,
+        ...change,
+      }) as unknown as ModelView;
+    const at = Date.parse('2026-12-20T10:00:00.000Z');
+    // Two shots of 5 seconds, 0.05 $ a second.
+    expect(viewerPriceOf([view()], [a, c], null, at)).toBe(500_000);
+    expect(viewerPriceOf([view()], [], null, at)).toBe(0);
+    expect(viewerPriceOf([view({ pricing: null } as never)], [a], null, at)).toBeNull();
+    expect(viewerPriceOf([], [a], null, at)).toBeNull();
   });
 });
 

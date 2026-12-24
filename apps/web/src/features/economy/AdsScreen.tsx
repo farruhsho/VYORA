@@ -27,7 +27,7 @@ import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
-import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
+import { useConfirmedQuery, waitsForPassword } from '@/features/account/useConfirmedQuery';
 import { FlagList } from '@/features/settings/platform/Flags';
 import { SettingsList, managedHere } from '@/features/settings/platform/SettingsList';
 import { useI18n } from '@/i18n/provider';
@@ -106,7 +106,8 @@ export function AdsScreen({ environment }: { environment: Environment }) {
           <GoogleAdsCard config={config} environment={environment} />
         )}
         <DailyUnlockLimit />
-        {can('platform.flags.edit') && (
+        {/* One press on «Continue» above loads the switches too, so they do not ask a second time. */}
+        {can('platform.flags.edit') && !waitsForPassword(query) && (
           <Section id="ads-stop" title={e('adsStopTitle')} body={e('adsStopBody')} bodyVisible>
             <FlagList killSwitches only={['ads', 'rewarded_unlocks']} />
           </Section>

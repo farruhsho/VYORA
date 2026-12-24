@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { LogoSymbol } from '@/components/brand/Logo';
 import { Avatar } from '@/components/ui/Avatar';
-import { HelpTip } from '@/components/ui/HelpTip';
+import { BESIDE_HELP, HelpTip } from '@/components/ui/HelpTip';
 import { IconButton } from '@/components/ui/IconButton';
 import { Sheet } from '@/components/ui/Sheet';
 import { activeHref, type NavGroup } from '@/config/nav';
@@ -249,7 +249,7 @@ export function PageHeader({
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 flex-wrap items-center gap-x-1">
-        <h1 className="min-w-0 type-headline-lg">{title}</h1>
+        <h1 className={clsx('min-w-0 type-headline-lg', body && !bodyVisible && BESIDE_HELP)}>{title}</h1>
         {body && !bodyVisible && <HelpTip about={title}>{body}</HelpTip>}
         {body && bodyVisible && (
           <p className="mt-1 max-w-reading basis-full text-body-md text-fg-muted">{body}</p>

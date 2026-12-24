@@ -26,6 +26,7 @@ import {
   shortLanguages,
   StateBadge,
   useLabel,
+  wholeSeconds,
 } from './parts';
 
 const isStatus = (value: string): value is EpisodeStatus => (EPISODE_STATUSES as string[]).includes(value);
@@ -123,7 +124,7 @@ export function EpisodeList() {
       header: t('content.duration'),
       wide: true,
       align: 'end',
-      cell: (row) => (row.durationMs ? format.duration(row.durationMs) : null),
+      cell: (row) => (row.durationMs ? format.duration(wholeSeconds(row.durationMs)) : null),
     },
     {
       id: 'publish',

@@ -133,7 +133,7 @@ export function PlayerPager<Item>({
         aria-label={label}
         className={clsx(
           'no-scrollbar size-full snap-y snap-mandatory overflow-y-auto overscroll-contain',
-          embedded && 'max-md:overflow-y-hidden',
+          embedded && 'player-full:overflow-y-hidden',
         )}
         data-testid="app-pager"
       >
@@ -147,7 +147,7 @@ export function PlayerPager<Item>({
               inert={position !== index}
               // The browser opens the strip at the current item before any script runs.
               className={clsx(
-                'size-full snap-start snap-always overflow-hidden md:rounded-(--vy-radius-lg)',
+                'size-full snap-start snap-always overflow-hidden player-frame:rounded-(--vy-radius-lg)',
                 position === index && '[scroll-initial-target:nearest]',
               )}
             >
@@ -156,7 +156,7 @@ export function PlayerPager<Item>({
           );
         })}
       </ol>
-      <div className="absolute start-full bottom-4 ms-3 hidden flex-col items-center gap-3 md:flex">
+      <div className="absolute start-full bottom-4 ms-3 hidden flex-col items-center gap-3 player-frame:flex">
         {aside}
         <div className="mt-4 grid gap-2">
           <IconButton

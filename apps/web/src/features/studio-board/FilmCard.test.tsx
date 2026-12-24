@@ -27,14 +27,17 @@ const MEDIA = `/api/v1/media/episodes/${EPISODE_ID}`;
 const EDITOR = [...STUDIO_PERMISSIONS, 'content.edit' as const];
 const READER = ['studio.project.read' as const];
 
-const taken = (id: string, shotNumber: number): Shot =>
+const taken = (id: string, shotNumber: number, width = 720): Shot =>
   shot({
     id,
     shotNumber,
     status: 'SELECTED',
     durationMs: 5000,
     selectedTake: {
-      result: result({ id: `take-${id}`, isSelected: true }),
+      result: {
+        ...result({ id: `take-${id}`, isSelected: true }),
+        asset: { ...result().asset!, id: `file-${id}`, width },
+      },
       takeNo: 1,
       stage: null,
       modelId: null,
@@ -86,10 +89,10 @@ const open = (permissions: typeof EDITOR = STUDIO_PERMISSIONS) =>
 const card = async () => within(await screen.findByTestId('studio-wide')).findByTestId('film-card');
 const says = async (phase: RegExp | string) =>
   waitFor(async () => expect(within(await card()).getByRole('status')).toHaveTextContent(phase));
-const press = async (name: string) =>
+const press = async (name: string | RegExp) =>
   fireEvent.click(await within(await card()).findByRole('button', { name }));
 /** The yellow button of the board. */
-const isMain = async (name: string, is = true) => {
+const isMain = async (name: string | RegExp, is = true) => {
   const button = await within(await card()).findByRole('button', { name });
   if (is) expect(button).toHaveClass('bg-(--vy-button-primary-bg)');
   else expect(button).not.toHaveClass('bg-(--vy-button-primary-bg)');
@@ -98,6 +101,7 @@ const refusal = (currentState: string) => apiError('INVALID_STATE', 409, { detai
 
 beforeEach(() => void vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue());
 afterEach(() => {
+  localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
   window.history.pushState({}, '', '/');
@@ -289,11 +293,18 @@ describe('the card «Фильм»', () => {
     const earlier = filmJob({ outputs: [{ assetId: 'earlier-file', role: 'episode-video' }] });
     const server = world({
       film: filmJob({ id: 'film-2', status: 'CANCELLED', outputs: [] }),
-      own: ({ route }) =>
-        route.startsWith(RENDERS) && route.includes('status=SUCCEEDED') ? json(page([earlier])) : undefined,
+      own: ({ route }) => {
+        if (route === `GET ${MEDIA}`)
+          return json({ videoAssets: [{ id: 'video', status: 'READY', sourceAssetId: 'earlier-file' }] });
+        return route.startsWith(RENDERS) && route.includes('status=SUCCEEDED')
+          ? json(page([earlier]))
+          : undefined;
+      },
     });
     const view = open(EDITOR);
-    await says('Отменено');
+    // «Отменено» beside «Смотреть фильм» left open which film that is.
+    await says('Прежний фильм · 1:12');
+    expect(await within(await card()).findByText('Это видео серии')).toBeInTheDocument();
     await press('Смотреть фильм');
     expect(await screen.findByTestId('film-player')).toBeInTheDocument();
     await waitFor(() =>
@@ -306,7 +317,7 @@ describe('the card «Фильм»', () => {
     view.unmount();
 
     open(READER);
-    await says('Отменено');
+    await says('Прежний фильм · 1:12');
     const buttons = within(await card()).getAllByRole('button');
     expect(buttons.map((one) => one.textContent)).toEqual(['Смотреть фильм', 'Скачать']);
   });
@@ -525,6 +536,91 @@ describe('the film itself', () => {
     world({ film: filmJob() });
     open();
     expect(await screen.findByTestId('film-player')).toBeInTheDocument();
+  });
+});
+
+describe('the step after watching', () => {
+  const watch = async () => {
+    await press('Смотреть фильм');
+    const player = await screen.findByTestId('film-player');
+    fireEvent.click(within(player).getAllByRole('button', { name: 'Закрыть' })[0]!);
+    await waitFor(() => expect(screen.queryByTestId('film-player')).not.toBeInTheDocument());
+  };
+  const SMALL = filmJob({}, { width: 480, canBeEpisodeVideo: false });
+
+  it('is the video of the episode for a film that viewers can get, also after a reload (ru)', async () => {
+    world({ film: filmJob() });
+    const first = open(EDITOR);
+    await isMain('Смотреть фильм');
+    await isMain('Сделать видео серии', false);
+    await watch();
+    await isMain('Сделать видео серии');
+    await isMain('Смотреть фильм', false);
+    first.unmount();
+    const second = open(EDITOR);
+    await isMain('Сделать видео серии');
+    second.unmount();
+    // Another film was not watched yet.
+    world({ film: filmJob({ id: 'film-2', outputs: [{ assetId: 'newer-file', role: 'episode-video' }] }) });
+    open(EDITOR);
+    await isMain('Смотреть фильм');
+  });
+
+  it('is 720p for a small film: one button with the whole price, then shot after shot (ru)', async () => {
+    const server = world({ film: SMALL, shots: [taken('a', 1, 480), taken('b', 2, 480)] });
+    let view = open(EDITOR);
+    // Two shots of 5 seconds for 0.05 $ a second. Nothing is bought here: the form of the shot has its own price.
+    const name = /^Снять в 720p: 2 шота · ≈ 0,50\s\$$/;
+    await isMain(name, false);
+    expect(await card()).toHaveTextContent('Снято в 480p. Для зрителей нужно 720p');
+    await watch();
+    await isMain(name);
+    await isMain('Смотреть фильм', false);
+    await press(name);
+    const panel = await screen.findByRole('dialog', { name: /^Шот 1\.1/ });
+    expect(await within(panel).findByRole('radio', { name: '720p: для зрителей' })).toBeChecked();
+    expect(server.calls.some(({ route }) => route.endsWith('/generate'))).toBe(false);
+    view.unmount();
+
+    // The first shot has its large take now: the rest is still the next step, the joining comes after it.
+    server.state.film = { ...SMALL, film: { ...SMALL.film!, isOutdated: true } };
+    server.state.shots = [taken('a', 1), taken('b', 2, 480)];
+    view = open(EDITOR);
+    await isMain(/^Снять в 720p: 1 шот · ≈ 0,25\s\$$/);
+    await isMain('Собрать заново', false);
+    server.state.shots = [taken('a', 1), taken('b', 2)];
+    view.unmount();
+    view = open(EDITOR);
+    await isMain('Собрать заново');
+    expect(screen.queryByTestId('film-reshoot')).not.toBeInTheDocument();
+    expect(await card()).not.toHaveTextContent('Снято в 480p');
+  });
+
+  it('has a link with the same quality on a phone (ru)', async () => {
+    world({ film: SMALL, shots: [taken('a', 1, 480), taken('b', 2, 480)] });
+    open(EDITOR);
+    await card();
+    const link = await within(await screen.findByTestId('studio-narrow')).findByTestId('film-reshoot');
+    expect(link).toHaveAttribute('href', '/studio/generate?shot=a');
+    fireEvent.click(link);
+    expect(Object.entries({ ...localStorage }).find(([key]) => key.includes('quality'))?.[1]).toBe('720p');
+  });
+
+  it('names a small shot of a large film, with a way to it (ru)', async () => {
+    world({ film: filmJob(), shots: [taken('a', 1, 480), taken('b', 2)] });
+    const first = open(EDITOR);
+    expect(await within(await card()).findByText('Шот 1.1 снят в 480p')).toBeInTheDocument();
+    await watch();
+    // The film can go to viewers as it is, so this is only an offer.
+    await isMain('Сделать видео серии');
+    await isMain(/^Снять в 720p: 1 шот · ≈ 0,25\s\$$/, false);
+    first.unmount();
+
+    // Who cannot shoot gets no price.
+    open(READER);
+    await says('Готов · 1:12');
+    expect(await card()).toHaveTextContent('Шот 1.1 снят в 480p');
+    expect(screen.queryByTestId('film-reshoot')).not.toBeInTheDocument();
   });
 });
 

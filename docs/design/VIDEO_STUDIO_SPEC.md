@@ -220,7 +220,7 @@ Errors (server rejects with INVALID_INPUT): width or height not a multiple of 32
 ```
 
 **Shot card** (about 140 px wide, 9:16)
-- Thumbnail priority: the selected take (plays on hover), then the newest take, then the keyframe, then «Нет ключевого кадра».
+- Thumbnail priority: the selected take (plays on hover), then the newest take, then the keyframe, then the words of the shot, then «Опишите, что происходит».
 - Header: `1.2 · 2,5 с · camera chip`.
 - A ⚠ badge appears when the prompt has lint warnings.
 - Status chip: Черновик / Готов к съёмке / В очереди №n / Съёмка 1:12 из ~1:40 / Дублей: n / Выбран дубль n / Одобрен ✓ / Устарел / Ошибка / Статус неизвестен / Платная модель · нет разрешения.

@@ -320,6 +320,10 @@ describe('FlagList', () => {
     press('Stop now', dialog);
 
     await waitFor(() => expect(screen.getByTestId('app-flag')).toHaveTextContent('Stopped'));
+    // The state first: the name of a switch can be singular or plural.
+    expect(await screen.findByTestId('app-toast')).toHaveTextContent(
+      'Stopped: Unlocking with a rewarded ad.',
+    );
     expect(patches(calls)).toEqual([
       [
         'PATCH /api/v1/admin/flags/rewarded_unlocks',

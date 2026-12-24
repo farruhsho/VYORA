@@ -14,7 +14,7 @@ import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
 import { useCursorPages } from '@/lib/utils/useCursorPages';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
-import { api, CardList, keys, MEDIA_STATES, StateBadge, Thumb, useLabel } from './parts';
+import { api, CardList, keys, MEDIA_STATES, StateBadge, Thumb, useLabel, wholeSeconds } from './parts';
 
 const KINDS: readonly MediaKind[] = [
   'VIDEO',
@@ -116,7 +116,7 @@ function Files({
   const size = (row: MediaAssetSummary) =>
     [
       row.width && row.height && `${row.width}×${row.height}`,
-      row.durationMs && format.duration(row.durationMs),
+      row.durationMs && format.duration(wholeSeconds(row.durationMs)),
       bytes(row.sizeBytes),
     ]
       .filter(Boolean)

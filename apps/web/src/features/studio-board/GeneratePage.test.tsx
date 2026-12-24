@@ -144,7 +144,9 @@ describe('GeneratePage', () => {
     });
     renderStudio(<GeneratePage />, { segment: 'ru' });
     const context = await screen.findByTestId('generate-context');
-    await waitFor(() => expect(context).toHaveTextContent('Ранг: Пепел › Эп. 1 › Шот 1.2'));
+    await waitFor(() => expect(context).toHaveTextContent('Ранг: Пепел› Эп. 1'));
+    // The number of the shot is the heading, so a long name of the series cannot push it away.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Шот 1\.2$/);
     // To the board itself: the panel of this shot would ask to pay for it once more.
     expect(context).toHaveAttribute('href', `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`);
     expect(screen.getByRole('link', { name: 'Снять отдельный клип' })).toHaveAttribute(

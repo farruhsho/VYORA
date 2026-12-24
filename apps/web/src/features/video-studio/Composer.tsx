@@ -51,6 +51,7 @@ import {
   cloudSecondsOf,
   cloudValuesOf,
   hasCyrillic,
+  isSmaller,
   listPriceOf,
   usesFrames,
   withSource,
@@ -190,15 +191,18 @@ const isNewShot = (shot: Shot | null): boolean => shot?.status === 'DRAFT' || sh
 /**
  * The form of a shot that nobody has shot yet, or of a new clip, starts with the quality of the last take in the series: one
  * small take makes the whole film small. The script writes the cheapest quality into its shots, so that one is nobody's
- * choice, and any other one is.
+ * choice, and any other one is. A shot that was shot smaller than the last take starts with it too: whoever shoots a
+ * series again for viewers chooses 720p once, not in every shot. The price of it stands on the button.
  */
 function openedValues(context: ComposerContext, userId: string | undefined): ComposerValues {
   const values = initialValues(context);
   const last = lastQualityOf(userId, context.projectId);
+  if (!last) return values;
   const isUnshot = context.kind === 'sandbox' || isNewShot(context.shot);
-  return last && isUnshot && values.resolution === CLOUD_DEFAULTS.resolution
-    ? { ...values, resolution: last }
-    : values;
+  const takesLast = isUnshot
+    ? values.resolution === CLOUD_DEFAULTS.resolution
+    : isSmaller(values.resolution, last);
+  return takesLast ? { ...values, resolution: last } : values;
 }
 
 /** What of the shot the form shows, as the server has it. */
@@ -818,7 +822,8 @@ export function Composer({
         data-testid="studio-composer"
       >
         <div className="flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
-          <div className="grid flex-1 content-start gap-6 overflow-y-auto p-4">
+          {/* The columns may be narrower than their words: a long name of a model is cut, it does not widen the panel. */}
+          <div className="grid flex-1 grid-cols-[minmax(0,1fr)] content-start gap-6 overflow-y-auto p-4">
             <section className="grid gap-2">
               <FormField
                 label={s(video ? 'prompt.title' : 'prompt.titleImage')}
@@ -891,7 +896,7 @@ export function Composer({
               </>
             )}
 
-            <div className="grid gap-1">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
               <ModelPicker
                 taskType={taskType}
                 projectId={context.projectId}
