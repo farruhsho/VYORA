@@ -298,3 +298,19 @@ The founder opened the studio and the panel for the first time and found them co
 - **Film of an episode** (434ec3d, D-047): job `EPISODE_ASSEMBLY`, two reviewers, 20 of 22 findings real and fixed. Real ffmpeg on synthetic clips: 330 of 330 frames, -16 LUFS within 1, a cancel leaves no file. Never run with a real HappyWan file (K-054).
 - **One prompt** (60d53a7): `one-prompt.ts`, `one-prompt-schema.ts`, `minors.ts`, 236 tests in contracts. Measured by a judge on 20 prompts of a third author: 3 right and sure, 16 unsure, 1 sure and wrong at the first run; 130 more: 64 sure, 11 of them wrong. The rules cannot know the story, a text model would be needed for that; so the cards are shown before the payment and an unsure text goes out whole.
 - **Not on the stand** until the wrong actors and the lost shots are repaired. Nothing was sent to a seller and nothing was paid.
+
+## 2026-12-24 (day): one prompt walked and repaired, and why the laptop froze
+
+- **One prompt (D-047):** 5c79bce puts the form on top of 7fcd534; 711e8b2 repairs 14 major findings of two testers (laptop 1366x768, phone 390x844, fake seller) and 5 of a reviewer. The worst: the author's words of a Russian dialogue with dashes were spoken aloud; removed shots came back and were paid for; the wish for a new take never reached the seller (K-052). Files: `packages/contracts/src/one-prompt*.ts`, `apps/web/src/features/video-studio/**`, `apps/web/src/lib/utils/useBackCloses.ts`.
+- **Tests:** contracts 311, web 1678 in 133 files, backend `modules/ai`, `modules/studio`, `test/ai` and `test/studio-*` 372; tsc and eslint clean. No migration.
+- **Stand:** merged into the local branch `stand/studio` (08a8f15), API and site rebuilt at 14:06. Rows of the founder's tables are the same before and after.
+- **Freeze of the laptop, 11:33 to 11:38:** the test PostgreSQL had been started with `spawn({ detached: true })`. Without a console of its own Windows opened a terminal window for every database process and every new test connection; Windows Terminal leaked memory and crashed at 11:36:50. Rule: start a console program hidden with one console (`Start-Process -WindowStyle Hidden`), never detached, and run one test suite at a time with `--maxWorkers=1`. Checked: 30 database processes, 0 windows.
+
+## 2026-12-24 (evening): subtitles from the script, four free faces
+
+- **Subtitles** (`packages/contracts/src/captions*.ts`, `modules/studio/timeline/captions.*`, `film-captions.ts`, `caption-events.ts`, `studio-board/Captions.tsx`, routes `getEpisodeCaptions` and `saveEpisodeCaptions`): the words come from «Реплика:» of the shots, the times from the plan of the film. Kept in `render_jobs.params.captions`, no migration. New domain event `video.returned`. The script reader now hears several speakers below one «Реплика:», «Реплика Инги:», and a second quote after «Пауза.».
+- **Faces** (`packages/contracts/src/casting-faces*.ts`, `studio-actors/{DrawPanel,LookQuestions,drawing}`): one Russian line or short taps, four different written people, a full height with the chosen face as reference. Only the local model, never a paid one. What the reader does not understand it names or asks. New rules NUDITY and LIKENESS on the server.
+- **Reviews:** faces 12 + 8 findings, subtitles 7, the walk 4 more, the last look 2; all repaired with tests.
+- **Internet broke from about 16:45 to 18:50;** four agents of the first run were lost, nothing of the code. The work went on from the working tree.
+- **Not done:** drawing with the real model (4.1 GB of memory, 2.7 GB of disk free); publishing an episode with subtitles; the subtitle switch of the viewer's player.
+- **Tests:** contracts 387; web 1724 in 135 files; backend ai, studio, media 390, test/ai and test/studio-films 115; the other backend suites 1272 before the last repairs. tsc and eslint clean.

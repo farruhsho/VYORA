@@ -356,6 +356,8 @@
   "act_studio_render_cancel": "Film render cancelled",
   "act_studio_render_retry": "Film render started again",
   "act_studio_render_remove_file": "Film file removed",
+  "act_studio_captions_save": "Subtitles of a film saved",
+  "act_studio_captions_attach": "Subtitles of a film added to the episode",
   "act_support_ticket_note": "Ticket note added",
   "act_support_ticket_reply": "Ticket answered",
   "act_support_ticket_update": "Ticket changed",

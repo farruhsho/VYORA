@@ -55,5 +55,7 @@ export const CLIENT_NAMESPACES = {
     'studio',
     'studioScreens',
     'studioActors',
+    // `studioCaptions`: the subtitles of a film.
+    'studioCaptions',
   ],
 } as const satisfies Record<string, readonly Namespace[]>;

@@ -14,6 +14,7 @@ export const actorKeys = {
   list: (projectId: string) => ['studio-actors', 'list', projectId] as const,
   pictures: (actorId: string) => ['studio-actors', 'pictures', actorId] as const,
   takes: (projectId: string) => ['studio-actors', 'takes', projectId] as const,
+  drawn: (actorId: string) => ['studio-actors', 'drawn', actorId] as const,
 };
 
 interface PageOf<T> {

@@ -40,6 +40,7 @@ import {
   type FilmPlan,
   type MissingPart,
 } from './film-plan';
+import { keptCaptions } from './film-captions';
 import { FilmPlans } from './film-plans.service';
 import { FilmViews, assetIdsOf, existingFiles } from './film-views';
 
@@ -310,6 +311,8 @@ export class FilmsService {
       quality: isFinal ? 'FINAL' : 'PREVIEW',
       ...(made?.stored ? { stored: made.stored } : {}),
       ...(report ? { report } : {}),
+      // The film stays the same, and so do its subtitles.
+      ...(report ? keptCaptions(job.params) : {}),
     };
     await tx.renderJob.update({
       where: { id: renderJobId },
@@ -441,6 +444,6 @@ const named = (code: string, parts: readonly MissingPart[]): string =>
   `${code}:${parts.map(nameOf).join(',')}`;
 
 /** Requests for the films of one episode wait for each other, so two of them never make two films. */
-async function lockFilms(tx: Tx, episodeId: string): Promise<void> {
+export async function lockFilms(tx: Tx, episodeId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`studio.film:${episodeId}`}, 0))`;
 }

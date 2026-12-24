@@ -15,21 +15,32 @@ import { useSession } from '@/lib/session/provider';
 import { ActorDialog } from './ActorDialog';
 import { ActorFace } from './ActorFace';
 import type { Actor } from './api';
+import { useDrawnFaces } from './drawing';
 import { useActorsI18n, type ActorsKey } from './messages';
 import { bodyOf, faceOf } from './prompt';
 import { useActors } from './useActors';
 
 /** One thing at a time: what this actor needs next. */
-function missingOf(actor: Actor): ActorsKey | null {
+function missingOf(actor: Actor, drawn: 'drawing' | 'ready' | undefined): ActorsKey | null {
   const [face, body] = [faceOf(actor), bodyOf(actor)];
+  if (!face && drawn) return drawn === 'ready' ? 'missing.choose' : 'missing.drawing';
   if (!face && !body) return 'missing.all';
   if (!face) return 'missing.face';
   return body ? null : 'missing.body';
 }
 
-function CardContent({ actor, mayEdit }: { actor: Actor; mayEdit: boolean }) {
+function CardContent({
+  actor,
+  mayEdit,
+  drawn,
+}: {
+  actor: Actor;
+  mayEdit: boolean;
+  /** Four faces of this actor are being drawn, or wait for a choice. */
+  drawn?: 'drawing' | 'ready' | undefined;
+}) {
   const { a } = useActorsI18n();
-  const missing = mayEdit ? missingOf(actor) : null;
+  const missing = mayEdit ? missingOf(actor, drawn) : null;
   return (
     <>
       <ActorFace actor={actor} className="aspect-[3/4] w-full" />
@@ -59,6 +70,7 @@ export function ActorsPage({ projectId }: { projectId: string }) {
   /** Closed, a new actor, or one of the list. */
   const [open, setOpen] = useState<Actor | 'new' | null>(null);
   const mayEdit = can('studio.project.edit');
+  const drawn = useDrawnFaces(projectId, mayEdit && actors.some((actor) => !faceOf(actor)));
   const isSandbox = project ? isSandboxTitle(project.title) : false;
   const create = { label: a('new'), iconStart: Plus, onClick: () => setOpen('new'), testId: 'actors-new' };
   const page = `/studio/p/${projectId}`;
@@ -123,7 +135,7 @@ export function ActorsPage({ projectId }: { projectId: string }) {
                   className={`${CARD} hover:border-line focus-visible:outline-2 focus-visible:outline-focus`}
                   onClick={() => setOpen(actor)}
                 >
-                  <CardContent actor={actor} mayEdit />
+                  <CardContent actor={actor} mayEdit drawn={drawn.get(actor.id)} />
                 </button>
               ) : (
                 <div className={CARD}>

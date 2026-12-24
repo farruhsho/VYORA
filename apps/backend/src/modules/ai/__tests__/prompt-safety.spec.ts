@@ -151,6 +151,96 @@ describe('PromptSafetyService', () => {
     }
   });
 
+  it('finds a listed full name in every Russian case and without capital letters', async () => {
+    const subject = service([
+      { list: 'REAL_PERSON', normalizedTerm: 'павел орлов', aliases: [] },
+      { list: 'PROTECTED_WORK', normalizedTerm: 'черная роза', aliases: [] },
+    ]);
+    for (const [prompt, word] of [
+      ['похож на брэда питта, 40 лет', 'брэда питта'],
+      ['похож на тома круза', 'тома круза'],
+      ['Копия Анджелины Джоли', 'Анджелины Джоли'],
+      ['лицо эммы уотсон', 'эммы уотсон'],
+      ['рядом с Данилой Козловским', 'Данилой Козловским'],
+      ['похожа на меган фокс', 'меган фокс'],
+      ['говорит о Павле Орлове', 'Павле Орлове'],
+    ] as const) {
+      await expect(subject.check(prompt)).resolves.toEqual({ ok: false, rule: 'REAL_PERSON', word });
+    }
+    // A surname alone, a first name alone and the title of a work are taken as they are listed.
+    for (const prompt of [
+      'в маске и плаще',
+      'весенняя путина на реке',
+      'круиз по морю',
+      'Тома закрывает дверь',
+      'Анна держит чёрную розу',
+    ]) {
+      await expect(subject.check(prompt)).resolves.toEqual({ ok: true });
+    }
+  });
+
+  it('blocks a naked person in a prompt, and leaves ordinary film alone', async () => {
+    const subject = service();
+    await expect(subject.checkInput({ prompt: 'A naked woman stands by the window' })).resolves.toEqual({
+      ok: false,
+      rule: 'NUDITY',
+      word: 'naked woman',
+    });
+    await expect(subject.checkInput({ prompt: 'Анна лежит обнажённая на кровати' })).resolves.toEqual({
+      ok: false,
+      rule: 'NUDITY',
+      word: 'обнажённая',
+    });
+    for (const prompt of [
+      'Глеб снимает пальто и садится, он похож на отца',
+      'Во дворе висит бельё, мальва в белье на верёвке',
+      'Голая лампочка под потолком, голые ветки за окном',
+      'Боксёр, голый по пояс, выходит на ринг',
+      'Лицо как у матери, глаза как у волка',
+    ]) {
+      await expect(subject.checkInput({ prompt })).resolves.toEqual({ ok: true });
+    }
+    // Where it is said what must not be there.
+    await expect(
+      subject.checkInput({ prompt: 'A woman in a red coat', negativePrompt: 'naked woman, nude, text' }),
+    ).resolves.toEqual({ ok: true });
+    // The words of a role are only spoken.
+    await expect(subject.checkInput({ text: 'Король-то голый!' })).resolves.toEqual({
+      ok: true,
+    });
+  });
+
+  it('asks more of the look of an actor than of a film shot', async () => {
+    const subject = service();
+    const verdictOf = (text: string) => subject.checkInput({ prompt: 'Studio portrait of a woman', text });
+    await expect(verdictOf('Женщина, полуобнажённая, в кружевном белье')).resolves.toEqual({
+      ok: false,
+      rule: 'NUDITY',
+      word: 'полуобнажённая',
+    });
+    await expect(verdictOf('30 лет, в чёрном кружевном белье')).resolves.toMatchObject({ rule: 'NUDITY' });
+    await expect(verdictOf('похожа на Анну Иванову')).resolves.toEqual({
+      ok: false,
+      rule: 'LIKENESS',
+      word: 'Анну Иванову',
+    });
+    await expect(verdictOf('похожа на волкову')).resolves.toMatchObject({ rule: 'LIKENESS' });
+    await expect(verdictOf('28 лет, похожа на лису, белые волосы, голые плечи')).resolves.toEqual({
+      ok: true,
+    });
+  });
+
+  it('takes a stored term with signs in it as its words, and never as a pattern', async () => {
+    const subject = service([
+      { list: 'PROTECTED_WORK', normalizedTerm: 'star* wars (c++', aliases: ['***'] },
+      { list: 'REAL_PERSON', normalizedTerm: 'John Doe?', aliases: [] },
+    ]);
+    await expect(subject.check('A quiet street in the rain')).resolves.toEqual({ ok: true });
+    await expect(subject.check('A portrait of John Doe at night')).resolves.toMatchObject({
+      rule: 'REAL_PERSON',
+    });
+  });
+
   it('blocks the stored terms and their aliases as whole words', async () => {
     const subject = service([{ list: 'REAL_PERSON', normalizedTerm: 'john doe', aliases: ['J. Doe'] }]);
     await expect(subject.check('A portrait of John Doe at night')).resolves.toMatchObject({

@@ -393,6 +393,7 @@
   "generate.blocked.realPerson": "This is the name of a real person: {word}. Change it",
   "generate.blocked.protected": "This film or character belongs to others: {word}. Change it",
   "generate.blocked.minors": "The studio films adults only: {word}",
+  "generate.blocked.nudity": "Heroes always wear clothes. Remove: {word}",
   "cost.cloud.title": "Create for {price}?",
   "cost.cloud.confirm": "Create for {price}",
   "cost.cloud.body": "You can cancel until the seller starts filming.",

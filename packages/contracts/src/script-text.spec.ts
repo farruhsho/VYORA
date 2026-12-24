@@ -542,6 +542,32 @@ describe('shots by rule', () => {
     assert.equal(shot.prompt.includes('Action: Кай входит.\nКАЙ speaks in Russian: "Привет."'), true);
   });
 
+  it('hears «Реплика» with a name, a number or a direction behind it', () => {
+    const shotOf = (text: string) => {
+      const content = withShotsByRule(screenplayFromText(text, untitled));
+      assert.deepEqual(
+        scriptRemarks(content).filter(({ kind }) => kind === 'MAYBE_SPEECH'),
+        [],
+        text,
+      );
+      return scenesOfScript(content)[0]!.shots[0]!;
+    };
+    const named = 'Кай speaks in Russian: "Кто там?" Only Кай\'s lips move.';
+    const lines: [line: string, spoken: string][] = [
+      ['Реплика (Кай): «Кто там?»', named],
+      ['Реплика 1: Кай: «Кто там?»', named],
+      ['Реплика Кая: «Кто там?»', 'The person in the frame speaks in Russian: "Кто там?"'],
+      ['Реплика (Кай, тихо): «Кто там?»', 'Кай speaks in Russian (тихо): "Кто там?"'],
+      ['Реплика за кадром (Кай): «Кто там?»', 'Кай speaks in Russian, off screen: "Кто там?"'],
+    ];
+    for (const [line, spoken] of lines) {
+      const shot = shotOf(`ИНТ. ЗАЛ\nШОТ 01 · 5 с\nДействие: Кай входит.\n${line}`);
+      assert.equal(shot.prompt.includes(spoken), true, shot.prompt);
+      const card = shotOf(`СЦЕНА 03 | 5 с\nДействие: Кай входит.\n${line}\nКамера: крупно`);
+      assert.equal(card.prompt.includes(`Action: Кай входит.\n${spoken}`), true, card.prompt);
+    }
+  });
+
   it('reads a stored script back as the same script, whatever the lines look like', () => {
     const texts = [
       'ИНТ. ЗАЛ\n\nКай: да',

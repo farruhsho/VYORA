@@ -3,7 +3,8 @@
 /**
  * The card «Фильм» of the board (docs/design/ONE_PROMPT.md 4): the takes of the episode joined into one film. One line says
  * how far it is, one button does the next thing, and what the film lacks is named with a way to the shot. The film opens
- * large over the page, with its sound. Nothing here costs money, and nothing here publishes.
+ * large over the page, with its sound. Its subtitles stand below (Captions.tsx). Nothing here costs money, and nothing here
+ * publishes.
  */
 import type { Shot } from '@platform/contracts';
 import { ChevronDown, Clapperboard, Play } from 'lucide-react';
@@ -15,6 +16,7 @@ import { DownloadButton } from '@/features/video-studio/DownloadButton';
 import { clock } from '@/features/video-studio/logic';
 import { describeError } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
+import { CaptionsLine } from './Captions';
 import {
   actionOf,
   actionWords,
@@ -132,8 +134,15 @@ export function FilmCard({
   /** Nothing is left to do on the board: the way goes on to the page where the episode is published. */
   const onward = film.isEpisodeVideo && action === 'watch' ? publication : null;
   const again = small.length > 0 ? reshoot : null;
-  /** A small film was watched, or some of its shots are large already: the way to viewers goes on with the next shot. */
-  const isAgainFirst = !isShotFirst && again !== null && isSmall && (film.isSeen || plan!.isOutdated);
+  /**
+   * A small film was watched, or some of its shots are large already: the way to viewers goes on with the next shot. After
+   * another small take the film is joined first: that is free, and he wants to see it.
+   */
+  const isAgainFirst =
+    !isShotFirst &&
+    again !== null &&
+    isSmall &&
+    (plan!.isOutdated ? small.length < shots.length : film.isSeen);
   /** The film is good and was watched: watching it once more is not the next step. */
   const isPublishFirst = !isShotFirst && !onward && film.mayPublish && film.isSeen;
 
@@ -273,6 +282,16 @@ export function FilmCard({
             ))}
           </ul>
         </details>
+      )}
+      {isReady && film.file && (
+        <CaptionsLine
+          // Another film starts anew.
+          key={film.file}
+          episodeId={job!.episodeId!}
+          file={film.file}
+          isOutdated={plan?.isOutdated === true}
+          isEpisodeVideo={film.isEpisodeVideo}
+        />
       )}
     </section>
   );

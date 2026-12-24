@@ -17,6 +17,7 @@ import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { AuditService } from '../../kernel/audit/audit.service';
 import { Clock } from '../../kernel/clock/clock';
 import type { UserActor } from '../../kernel/context/actor';
+import { OutboxService } from '../../kernel/events/outbox.service';
 import { PortsService, USER_DIRECTORY, type UserDirectoryPort } from '../../kernel/ports/ports';
 import { StaffOperationsService } from '../../kernel/staff-operations/staff-operations.service';
 import { FilesService } from './files.service';
@@ -66,6 +67,7 @@ export class EpisodeMediaService {
     private readonly clock: Clock,
     private readonly audit: AuditService,
     private readonly operations: StaffOperationsService,
+    private readonly outbox: OutboxService,
     private readonly ports: PortsService,
     private readonly access: FileAccessService,
     private readonly files: FilesService,
@@ -118,6 +120,8 @@ export class EpisodeMediaService {
         const replaced = await this.endOtherEncodes(tx, episodeId, video.id);
         await this.addOriginalSound(tx, episode, video, asset);
         await this.setFile(tx, episodeId, asset.id, 'MASTER_VIDEO', null, video.id);
+        if (video.status === 'READY')
+          await this.outbox.publish(tx, 'video.returned', { videoAssetId: video.id });
         this.audit.record(tx, {
           action: 'media.episode.set_source',
           entityType: 'episode',
@@ -423,7 +427,7 @@ export class EpisodeMediaService {
       where: { episodeId, role, languageCode, isCurrent: true, assetId: { not: assetId } },
       data: { isCurrent: false },
     });
-    const data = { languageCode, videoAssetId, isCurrent: true };
+    const data = { languageCode, videoAssetId, isCurrent: true, updatedAt: this.clock.now() };
     await tx.episodeAsset.upsert({
       where: { episodeId_assetId_role: { episodeId, assetId, role } },
       create: { episodeId, assetId, role, ...data },

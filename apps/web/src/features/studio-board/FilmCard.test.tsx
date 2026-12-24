@@ -596,6 +596,16 @@ describe('the step after watching', () => {
     expect(await card()).not.toHaveTextContent('Снято в 480p');
   });
 
+  it('is the free joining after another small take, not the paid one (ru)', async () => {
+    world({
+      film: { ...SMALL, film: { ...SMALL.film!, isOutdated: true } },
+      shots: [taken('a', 1, 480), taken('b', 2, 480)],
+    });
+    open(EDITOR);
+    await isMain('Собрать заново');
+    await isMain(/^Снять в 720p: 2 шота/, false);
+  });
+
   it('has a link with the same quality on a phone (ru)', async () => {
     world({ film: SMALL, shots: [taken('a', 1, 480), taken('b', 2, 480)] });
     open(EDITOR);

@@ -393,6 +393,7 @@
   "generate.blocked.realPerson": "Это имя настоящего человека: {word}. Замените его",
   "generate.blocked.protected": "Это чужой фильм или герой: {word}. Замените его",
   "generate.blocked.minors": "Студия снимает только взрослых: {word}",
+  "generate.blocked.nudity": "Герои всегда одеты. Уберите: {word}",
   "cost.cloud.title": "Создать за {price}?",
   "cost.cloud.confirm": "Создать за {price}",
   "cost.cloud.body": "Отменить можно, пока продавец не начал снимать.",

@@ -356,6 +356,8 @@
   "act_studio_render_cancel": "Сборка фильма отменена",
   "act_studio_render_retry": "Сборка фильма запущена снова",
   "act_studio_render_remove_file": "Удалён файл фильма",
+  "act_studio_captions_save": "Сохранены субтитры фильма",
+  "act_studio_captions_attach": "Субтитры фильма добавлены к серии",
   "act_support_ticket_note": "Заметка к обращению",
   "act_support_ticket_reply": "Ответ на обращение",
   "act_support_ticket_update": "Изменено обращение",

@@ -60,14 +60,31 @@ A chosen face is paid for, so a shot opens only with the people whom its texts s
 - Short names («Саша» for «Александр») are not found, and «Александру» is either of Александр and Александра: write the name as
   the series has it.
 
+## Drawing faces
+
+«Нарисовать 4 лица» and the full height after it: docs/design/VIDEO_STUDIO_SPEC.md, 9.11.
+
+| File                                            | What                                                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `packages/contracts/src/casting-faces.ts`       | the words for the model: reads the Russian line, writes the four prompts and the one for full height    |
+| `packages/contracts/src/casting-faces-rules.ts` | nobody without clothes, nobody who lives: the dialog and the server ask the same functions              |
+| `drawing.ts`                                    | `useDrawing`: is the free model there, the rounds of an actor, order, cancel; `choiceOf`: what is shown |
+| `DrawPanel.tsx`                                 | the places, the line that says what happens, the button                                                 |
+| `LookQuestions.tsx`                             | the short choices that write the line, one question at a time                                           |
+| `ActorDialog.tsx`                               | what is chosen, checked and saved                                                                       |
+
+- The drawn picture belongs to an actor, so the first press makes the actor. The chosen face is saved with «Сохранить».
+- Another drawn face takes the full height of the former one out of the form (`follow`), and brings it back with that face.
+  Every photo that becomes the main face goes through `follow`, also one that was uploaded or taken from the shots.
+- The reader leaves open what it does not understand. A new word goes into a table of `casting-faces.ts` with a line in the spec.
+- `casting-faces.ts` is imported as `@platform/contracts/dist/casting-faces`: only this dialog needs its tables.
+
 ## Rules
 
-- Adults only: the form asks for an age from 25 (`look.ts`), and the server refuses everybody under 18, words about children
-  and names of real people (`PROMPT_BLOCKED`).
+- Adults only: the form asks for an age from 25 (`look.ts`), and the server refuses everybody under 18, words about children,
+  names of real people, nudity and a likeness (`PROMPT_BLOCKED`).
 - Actors belong to one series. The sandbox of the generator is its own project with its own actors, and the clip form says so.
-- A photo comes from a file or from «Из кадров». The server takes only pictures of the same series, so «Создать лицо» opens the
-  frame form inside this series, with the look as its text; the finished frame appears under «Из кадров». Without a model for
-  pictures the dialog says to make the face elsewhere.
+- A photo comes from a file, from «Нарисовать 4 лица» or from «Из кадров». The server takes only pictures of the same series.
 - An actor who is in a shot (one of his photos is a picture of it) cannot be deleted. A shot whose person is gone names him.
 - The dialog saves everything with one button. `save.ts` sends only the difference, so pressing again after a lost connection
   adds nothing twice. A new actor whose answer was lost is found again by his name. The dialog asks before it closes with

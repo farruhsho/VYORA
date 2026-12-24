@@ -14,6 +14,7 @@ import staff from './staff.json';
 import staffRoles from './staffRoles.json';
 import studio from './studio.json';
 import studioActors from './studioActors.json';
+import studioCaptions from './studioCaptions.json';
 import studioScreens from './studioScreens.json';
 import trust from './trust.json';
 import viewer from './viewer.json';
@@ -35,6 +36,7 @@ const messages = {
   staffRoles,
   studio,
   studioActors,
+  studioCaptions,
   studioScreens,
   trust,
   viewer,
