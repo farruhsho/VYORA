@@ -18,14 +18,15 @@ export function writeStorage(key: string, value: string): void {
   }
 }
 
-/** Keys of `sessionStorage` that hold words a person typed and has not sent yet. The id of the person follows. */
-export const TAB_DRAFTS = 'video-studio.draft.';
+/** Keys of the storage that hold words a person typed and has not sent yet. The id of the person follows. */
+export const DRAFTS = 'video-studio.draft.';
 
-/** At the sign-out: the next person at this computer finds nothing of them, not even in the storage of the tab. */
-export function forgetTabDrafts(): void {
+/** At the sign-out: the next person at this computer finds nothing of them. */
+export function forgetDrafts(): void {
   try {
-    for (const key of Object.keys(sessionStorage)) {
-      if (key.startsWith(TAB_DRAFTS)) sessionStorage.removeItem(key);
+    // The tab has a copy of its own.
+    for (const store of [localStorage, sessionStorage]) {
+      for (const key of Object.keys(store)) if (key.startsWith(DRAFTS)) store.removeItem(key);
     }
   } catch {
     // Blocked storage: then nothing was kept.

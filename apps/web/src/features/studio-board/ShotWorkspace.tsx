@@ -6,10 +6,10 @@
  */
 import type { AiJob, CharacterContinuity, Shot } from '@platform/contracts';
 import { clsx } from 'clsx';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Composer, type ComposerApply } from '@/features/video-studio/Composer';
 import type { DraftStore } from '@/features/video-studio/draft';
-import type { ComposerValues, FrameRef } from '@/features/video-studio/logic';
+import { isBeingMade, type ComposerValues, type FrameRef } from '@/features/video-studio/logic';
 import { Stage, type StageNext } from '@/features/video-studio/Stage';
 import {
   TakesGrid,
@@ -25,6 +25,7 @@ import { lastModelOf } from '@/features/video-studio/remembered';
 import { Button } from '@/components/ui/Button';
 import { Tabs } from '@/components/ui/Tabs';
 import { useSession } from '@/lib/session/provider';
+import { useBackCloses } from '@/lib/utils/useBackCloses';
 import { PHONE, useMediaQuery } from '@/lib/utils/useMediaQuery';
 import { useScreensI18n } from './messages';
 
@@ -45,8 +46,10 @@ export function useTakes(source: TakesSource): Take[] {
   const doneIds = jobs.filter((job) => job.status === 'SUCCEEDED').map((job) => job.id);
   const details = useJobDetails(doneIds);
   const detailById = new Map<string, AiJob>();
+  const reading = new Set<string>();
   details.forEach((query, index) => {
     if (query.data) detailById.set(doneIds[index]!, query.data);
+    else if (query.isPending) reading.add(doneIds[index]!);
   });
   const chronological = [...jobs].sort((a, b) => Date.parse(a.queuedAt) - Date.parse(b.queuedAt));
   const numberOf = new Map(chronological.map((job, index) => [job.id, index + 1]));
@@ -54,6 +57,7 @@ export function useTakes(source: TakesSource): Take[] {
     job,
     result: detailById.get(job.id)?.results[0] ?? null,
     takeNo: numberOf.get(job.id) ?? 0,
+    isReading: reading.has(job.id),
   }));
 }
 
@@ -62,6 +66,9 @@ export function sourceOf(context: WorkspaceContext, shotLabel: string): TakesSou
     ? { kind: 'shot', shotId: context.shot.id, label: shotLabel }
     : { kind: 'sandbox', projectId: context.projectId };
 }
+
+/** Until its video is there. A take that waits for a decision or for the answer of a seller has more to say in the list. */
+const isComing = ({ job, isReading }: Take): boolean => isReading === true || isBeingMade(job.status);
 
 export type WorkspacePane = 'composer' | 'stage' | 'takes';
 
@@ -78,6 +85,7 @@ export function ShotWorkspace({
   start = 'composer',
   next = null,
   locked = false,
+  onScript,
 }: {
   context: WorkspaceContext;
   page?: boolean;
@@ -90,6 +98,8 @@ export function ShotWorkspace({
   next?: StageNext | null;
   /** Nothing can be shot now. The screen around it says why. */
   locked?: boolean;
+  /** «Снять сериал по сценарию», with the text of the form. */
+  onScript?: (text: string) => void;
 }) {
   const { x } = useScreensI18n();
   const { me } = useSession();
@@ -107,6 +117,10 @@ export function ShotWorkspace({
 
   const finished = takes.filter((take) => take.result !== null);
   const take = finished.find((entry) => entry.job.id === chosenId) ?? finished[0] ?? null;
+  /** The newest take is being made: it is what he waits for, and no older one stands in its place. */
+  const newest = takes[0];
+  const isOnItsWay = newest !== undefined && isComing(newest);
+  const running = chosenId === null && isOnItsWay ? newest : null;
   const imageTakes: FrameRef[] = finished
     .filter((entry) => entry.result?.asset?.kind === 'IMAGE')
     .map((entry) => ({
@@ -114,6 +128,14 @@ export function ShotWorkspace({
       thumbnailUrl: entry.result!.asset!.thumbnailUrl,
       name: entry.result!.asset!.originalFilename,
     }));
+
+  // He closed the page while his clip was being made: it opens on that clip.
+  const [isLookedAt, setLookedAt] = useState(false);
+  if (!isLookedAt && takes.length > 0) {
+    setLookedAt(true);
+    if (page && newest && isBeingMade(newest.job.status)) setPane('stage');
+  }
+  useBackCloses(page && isPhone && pane !== start, () => setPane(start));
 
   /** On a phone the pane that the person needs next comes to the front, from its top. */
   const show = (next: WorkspacePane) => {
@@ -125,6 +147,13 @@ export function ShotWorkspace({
     setApply((now) => ({ nonce: (now?.nonce ?? 0) + 1, values }));
     show('composer');
   };
+  // A clip that did not work out has its reason and its buttons in the list.
+  const waitedFor = useRef<string | null>(null);
+  const failed = newest && !isOnItsWay && newest.job.status !== 'SUCCEEDED' ? newest.job.id : null;
+  useEffect(() => {
+    if (failed !== null && failed === waitedFor.current) show('takes');
+    waitedFor.current = running?.job.id ?? null;
+  });
   const paneClass = (own: WorkspacePane, wide: string) =>
     clsx('min-w-0', wide, page && pane !== own && 'max-md:hidden');
   // Below the line with the environment, and never higher than the screen.
@@ -167,10 +196,12 @@ export function ShotWorkspace({
           {...(apply ? { apply } : {})}
           {...(draft ? { draft } : {})}
           {...(onBusy ? { onBusy } : {})}
+          {...(onScript ? { onScript } : {})}
           imageTakes={imageTakes}
           onSubmitted={(result) => {
             if (result.etaSec && result.jobs.length > 0) setEtaPerTake(result.etaSec / result.jobs.length);
-            show('takes');
+            setChosenId(null);
+            show('stage');
           }}
         />
       </section>
@@ -178,6 +209,7 @@ export function ShotWorkspace({
         <Stage
           context={context.kind === 'shot' ? { kind: 'shot', shot: context.shot } : { kind: 'sandbox' }}
           take={take}
+          running={running}
           takes={finished}
           currentModelKey={currentModelKey}
           onReuse={reuse}
@@ -187,7 +219,7 @@ export function ShotWorkspace({
       </section>
       <section aria-label={x('workspace.takes')} className={paneClass('takes', beside)}>
         {/* A picture alone does not say that it opens. */}
-        {page && take && (
+        {page && take && !running && (
           <div className="mb-3 md:hidden">
             <Button
               variant={locked ? 'secondary' : 'primary'}
@@ -200,7 +232,7 @@ export function ShotWorkspace({
         )}
         <TakesGrid
           source={source}
-          activeResultId={take?.result?.id ?? null}
+          activeResultId={running ? null : (take?.result?.id ?? null)}
           etaPerTakeSec={etaPerTake}
           locked={locked}
           isNewestShown={chosenId === null && (!page || !isPhone || pane === 'stage')}

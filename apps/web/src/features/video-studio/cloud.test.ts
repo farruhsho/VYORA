@@ -6,12 +6,10 @@ import {
   cloudFailureOf,
   cloudLabelOf,
   cloudProblems,
-  cloudPromptOf,
   cloudReferencesOf,
   cloudSettingsOf,
   cloudValuesOf,
   fileWaitOf,
-  hasCyrillic,
   listPriceOf,
   moneyOf,
   serverTextOf,
@@ -19,6 +17,7 @@ import {
   ratesOf,
   sellerOf,
   type CloudBlockerInput,
+  withActorLines,
   withSource,
 } from './cloud';
 import { EMPTY_VALUES, defaultModel, groupModels, modelView, valuesFromJobInput } from './logic';
@@ -36,6 +35,11 @@ import {
 
 const frame = (assetId: string) => ({ assetId, thumbnailUrl: null, name: null });
 const values = { ...EMPTY_VALUES, prompt: 'A woman turns.', takes: 1 };
+const problemsOf = (own: typeof values, prompt = own.prompt) =>
+  cloudProblems(
+    { prompt, settings: cloudSettingsOf(own), references: cloudReferencesOf(own) },
+    own.negativePrompt,
+  );
 
 describe('HappyWan in the model list', () => {
   it('lists fal.ai first, then Alibaba, then Prime, each with its own name, seller and price', () => {
@@ -99,10 +103,19 @@ describe('what a take sends', () => {
       { assetId: 'b', kind: 'LAST_FRAME' },
     ]);
     expect(cloudSettingsOf(both).aspectRatio).toBe('9:16');
-    expect(cloudProblems(both)).toEqual([]);
+    expect(problemsOf(both)).toEqual([]);
     const pictures = { ...both, source: 'pictures' as const };
     expect(cloudReferencesOf(pictures)).toEqual([{ assetId: 'c', kind: 'STYLE' }]);
     expect(cloudSettingsOf(pictures).aspectRatio).toBe('16:9');
+  });
+
+  it('finds a tail for another generator in the words that are sent, and a leftover negative prompt', () => {
+    const rules = (found: ReturnType<typeof problemsOf>) => found.map(({ ruleId }) => ruleId);
+    expect(rules(problemsOf(values, 'She turns. Negative prompt: blur'))).toEqual(['cloud-negative-words']);
+    expect(rules(problemsOf({ ...values, negativePrompt: 'blur' }))).toEqual(['cloud-negative']);
+    expect(rules(problemsOf({ ...values, lastFrame: frame('b') } as typeof values))).toEqual([
+      'cloud-last-frame-alone',
+    ]);
   });
 
   it('reads the settings of a stored shot or job back, and leaves those of a local take alone', () => {
@@ -151,7 +164,7 @@ describe('the actors of a take', () => {
   const chosen = { ...values, source: 'pictures' as const, pictures: [street], actors: [lena] };
 
   it('stand in front of the text and behind the own pictures, and are counted with them', () => {
-    const prompt = cloudPromptOf(chosen);
+    const prompt = withActorLines(values.prompt, chosen);
     expect(prompt).toMatch(/^Image 2 is Лена, face\. Image 3 is Лена, full body and costume\. Same people/);
     expect(prompt).toMatch(/\n\nA woman turns\.$/);
     expect(cloudReferencesOf(chosen)).toEqual([
@@ -159,9 +172,9 @@ describe('the actors of a take', () => {
       { assetId: 'face', kind: 'FACE_FRONT' },
       { assetId: 'body', kind: 'FULL_BODY' },
     ]);
-    expect(cloudProblems(chosen).filter(({ severity }) => severity === 'error')).toEqual([]);
+    expect(problemsOf(chosen, prompt).filter(({ severity }) => severity === 'error')).toEqual([]);
     // Together with a first frame the model refuses them.
-    expect(cloudPromptOf({ ...chosen, source: 'frames' })).toBe('A woman turns.');
+    expect(withActorLines(values.prompt, { ...chosen, source: 'frames' })).toBe('A woman turns.');
     expect(cloudReferencesOf({ ...chosen, source: 'frames' })).toEqual([]);
   });
 
@@ -169,7 +182,7 @@ describe('the actors of a take', () => {
     expect(
       valuesFromJobInput(
         {
-          prompt: cloudPromptOf(chosen),
+          prompt: withActorLines(values.prompt, chosen),
           settings: { resolution: '480p', durationSec: 5, nativeAudio: true },
           references: cloudReferencesOf(chosen),
         },
@@ -306,8 +319,6 @@ describe('a paid take after the start', () => {
       sellerOf('alibaba.happywan'),
       sellerOf('wan22.ti2v5b'),
     ]).toEqual(['fal', 'alibaba', null]);
-    expect(hasCyrillic('A woman turns. Она молчит.')).toBe(true);
-    expect(hasCyrillic('一个女人转身')).toBe(false);
   });
 
   it('names Prime by the version at the end of its key', () => {

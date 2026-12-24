@@ -1,4 +1,4 @@
-import { routes, type AiRun, type Screenplay } from '@platform/contracts';
+import { routes, type AiRun, type GenerationSettings, type Screenplay } from '@platform/contracts';
 import { applyPreset, findPreset } from '@platform/contracts/dist/video-studio';
 import { randomUUID } from 'node:crypto';
 import { DEV_MOCK_VIDEO_KEY, seedAiRegistry } from '../../prisma/seed/ai-registry';
@@ -10,7 +10,7 @@ import { FAKE_FAL_KEY } from '../../src/modules/ai/adapters/happywan/fake-seller
 import { FAL_HAPPYWAN_KEY } from '../../src/modules/ai/adapters/happywan/fal.adapter';
 import { AiAdapterRegistry } from '../../src/modules/ai/ai-adapter.registry';
 import { StudioShotsModule } from '../../src/modules/studio/shots/studio-shots.module';
-import { TestApp, type SignedIn } from '../harness';
+import { FILM_PROMPT, TestApp, filmInput, type SignedIn } from '../harness';
 
 const api = routes.studio;
 const AI_QUEUES = ['ai.dispatch', 'ai.poll', 'ai.import', 'ai.reconcile', 'events.handle'] as const;
@@ -345,6 +345,107 @@ describe('studio shots (W4-4, dev-mock)', () => {
       expect(take).toMatchObject({ stage: 'DRAFT', modelKey: DEV_MOCK_VIDEO_KEY, actualCostMicrosUsd: 0 });
     }
   }, 180_000);
+
+  describe('one prompt that became the shots of one clip', () => {
+    const film = filmInput();
+    const settings = { ...FAST, onePrompt: film.settings.onePrompt };
+    const CHILD = `${FILM_PROMPT} A boy waves from the pavement.`;
+    const blocked = { status: 422, code: 'PROMPT_BLOCKED', details: { rule: 'MINORS' } };
+    let sceneId: string;
+    let shotId: string;
+
+    const save = (body: { prompt: string; settings?: GenerationSettings }) => ({ params: { shotId }, body });
+    const storeText = (text: string) =>
+      app.prisma.$executeRaw`
+        UPDATE shots SET settings = jsonb_set(settings, '{onePrompt,text}', to_jsonb(${text}::text))
+        WHERE id = ${shotId}::uuid`;
+
+    beforeAll(async () => {
+      sceneId = (
+        await writer.client.call(api.createScene, { params: { episodeId }, body: { heading: 'Дорога' } })
+      ).id;
+      shotId = (
+        await writer.client.call(api.createShot, { params: { sceneId }, body: { durationMs: 11_000 } })
+      ).id;
+    });
+
+    it('is kept with the shot, and only as long as its prompt is', async () => {
+      const saved = await writer.client.call(api.setShotPrompt, save({ prompt: film.prompt, settings }));
+      expect(saved.settings).toEqual(settings);
+      const read = await writer.client.call(api.getShot, { params: { shotId } });
+      expect(read.settings).toEqual(settings);
+      const { items } = await writer.client.call(api.listShots, { params: { episodeId } });
+      expect(items.find(({ id }) => id === shotId)?.settings).toEqual(settings);
+
+      const same = await writer.client.call(api.setShotPrompt, save({ prompt: film.prompt }));
+      expect(same.settings).toEqual(settings);
+      const other = await writer.client.call(api.setShotPrompt, save({ prompt: 'An empty road at night.' }));
+      expect(other.settings).toEqual(FAST);
+      const audit = await app.prisma.auditLog.findMany({ where: { entityId: shotId } });
+      expect(
+        JSON.stringify(audit, (_key, part: unknown) => (typeof part === 'bigint' ? String(part) : part)),
+      ).not.toContain('Alex Morgan');
+    });
+
+    it('is not saved with a child in his text, and a replaced likeness is', async () => {
+      const of = (text: string) => ({ ...settings, onePrompt: { ...settings.onePrompt, text } });
+      const refused = await writer.client.fail(
+        api.setShotPrompt,
+        save({ prompt: film.prompt, settings: of(CHILD) }),
+      );
+      expect(refused).toMatchObject(blocked);
+      expect((await writer.client.call(api.getShot, { params: { shotId } })).settings).toEqual(FAST);
+      const text = FILM_PROMPT.replace('Alex Morgan', 'Elon Musk');
+      const saved = await writer.client.call(
+        api.setShotPrompt,
+        save({ prompt: film.prompt, settings: of(text) }),
+      );
+      expect(saved.settings.onePrompt?.text).toBe(text);
+    });
+
+    it('that no longer fits is dropped alone: the size and the length of the shot stay', async () => {
+      await writer.client.call(api.setShotPrompt, save({ prompt: film.prompt, settings }));
+      await app.prisma.$executeRaw`
+        UPDATE shots SET settings = jsonb_set(settings, '{onePrompt,plan,v}', '99') WHERE id = ${shotId}::uuid`;
+      const read = await writer.client.call(api.getShot, { params: { shotId } });
+      expect(read.settings).toEqual(FAST);
+    });
+
+    it('goes along with a take of the shot and of the scene, and a stored child stops both', async () => {
+      await writer.client.call(api.setShotPrompt, save({ prompt: film.prompt, settings }));
+      const { run } = await twoStep(api.generateShot, { shotId }, { takes: 1, modelId: videoModelId });
+      expect(await settle()).toEqual([]);
+      const jobId = run.jobs[0]!.id;
+      const job = await writer.client.call(routes.ai.getJob, { params: { jobId } });
+      expect(job).toMatchObject({
+        status: 'SUCCEEDED',
+        input: { settings: { onePrompt: settings.onePrompt } },
+      });
+      const takes = await writer.client.call(api.listTakes, { params: { shotId } });
+      expect(takes.items.map(({ result }) => result.jobId)).toEqual([jobId]);
+      expect(JSON.stringify(takes)).not.toContain('onePrompt');
+      const sent = submitted.filter(({ prompt }) => prompt === film.prompt);
+      expect(sent).toHaveLength(1);
+      expect(JSON.stringify(sent)).not.toMatch(/onePrompt|Alex Morgan/);
+
+      // A shot from the time before this rule.
+      await storeText(CHILD);
+      for (const again of [
+        await writer.client.call(api.generateShot, {
+          params: { shotId },
+          body: { takes: 1, modelId: videoModelId },
+        }),
+        await writer.client.call(api.generateScene, {
+          params: { sceneId },
+          body: { modelId: videoModelId, shotIds: [shotId] },
+        }),
+      ]) {
+        if (again.outcome !== 'ESTIMATE') throw new Error('expected an estimate');
+        expect(again.estimate.estimateToken).toBeNull();
+        expect(again.estimate.blockers).toEqual([expect.objectContaining({ code: 'PROMPT_BLOCKED' })]);
+      }
+    }, 180_000);
+  });
 
   it('selects a take atomically: the selection, the G4 void and an audit row', async () => {
     const takes = (await writer.client.call(api.listTakes, { params: { shotId: shotA } })).items;

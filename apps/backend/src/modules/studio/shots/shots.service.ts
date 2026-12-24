@@ -21,7 +21,7 @@ import {
   DEFAULT_SHOT_SETTINGS,
   UNFINISHED,
   cameraMovementOf,
-  settingsOf,
+  settingsAfterPrompt,
   statusAfterPrompt,
 } from './shot-rules';
 
@@ -167,20 +167,21 @@ export class ShotsService {
 
   /**
    * Saves the prompt, settings and references. The prompt is checked by the same safety rules as the gateway
-   * (PROMPT_BLOCKED). A shot that has no words yet remembers a refusal, so the board does not offer them again. The camera preset in the prompt sets `cameraMovement` (its ru label). `references` replaces the
-   * list; omitted, the stored references stay.
+   * (PROMPT_BLOCKED). A shot that has no words yet remembers a refusal, so the board does not offer them again. The camera
+   * preset in the prompt sets `cameraMovement` (its ru label). `references` replaces the list; omitted, the stored references
+   * stay. Omitted settings stay too, but not the text that an earlier prompt was made of.
    */
   async setPrompt(actor: UserActor, shotId: string, body: PromptBody): Promise<Shot> {
     const { project } = await this.access.shot(actor, shotId, 'studio.project.edit');
     if (body.promptTemplateVersionId)
       throw invalid('body.promptTemplateVersionId', 'Prompt templates are not part of this build');
-    const verdict = await this.safety.check(body.prompt, body.negativePrompt);
+    const verdict = await this.safety.checkInput(body);
     if (!verdict.ok) {
       await this.prisma.shot.updateMany({
         where: { id: shotId, prompt: null },
         data: { isPromptRefused: true },
       });
-      throw new AppError('PROMPT_BLOCKED', { rule: verdict.rule });
+      throw new AppError('PROMPT_BLOCKED', { rule: verdict.rule, word: verdict.word });
     }
     const references = body.references ? dedupe(body.references) : null;
     if (references) await this.requireFrames(actor, project, references);
@@ -194,9 +195,7 @@ export class ShotsService {
           prompt: body.prompt,
           isPromptRefused: false,
           ...(body.negativePrompt !== undefined ? { negativePrompt: body.negativePrompt } : {}),
-          ...(body.settings !== undefined
-            ? { settings: settingsOf(body.settings) as Prisma.InputJsonValue }
-            : {}),
+          settings: settingsAfterPrompt(shot, body) as Prisma.InputJsonValue,
           ...(camera !== undefined ? { cameraMovement: camera } : {}),
           status: statusAfterPrompt(shot.status),
           updatedAt: now,

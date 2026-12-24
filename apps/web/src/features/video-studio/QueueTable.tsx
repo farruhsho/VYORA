@@ -19,7 +19,7 @@ import { PHONE, useMediaQuery } from '@/lib/utils/useMediaQuery';
 import { api, keys } from './api';
 import { cloudLabelOf, fileWaitOf, lateCancelOf, serverTextOf } from './cloud';
 import { useCancelQuestion, useCostQuestion } from './CostDialog';
-import { POLL_MS, cardStateOf, clock, isUnfinished, ownText, queuePositions } from './logic';
+import { POLL_MS, cardStateOf, clock, isUnfinished, queuePositions, typedWordsOf } from './logic';
 import { useStudioI18n, type StudioKey } from './messages';
 import { runTwoStep, type PendingStart, type RunAnswer } from './spend';
 import { spendErrorText } from './spendError';
@@ -75,7 +75,7 @@ function JobPrompt({ jobId }: { jobId: string }) {
     queryKey: keys.jobPrompt(jobId),
     queryFn: async ({ signal }) => {
       const { input } = await api.ai.getJob({ params: { jobId } }, { signal });
-      return typeof input.prompt === 'string' ? ownText(input.prompt) : '';
+      return typedWordsOf(input);
     },
     staleTime: Infinity,
     retry: false,
@@ -279,7 +279,7 @@ export function QueueTable({
 
   return (
     <div className="grid gap-3" data-testid="studio-queue">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={s('queue.filters')}>
+      <div className="flex flex-wrap gap-x-1.5 gap-y-3" role="group" aria-label={s('queue.filters')}>
         {(Object.keys(QUEUE_FILTERS) as QueueFilter[]).map((id) => (
           <Chip
             key={id}

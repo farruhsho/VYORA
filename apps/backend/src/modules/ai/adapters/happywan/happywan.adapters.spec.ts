@@ -289,7 +289,9 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
     it('tells a wrong key, an empty account, a full queue and a broken server apart', async () => {
       const cases: [SellerReply, string][] = [
         [{ status: 401, json: { detail: `Invalid key ${FAKE_FAL_KEY}` } }, 'AUTH'],
-        [{ status: 403, json: { detail: 'User is locked. Reason: Exhausted balance.' } }, 'AUTH'],
+        [{ status: 403, json: { detail: 'User is locked. Reason: Exhausted balance.' } }, 'NO_MONEY'],
+        [{ status: 402, json: { detail: 'Payment required' } }, 'NO_MONEY'],
+        [{ status: 403, json: { detail: 'The key has no access to this model' } }, 'AUTH'],
         [{ status: 429, json: { detail: 'Too many requests' } }, 'PROVIDER_CAPACITY'],
         [{ status: 500, json: { detail: [{ type: 'internal_server_error', msg: 'x' }] } }, 'TRANSIENT'],
         // Not in the format of the seller: a machine on the way answered, and the request may have passed it.
@@ -557,7 +559,7 @@ describe('HappyWan at its two sellers (a server on this machine plays both)', ()
         [401, 'InvalidApiKey', 'AUTH'],
         [403, 'AccessDenied.Unpurchased', 'AUTH'],
         [403, 'Workspace.AccessDenied', 'AUTH'],
-        [400, 'Arrearage', 'AUTH'],
+        [400, 'Arrearage', 'NO_MONEY'],
         [429, 'Throttling.RateQuota', 'PROVIDER_CAPACITY'],
         [400, 'DataInspectionFailed', 'CONTENT_REJECTED'],
         [400, 'InvalidParameter', 'INVALID_INPUT'],

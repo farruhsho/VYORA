@@ -13,7 +13,7 @@ import { Chip } from '@/components/ui/Chip';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
-import { describeError } from '@/lib/api/errors';
+import { ApiError, describeError, isTransient } from '@/lib/api/errors';
 import { api, keys, type JobFilter } from './api';
 import { useCancelQuestion, useCostQuestion } from './CostDialog';
 import {
@@ -37,9 +37,13 @@ export interface Take {
   job: AiJobSummary;
   result: AiResult | null;
   takeNo: number;
+  /** The job is done and its video is being asked for. */
+  isReading?: boolean;
 }
 
 type Filter = 'all' | 'video' | 'image' | 'selected' | 'rejected';
+/** Among so few nothing has to be sorted out. */
+const FEW = 6;
 const FILTERS: readonly { id: Filter; key: StudioKey }[] = [
   { id: 'all', key: 'takes.filter.all' },
   { id: 'video', key: 'takes.filter.video' },
@@ -84,6 +88,10 @@ export function useLimitsAfterTakes(source: TakesSource) {
   }, [jobs, client]);
 }
 
+/** «Не так часто»: the seconds that the server asks to wait. A long list is read job by job, so it can meet the limit. */
+const waitOf = (error: unknown): number | null =>
+  error instanceof ApiError && error.status === 429 ? (error.retryAfterSeconds ?? 10) : null;
+
 /** Results of finished jobs. A finished job does not change, so it is read once. */
 export function useJobDetails(jobIds: readonly string[]) {
   return useQueries({
@@ -91,6 +99,11 @@ export function useJobDetails(jobIds: readonly string[]) {
       queryKey: keys.job(jobId),
       queryFn: ({ signal }: { signal: AbortSignal }) => api.ai.getJob({ params: { jobId } }, { signal }),
       staleTime: Infinity,
+      // Without another try a paid clip would stand there without its picture until the page is loaded again.
+      retry: (failures: number, error: Error) =>
+        waitOf(error) !== null ? failures < 4 : failures < 2 && isTransient(error),
+      retryDelay: (attempt: number, error: Error) =>
+        (waitOf(error) ?? Math.min(2 ** attempt, 8)) * 1000 * (1 + Math.random() / 4),
     })),
   });
 }
@@ -144,8 +157,8 @@ export function TakesGrid({
     takeNo: numberOf.get(job.id) ?? 0,
   }));
 
-  const shown = takes.filter(({ job, result }) => {
-    switch (filter) {
+  const belongs = ({ job, result }: Take, to: Filter): boolean => {
+    switch (to) {
       case 'video':
         return job.taskType === 'VIDEO_GENERATION';
       case 'image':
@@ -157,6 +170,12 @@ export function TakesGrid({
       default:
         return true;
     }
+  };
+  const shown = takes.filter((take) => belongs(take, filter));
+  /** Only what tells some takes from the others. */
+  const filters = FILTERS.filter(({ id }) => {
+    const count = takes.filter((take) => belongs(take, id)).length;
+    return id === 'all' || id === filter || (count > 0 && count < takes.length);
   });
 
   // A take that finished since the last answer: a toast and «(n) Готово» in the tab title until the tab is looked at.
@@ -288,10 +307,9 @@ export function TakesGrid({
       <p role="status" className="sr-only">
         {spoken && <span key={spoken}>{s('takes.ready')}</span>}
       </p>
-      {/* Nothing to sort out among one or two. */}
-      {(takes.length > 2 || filter !== 'all') && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label={s('takes.filters')}>
-          {FILTERS.map(({ id, key }) => (
+      {(filter !== 'all' || (takes.length > FEW && filters.length > 1)) && (
+        <div className="flex flex-wrap gap-x-1.5 gap-y-3" role="group" aria-label={s('takes.filters')}>
+          {filters.map(({ id, key }) => (
             <Chip key={id} label={s(key)} selected={filter === id} onClick={() => setFilter(id)} />
           ))}
         </div>
@@ -321,7 +339,7 @@ export function TakesGrid({
                   position={positions.get(take.job.id) ?? null}
                   etaSec={etaPerTakeSec ?? null}
                   active={Boolean(activeResultId && take.result?.id === activeResultId)}
-                  rejectLabel={tag ? sKey(tag.labelKey) : null}
+                  rejectLabel={tag ? sKey(tag.labelKey) : note && s('stage.rejectedLocal')}
                   busy={busy === take.job.id}
                   {...(open ? { onOpen: () => open(take) } : {})}
                   onCancel={() => void cancel(take.job)}

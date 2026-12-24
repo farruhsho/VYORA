@@ -6,6 +6,7 @@ import {
   isPromptByRule,
   MAX_BLOCK_CHARS,
   scenesOfScript,
+  secondsOfScript,
   scriptOfDocument,
   scriptRemarks,
   screenplayFromText,
@@ -592,6 +593,14 @@ describe('shots by rule', () => {
       description: '02 · Марат ставит сумку\nМарат ставит сумку.',
       framing: null,
     });
+  });
+
+  it('says how long a script is, for a script that is filmed as one clip', () => {
+    // Written shots have their own seconds, a scene without shots gets them by rule, as in the import.
+    assert.equal(secondsOfScript(FILM), 15);
+    const plain = 'INT. KITCHEN - NIGHT\nVera stands at the window.\nINT. HALL - NIGHT\nVera opens the door.';
+    assert.equal(secondsOfScript(plain), 10);
+    assert.equal(secondsOfScript(''), 0);
   });
 
   it('fills only the missing prompts of a script with shots of its own', () => {

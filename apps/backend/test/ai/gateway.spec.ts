@@ -23,7 +23,8 @@ import type { DevMockAdapter } from '../../src/modules/ai/adapters/dev-mock/dev-
 import { AiAdapterRegistry } from '../../src/modules/ai/ai-adapter.registry';
 import { AiModule } from '../../src/modules/ai/ai.module';
 import { AiDispatchHandler } from '../../src/modules/ai/handlers/dispatch.handler';
-import { TestApp, type SignedIn } from '../harness';
+import { PromptSafetyService } from '../../src/modules/ai/prompt-safety.service';
+import { FILM_PROMPT, TestApp, filmInput, type SignedIn } from '../harness';
 
 const { ai } = routes;
 const AI_QUEUES = ['ai.dispatch', 'ai.poll', 'ai.import', 'ai.reconcile', 'events.handle'] as const;
@@ -334,6 +335,121 @@ describe('AI gateway (dev-mock, embedded Postgres)', () => {
     const priced = await estimate([item('two kids on a swing')]);
     expect(priced.estimateToken).toBeNull();
     expect(priced.blockers).toEqual([expect.objectContaining({ code: 'PROMPT_BLOCKED' })]);
+  });
+
+  describe('one prompt that became the shots of one clip', () => {
+    const film = filmInput();
+    const { onePrompt } = film.settings;
+    const FAST = { resolution: '480x832', durationSec: 1, fps: 24 } as const;
+    const filmItem = (over: Partial<typeof onePrompt> = {}, prompt = film.prompt): AiJobItem =>
+      item(prompt, { input: { prompt, settings: { ...FAST, onePrompt: { ...onePrompt, ...over } } } });
+    const CHILD = `${FILM_PROMPT} A boy waves from the pavement.`;
+    const blocked = [expect.objectContaining({ code: 'PROMPT_BLOCKED', message: 'Prompt blocked: MINORS' })];
+
+    it('comes back with the job, goes to no adapter and stands in no list and no log', async () => {
+      const submit = jest.spyOn(mock, 'submit');
+      const { run } = await start([filmItem()]);
+      const jobId = run.jobs[0]!.id;
+      expect(await settle()).toEqual([]);
+      const job = await creator.client.call(ai.getJob, { params: { jobId } });
+      expect(job.status).toBe('SUCCEEDED');
+      expect(job.input).toMatchObject({ prompt: film.prompt, settings: { onePrompt } });
+
+      const sent = submit.mock.calls.map(([input]) => input).filter(({ prompt }) => prompt === film.prompt);
+      submit.mockRestore();
+      expect(sent).toHaveLength(1);
+      const textOf = (value: unknown) =>
+        JSON.stringify(value, (_key, part: unknown) => (typeof part === 'bigint' ? String(part) : part));
+      const list = await creator.client.call(ai.listJobs, { query: { projectId } });
+      expect(list.items.map(({ id }) => id)).toContain(jobId);
+      const attempts = await app.prisma.generationAttempt.findMany({ where: { jobId } });
+      expect(attempts).toHaveLength(1);
+      const kept = [sent, list, run, attempts, await app.prisma.auditLog.findMany()];
+      // His name for the driver is only in his own text: the clip has another one.
+      for (const value of kept) expect(textOf(value)).not.toMatch(/onePrompt|Alex Morgan/);
+    }, 60_000);
+
+    it('is started with a price he has seen, for exactly these cards', async () => {
+      const items = [filmItem()];
+      const { estimateToken } = await estimate(items);
+      const [first, ...others] = onePrompt.plan.shots;
+      const plan = { ...onePrompt.plan, shots: [{ ...first!, edited: !first!.edited }, ...others] };
+      const jobsBefore = await app.prisma.generationJob.count();
+      const refused = await creator.client.fail(ai.createJobs, {
+        body: { items: [filmItem({ plan })], estimateToken: estimateToken! },
+      });
+      expect(refused.code).toBe('VALIDATION_FAILED');
+      expect(await app.prisma.generationJob.count()).toBe(jobsBefore);
+
+      // The order of the keys says nothing, so a plan read from the disk is the same body.
+      const { text, how, plan: same } = onePrompt;
+      const settings = { onePrompt: { plan: same, how, text }, ...FAST };
+      const run = await creator.client.call(ai.createJobs, {
+        body: {
+          items: [item(film.prompt, { input: { settings, prompt: film.prompt } })],
+          estimateToken: estimateToken!,
+        },
+      });
+      expect(run.outcome).toBe('STARTED');
+      expect(await settle()).toEqual([]);
+    }, 60_000);
+
+    it('gets no price for a child that is only in his text, also as one of several', async () => {
+      const withChild = filmItem({ text: CHILD });
+      for (const items of [[withChild], [filmItem(), withChild]]) {
+        const priced = await estimate(items);
+        expect(priced.estimateToken).toBeNull();
+        expect(priced.blockers).toEqual(blocked);
+      }
+      const asked = await creator.client.call(ai.createEstimate, { body: { items: [withChild] } });
+      expect(asked.blockers).toEqual(blocked);
+    });
+
+    it('does not start with a child in his text, whatever was priced', async () => {
+      const items = [filmItem({ text: CHILD })];
+      const check = jest
+        .spyOn(PromptSafetyService.prototype, 'checkInput')
+        .mockResolvedValueOnce({ ok: true });
+      const { estimateToken, blockers } = await estimate(items);
+      check.mockRestore();
+      expect(blockers).toEqual([]);
+      const jobsBefore = await app.prisma.generationJob.count();
+      const refused = await creator.client.fail(ai.createJobs, {
+        body: { items, estimateToken: estimateToken! },
+      });
+      expect(refused).toMatchObject({ status: 422, code: 'PROMPT_BLOCKED', details: { rule: 'MINORS' } });
+      expect(await app.prisma.generationJob.count()).toBe(jobsBefore);
+    });
+
+    it('hides no child in what is sent, and lets a likeness pass that was replaced', async () => {
+      const hidden = await estimate([filmItem({}, `${film.prompt} A boy waves from the pavement.`)]);
+      expect(hidden.blockers).toEqual(blocked);
+      const replaced = await estimate([filmItem({ text: FILM_PROMPT.replace('Alex Morgan', 'Elon Musk') })]);
+      expect(replaced.blockers).toEqual([]);
+      const sent = await estimate([filmItem({}, film.prompt.replaceAll('Alex', 'Elon Musk'))]);
+      expect(sent.blockers).toEqual([
+        expect.objectContaining({
+          code: 'PROMPT_BLOCKED',
+          message: 'Prompt blocked: REAL_PERSON',
+          found: { rule: 'REAL_PERSON', word: 'Elon Musk' },
+        }),
+      ]);
+    });
+
+    it('is looked at again when a failed job is repeated', async () => {
+      const { run } = await start([filmItem()]);
+      const jobId = run.jobs[0]!.id;
+      // A job from the time before this rule.
+      await app.prisma.$executeRaw`
+        UPDATE generation_jobs SET status = 'FAILED_NEEDS_REVIEW', finished_at = now(), error_class = 'TRANSIENT',
+          input = jsonb_set(input, '{settings,onePrompt,text}', to_jsonb(${CHILD}::text))
+        WHERE id = ${jobId}::uuid`;
+      await app.prisma.aiBudgetReservation.updateMany({ where: { jobId }, data: { status: 'RELEASED' } });
+      const priced = await creator.client.call(ai.retryJob, { params: { jobId }, body: {} });
+      if (priced.outcome !== 'ESTIMATE') throw new Error('expected an estimate');
+      expect(priced.estimate.estimateToken).toBeNull();
+      expect(priced.estimate.blockers).toEqual(blocked);
+    });
   });
 
   it('stops at the daily job quota', async () => {

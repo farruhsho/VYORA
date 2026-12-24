@@ -1,19 +1,22 @@
 /**
  * What a person typed and chose in the composer, kept while the composer itself is gone: on the board while the panel of a
- * shot changes its size or is closed for a moment (memory of the page), in the sandbox through a reload (sessionStorage of this
- * tab, under the id of the person, until the sign-out). Only words, settings and ids of files are kept: no signed link, no
- * price and no confirmation, so a kept draft can start nothing by itself.
+ * shot changes its size or is closed for a moment (memory of the page), in the sandbox also when the page is closed
+ * (storage of this tab and of this browser, under the id of the person, until the sign-out). Only words, settings and ids of files are
+ * kept: no signed link, no price and no confirmation, so a kept draft can start nothing by itself.
  */
 import type { ReferenceKind } from '@platform/contracts';
 import {
   HAPPYWAN,
   RECIPE,
+  REJECT_NOTE_MAX,
+  REJECT_TAGS,
   isHappyWanAspectRatio,
   isHappyWanResolution,
   type StudioMode,
 } from '@platform/contracts/dist/video-studio';
 import type { CastActor } from '@/features/studio-actors/prompt';
-import { TAB_DRAFTS } from '@/lib/utils/storage';
+import { DRAFTS } from '@/lib/utils/storage';
+import type { KeptClip } from './clipPlan';
 import { MAX_PICTURES, isSmaller, type HappyWanResolution } from './cloud';
 import { EMPTY_VALUES, withoutFilmWords, type ComposerValues, type FrameRef } from './logic';
 
@@ -29,6 +32,8 @@ export interface ComposerDraft {
   chosen: ChosenModels;
   /** The shot as the server had it. Once that is another one, the draft is older than the shot and is not used. */
   base: string;
+  /** The text of the last clip that was ordered here: the next one that is pasted takes its place. */
+  ordered?: string | null;
 }
 
 export interface DraftStore {
@@ -62,11 +67,15 @@ export function raiseQuality(store: DraftStore, resolution: HappyWanResolution):
     store.write({ ...kept, values: { ...kept.values, resolution } });
 }
 
-function storage(): Storage | null {
+/**
+ * The tab first: two open tabs hold two texts, and a phone reloads them by itself. A tab that is new takes what was written
+ * last in this browser.
+ */
+function stores(): Storage[] {
   try {
-    return typeof window === 'undefined' ? null : window.sessionStorage;
+    return typeof window === 'undefined' ? [] : [window.sessionStorage, window.localStorage];
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -81,36 +90,50 @@ const withoutLinks = ({ id, name, mainReferences }: CastActor): CastActor => ({
   })),
 });
 
-export function sessionDraft(userId: string, projectId: string): DraftStore {
-  const key = `${TAB_DRAFTS}${userId}.${projectId}`;
+export function savedDraft(userId: string, projectId: string): DraftStore {
+  const key = `${DRAFTS}${userId}.${projectId}`;
   return {
     read: () => {
-      try {
-        return parseDraft(JSON.parse(storage()?.getItem(key) ?? 'null'));
-      } catch {
-        return null;
+      const [tab, browser] = stores();
+      for (const store of stores()) {
+        try {
+          // A sign-out in another tab empties the browser, but cannot reach the copy of this tab.
+          if (store === tab && browser?.getItem(key) === null) tab.removeItem(key);
+          const found = parseDraft(JSON.parse(store.getItem(key) ?? 'null'));
+          if (found) return found;
+        } catch {
+          // Broken or blocked: the next one may have it.
+        }
       }
+      return null;
     },
-    write: ({ values, chosen, base }) => {
-      const { firstFrame, lastFrame, refs, pictures, actors } = values;
-      try {
-        storage()?.setItem(
-          key,
-          JSON.stringify({
-            values: {
-              ...values,
-              firstFrame: firstFrame && withoutLink(firstFrame),
-              lastFrame: lastFrame && withoutLink(lastFrame),
-              refs: refs.map(withoutLink),
-              pictures: pictures.map(withoutLink),
-              actors: actors.map(withoutLinks),
-            },
-            chosen,
-            base,
-          }),
-        );
-      } catch {
-        // A full or blocked storage: the draft lives only as long as the page, like before.
+    write: ({ values, chosen, base, ordered }) => {
+      const { firstFrame, lastFrame, refs, pictures, actors, clip } = values;
+      const kept = JSON.stringify({
+        values: {
+          ...values,
+          firstFrame: firstFrame && withoutLink(firstFrame),
+          lastFrame: lastFrame && withoutLink(lastFrame),
+          refs: refs.map(withoutLink),
+          pictures: pictures.map(withoutLink),
+          actors: actors.map(withoutLinks),
+          clip: clip && {
+            text: clip.text,
+            how: clip.how,
+            plan: clip.plan,
+            ...(clip.isHowChosen ? { isHowChosen: true } : {}),
+          },
+        },
+        chosen,
+        base,
+        ordered,
+      });
+      for (const store of stores()) {
+        try {
+          store.setItem(key, kept);
+        } catch {
+          // A full or blocked storage: the draft lives only as long as the page, like before.
+        }
       }
     },
   };
@@ -155,6 +178,14 @@ function castActor(value: unknown): CastActor[] {
   ];
 }
 
+/** The plan itself is checked against its text when the rules are there. */
+function keptClip(value: unknown): KeptClip | null {
+  const { text: of, how, plan, isHowChosen } = record(value);
+  return typeof of === 'string' && (how === 'shots' || how === 'story' || how === 'single')
+    ? { text: of, how, plan: plan ?? null, ...(isHowChosen === true ? { isHowChosen } : {}) }
+    : null;
+}
+
 function parseDraft(raw: unknown): ComposerDraft | null {
   const draft = record(raw);
   if (typeof draft.values !== 'object' || draft.values === null) return null;
@@ -165,6 +196,7 @@ function parseDraft(raw: unknown): ComposerDraft | null {
   };
   return {
     base: text(draft.base),
+    ordered: textOrNull(draft.ordered),
     chosen: { VIDEO: model('VIDEO'), IMAGE: model('IMAGE') },
     values: {
       mode: from.mode === 'IMAGE' ? 'IMAGE' : 'VIDEO',
@@ -180,7 +212,9 @@ function parseDraft(raw: unknown): ComposerDraft | null {
       firstFrame: frame(from.firstFrame),
       lastFrame: frame(from.lastFrame),
       refs: frames(from.refs).slice(0, RECIPE.maxRefs),
-      instruction: textOrNull(from.instruction),
+      rejects: REJECT_TAGS.flatMap(({ id }) => (list(from.rejects).includes(id) ? [id] : [])),
+      rejectNote: text(from.rejectNote).slice(0, REJECT_NOTE_MAX),
+      clip: keptClip(from.clip),
       seconds: whole(from.seconds, HAPPYWAN.durationSec.min, HAPPYWAN.durationSec.max, EMPTY_VALUES.seconds),
       resolution: isHappyWanResolution(from.resolution) ? from.resolution : EMPTY_VALUES.resolution,
       ratio: isHappyWanAspectRatio(from.ratio) ? from.ratio : EMPTY_VALUES.ratio,

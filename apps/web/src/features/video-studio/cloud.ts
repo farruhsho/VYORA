@@ -56,7 +56,7 @@ export interface PictureRef {
   assetId: string;
   thumbnailUrl: string | null;
   name: string | null;
-  /** Kept from the shot, so a face stays a face. A new picture is a STYLE reference, like in Кадр mode. */
+  /** Kept from the shot, so a face stays a face. A new picture is a STYLE reference, like in picture mode. */
   kind: ReferenceKind;
 }
 
@@ -117,10 +117,11 @@ const NO_ACTORS: ActorPrompt = { references: [], lines: '', shown: [], leftOut: 
 export const actorPartOf = (values: Pick<CloudValues, 'source' | 'pictures' | 'actors'>): ActorPrompt =>
   values.source === 'pictures' ? actorPrompt(values.actors, values.pictures) : NO_ACTORS;
 
-/** Exactly the words of the form, because they are paid for, behind the lines that say who is on which picture. */
-export const cloudPromptOf = (
-  values: Pick<CloudValues, 'source' | 'pictures' | 'actors'> & { prompt: string },
-): string => [actorPartOf(values).lines, values.prompt.trim()].filter(Boolean).join('\n\n');
+/** The words that the model gets, behind the lines that say who is on which picture. */
+export const withActorLines = (
+  words: string,
+  values: Pick<CloudValues, 'source' | 'pictures' | 'actors'>,
+): string => [actorPartOf(values).lines, words].filter(Boolean).join('\n\n');
 
 /** The planned length of a shot in whole seconds, as HappyWan takes it. */
 export function cloudSecondsOf(durationMs: number): number {
@@ -174,23 +175,30 @@ export interface CloudFinding extends Omit<HappyWanFinding, 'ruleId'> {
   ruleId: HappyWanFinding['ruleId'] | 'cloud-negative-words';
 }
 
+/** `take`: the request as it is sent. `negativePrompt`: the field of the free model, which HappyWan does not have. */
 export function cloudProblems(
-  values: CloudTake & { prompt: string; negativePrompt: string },
+  take: {
+    prompt: string;
+    settings: GenerationSettings;
+    references: readonly { kind: ReferenceKind }[];
+  },
+  negativePrompt: string,
 ): CloudFinding[] {
-  const settings = cloudSettingsOf(values);
+  const { prompt, settings, references } = take;
+  const has = (frame: ReferenceKind) => references.some(({ kind }) => kind === frame);
   const problems = happyWanProblems({
-    prompt: cloudPromptOf(values),
-    negativePrompt: values.negativePrompt,
+    prompt,
+    negativePrompt,
     resolution: settings.resolution,
     durationSec: settings.durationSec,
     aspectRatio: settings.aspectRatio,
     fps: settings.fps,
-    firstFrame: values.source === 'frames' && values.firstFrame !== null,
-    lastFrame: values.source === 'frames' && values.lastFrame !== null,
-    referenceImages: values.source === 'pictures' ? cloudReferencesOf(values).length : 0,
+    firstFrame: has('FIRST_FRAME'),
+    lastFrame: has('LAST_FRAME'),
+    referenceImages: references.filter(({ kind }) => kind !== 'FIRST_FRAME' && kind !== 'LAST_FRAME').length,
   });
   // Pasted from another generator: here everything in the text is a wish.
-  return /\bnegative prompt\b/i.test(values.prompt)
+  return /\bnegative prompt\b/i.test(prompt)
     ? [
         {
           ruleId: 'cloud-negative-words',
@@ -201,9 +209,6 @@ export function cloudProblems(
       ]
     : problems;
 }
-
-/** The API reference names English and Chinese only, so a prompt with Cyrillic letters gets a hint. */
-export const hasCyrillic = (text: string): boolean => /\p{Script=Cyrillic}/u.test(text);
 
 // ---- price -----------------------------------------------------------------------------------------------
 
@@ -256,6 +261,15 @@ export function listPriceOf(
 export const FIX_KEYS = { href: '/admin/settings?tab=integrations', key: 'cloud.fix.keys' } as const;
 /** The same screen before there is a key at all. */
 export const FIX_CONNECT = { href: FIX_KEYS.href, key: 'cloud.fix.connect' } as const;
+/** At the seller itself: its account is topped up there, and a take whose answer was lost can be looked for there. */
+export const FIX_MONEY = {
+  fal: { href: 'https://fal.ai/dashboard/billing', key: 'cloud.fix.falMoney' },
+  alibaba: { href: 'https://usercenter2-intl.console.alibabacloud.com/', key: 'cloud.fix.alibabaMoney' },
+} as const;
+export const FIX_CHECK = {
+  fal: { href: 'https://fal.ai/dashboard', key: 'cloud.fix.falCheck' },
+  alibaba: { href: 'https://modelstudio.console.alibabacloud.com/', key: 'cloud.fix.alibabaCheck' },
+} as const;
 export const FIX_LIMITS = { href: '/admin/ai/settings', key: 'cloud.fix.limits' } as const;
 /** The two scopes that hold the owner's money back. */
 export const LIMITS = { day: 'PLATFORM_DAILY', month: 'PLATFORM_MONTHLY' } as const;
@@ -279,6 +293,24 @@ export interface CloudBlocker {
   fix?: { href: string; key: StudioKey };
 }
 
+/** A reason of the server why a take cannot start: its code, and its own words when it has some. */
+export interface ServerReason {
+  code: string;
+  message: string | null;
+  /** PROMPT_BLOCKED: the rule, and what it found in the text. */
+  found?: { rule: string; word?: string | undefined } | undefined;
+}
+const BLOCKED: Readonly<Record<string, StudioKey>> = {
+  MINORS: 'generate.blocked.minors',
+  REAL_PERSON: 'generate.blocked.realPerson',
+  PROTECTED_WORK: 'generate.blocked.protected',
+};
+/** What stands in the text and must not: said with the word itself, so that he can change it. */
+export function blockedWordOf({ found }: Pick<ServerReason, 'found'>): CloudBlocker | null {
+  const key = found && BLOCKED[found.rule];
+  return key && found.word ? { key, values: { word: found.word } } : null;
+}
+
 export interface CloudBlockerInput {
   /** Name of the seller, for the text about its key. */
   seller: string;
@@ -288,7 +320,7 @@ export interface CloudBlockerInput {
   promptEmpty: boolean;
   problems: readonly CloudFinding[];
   /** Blockers of the estimate, or the error code of the last call. */
-  server: readonly { code: string; message: string | null }[];
+  server: readonly ServerReason[];
   budgets: AiEstimate['budgets'];
   /** Formats micro-dollars. */
   usd: (micros: number) => string;
@@ -319,9 +351,13 @@ export function cloudBlockers(input: CloudBlockerInput): CloudBlocker[] {
     // An empty prompt has its own line above.
     if (severity === 'error' && ruleId !== 'cloud-prompt-empty') out.push({ key: `lint.${ruleId}` });
   }
-  for (const { code, message } of input.server) {
+  for (const reason of input.server) {
+    const { code, message } = reason;
+    if (out.length > 0) break;
+    const blocked = code === 'PROMPT_BLOCKED' ? blockedWordOf(reason) : null;
+    if (blocked) out.push(blocked);
     // The server explains these in its own words. What the form already names is not said twice.
-    if ((code === 'MODEL_NOT_ELIGIBLE' || code === 'PROMPT_BLOCKED') && message && out.length === 0) {
+    else if ((code === 'MODEL_NOT_ELIGIBLE' || code === 'PROMPT_BLOCKED') && message) {
       out.push({ key: 'generate.blocked.server', values: { message } });
     }
   }
@@ -346,7 +382,7 @@ function limitFull({ budgets, usd }: CloudBlockerInput): CloudBlocker {
 // ---- a take after it started --------------------------------------------------------------------------------
 
 /** What the person can do about a failed take: change it, or open the screen of the key or the limits. */
-export type CloudFix = 'edit' | 'keys' | 'limits';
+export type CloudFix = 'edit' | 'keys' | 'limits' | 'money' | 'check';
 
 /** Codes of a video that is made and paid for, and whose file is still on its way to us. */
 const FILE_WAITS = {
@@ -405,6 +441,9 @@ export function cloudFailureOf(job: Pick<AiJobSummary, 'errorClass' | 'errorCode
       return { key: 'job.cloud.limitLowered', canRetry: true, fix: 'limits' };
     case 'NOT_SENT':
       return { key: 'job.cloud.notSent', canRetry: true };
+    case 'NO_MONEY':
+      // The key is good: another one would not help.
+      return { key: 'job.cloud.noMoney', canRetry: true, fix: 'money' };
     case 'FOREIGN_HOST':
     case 'IMPORT_FAILED':
     case 'UPLOAD_REJECTED':
@@ -427,7 +466,7 @@ export function cloudFailureOf(job: Pick<AiJobSummary, 'errorClass' | 'errorCode
       return { key: 'job.cloud.budget', canRetry: true, fix: 'limits' };
     case 'UNKNOWN_STATE':
       // Never offered as a repeat: the seller may have made and billed the take. A new take is a new decision.
-      return { key: 'job.cloud.lost', canRetry: false };
+      return { key: 'job.cloud.lost', canRetry: false, fix: 'check' };
     default:
       return { key: 'job.cloud.failed', canRetry: true };
   }

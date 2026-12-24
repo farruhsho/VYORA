@@ -203,7 +203,12 @@ export const ERRORS = {
   /** Too many jobs in one action, or too many manual retries of one scene (BR-1228, BR-1232). */
   GENERATION_LIMIT_REACHED: err(409, 'The generation limit is reached', z.object({ limit: z.int() })),
   MODEL_NOT_ELIGIBLE: err(409, 'No eligible model is available', z.object({ reasons: z.array(z.string()) })), // BR-1241
-  PROMPT_BLOCKED: err(422, 'This prompt is not allowed', z.object({ rule: z.string() })), // BR-1330..1332
+  // BR-1330..1332. `word`: what was found, as it stands in the text.
+  PROMPT_BLOCKED: err(
+    422,
+    'This prompt is not allowed',
+    z.object({ rule: z.string(), word: z.string().optional() }),
+  ),
   CONSENT_RECORD_REQUIRED: err(409, 'A consent or release record is missing'), // BR-1331, BR-1335, BR-1109
   IDENTITY_LOCKED: err(409, 'A locked character identity cannot be changed'), // UR-03
   UPLOAD_REJECTED: err(422, 'The file was rejected', z.object({ reason: z.string() })),

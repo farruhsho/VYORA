@@ -130,13 +130,20 @@ describe('QueueTable', () => {
       if (route === `GET /api/v1/ai/jobs/${first.id}`)
         return json(jobDetail(first, [], { prompt: 'A cat on a roof.' }));
       if (route === `GET /api/v1/ai/jobs/${second.id}`)
-        return json(jobDetail(second, [], { prompt: 'A ship at dawn.' }));
+        // The clip was filmed shot by shot: the list shows what he typed, not the text that was made of it.
+        return json(
+          jobDetail(second, [], {
+            prompt: 'A live-action film scene, 2 shots with hard cuts.',
+            settings: { onePrompt: { text: 'A ship at dawn.', how: 'shots', plan: null } },
+          }),
+        );
       return undefined;
     });
     renderStudio(<QueueTable initialFilter="done" />, { segment: 'ru' });
     const cards = await screen.findAllByTestId('studio-queue-card');
     await waitFor(() => expect(cards[0]).toHaveTextContent('A cat on a roof.'));
     await waitFor(() => expect(cards[1]).toHaveTextContent('A ship at dawn.'));
+    expect(cards[1]).not.toHaveTextContent('live-action');
     const times = cards.map((card) => card.querySelector('time')!.textContent);
     expect(times[0]).toMatch(/:05/);
     expect(times[1]).toMatch(/:07/);

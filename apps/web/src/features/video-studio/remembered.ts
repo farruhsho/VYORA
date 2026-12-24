@@ -47,6 +47,17 @@ export function useRememberedOpen(name: string): [open: boolean, setOpen: (open:
   return [open, (next) => save(key, next ? '1' : '0')];
 }
 
+const MUTED = 'video-studio.muted';
+/** Whether clips play without sound: only when he has switched it off himself. */
+export function useRememberedMuted(): [muted: boolean, setMuted: (muted: boolean) => void] {
+  const muted = useSyncExternalStore(
+    subscribe,
+    () => read(MUTED) === '1',
+    () => false,
+  );
+  return [muted, (next) => save(MUTED, next ? '1' : '0')];
+}
+
 /** Per person, because two people can share a computer, and per mode: a video and a frame are made by different models. */
 export const lastModelOf = (userId: string | undefined, mode: StudioMode): string | null =>
   userId ? read(modelKey(userId, mode)) : null;

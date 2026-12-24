@@ -688,6 +688,8 @@ export interface RejectTagInfo {
   labelRu: string;
   /** Positive English instruction for the reshoot; empty for 'other'. */
   instruction: string;
+  /** The same for a clip with cuts: true for each of its shots, also for a view from outside that shows no people. */
+  instructionWithCuts: string;
 }
 
 export const REJECT_TAGS: readonly RejectTagInfo[] = [
@@ -696,61 +698,99 @@ export const REJECT_TAGS: readonly RejectTagInfo[] = [
     labelKey: 'studio.reject.tears',
     labelRu: 'Слёзы/жидкость как пятно',
     instruction: 'Her cheeks stay clean and dry; clear tears only brim on the lower lids.',
+    instructionWithCuts:
+      'In every shot of a face the cheeks stay clean and dry; clear tears only brim on the lower lids.',
   },
   {
     id: 'particles',
     labelKey: 'studio.reject.particles',
     labelRu: 'Частицы/снег',
     instruction: 'The air is clear and still; the face and the frame stay clean.',
+    instructionWithCuts:
+      'The air of every shot holds only the weather that the text describes; the picture stays clean.',
   },
   {
     id: 'extraPeople',
     labelKey: 'studio.reject.extraPeople',
     labelRu: 'Чужие руки/люди в кадре',
     instruction: 'Only the people of the first frame are in the shot; the edges of the frame stay empty.',
+    instructionWithCuts:
+      'Every shot shows only what its own description names; the edges of the frame stay empty.',
   },
   {
     id: 'faceDrift',
     labelKey: 'studio.reject.faceDrift',
     labelRu: 'Лицо поплыло',
     instruction: 'The face keeps exactly the features of the first frame and stays steady and sharp.',
+    instructionWithCuts:
+      'Each face keeps exactly the same features in every shot that shows it and stays steady and sharp.',
   },
   {
     id: 'newPerson',
     labelKey: 'studio.reject.newPerson',
     labelRu: 'Новый человек',
     instruction: 'The same person stays in the frame from the first to the last frame, with the same face.',
+    instructionWithCuts:
+      'Each person stays the same after every cut, with the same face, hair and clothes wherever they are seen.',
   },
   {
     id: 'darkening',
     labelKey: 'studio.reject.darkening',
     labelRu: 'Кадр темнеет',
     instruction: 'The light and the exposure stay constant from the first to the last frame.',
+    instructionWithCuts:
+      'The light and the exposure stay constant within every shot and match after every cut.',
   },
   {
     id: 'cartoonHair',
     labelKey: 'studio.reject.cartoonHair',
     labelRu: 'Мультяшные волосы',
     instruction: 'The hair is real and fine, with individual strands and a natural sheen.',
+    instructionWithCuts:
+      'In every shot of a person the hair is real and fine, with individual strands and a natural sheen.',
   },
   {
     id: 'weakMotion',
     labelKey: 'studio.reject.weakMotion',
     labelRu: 'Слабое движение',
     instruction: 'The movement is clear, continuous and natural through the whole shot.',
+    instructionWithCuts: 'The movement in every shot is clear, continuous and natural from cut to cut.',
   },
-  { id: 'other', labelKey: 'studio.reject.other', labelRu: 'Другое', instruction: '' },
+  {
+    id: 'other',
+    labelKey: 'studio.reject.other',
+    labelRu: 'Другое',
+    instruction: '',
+    instructionWithCuts: '',
+  },
 ];
 
-/** Positive English instruction text for a reshoot, one sentence per tag, in tag order, without repeats. */
-export function rejectTagToInstruction(tags: readonly string[]): string {
-  const seen = new Set<string>();
-  const parts: string[] = [];
-  for (const tag of tags) {
-    if (seen.has(tag)) continue;
-    seen.add(tag);
-    const info = REJECT_TAGS.find((t) => t.id === tag);
-    if (info?.instruction) parts.push(info.instruction);
-  }
-  return parts.join(' ');
+/**
+ * Positive English instruction text for a reshoot, one sentence per tag, in the order given, without repeats. `hasCuts`: the
+ * clip has several shots, so nothing may be said "from the first to the last frame".
+ */
+export function rejectTagToInstruction(
+  tags: readonly string[],
+  { hasCuts = false }: { hasCuts?: boolean } = {},
+): string {
+  return [...new Set(tags)]
+    .map((tag) => REJECT_TAGS.find(({ id }) => id === tag))
+    .map((info) => (hasCuts ? info?.instructionWithCuts : info?.instruction))
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** The longest wish of his own for a new take: it has to fit into the instruction of a shot with every reason chosen. */
+export const REJECT_NOTE_MAX = 500;
+const NOTE_START = 'Most important in this new take: ';
+/** His own words about a take that is made again, on one line, as the model gets them. */
+export function rejectNoteToInstruction(note: string): string {
+  const words = note.replace(/\s+/gu, ' ').trim();
+  return words && `${NOTE_START}${words}`;
+}
+/** The wish of an earlier take, taken off again. It is always the end of what was sent. */
+export function splitRejectNote(sent: string): { prompt: string; note: string } {
+  const at = sent.lastIndexOf(` ${NOTE_START}`);
+  const note = at < 0 ? '' : sent.slice(at + NOTE_START.length + 1).trim();
+  return note && !note.includes('\n') ? { prompt: sent.slice(0, at), note } : { prompt: sent, note: '' };
 }

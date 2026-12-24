@@ -239,7 +239,7 @@ function failure(code: string, said: unknown, status: number, { apiKey }: Alibab
     });
   }
   if (MONEY_CODES.test(code)) {
-    return new ProviderError('AUTH', message, {
+    return new ProviderError('NO_MONEY', message, {
       userText: 'На счёте Alibaba Cloud нет денег или закончился бесплатный объём. Деньги не списаны',
     });
   }

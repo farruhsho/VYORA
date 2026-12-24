@@ -248,7 +248,7 @@ export class CharactersService {
     if (body.ageYears !== undefined && body.ageYears < ADULT_AGE)
       throw new AppError('PROMPT_BLOCKED', { rule: 'MINORS' });
     const verdict = await this.safety.check(body.name, body.description, body.personality, body.history);
-    if (!verdict.ok) throw new AppError('PROMPT_BLOCKED', { rule: verdict.rule });
+    if (!verdict.ok) throw new AppError('PROMPT_BLOCKED', { rule: verdict.rule, word: verdict.word });
   }
 
   /** Two people with one name in one series cannot be told apart in a prompt. */

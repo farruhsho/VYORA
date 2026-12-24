@@ -2,13 +2,15 @@
 
 /**
  * The Stage (spec 3.2): the chosen take large, its metadata line and prompt, a 2-up synced compare, and the take action
- * bar. «Брак…» keeps its reason in this tab only («не сохраняется на сервере»), because `ai.rateResult` is not built yet.
+ * bar. While the newest take is being made, its picture stands here with the time instead. «Брак…» keeps its reason in this
+ * tab only, because `ai.rateResult` is not built yet; «Переснять» puts it into the order of the new take.
  */
 import type { Shot } from '@platform/contracts';
-import { REJECT_TAGS, rejectTagToInstruction, type RejectTag } from '@platform/contracts/dist/video-studio';
+import { REJECT_NOTE_MAX, REJECT_TAGS, type RejectTag } from '@platform/contracts/dist/video-studio';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { clsx } from 'clsx';
 import { ArrowRight, Columns2, Star } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -16,17 +18,20 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { withoutActorLines } from '@/features/studio-actors/prompt';
 import { describeError } from '@/lib/api/errors';
+import { useBackCloses } from '@/lib/utils/useBackCloses';
 import { api, keys } from './api';
 import { cloudLabelOf, isCloudJob, moneyOf, moneyValues, sellerOf } from './cloud';
 import { DownloadButton } from './DownloadButton';
-import { clock, valuesFromJobInput, type ComposerValues } from './logic';
+import { cardStateOf, clock, valuesFromJobInput, type ComposerValues } from './logic';
 import { useStudioI18n } from './messages';
-import { readReject, useRejectVersion, writeReject } from './rejects';
+import { canReshoot, readReject, useRejectVersion, writeReject } from './rejects';
 import { putShot, saveInTurn } from './shotSaves';
-import { StudioPreview, SyncGroup } from './StudioPreview';
+import { PREVIEW_FRAME, StudioPreview, SyncGroup } from './StudioPreview';
+import { useNow } from './TakeCard';
 import type { Take } from './TakesGrid';
 
 export type StageContext = { kind: 'sandbox' } | { kind: 'shot'; shot: Shot };
@@ -34,11 +39,13 @@ export type StageContext = { kind: 'sandbox' } | { kind: 'shot'; shot: Shot };
 export interface StageProps {
   context: StageContext;
   take: Take | null;
+  /** The newest take while it is being made: it stands here instead of an older one. */
+  running?: Take | null;
   /** Other takes the compare can show. */
   takes?: readonly Take[];
   /** The model routing would take now, for «Модель изменилась после этого дубля». */
   currentModelKey?: string | null;
-  /** «Повторить настройки», «Новый сид», «Тот же сид, новый промпт», «Переснять с учётом брака», «Сделать первым кадром». */
+  /** «Повторить настройки», «Новый сид», «Тот же сид, новый промпт», «Переснять», «Сделать первым кадром». */
   onReuse?: (values: Partial<ComposerValues>) => void;
   /** Where the work goes on once the take of this shot is chosen. */
   next?: StageNext | null;
@@ -48,12 +55,21 @@ export interface StageProps {
 
 export type StageNext = { label: string } & ({ href: string } | { onClick: () => void });
 
-function RejectDialog({ resultId, onClose }: { resultId: string; onClose: () => void }) {
+function RejectDialog({
+  resultId,
+  onClose,
+  onMarked,
+}: {
+  resultId: string;
+  onClose: () => void;
+  onMarked: () => void;
+}) {
   const { s, sKey } = useStudioI18n();
   const existing = readReject(resultId);
   const [tags, setTags] = useState<ReadonlySet<RejectTag>>(new Set(existing?.tags ?? []));
   const [note, setNote] = useState(existing?.note ?? '');
-  const toast = useToast();
+  useBackCloses(true, onClose);
+  const isEmpty = tags.size === 0 && note.trim() === '';
   return (
     <Dialog
       open
@@ -64,17 +80,16 @@ function RejectDialog({ resultId, onClose }: { resultId: string; onClose: () => 
       primaryAction={{
         label: s('rejectDialog.save'),
         variant: 'primary',
-        disabled: tags.size === 0,
+        disabled: isEmpty && !existing,
         onClick: () => {
-          writeReject(resultId, { tags: [...tags], note: note.trim(), at: new Date().toISOString() });
-          toast.show({ message: s('rejectDialog.saved') });
-          onClose();
+          const said = { tags: [...tags], note: note.trim(), at: new Date().toISOString() };
+          writeReject(resultId, isEmpty ? null : said);
+          onMarked();
         },
       }}
       testId="studio-reject-dialog"
     >
       <div className="grid gap-3">
-        <Badge variant="warning" label={s('rejectDialog.localOnly')} />
         <div role="group" aria-label={s('rejectDialog.tags')} className="flex flex-wrap gap-2">
           {REJECT_TAGS.map((tag) => (
             <Chip
@@ -93,22 +108,46 @@ function RejectDialog({ resultId, onClose }: { resultId: string; onClose: () => 
           ))}
         </div>
         <FormField label={s('rejectDialog.note')}>
-          <Input multiline value={note} onChange={setNote} maxLength={1000} />
+          <Input multiline value={note} onChange={setNote} maxLength={REJECT_NOTE_MAX} />
         </FormField>
       </div>
     </Dialog>
   );
 }
 
-export function Stage({
-  context,
-  take,
-  takes = [],
-  currentModelKey,
-  onReuse,
-  next,
-  locked = false,
-}: StageProps) {
+/** The take that has just been paid for, in the place where it will play. */
+function OnItsWay({ take }: { take: Take }) {
+  const { s } = useStudioI18n();
+  const now = useNow(true);
+  const { key, values, elapsedSec } = cardStateOf(take.job, { now });
+  return (
+    <section
+      className="grid content-start gap-3"
+      aria-label={s('stage.title')}
+      data-testid="studio-stage-running"
+    >
+      <h2 className="type-title-md">{s('takes.takeNo', { n: take.takeNo })}</h2>
+      <div className={clsx(PREVIEW_FRAME, 'grid content-center justify-items-center gap-3 p-4 text-center')}>
+        <Spinner size={32} />
+        <p className="text-title-sm text-media-fg" role="status">
+          {s(take.job.status === 'SUCCEEDED' ? 'job.succeeded' : key, values)}
+        </p>
+        {elapsedSec !== null && (
+          <p className="text-body-md tabular-nums text-media-fg-muted" data-testid="studio-stage-elapsed">
+            {clock(elapsedSec)}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function Stage(props: StageProps) {
+  // The states of the player belong to a finished take.
+  return props.running ? <OnItsWay take={props.running} /> : <Finished {...props} />;
+}
+
+function Finished({ context, take, takes = [], currentModelKey, onReuse, next, locked = false }: StageProps) {
   const { s, t, format } = useStudioI18n();
   const toast = useToast();
   const client = useQueryClient();
@@ -118,6 +157,12 @@ export function Stage({
   const [confirmSelect, setConfirmSelect] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [selecting, setSelecting] = useState(false);
+  const reshoot = useRef<HTMLButtonElement>(null);
+  const [marks, setMarks] = useState(0);
+  // The answer to «Отметить» is the next step itself: it stands above the picture, which can be out of sight.
+  useEffect(() => {
+    if (marks > 0) reshoot.current?.focus();
+  }, [marks]);
   const sync = useMemo(() => new SyncGroup(), []);
 
   const job = useQuery({
@@ -144,6 +189,8 @@ export function Stage({
   const prompt = typeof input.prompt === 'string' ? input.prompt : null;
   const frames = result.durationMs ? Math.round((result.durationMs / 1000) * 24) : null;
   const reject = readReject(result.id);
+  /** The take is not good, and it is known what has to be better: then this is the next step. */
+  const isReshoot = reject !== null && canReshoot(reject) && onReuse !== undefined;
   const shot = context.kind === 'shot' ? context.shot : null;
   const otherTakes = takes.filter(
     (other) =>
@@ -220,7 +267,7 @@ export function Stage({
     size: result.width && result.height ? `${result.width}×${result.height}` : '—',
     duration: result.durationMs ? clock(result.durationMs / 1000) : '—',
   };
-  const { seed: _seed, ...cloudMeta } = metaValues;
+  const { seed: _seed, model: _model, ...cloudMeta } = metaValues;
   const meta = seller
     ? s('stage.metaCloud', cloudMeta)
     : frames
@@ -237,10 +284,21 @@ export function Stage({
           <Badge variant="warning" label={s('stage.modelChanged')} />
         )}
         {reject && <Badge variant="warning" label={s('stage.rejectedLocal')} />}
-        {/* The choice stands above the picture: below the player it would be under the edge of a laptop screen. */}
-        {shot && isVideo && !result.isSelected && (
+        {/* The next step stands above the picture: below the player it would be under the edge of a laptop screen. */}
+        {isReshoot && (
           <Button
             variant={locked ? 'secondary' : 'primary'}
+            size="sm"
+            label={s('actions.reshoot')}
+            onClick={() => reuse({ rejects: reject.tags, rejectNote: reject.note })}
+            disabled={!job.data}
+            ref={reshoot}
+            testId="studio-reshoot"
+          />
+        )}
+        {shot && isVideo && !result.isSelected && (
+          <Button
+            variant={locked || isReshoot ? 'secondary' : 'primary'}
             size="sm"
             iconStart={Star}
             label={s('actions.select')}
@@ -250,7 +308,12 @@ export function Stage({
           />
         )}
         {shot && result.isSelected && next && !locked && (
-          <Button variant="primary" iconEnd={ArrowRight} {...next} testId="studio-next" />
+          <Button
+            variant={isReshoot ? 'secondary' : 'primary'}
+            iconEnd={ArrowRight}
+            {...next}
+            testId="studio-next"
+          />
         )}
         {asset && <DownloadButton assetId={asset.id} />}
         {isVideo && (
@@ -289,6 +352,7 @@ export function Stage({
                 label={s('takes.takeNo', { n: other.takeNo })}
                 sync={sync}
                 trim={!isCloudJob(other.job)}
+                silent
               />
             </div>
           </div>
@@ -304,14 +368,17 @@ export function Stage({
         />
       ) : null}
 
-      <p className="font-mono text-caption text-fg-muted" data-testid="studio-stage-meta">
-        {meta}
-        {money && ` · ${s(money.key, moneyValues(money, format.usd))}`}
-      </p>
+      {/* Of a paid take only the money is worth a line. Its size stands with its text. */}
+      {(money || !seller) && (
+        <p className="font-mono text-caption text-fg-muted" data-testid="studio-stage-meta">
+          {money ? s(money.key, moneyValues(money, format.usd)) : meta}
+        </p>
+      )}
       {prompt && (
         <details className="text-caption">
-          <summary className="cursor-pointer text-label-md">{s('stage.promptDisclosure')}</summary>
-          <p className="mt-1 whitespace-pre-wrap text-fg-muted" dir="auto">
+          <summary className="cursor-pointer py-3 text-label-md">{s('stage.promptDisclosure')}</summary>
+          {seller && <p className="mb-2 font-mono text-fg-muted">{meta}</p>}
+          <p className="whitespace-pre-wrap text-fg-muted" dir="auto">
             {prompt}
           </p>
         </details>
@@ -342,7 +409,7 @@ export function Stage({
               label={s('actions.sameSeed')}
               onClick={() => {
                 const base = valuesFromJobInput(input, take.job.taskType, take.job.selectedModelId);
-                const { prompt: _ignored, ...rest } = base;
+                const { prompt: _prompt, clip: _clip, ...rest } = base;
                 fillForm({ ...rest, seed: result.seed ?? '' });
               }}
               disabled={!onReuse || !job.data}
@@ -353,14 +420,6 @@ export function Stage({
           <Button size="sm" label={s('actions.useAsFirstFrame')} onClick={() => void makeFirstFrame()} />
         )}
         <Button size="sm" variant="ghost" label={s('actions.reject')} onClick={() => setRejecting(true)} />
-        {reject && reject.tags.some((tag) => tag !== 'other') && (
-          <Button
-            size="sm"
-            label={s('actions.reshoot')}
-            onClick={() => reuse({ instruction: rejectTagToInstruction(reject.tags) })}
-            disabled={!onReuse || !job.data}
-          />
-        )}
       </div>
 
       <ConfirmDialog
@@ -372,7 +431,16 @@ export function Stage({
         confirmLabel={s('actions.selectConfirm')}
         loading={selecting}
       />
-      {rejecting && <RejectDialog resultId={result.id} onClose={() => setRejecting(false)} />}
+      {rejecting && (
+        <RejectDialog
+          resultId={result.id}
+          onClose={() => setRejecting(false)}
+          onMarked={() => {
+            setRejecting(false);
+            setMarks((now) => now + 1);
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -8,6 +8,7 @@ export const ERROR_CLASS: Readonly<Record<ProviderErrorCode, AiErrorClass>> = {
   PROVIDER_CAPACITY: 'PROVIDER_CAPACITY',
   CONTENT_REJECTED: 'CONTENT_REJECTED',
   AUTH: 'AUTH_OR_QUOTA',
+  NO_MONEY: 'AUTH_OR_QUOTA',
 };
 
 /** Texts the studio shows as the stage of a take (spec 12). The raw provider message stays on the attempt. */
@@ -62,7 +63,9 @@ export function sellerTextFor(error: ProviderError): string {
     case 'CONTENT_REJECTED':
       return 'Продавец отклонил содержимое. Деньги не списаны';
     case 'AUTH':
-      return 'Продавец не принял ключ или на счёте нет денег. Проверьте раздел «Интеграции». Деньги не списаны';
+      return 'Продавец не принял ключ. Проверьте раздел «Интеграции». Деньги не списаны';
+    case 'NO_MONEY':
+      return 'На счёте продавца закончились деньги. Деньги не списаны';
     case 'PROVIDER_CAPACITY':
       return 'Продавец перегружен. Деньги не списаны';
     case 'TRANSIENT':
@@ -89,6 +92,7 @@ export function stageTextFor(code: ProviderErrorCode, message: string): string {
     case 'CONTENT_REJECTED':
       return STAGE_TEXT.contentRejected;
     case 'AUTH':
+    case 'NO_MONEY':
       return STAGE_TEXT.auth;
   }
 }

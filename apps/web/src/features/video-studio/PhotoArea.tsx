@@ -78,7 +78,6 @@ export function PhotoArea({ values, onChange, cloud, uploads }: PhotoProps) {
         <FrameSlot
           hideLabel
           label={s('frames.first')}
-          hint={s('photo.hintFirst')}
           upload={first}
           value={values.firstFrame}
           onChange={(firstFrame) => onChange({ firstFrame })}

@@ -72,6 +72,7 @@ export const ClipShotSchema = z
     sounds: z.array(words(200)).max(6),
     join: z.enum(['start', 'cut', 'sound', 'movement', 'look']),
     edited: z.boolean(),
+    retold: z.boolean().optional(),
   })
   .refine(({ action, line }) => action !== '' || line !== null, {
     path: ['action'],
@@ -87,6 +88,7 @@ export const ClipPlanSchema = z
     notes: z.array(ClipNoteSchema).max(ClipNoteSchema.options.length),
     shots: z.array(ClipShotSchema).min(1).max(maxShots),
     wholeSeconds: z.int().min(filmSec.min).max(filmSec.max),
+    ownLength: z.boolean().optional(),
     shared: z.strictObject({
       style: list(maxItems),
       place: list(maxItems),
@@ -105,6 +107,7 @@ export const ClipPlanSchema = z
     changed: z.array(z.strictObject({ from: words(), to: words(), why: ClipNoteSchema })).max(maxItems),
     lost: list(maxItems),
     removed: list(maxShots * 4),
+    cast: z.array(z.strictObject({ actor: text(1, 120), name: text(1, 120).nullable() })).max(60),
   })
   .refine(({ shots }) => new Set(shots.map(({ id }) => id)).size === shots.length, {
     path: ['shots'],

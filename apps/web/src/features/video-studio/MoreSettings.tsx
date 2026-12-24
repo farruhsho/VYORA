@@ -22,6 +22,7 @@ import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Tabs } from '@/components/ui/Tabs';
 import { ChoiceChips } from './ChoiceChips';
+import type { ClipHow } from './clipPlan';
 import { actorPartOf } from './cloud';
 import { CloudParams, type ComposerChange } from './CloudSections';
 import { FrameThumb } from './FrameSlot';
@@ -32,6 +33,7 @@ import { useStudioI18n, type StudioKey } from './messages';
 import { PhotoOptions } from './PhotoArea';
 import type { PictureUploads } from './pictureUploads';
 import { useRememberedOpen } from './remembered';
+import { SentText, type SentTextProps } from './SentText';
 
 const GROUP_KEY: Record<PresetGroup, StudioKey> = {
   camera: 'presets.group.camera',
@@ -39,6 +41,8 @@ const GROUP_KEY: Record<PresetGroup, StudioKey> = {
   lens: 'presets.group.lens',
   physics: 'presets.group.physics',
 };
+
+const HOWS: readonly ClipHow[] = ['shots', 'story', 'single'];
 
 /** A part of a form behind one press. `name` is what this computer remembers it by. */
 export function Disclosure({
@@ -99,6 +103,8 @@ export interface CastMember {
 export interface MoreSettingsProps {
   /** With the number of takes of this moment. */
   values: ComposerValues & { takes: number };
+  /** The line that names the model and changes it. */
+  model: ReactNode;
   onChange: ComposerChange;
   onMode: (mode: StudioMode) => void;
   /** Which kind of model makes the take. Null while nobody knows it. */
@@ -112,12 +118,18 @@ export interface MoreSettingsProps {
   /** Hints for the text that the form itself does not show: it shows one at a time. */
   hints: readonly LintHint[];
   onPreset: (id: string) => void;
+  /** How a text with several moments is filmed. Null: there is nothing to choose. */
+  how: ClipHow | null;
+  onHow: (how: ClipHow) => void;
+  /** The text for HappyWan, and what the studio changed in his. */
+  sent: SentTextProps;
   /** What stays of the limits after this take, already formatted. */
   left: { day: string; month: string } | null;
 }
 
 export function MoreSettings({
   values,
+  model,
   onChange,
   onMode,
   kind,
@@ -127,6 +139,9 @@ export function MoreSettings({
   cast,
   hints,
   onPreset,
+  how,
+  onHow,
+  sent,
   left,
 }: MoreSettingsProps) {
   const { s, sKey, format } = useStudioI18n();
@@ -144,6 +159,7 @@ export function MoreSettings({
           { id: 'IMAGE', label: s('composer.mode.image') },
         ]}
       />
+      {model}
 
       {hints.length > 0 && (
         <Part title={s('prompt.lintTitle')}>
@@ -151,7 +167,21 @@ export function MoreSettings({
         </Part>
       )}
 
+      {how !== null && (
+        <ChoiceChips
+          legend={s('onePrompt.how')}
+          value={how}
+          onChange={(value) => onHow(HOWS.find((one) => one === value) ?? how)}
+          options={HOWS.map((value) => ({
+            value,
+            label: s(`onePrompt.how.${value}`),
+            testId: `studio-how-${value}`,
+          }))}
+        />
+      )}
+
       {kind === 'cloud' && <SentWithActors values={values} />}
+      {kind === 'cloud' && sent.sent !== values.prompt.trim() && <SentText {...sent} />}
 
       {!image && kind !== null && (
         <PhotoOptions
@@ -165,7 +195,9 @@ export function MoreSettings({
         />
       )}
 
-      {kind === 'cloud' && <CloudParams values={values} onChange={onChange} />}
+      {kind === 'cloud' && (
+        <CloudParams values={values} onChange={onChange} hasLength={how === null || how === 'single'} />
+      )}
       {kind !== null && (
         <div className="grid gap-2">
           <ChoiceChips
@@ -212,6 +244,8 @@ export function MoreSettings({
 
       <Part title={s('prompt.about')}>
         <p className="text-caption text-fg-muted">{s('prompt.negativeHidden')}</p>
+        {/* The seller documents English and Chinese only. No reason to stop: a take can start with Russian words. */}
+        {kind === 'cloud' && <p className="text-caption text-fg-muted">{s('cloud.promptCyrillic')}</p>}
         {kind === 'recipe' && (
           <Switch
             checked={values.filmWords}
@@ -253,11 +287,11 @@ export function MoreSettings({
   );
 }
 
-/** The photos of the chosen actors with their numbers, and the lines that go in front of the text. */
+/** The photos of the chosen actors, with the numbers that the lines in front of the text use. */
 function SentWithActors({ values }: { values: ComposerValues }) {
   const { s } = useStudioI18n();
-  const { references, lines } = actorPartOf(values);
-  if (!lines) return null;
+  const { references } = actorPartOf(values);
+  if (references.length === 0) return null;
   return (
     <Part title={s('actors.sent')}>
       <ol className="flex flex-wrap gap-3" data-testid="studio-actors-sent">
@@ -273,9 +307,6 @@ function SentWithActors({ values }: { values: ComposerValues }) {
           );
         })}
       </ol>
-      <p lang="en" dir="ltr" className="text-caption text-fg-muted">
-        {lines}
-      </p>
     </Part>
   );
 }

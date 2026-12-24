@@ -326,17 +326,18 @@ export function ModelCatalog({
     <EmptyState variant="no-results" title={s('model.empty')} body={s('model.emptyBody')} compact />
   ) : (
     <div className="grid grid-cols-1 gap-5">
-      {groups.map(({ group, items, names }) => (
-        <section
-          key={group}
-          aria-labelledby={`studio-group-${group}`}
-          data-testid={`studio-model-group-${group}`}
-        >
-          <h3 id={`studio-group-${group}`} className="mb-2 type-title-sm text-fg-muted">
+      {groups.map(({ group, items, names }) => {
+        const title = (
+          <h3 id={`studio-group-${group}`} className="inline type-title-sm text-fg-muted">
             {s(GROUP_KEY[group])}
           </h3>
+        );
+        const cards = (
           <div
-            className={clsx('grid grid-cols-1 gap-2', mode !== 'picker' && 'sm:grid-cols-2 xl:grid-cols-3')}
+            className={clsx(
+              'mt-2 grid grid-cols-1 gap-2',
+              mode !== 'picker' && 'sm:grid-cols-2 xl:grid-cols-3',
+            )}
           >
             {items.map((view, index) => (
               <ModelCard
@@ -349,8 +350,28 @@ export function ModelCatalog({
               />
             ))}
           </div>
-        </section>
-      ))}
+        );
+        return (
+          <section
+            key={group}
+            aria-labelledby={`studio-group-${group}`}
+            data-testid={`studio-model-group-${group}`}
+          >
+            {/* None of these can be chosen, so they do not make the list longer. */}
+            {mode === 'picker' && group === 'notInstalled' ? (
+              <details>
+                <summary className="cursor-pointer py-3">{title}</summary>
+                {cards}
+              </details>
+            ) : (
+              <>
+                {title}
+                {cards}
+              </>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 

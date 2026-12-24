@@ -45,6 +45,19 @@ export function settingsOf(stored: unknown): GenerationSettings {
   return out as GenerationSettings;
 }
 
+/**
+ * The settings of a shot once a prompt is saved. `onePrompt` tells what the stored prompt was made of, so it does not outlive
+ * that prompt: a form that showed the old text would sell another one.
+ */
+export function settingsAfterPrompt(
+  shot: { prompt: string | null; settings: unknown },
+  saved: { prompt: string; settings?: GenerationSettings | undefined },
+): GenerationSettings {
+  if (saved.settings) return settingsOf(saved.settings);
+  const { onePrompt, ...others } = settingsOf(shot.settings);
+  return onePrompt && saved.prompt === shot.prompt ? { ...others, onePrompt } : others;
+}
+
 /** VIDEO_GENERATION by default; IMAGE_GENERATION when the settings ask for the key size. */
 export function taskTypeOf(settings: GenerationSettings): 'VIDEO_GENERATION' | 'IMAGE_GENERATION' {
   return settings.resolution === KEY_RESOLUTION ? 'IMAGE_GENERATION' : 'VIDEO_GENERATION';

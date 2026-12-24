@@ -26,11 +26,21 @@ export interface FormFieldProps {
   /** Starts with the name of the field: "Email: enter an address like name@example.com." */
   error?: string;
   counter?: { current: number; max: number };
+  /** One small button in the corner of the field, for example «Clear». */
+  action?: ReactNode;
   children: ReactNode;
 }
 
 /** Label, helper, error and counter of one control. The control inside picks up its ids by itself. */
-export function FormField({ label, required = false, helper, error, counter, children }: FormFieldProps) {
+export function FormField({
+  label,
+  required = false,
+  helper,
+  error,
+  counter,
+  action,
+  children,
+}: FormFieldProps) {
   const { t } = useI18n();
   const id = useId();
   const hasHelper = Boolean(helper);
@@ -56,6 +66,8 @@ export function FormField({ label, required = false, helper, error, counter, chi
               {t('common.required')}
             </span>
           )}
+          {/* It takes no room of its own: the field must not move when the button comes. */}
+          {action && <span className="-my-2 shrink-0">{action}</span>}
         </div>
         {children}
         {error && (

@@ -15,7 +15,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { sellerOf } from '@/features/video-studio/cloud';
 import { clock } from '@/features/video-studio/logic';
 import { useAccessUrl } from '@/features/video-studio/TakeCard';
-import { SCENE_TARGET_MS, needsChoice, usableWindow } from './logic';
+import { SCENE_TARGET_MS, needsChoice, shotLength, usableWindow } from './logic';
 import { useScreensI18n } from './messages';
 
 export interface StripItem {
@@ -96,7 +96,7 @@ export function StoryboardStrip({
   const playable = items.filter((item) => item.assetId !== null);
   const doneMs = items
     .filter((item) => item.shot.selectedTake !== null)
-    .reduce((sum, item) => sum + item.shot.durationMs, 0);
+    .reduce((sum, item) => sum + shotLength(item.shot), 0);
   const planMs = scenes.reduce((sum, scene) => sum + (scene.durationTargetMs ?? SCENE_TARGET_MS), 0);
 
   return (

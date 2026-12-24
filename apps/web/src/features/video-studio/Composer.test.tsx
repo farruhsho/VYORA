@@ -13,6 +13,7 @@ import {
   estimate,
   job,
   modelOptions,
+  modelLine,
   openMore,
   option,
   page,
@@ -57,21 +58,21 @@ describe('Composer', () => {
     expect(screen.getByRole('button', { name: 'Добавить фото' })).toBeInTheDocument();
     expect(await screen.findByRole('group', { name: 'Длина' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Качество' })).toBeInTheDocument();
-    const more = screen.getByRole('button', { name: 'Ещё настройки' });
+    const more = screen.getByRole('button', { name: /^Ещё настройки/ });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Готовые приёмы')).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Кадр' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Картинка' })).toBeNull();
 
     fireEvent.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById(more.getAttribute('aria-controls')!)).toBeVisible();
     expect(screen.getByText('Готовые приёмы')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Кадр' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Картинка' })).toBeInTheDocument();
     unmount();
 
     const again = renderStudio(ui, { segment: 'ru' });
-    expect(screen.getByRole('button', { name: 'Ещё настройки' })).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Ещё настройки' }));
+    expect(screen.getByTestId('studio-more')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByTestId('studio-more'));
     again.unmount();
     renderStudio(ui, { segment: 'ru' });
     expect(screen.queryByText('Готовые приёмы')).toBeNull();
@@ -201,11 +202,9 @@ describe('Composer', () => {
   it('shows a paid model greyed out with its reason; it cannot be chosen (ru)', async () => {
     api();
     renderStudio(<Composer context={{ kind: 'sandbox', projectId: PROJECT_ID }} />, { segment: 'ru' });
-    await waitFor(() =>
-      expect(screen.getByTestId('studio-model-picker')).toHaveTextContent('Wan 2.2 TI2V-5B'),
-    );
-    expect(screen.getByTestId('studio-model-picker')).toHaveTextContent('бесплатно');
-    fireEvent.click(screen.getByTestId('studio-model-picker'));
+    await waitFor(() => expect(modelLine()).toHaveTextContent('Wan 2.2 TI2V-5B'));
+    expect(modelLine()).toHaveTextContent('бесплатно');
+    fireEvent.click(modelLine());
     const sheet = await screen.findByTestId('studio-model-sheet');
     const paidGroup = within(sheet).getByTestId('studio-model-group-paid');
     expect(paidGroup).toHaveTextContent('Платные — ожидают настройки');
@@ -313,7 +312,7 @@ describe('Composer', () => {
     await waitFor(() => expect(generate()).toBeEnabled());
     fireEvent.click(generate());
     const dialog = await screen.findByTestId('studio-cost-dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByTestId('studio-cost-dialog')).toBeNull());
     expect(calls.filter(({ route }) => route === 'POST /api/v1/ai/jobs')).toHaveLength(1);
   });

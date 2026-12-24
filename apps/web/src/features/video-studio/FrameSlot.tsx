@@ -99,7 +99,7 @@ export function PictureCheck({ picture }: { picture: PictureInCheck }) {
   );
 }
 
-/** «Взять готовый кадр»: the finished frames of this shot or of the sandbox. Nothing while there are none. */
+/** «Взять готовую картинку»: the finished pictures of this shot or of the sandbox. Nothing while there are none. */
 export function FromTakes({
   label,
   imageTakes,

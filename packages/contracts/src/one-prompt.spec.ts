@@ -14,17 +14,24 @@ import {
   type Division,
   ONE_PROMPT,
   castOf,
+  castWithin,
+  peopleOf,
   changeShot,
+  changesIn,
   checkPlan,
   composeClip,
   divide,
   filmOf,
+  isOutsideRewritten,
   keepChanges,
+  playedBy,
   removeShot,
   showOutside,
+  sideOf,
   singleText,
   totalSeconds,
 } from './one-prompt';
+import { mentionsMinor } from './minors';
 import { ClipPlanSchema } from './one-prompt-schema';
 
 declare const require: (id: string) => unknown;
@@ -65,7 +72,6 @@ const corpus = setOf('corpus').prompts;
 const unseen = setOf('unseen').prompts;
 const { prompts: third, unseenSides } = setOf<{ unseenSides: Record<string, (Side | null)[]> }>('third');
 
-const sideOf = (at: string): Side => (/\.outside$|^open\./u.test(at) ? 'outside' : 'inside');
 const clean = (text: string) =>
   text
     .toLowerCase()
@@ -275,6 +281,21 @@ describe('the prompts of the three sets', () => {
       if (division.kind !== 'film') continue;
       assert.deepEqual(checkPlan(division.plan, prompt), [], id);
       assert.deepEqual(ClipPlanSchema.parse(JSON.parse(JSON.stringify(division.plan))), division.plan, id);
+    }
+  });
+
+  it('writes no child into a text that has none, and hides none: the server checks both texts', () => {
+    for (const { id, prompt } of everyPrompt) {
+      const division = divide(prompt);
+      if (division.kind !== 'film') continue;
+      const { plan } = division;
+      for (const how of ['shots', 'story'] as const)
+        for (const known of [[], plan.shared.people.map(({ name }) => name)])
+          assert.equal(
+            mentionsMinor(composeClip(plan, { how, known, sound: true })),
+            mentionsMinor(prompt),
+            `${id}, ${how}`,
+          );
     }
   });
 
@@ -808,6 +829,17 @@ describe('his cards', () => {
     for (const { id } of plan.shots) plan = removeShot(plan, id);
     assert.equal(plan.shots.length, 1);
   });
+  it('has a length also when only the view of the studio is left', () => {
+    let plan = planOf(text);
+    for (const { id } of plan.shots) if (id !== 'studio') plan = removeShot(plan, id);
+    assert.deepEqual(
+      plan.shots.map(({ id }) => id),
+      ['studio'],
+    );
+    const longer = changeShot(plan, 'studio', { seconds: 5 });
+    assert.equal(longer.wholeSeconds, plan.wholeSeconds);
+    assert.deepEqual(checkPlan(longer, text), []);
+  });
   it('keeps his changes while he goes on writing, and an undo brings back the first plan', () => {
     const before = planOf(text);
     const [, second, third_] = before.shots.filter(({ id }) => id !== 'studio');
@@ -823,6 +855,22 @@ describe('his cards', () => {
     assert.ok(shotOf(after, 'runs across the street'));
     assert.deepEqual(checkPlan(after, longer), []);
     assert.deepEqual(keepChanges(before, planOf(text)), before);
+  });
+  it('keeps his own words for the outside view, and otherwise lets them follow the text', () => {
+    const before = planOf(text);
+    const words = 'The car stands under a broken lamp';
+    const longer = `${text} He runs across the street.`;
+    const mine = changeShot(before, 'studio', { action: words, seconds: 5 });
+    assert.equal(isOutsideRewritten(mine), true);
+    const kept = studioOf(keepChanges(mine, planOf(longer)))!;
+    assert.deepEqual([kept.action, kept.seconds, kept.edited], [words, 5, true]);
+
+    const snowy = `Snow falls. ${text}`;
+    const longerOnly = changeShot(before, 'studio', { seconds: 5 });
+    assert.equal(isOutsideRewritten(longerOnly), false);
+    const followed = studioOf(keepChanges(longerOnly, planOf(snowy)))!;
+    assert.deepEqual([followed.action, followed.seconds], [studioOf(planOf(snowy))!.action, 5]);
+    assert.notEqual(followed.action, studioOf(before)!.action);
   });
   it('knows equal sentences by their order', () => {
     const twice = 'Omar sits in a bar. He drinks. The phone rings. He drinks. The phone rings.';
@@ -861,6 +909,18 @@ describe('his actors', () => {
     assert.deepEqual(cast.known, ['Лейла']);
     assert.ok(cast.plan.shots.every(({ person }) => person === null || person === 'Лейла'));
     assert.ok(!/nurse/iu.test(cast.plan.shots.map(({ action }) => action).join()));
+  });
+  it('leaves every word of his whole text, and says who is who', () => {
+    const own = 'Anna opens the door. She sees the empty room. She drops the keys.';
+    const sentWith = (...actors: string[]) => {
+      const { plan, known } = castOf(planOf(own), actors);
+      return composeClip(plan, { how: 'story', known, sound: true });
+    };
+    assert.ok(sentWith('Лена').includes(`${own}\nIn this story Anna is Лена from the images.\n`));
+    assert.ok(sentWith('Анна', 'Марк').includes(`${own}\nIn this story Anna is Анна from the images.\n`));
+    // the same name: nothing to say
+    assert.ok(!sentWith('Anna').includes('In this story'));
+    assert.ok(sentWith('Вера', 'Марк').includes(`${own}\nIn this story Anna is Вера from the images.\n`));
   });
   it('names the people without a picture', () => {
     const cast = castOf(planOf('Nora and Omar sit in a cafe. Nora slaps Omar. Omar leaves the cafe.'), [
@@ -1281,6 +1341,8 @@ describe('texts written to break it', () => {
     assert.equal(divide(' \n\t ').kind, 'empty');
     assert.equal(divide(long.slice(0, 3_999)).kind, 'film');
     assert.equal(divide(`${long.slice(0, 4_000)}x`).kind, 'long-text');
+    // most series scripts are longer than any prompt
+    assert.equal(divide(`ИНТ. КУХНЯ — НОЧЬ\n\nАнна наливает чай. ${long}`).kind, 'script');
     assert.equal(singleText('', { noCuts: true }).includes('undefined'), false);
   });
   it('makes no shots of style, of a list of what he does not want, or of pictures', () => {
@@ -1831,7 +1893,856 @@ describe('a make in Russian', () => {
   });
 });
 
+/** A shot in short: place of the camera, action, line. */
+const drawnOf = (text: string): string[] =>
+  planOf(text).shots.map(({ at, action, line }) =>
+    [at, action, line ? `${line.offScreen ? 'off-screen ' : ''}${line.speaker ?? '?'} «${line.words}»` : '']
+      .filter(Boolean)
+      .join(' | '),
+  );
+const storyOf = (text: string): string => composeClip(planOf(text), { how: 'story', known: [], sound: true });
+const lostIn = (own: string, sent: string): string[] => {
+  const words = new Set(wordsOf(clean(sent)));
+  return wordsOf(clean(own)).filter((word) => word.length > 2 && !words.has(word));
+};
+
+describe('nothing of his text is lost in silence', () => {
+  it('sends every word of a whole text, or shows what stands in its place', () => {
+    const missing: string[] = [];
+    for (const { id, prompt } of everyPrompt) {
+      const division = divide(prompt);
+      if (division.kind !== 'film') continue;
+      const { plan } = division;
+      // Russian in Latin letters is sent in Cyrillic
+      if (plan.language === 'ru' && !/\p{Script=Cyrillic}/u.test(prompt)) continue;
+      const replaced = changesIn(plan, 'story').map(({ from }) => from);
+      const own = prompt
+        .replace(/⟦[^⟧]*⟧/gu, ' ')
+        .replace(
+          /(?:\*\*)?(?:Negative(?: prompt)?|Негатив\p{L}*(?: промпт\p{L}*)?|Avoid|Избегать)(?:\*\*)?\s*[:：][\s\S]*$/iu,
+          ' ',
+        );
+      const lost = lostIn(
+        own,
+        `${composeClip(plan, { how: 'story', known: [], sound: true })} ${replaced.join(' ')}`,
+      );
+      if (lost.length > 0) missing.push(`${id}: ${lost.join(' ')}`);
+    }
+    assert.deepEqual(missing, []);
+  });
+  it('keeps the request, because it tells how the film looks', () => {
+    for (const text of [
+      'Сделай чёрно-белый страшный ролик в котором Ольга готовит кофе на кухне утром. Входит Иван и целует её в щёку. Она молчит.',
+      'Create a black and white horror clip. Anna opens the door. She sees the empty room. She drops the keys.',
+      'Make a dark slow romantic video. Anna opens the door. She sees the empty room. She drops the keys.',
+    ])
+      assert.deepEqual(lostIn(text, storyOf(text)), [], text);
+  });
+  it('puts looks that stand before the role into the setup', () => {
+    const looks = (text: string) =>
+      planOf(text)
+        .shared.people.map(({ name, look }) => `${name}: ${look}`)
+        .join('; ');
+    const boxer = looks(
+      'Characters: A bald boxer, 40, black jacket. A redhead waitress, 30, white apron. The boxer sits in a bar. The waitress brings him a glass.',
+    );
+    assert.ok(/bald/u.test(boxer) && /redhead/u.test(boxer), boxer);
+    assert.ok(
+      /рыжая/u.test(
+        looks(
+          'Рыжая официантка Лена, 30 лет, белый фартук. Лена вытирает стол. Лена роняет поднос. Она плачет.',
+        ),
+      ),
+    );
+  });
+  it('is not sure when words of his are in no shot, no setup and no list', () => {
+    for (const { id, prompt } of everyPrompt) {
+      const division = divide(prompt);
+      if (division.kind === 'film' && division.plan.lost.length > 0)
+        assert.equal(division.plan.sure, false, id);
+    }
+  });
+});
+
+describe('what he does not want to see', () => {
+  const night = 'Anna stands on a bridge at night. She throws a letter into the river. She walks away.';
+  it('says every word of a negative prompt that no rule knows', () => {
+    const plan = planOf(`${night} Negative prompt: rain, cars, smiling, hands, people.`);
+    const text = composed(plan);
+    for (const line of ['No rain', 'No cars', 'No smiling']) assert.ok(text.includes(line), line);
+    assert.ok(!text.includes('natural hands'), 'he does not want to see hands');
+    assert.ok(!text.includes('real people'));
+    // Anna is in the picture, so only strangers are forbidden.
+    assert.ok(!text.includes('No people') && text.includes('No other people'));
+    const own = composed(
+      planOf(
+        'Анна стоит на мосту ночью. Она бросает письмо в реку. Она уходит. Негативный промт: люди, дождь',
+      ),
+    );
+    assert.ok(own.includes('другие люди, дождь'), own);
+  });
+  it('turns faults of hands into natural hands, and forbids bare hands', () => {
+    assert.ok(
+      composed(planOf(`${night} Negative prompt: deformed hands, extra fingers`)).includes('natural hands'),
+    );
+    const ring = singleText('A gold ring lies on a black table. Negative prompt: hands, people, faces', {
+      noCuts: false,
+    });
+    assert.ok(!/natural hands|real people/iu.test(ring), ring);
+    assert.ok(/No hands/u.test(ring) && /No faces/u.test(ring), ring);
+  });
+  it('forbids the music that he does not want, however he says it', () => {
+    for (const words of ['Без музыки.', 'Музыки не надо.', 'Музыка не нужна.'])
+      assert.ok(
+        composed(planOf(`Анна идёт по лесу. Она падает. Она встаёт. ${words}`)).includes('No music'),
+        words,
+      );
+  });
+  it('knows the label in bold and in Russian', () => {
+    const bold = singleText(
+      'A gold ring lies on a black table.\n\n**Negative prompt:** smiling, second person',
+      {
+        noCuts: false,
+      },
+    );
+    assert.ok(!/negative|\*\*/iu.test(bold), bold);
+    assert.ok(/No smiling/u.test(bold), bold);
+    const own = storyOf(
+      'Анна стоит на мосту ночью. Она бросает письмо в реку. Она уходит. Негативный промт: дождь, улыбка',
+    );
+    assert.ok(!/Негативный/u.test(own) && /дождь/iu.test(own) && /улыбк/iu.test(own), own);
+  });
+});
+
+describe('a length he wishes', () => {
+  const run = 'A man runs through a forest at night. He falls. He gets up and runs again.';
+  it('fits the shots to it', () => {
+    assert.equal(totalSeconds(planOf(`${run} Total length 15 seconds.`), 'shots'), 15);
+    assert.equal(
+      totalSeconds(planOf('Анна идёт по лесу. Она падает. Она встаёт и бежит. Длина 12 секунд.'), 'shots'),
+      12,
+    );
+    const seconds = totalSeconds(planOf(`${run} Duration: 15-18 seconds.`), 'shots');
+    assert.ok(seconds >= 15 && seconds <= 18, String(seconds));
+  });
+  it('is not sure when the shots cannot take it, and films his whole text in that time', () => {
+    const plan = planOf(`${run} Total length 40 seconds.`);
+    assert.equal(plan.sure, false);
+    assert.equal(totalSeconds(plan, 'story'), 40);
+  });
+  it('never sells more than 45 seconds of a whole text, with a view from outside as well', () => {
+    const long = planOf(
+      `Inside a car at night. ${Array.from({ length: 26 }, (_, k) => `Anna opens box number ${k + 1} and looks at the driver.`).join(' ')}`,
+    );
+    assert.ok(long.notes.includes('too-long'));
+    const outside = changeShot(showOutside(long), 'studio', { seconds: 10 });
+    assert.equal(totalSeconds(outside, 'story'), ONE_PROMPT.filmSec.max);
+  });
+});
+
+describe('cars, planes and who sits where', () => {
+  it('leaves the one on the back seat on the back seat, whoever drives', () => {
+    const plan = planOf(
+      'Cinematic night scene, heavy rain. Daniel Reed, 35, sits in the back seat of a black Mercedes S-Class driving through the city. He reads a message on his phone: "Your brother is not dead." His face goes pale. He tells the driver to stop the car. The car stops in the middle of the bridge, he gets out and stands in the rain. Shot on ARRI Alexa, 35mm, film grain.',
+    );
+    assert.deepEqual(
+      plan.shots.map(({ at }) => at),
+      ['car.outside', 'car.front_passenger', 'car.front_passenger', 'car.front_passenger', 'car.outside'],
+    );
+    assert.ok(!/S-Class|Mercedes/u.test(composed(plan)), 'the model goes with its make');
+  });
+  it('puts whoever has the wheel behind the wheel', () => {
+    const places = (text: string) => planOf(text).shots.map(({ at }) => at);
+    assert.ok(
+      places('A woman drives a car at night. She looks in the mirror. She cries.').includes('car.driver'),
+    );
+    assert.ok(
+      places(
+        'Ночь. Девушка в такси смотрит в окно. Водитель смотрит на неё в зеркало. Он улыбается.',
+      ).includes('car.driver'),
+    );
+  });
+  it('films from outside what the car does and what stands in front of it', () => {
+    const last = (text: string) => drawnOf(text).at(-1);
+    assert.equal(
+      last(
+        'Мужчина за рулём Ferrari мчится по горной дороге. Он смотрит в зеркало и видит полицию. Он улыбается и нажимает на газ. Машина исчезает в туннеле.',
+      ),
+      'car.outside | Машина исчезает в туннеле',
+    );
+    assert.equal(
+      last(
+        'Ночь. На заднем сиденье машины сидит Александр. Он бледнеет и смотрит в окно. Машина резко тормозит, перед ней стоит девушка в белом платье.',
+      ),
+      'car.outside | Машина резко тормозит, перед ней стоит девушка в белом платье',
+    );
+  });
+  it('sends the whole text when a plane and a car play in one film', () => {
+    isUnsure(
+      'Сцена 1: ночной аэропорт, самолёт садится под дождём. Сцена 2: мужчина в сером пальто выходит с одним чемоданом. Сцена 3: его встречает чёрная машина, водитель молча открывает дверь. Сцена 4: в машине сидит женщина, она говорит: «Добро пожаловать домой, босс». Сцена 5: он впервые улыбается.',
+    );
+  });
+});
+
+describe('who says a line', () => {
+  it('is the one who says it, not the one who is seen', () => {
+    const plan = planOf(
+      'Maria Lopez sits in the back of a white Rolls-Royce parked outside a hotel in Dubai, sunset. She opens a small box, there is a ring inside. She looks through the window and sees her husband with another woman. She closes the box and says to the driver: "Drive." The car leaves.',
+    );
+    assert.deepEqual(shotOf(plan, 'Drive.').line, {
+      speaker: 'Maria',
+      offScreen: false,
+      words: 'Drive.',
+      manner: 'to the driver',
+    });
+  });
+  it('is a voice when it comes out of a phone', () => {
+    assert.ok(
+      drawnOf(
+        'Ночь. На заднем сиденье машины сидит Александр. Звонит телефон. Он отвечает и слышит голос жены: «Я всё знаю». Он бледнеет.',
+      ).some((shot) => shot.includes('off-screen Голос жены «Я всё знаю»')),
+    );
+    const call = planOf(
+      'A black car drives through Paris at night. A man in a tuxedo sits in the back seat. He calls his wife. She says: "Don\'t come home." He looks at the wedding ring and takes it off.',
+    );
+    assert.equal(shotOf(call, 'come home').line?.offScreen, true);
+    assert.ok(composed(call).includes('Off-screen female voice, in English: "Don\'t come home."'));
+  });
+  it('is no couple when only she speaks', () => {
+    const text = composed(
+      planOf(
+        'A young couple argues in a car at a gas station. She says: "You promised me." He looks at the road.',
+      ),
+    );
+    assert.ok(
+      text.includes('She speaks in English: "You promised me." Only the lips of this person move.'),
+      text,
+    );
+  });
+  it('reads «Имя: фраза» as a line of that person', () => {
+    const talk =
+      'Кухня, раннее утро. Аиша наливает чай. Входит Тимур в мятой рубашке.\nАиша: Где ты был всю ночь?\nТимур: На работе.\nТимур молчит и садится за стол.';
+    assert.deepEqual(
+      planOf(talk).shots.flatMap(({ line }) => (line ? [`${line.speaker}: ${line.words}`] : [])),
+      ['Аиша: Где ты был всю ночь?', 'Тимур: На работе.'],
+    );
+    assert.ok(!composed(planOf(talk)).includes('Nobody speaks'));
+  });
+  it('never says that nobody speaks when he wrote words on a card', () => {
+    const plan = planOf('Анна входит в комнату. Она садится на стул. Она плачет.');
+    const his = changeShot(plan, plan.shots[1]!.id, { action: 'Анна: Я устала.' });
+    assert.ok(!composed(his).includes('Nobody speaks'));
+  });
+});
+
+describe('English of somebody who learns it', () => {
+  it('reads bare verbs as events and films the whole text', () => {
+    for (const text of [
+      'make video where girl find old phone of her dead husband, phone suddenly ring, she scared, she pick up and hear his voice "dont trust my brother", behind her stand the brother. dark, scary',
+      'man sit in bar, he drink, woman come and sit near him, she give him photo, he see and run away',
+    ]) {
+      const plan = planOf(text);
+      assert.equal(plan.sure, false, text);
+      assert.ok(totalSeconds(plan, 'story') >= 9, `${totalSeconds(plan, 'story')} s: ${text}`);
+    }
+  });
+});
+
+describe('sentences that stay sentences', () => {
+  it('puts nobody in front of a sentence that has a subject', () => {
+    assert.ok(
+      drawnOf(
+        'Женщина идёт по пустыне в чёрном платье. Она находит в песке флакон духов. Пустыня превращается в ночной город. Она идёт по красной дорожке.',
+      ).includes('open.eye | Пустыня превращается в ночной город'),
+    );
+  });
+  it('names one man in the first form of the word', () => {
+    const plan = planOf(
+      'Ресторан. Девушка в красном платье сидит напротив богатого мужчины. Она говорит: «Ты думал, я не узнаю?» Он улыбается и отвечает: «Я хотел, чтобы ты узнала.» Она встаёт.',
+    );
+    assert.equal(shotOf(plan, 'чтобы ты узнала').line?.speaker, 'Мужчина');
+  });
+  it('shows only what was changed in the text that is sent', () => {
+    const plan = planOf('Парень стоит у окна. Он берёт телефон. Он уходит из комнаты.');
+    assert.ok(plan.changed.some(({ why }) => why === 'age'));
+    assert.deepEqual(changesIn(plan, 'story'), []);
+    assert.deepEqual(changesIn(plan, 'shots'), plan.changed);
+    assert.ok(composeClip(plan, { how: 'story', known: [], sound: true }).includes('All people are adults'));
+    const brand = planOf('Anna sits in a black BMW at night. She reads a letter. She cries.');
+    assert.ok(changesIn(brand, 'story').some(({ from }) => from.includes('BMW')));
+  });
+});
+
+describe('who plays whom', () => {
+  const cafe = planOf(
+    'Anna sits in a cafe at night. She drinks coffee. Max walks in and says: "We need to talk." Anna stands up and leaves.',
+  );
+  const both = (plan: ClipPlan, actors: string[]) =>
+    composeClip(castOf(plan, actors).plan, { how: 'story', known: [], sound: true });
+  it('connects the only woman and the only man on each side', () => {
+    assert.ok(
+      both(cafe, ['Лена', 'Марк']).includes(
+        'In this story Anna is Лена from the images, Max is Марк from the images.',
+      ),
+    );
+    const taxi = planOf('Женщина сидит в такси ночью. Водитель смотрит на неё. Она плачет.');
+    assert.deepEqual(castOf(taxi, ['Лена', 'Марк']).known, ['Лена', 'Марк']);
+    assert.equal(castOf(taxi, ['Лена', 'Марк']).asked, null);
+  });
+  it('asks when it is not certain, and takes his answer', () => {
+    const { asked, known } = castOf(cafe, ['Лена', 'Вера']);
+    assert.deepEqual(known, []);
+    assert.deepEqual(asked, { actor: 'Лена', people: ['Anna', 'Max'] });
+    const told = playedBy(cafe, 'Вера', 'Anna');
+    assert.ok(both(told, ['Лена', 'Вера']).includes('In this story Anna is Вера from the images.'));
+    assert.deepEqual(castOf(told, ['Лена', 'Вера']).asked, { actor: 'Лена', people: ['Max'] });
+    const nobody = castOf(playedBy(told, 'Лена', null), ['Лена', 'Вера']);
+    assert.equal(nobody.asked, null);
+    assert.deepEqual(nobody.idle, ['Лена']);
+    // one role, one actor: the last answer counts
+    assert.deepEqual(playedBy(told, 'Лена', 'Anna').cast, [{ actor: 'Лена', name: 'Anna' }]);
+  });
+  it('does not make a man of Anna by itself', () => {
+    const alone = planOf('Anna sits in a cafe at night. She cries.');
+    assert.deepEqual(castOf(alone, ['Марк']).asked, { actor: 'Марк', people: ['Anna'] });
+    assert.deepEqual(castOf(alone, ['Лена']).known, ['Лена']);
+  });
+  it('knows who "he" is when nobody has a name', () => {
+    const plan = planOf('He sits in a car at night. He sees a dog on the road. He stops.');
+    assert.ok(both(plan, ['Алекс']).includes('In this story he is Алекс from the images.'));
+  });
+  it('names everybody once, also when his line begins with a capital letter', () => {
+    const plan = planOf(
+      'Кухня. Марина режет хлеб. Заходит муж. — Ты где был? — спрашивает она. — На работе, — врёт муж. Марина плачет.',
+    );
+    const people = peopleOf(plan).map((name) => name.toLowerCase());
+    assert.deepEqual([...people].sort(), ['марина', 'муж']);
+  });
+  it('says who plays whom, and forgets it with the actor', () => {
+    const two = planOf('Anna sits in a cafe. Kate walks in and says: "We need to talk." Anna leaves.');
+    const people = castOf(two, ['Вера']).asked?.people ?? [];
+    assert.equal(people.length, 2);
+    const person = people[0]!;
+    const told = playedBy(two, 'Вера', person);
+    assert.deepEqual(castOf(told, ['Вера']).roles, [{ actor: 'Вера', name: person, isSaid: true }]);
+    assert.deepEqual(castOf(playedBy(two, 'Вера', null), ['Вера']).roles, [
+      { actor: 'Вера', name: null, isSaid: true },
+    ]);
+    assert.deepEqual(castWithin(told, ['Вера']), told);
+    const again = castOf(castWithin(told, []), ['Вера']);
+    assert.equal(again.asked?.actor, 'Вера');
+    assert.deepEqual(again.roles, []);
+  });
+  it('names an actor for whom nobody is left', () => {
+    assert.deepEqual(castOf(planOf(his), ['Алекс', 'София']).idle, ['София']);
+  });
+  it('keeps his answer while he goes on writing', () => {
+    const told = playedBy(cafe, 'Вера', 'Anna');
+    assert.deepEqual(keepChanges(told, cafe).cast, told.cast);
+    assert.deepEqual(keepChanges(told, planOf('Max walks in. He sits down. He cries.')).cast, []);
+  });
+});
+
+describe('a dialogue written with dashes', () => {
+  /** Who says what, and what is seen while he says it. */
+  const told = (text: string) =>
+    planOf(text).shots.map(({ action, line }) => [line?.speaker ?? null, line?.words ?? null, action]);
+
+  it('takes the words behind a mark and a dash for narration, whatever the verb is', () => {
+    const kitchen = told(`Кухня, утро. Марина режет хлеб. Заходит муж в мятой рубашке.
+— Ты где был? — спрашивает она.
+— На работе, — врёт он и отводит глаза.
+Она бросает нож на стол и показывает ему фотографию.
+— Тогда кто это?`);
+    assert.deepEqual(kitchen.slice(2, 4), [
+      ['Марина', 'Ты где был?', ''],
+      ['Муж', 'На работе.', 'Муж отводит глаза'],
+    ]);
+    const cases: [string, string, string, string][] = [
+      [
+        'Ночь. Полицейский светит фонарём в машину. — Документы, — требует он. Водитель давит на газ.',
+        'Полицейский',
+        'Документы.',
+        '',
+      ],
+      [
+        'Лена стоит у окна.\n— Я ухожу, — бросает она и хлопает дверью.\nИгорь бежит за ней.',
+        'Лена',
+        'Я ухожу.',
+        'Лена хлопает дверью',
+      ],
+      [
+        'Мама обнимает дочь в аэропорту. — Береги себя, — плачет она. Самолёт взлетает.',
+        'Мама',
+        'Береги себя.',
+        'Она плачет',
+      ],
+      [
+        'Свадьба. Жених ждёт у алтаря. — Стойте! — вбегает девушка в чёрном. Все оборачиваются.',
+        'Девушка',
+        'Стойте!',
+        'Вбегает девушка в чёрном',
+      ],
+      [
+        'Кабинет. — Подпишите здесь, — нотариус протягивает ручку. Рука старика дрожит.',
+        'Нотариус',
+        'Подпишите здесь.',
+        'Нотариус протягивает ручку',
+      ],
+      [
+        'Kitchen, night. Anna puts the knife down. — Where were you? — she asks. She throws a photo on the table.',
+        'Anna',
+        'Where were you?',
+        '',
+      ],
+    ];
+    for (const [text, who, words, action] of cases) {
+      assert.ok(
+        told(text).some((shot) => shot[0] === who && shot[1] === words && shot[2] === action),
+        JSON.stringify(told(text)),
+      );
+    }
+  });
+  it('ends the speech at a new sentence, and opens it again only with a new dash', () => {
+    const text =
+      'Вечер, ресторан. Официант приносит счёт. — Привет, — говорит он тихо. — Ты меня не узнала? Девушка роняет бокал.';
+    assert.deepEqual(told(text).slice(1), [
+      ['Официант', 'Привет. Ты меня не узнала?', ''],
+      [null, null, 'Девушка роняет бокал'],
+    ]);
+    assert.deepEqual(
+      told(
+        'Подъезд, ночь. — Открой, — Марк колотит в дверь кулаком. — Я знаю, что ты там! Вера сжимает нож.',
+      ),
+      [
+        ['Марк', 'Открой. Я знаю, что ты там!', 'Марк колотит в дверь кулаком'],
+        [null, null, 'Вера сжимает нож'],
+      ],
+    );
+  });
+  it('never lets a person say the narration, in either way of sending', () => {
+    const texts = [
+      '— Где ты был? — спрашивает она.\n— На работе, — врёт он и отводит глаза.',
+      '— Стой, — шепчет Лена. Он замирает. — Там кто-то есть, — показывает она на дверь.',
+      'Офис. Директор встаёт. — Вы уволены, — отрезает он. — Вещи заберёте завтра. Секретарша роняет чашку.',
+      'Крыша, ночь. — Не подходи! — пятится она к краю. — Я прыгну! Он медленно протягивает руку.',
+    ];
+    for (const text of texts) {
+      const division = divide(text);
+      assert.equal(division.kind, 'film', text);
+      if (division.kind !== 'film') continue;
+      for (const { line } of division.plan.shots) assert.ok(!/ [—–-] /u.test(line?.words ?? ''), text);
+      const sent = composeClip(division.plan, { how: 'shots', known: [], sound: true });
+      const spoken = [...sent.matchAll(/speaks in Russian[^:]*: "([^"]*)"/gu)].map(([, words]) => words);
+      assert.ok(!/врёт|шепчет|показывает|отрезает|роняет|пятится|протягивает/u.test(spoken.join(' ')), text);
+    }
+  });
+  it('asks who speaks when somebody else only reacts behind the dash', () => {
+    const cases: [string, string, string][] = [
+      [
+        'Анна сидит на кровати. — Я беременна, — Марк роняет стакан. Она плачет.',
+        'Я беременна.',
+        'Марк роняет стакан',
+      ],
+      ['Марк стоит у машины. — Садись в машину, — Анна не двигается.', 'Садись в машину.', 'Анна замирает'],
+      [
+        'Вера кладёт на стол тест. — Это твой ребёнок, — Олег бледнеет.',
+        'Это твой ребёнок.',
+        'Олег бледнеет',
+      ],
+      ['Олег ставит бокал на стол. — За нас, — Лена улыбается и пьёт.', 'За нас.', 'Лена улыбается и пьёт'],
+      [
+        'Anna sits on the bed. — I am pregnant, — Mark drops the glass. She cries.',
+        'I am pregnant.',
+        'Mark drops the glass',
+      ],
+    ];
+    for (const [text, words, action] of cases) {
+      const plan = planOf(text);
+      const shot = plan.shots.find(({ line }) => line !== null)!;
+      assert.deepEqual([shot.line!.speaker, shot.line!.words, shot.action], [null, words, action], text);
+      assert.ok(plan.notes.includes('who-speaks') && !plan.sure, text);
+      // his answer reaches the seller in both forms
+      const [asked] = peopleOf(plan);
+      const said = changeShot(plan, shot.id, { line: { ...shot.line!, speaker: asked! } });
+      for (const how of ['shots', 'story'] as const) {
+        const sent = composeClip(said, { how, known: [], sound: true });
+        assert.ok(sent.includes(how === 'story' ? `${asked}: ` : `${asked} speaks`), sent);
+      }
+    }
+    // the same person goes on, and with nobody else in the text it can only be him
+    for (const [text, who] of [
+      ['Марк входит. — Я дома, — Марк бросает ключи на стол. Анна плачет.', 'Марк'],
+      ['Кабинет. — Подпишите здесь, — нотариус протягивает ручку. Рука старика дрожит.', 'Нотариус'],
+      ['Анна садится. — Я беременна, — шепчет Марк. Она плачет.', 'Марк'],
+    ] as const)
+      assert.equal(planOf(text).shots.find(({ line }) => line)!.line!.speaker, who, text);
+  });
+  it('does not let anybody speak in the picture of his silence', () => {
+    const { shots } = planOf(
+      'Марк входит в комнату. — Где деньги? — спрашивает он. Анна молчит и смотрит в окно. — Я их потратила, — признаётся она.',
+    );
+    assert.deepEqual(
+      shots.slice(2).map(({ action, line }) => [action, line?.words ?? null]),
+      [
+        ['Анна молчит и смотрит в окно', null],
+        ['', 'Я их потратила.'],
+      ],
+    );
+  });
+  it('leaves a shout from behind to somebody who is not in the picture', () => {
+    for (const word of ['крик', 'окрик', 'голос']) {
+      const plan = planOf(
+        `Ночь. Анна идёт по мосту. — Не прыгай! — раздаётся ${word} за спиной. Анна оборачивается.`,
+      );
+      const { line } = plan.shots.find((shot) => shot.line)!;
+      assert.deepEqual([line!.speaker, line!.offScreen, line!.words], [null, true, 'Не прыгай!'], word);
+      assert.ok(!plan.notes.includes('who-speaks'));
+    }
+  });
+  it('is not sure when a dash is left in a line', () => {
+    const [, plan] = [0, planOf('Анна входит. Он говорит: «Стой. — Тихо, — она здесь». Анна замирает.')];
+    assert.ok(!plan.sure || plan.shots.every(({ line }) => !/[.,!?] [—–-] /u.test(line?.words ?? '')));
+  });
+});
+
+describe('what he wants to see first', () => {
+  const first = (text: string) => planOf(text).shots[0]!;
+  it('becomes the first shot, wherever it stands in his text', () => {
+    const rain =
+      'Парень приходит к дому бывшей и звонит в дверь. Она открывает, а за её спиной стоит его брат. Парень молча уходит. Но сначала покажи пустую улицу и дождь, а в конце крупно кольцо у него в руке.';
+    const plan = planOf(rain);
+    assert.equal(plan.shots[0]!.action, 'Видим пустую улицу и дождь');
+    assert.equal(plan.shots.at(-1)!.action, 'А в конце крупно кольцо у него в руке');
+    assert.equal(plan.shots.length, 5);
+    assert.deepEqual(checkPlan(plan, rain), []);
+    const cases: [string, string][] = [
+      ['Сначала покажи кровь на полу. Потом детектив входит в комнату. Он замирает.', 'Видим кровь на полу'],
+      [
+        'В начале покажи ночной город сверху. Мужчина идёт по улице. Он оглядывается.',
+        'Видим ночной город сверху',
+      ],
+      ['Сначала видно море, потом корабль, потом капитан смотрит в бинокль.', 'Видно море'],
+      [
+        'Сначала покажи, как девушка бежит по мосту. Потом она прыгает в воду. Парень кричит.',
+        'Девушка бежит по мосту',
+      ],
+      [
+        'A man opens a letter. He turns pale. But first show a black car in front of the house.',
+        'A black car in front of the house',
+      ],
+      [
+        'First show an empty street at night. A woman runs around the corner. She drops her bag.',
+        'An empty street at night',
+      ],
+    ];
+    for (const [text, action] of cases) {
+      assert.equal(first(text).action, action);
+      assert.deepEqual(checkPlan(planOf(text), text), [], text);
+    }
+  });
+  it('becomes a shot in its place when it comes later', () => {
+    const cases: [string, string[]][] = [
+      [
+        'Начни с крупного плана её глаз. Анна идёт через толпу. Потом покажи город сверху.',
+        ['Видео начинается с крупного плана её глаз', 'Анна идёт через толпу', 'Видим город сверху'],
+      ],
+      [
+        'Start with a close-up of her eyes. Anna walks through the crowd. Then show the city from above.',
+        ['A close-up of her eyes', 'Anna walks through the crowd', 'The city from above'],
+      ],
+      [
+        'Анна бежит по улице. Марк догоняет её. Потом покажи пустую улицу и дождь.',
+        ['Анна бежит по улице', 'Марк догоняет её', 'Видим пустую улицу и дождь'],
+      ],
+      [
+        'Анна идёт по мосту. Покажи город сверху. Марк ждёт её у машины.',
+        ['Анна идёт по мосту', 'Видим город сверху', 'Марк ждёт её у машины'],
+      ],
+      [
+        'Anna runs down the street. Mark catches her. Finally show an empty street and rain.',
+        ['Anna runs down the street', 'Mark catches her', 'An empty street and rain'],
+      ],
+    ];
+    for (const [text, actions] of cases) {
+      const plan = planOf(text);
+      assert.deepEqual(
+        plan.shots.map(({ action }) => action),
+        actions,
+      );
+      assert.deepEqual(plan.shared.place, [], text);
+      assert.deepEqual(checkPlan(plan, text), [], text);
+    }
+  });
+  it('is never sure when such a wish is left in the note about the place', () => {
+    const plan = planOf('Покажи город сверху. Анна идёт по мосту. Марк ждёт её у машины.');
+    assert.ok(!plan.sure || plan.shots.length === 3);
+  });
+  it('does not take an ordinary first event for such a wish', () => {
+    assert.equal(first('Сначала девушка плачет, потом смеётся. Потом она уходит.').action, 'Девушка плачет');
+  });
+  it('keeps «бывшая» a woman', () => {
+    const plan = planOf('Парень приходит к дому бывшей и звонит в дверь. Она открывает. Парень уходит.');
+    assert.equal(plan.shots[1]!.person, 'бывшая');
+  });
+});
+
+describe('his cards inside his whole text', () => {
+  const kitchen = `Кухня, утро. Марина режет хлеб. Заходит муж в мятой рубашке.
+— Ты где был? — спрашивает она.
+— На работе, — врёт он и отводит глаза.
+Она бросает нож на стол и показывает ему фотографию.
+— Тогда кто это?`;
+  const sent = (plan: ClipPlan) => composeClip(plan, { how: 'story', known: [], sound: true });
+
+  it('leaves out what he removed', () => {
+    const plan = planOf(kitchen);
+    assert.ok(sent(plan).includes(kitchen));
+    const without = sent(removeShot(removeShot(plan, 's4'), 's6'));
+    assert.ok(!/врёт|отводит глаза|кто это/u.test(without), without);
+    assert.ok(/режет хлеб[^]*Ты где был\?[^]*бросает нож/u.test(without), without);
+  });
+  it('says his new words instead of the old ones', () => {
+    const plan = planOf(kitchen);
+    const coat = sent(changeShot(plan, 's2', { action: 'Заходит муж в чёрном пальто' }));
+    assert.ok(coat.includes('Заходит муж в чёрном пальто') && !coat.includes('мятой рубашке'), coat);
+    const line = plan.shots[3]!.line!;
+    const mother = sent(changeShot(plan, 's4', { line: { ...line, words: 'У мамы.' } }));
+    assert.ok(mother.includes('У мамы.') && !mother.includes('На работе'), mother);
+  });
+  it('leaves the words of a card alone when only its seconds were changed', () => {
+    const cases = [
+      'Девушка (рыжая, в зелёном плаще) бежит по мосту. Мужчина помогает ей встать.',
+      'Кухня, вечер. — Я устала, — говорит Анна, глядя в окно, и ставит чашку на стол. Марк молчит и уходит.',
+    ];
+    for (const text of cases) {
+      const longer = changeShot(planOf(text), 's1', { seconds: 9 });
+      assert.ok(sent(longer).includes(text), sent(longer));
+      // the length he set is there as well
+      assert.ok(longer.wholeSeconds >= 9);
+      assert.ok(sent(longer).includes(`From 0:00 until 0:${longer.wholeSeconds}`));
+      const [again] = [keepChanges(longer, planOf(text))];
+      assert.equal(again.wholeSeconds, longer.wholeSeconds);
+      assert.ok(sent(again).includes(text), sent(again));
+    }
+  });
+  it('cuts only the removed part out of a sentence', () => {
+    const text =
+      'Анна (в красном платье) выходит из машины, а Марк курит у входа, и Олег считает деньги. Идёт снег.';
+    const plan = planOf(text);
+    const without = (id: string) => sent(removeShot(plan, id));
+    assert.ok(
+      without('s1').includes('\nМарк курит у входа, и Олег считает деньги. Идёт снег.'),
+      without('s1'),
+    );
+    const second = 'Анна (в красном платье) выходит из машины. Олег считает деньги. Идёт снег.';
+    assert.ok(without('s2').includes(second), without('s2'));
+    const third = 'Анна (в красном платье) выходит из машины, а Марк курит у входа. Идёт снег.';
+    assert.ok(without('s3').includes(third), without('s3'));
+    // half a sentence that has no person of its own is told as the card tells it
+    const hood = planOf('Анна выходит из машины, закуривает, потом садится на капот. Марк смеётся.');
+    assert.ok(sent(removeShot(hood, 's1')).includes('\nАнна садится на капот. Марк смеётся.'));
+  });
+  it('says the name when the sentence that introduced him was removed', () => {
+    const plan = planOf(
+      'Анна входит в тёмную комнату. Она зажигает свечу. Марк сидит в кресле. Он встаёт и обнимает её. Свеча гаснет.',
+    );
+    const lines = (id: string) => sent(removeShot(plan, id));
+    assert.ok(lines('s3').includes('Она зажигает свечу. Марк встаёт и обнимает её.'), lines('s3'));
+    assert.ok(lines('s1').includes('\nАнна зажигает свечу. Марк сидит в кресле. Он встаёт'), lines('s1'));
+    assert.ok(lines('s2').includes('Марк сидит в кресле. Он встаёт и обнимает её.'), lines('s2'));
+    const asks = planOf('Марк входит. — Где деньги? — спрашивает он. Анна плачет.');
+    assert.ok(sent(removeShot(asks, 's1')).includes('— Где деньги? — спрашивает Марк.'));
+    const knife = planOf('The widow opens the door. She screams. A man stands outside. He holds a knife.');
+    assert.ok(sent(removeShot(knife, 's3')).includes('She screams. The man holds a knife.'));
+  });
+  it('keeps a look in brackets when he writes the sentence anew', () => {
+    const plan = planOf('Девушка (рыжая, в зелёном плаще) бежит по мосту. Мужчина помогает ей встать.');
+    const fallen = sent(changeShot(plan, 's1', { action: 'Девушка падает на мосту' }));
+    assert.ok(
+      /Девушка падает на мосту\.[^]*People: Девушка: [^\n]*рыжая, в зелёном плаще/u.test(fallen),
+      fallen,
+    );
+    assert.ok(!sent(removeShot(plan, 's1')).includes('рыжая'));
+  });
+  it('takes the seconds of a removed card off the length and the price', () => {
+    const plan = planOf(
+      'Крупно: руки разминают тесто. Пекарь ставит хлеб в печь. Пламя вспыхивает. Он вытирает пот со лба и улыбается. За окном светает.',
+    );
+    const one = ['s1', 's2', 's3', 's4'].reduce((own, id) => removeShot(own, id), plan);
+    assert.deepEqual([totalSeconds(plan, 'story'), totalSeconds(plan, 'shots')], [16, 16]);
+    assert.deepEqual([totalSeconds(one, 'story'), totalSeconds(one, 'shots')], [3, 3]);
+    assert.ok(sent(one).includes('From 0:00 until 0:03'), sent(one));
+    assert.equal(ClipPlanSchema.safeParse(one).success, true);
+    // back in his text with the same cards gone
+    assert.equal(keepChanges(one, plan).wholeSeconds, 3);
+    // the length that he chose himself stays
+    const own = removeShot(changeShot(plan, 'whole', { seconds: 20 }), 's1');
+    assert.equal(totalSeconds(own, 'story'), 20);
+    assert.equal(ClipPlanSchema.safeParse(own).success, true);
+  });
+  it('comes back to the first length after a longer card and a shorter one', () => {
+    for (const text of ['Анна бежит по мосту. Марк догоняет её. Они целуются.', kitchen]) {
+      const plan = planOf(text);
+      const { seconds } = plan.shots[1]!;
+      const there = changeShot(plan, plan.shots[1]!.id, { seconds: seconds + 4 });
+      assert.ok(there.wholeSeconds > plan.wholeSeconds);
+      assert.equal(changeShot(there, plan.shots[1]!.id, { seconds }).wholeSeconds, plan.wholeSeconds);
+    }
+  });
+  it('holds with many events', () => {
+    const text = Array.from({ length: 26 }, (_, k) => `Anna opens door ${k + 1} of the hotel.`).join(' ');
+    const plan = ['s4', 's5', 's6', 's7'].reduce((own, id) => removeShot(own, id), planOf(text));
+    const doors = [...sent(plan).matchAll(/door (\d+)/gu)].map(([, door]) => Number(door));
+    assert.deepEqual(doors, [1, 2, 3, ...Array.from({ length: 19 }, (_, k) => k + 8)]);
+  });
+  it('takes the number of a shot out with its sentence', () => {
+    const cases: [string, string][] = [
+      [
+        'Снять ролик: 1. Анна несёт ёлку. 2. Марк падает. 3. Анна смеётся.',
+        '1. Анна несёт ёлку. 3. Анна смеётся.',
+      ],
+      ['1. Анна несёт ёлку 2. Марк падает на снег 3. Анна смеётся', '1. Анна несёт ёлку 3. Анна смеётся'],
+      [
+        'Кадр 1 (3 с): Анна несёт ёлку. Кадр 2 (4 с): Марк падает. Кадр 3 (3 с): Анна смеётся.',
+        'Кадр 1 (3 с): Анна несёт ёлку. Кадр 3 (3 с): Анна смеётся.',
+      ],
+      [
+        'Shot 1: Anna carries a tree. Shot 2: Mark falls. Shot 3: Anna laughs.',
+        'Shot 1: Anna carries a tree. Shot 3: Anna laughs.',
+      ],
+      ['1. Anna carries a tree\n2. Mark falls\n3. Anna laughs', '1. Anna carries a tree\n3. Anna laughs'],
+    ];
+    for (const [text, left] of cases) {
+      const story = sent(removeShot(planOf(text), 's2'));
+      assert.ok(story.includes(left), story);
+    }
+  });
+  it('keeps the camera on the driver when nobody else sits in the car', () => {
+    const plan = planOf(
+      'Ночь, дождь. Чёрная машина едет по пустому городу. За рулём красивая женщина, она смотрит в зеркало. Сзади загораются фары. Она резко жмёт на газ.',
+    );
+    assert.deepEqual(
+      plan.shots.map(({ at }) => at),
+      ['car.outside', 'car.driver', 'car.driver', 'car.driver'],
+    );
+    const seats = planOf('Night. Anna drives a car. A man on the back seat laughs. She looks at the phone.');
+    assert.deepEqual(
+      seats.shots.map(({ at }) => at),
+      ['car.outside', 'car.front_passenger', 'car.driver'],
+    );
+  });
+  it('does not take counted things for numbers of shots', () => {
+    const text = Array.from({ length: 6 }, (_, k) => `Анна открывает дверь номер ${k + 1}.`).join(' ');
+    const plan = planOf(text);
+    assert.deepEqual(
+      plan.shots.map(({ action }) => action),
+      Array.from({ length: 6 }, (_, k) => `Анна открывает дверь номер ${k + 1}`),
+    );
+    const story = sent(removeShot(removeShot(plan, 's3'), 's4'));
+    assert.deepEqual(
+      [...story.matchAll(/номер (\d)/gu)].map(([, door]) => door),
+      ['1', '2', '5', '6'],
+    );
+    assert.ok(!/\d\. \d/u.test(story), story);
+  });
+  it('takes the right one of two equal sentences', () => {
+    const plan = planOf('Марк бежит по мосту. Анна падает на снег. Марк бежит по мосту. Анна плачет.');
+    const [first, last] = ['s1', 's3'].map((id) => sent(removeShot(plan, id)));
+    assert.ok(first!.includes('Анна падает на снег. Марк бежит по мосту. Анна плачет.'), first);
+    assert.ok(last!.includes('Марк бежит по мосту. Анна падает на снег. Анна плачет.'), last);
+  });
+  it('holds on every prompt of the sets', () => {
+    for (const { id, prompt } of [...corpus, ...unseen, ...third]) {
+      const division = divide(prompt);
+      if (division.kind !== 'film' || division.plan.shots.length < 2) continue;
+      const { plan } = division;
+      const own = plan.shots.filter((shot) => shot.id !== 'studio');
+      for (const shot of own) {
+        // An event of its own words, which no other card and no setup has as well.
+        const isAlone = own.every((other) => other === shot || !clean(other.src).includes(clean(shot.src)));
+        const words = clean(shot.src);
+        const before = clean(sent(plan));
+        if (!isAlone || words.split(' ').length < 4 || before.split(words).length !== 2) continue;
+        assert.ok(!clean(sent(removeShot(plan, shot.id))).includes(words), `${id} ${shot.id}: ${shot.src}`);
+      }
+    }
+  });
+});
+
+describe('makes and lengths in his own words', () => {
+  it('puts the word for a make into the case of the sentence', () => {
+    const text =
+      'Парень в кроссовках Nike выходит из BMW X5, пьёт Coca-Cola и достаёт iPhone 15 Pro. Он убирает телефон и заходит в «Макдоналдс».';
+    const plan = planOf(text);
+    for (const how of ['shots', 'story'] as const) {
+      const sent = composeClip(plan, { how, known: [], sound: true });
+      assert.ok(sent.includes('пьёт газировку'), sent);
+      assert.ok(!/15 Pro|Макдоналдс|Nike|BMW|Coca|iPhone/u.test(sent), sent);
+      assert.ok(sent.includes('заходит в закусочную'), sent);
+    }
+  });
+  it('takes away the number of a phone, and never a number that counts something', () => {
+    const cases: [string, string][] = [
+      ['Марк смотрит в iPhone 10 минут. Анна уходит.', 'смотрит в смартфон 10 минут.'],
+      ['Марк держит iPhone 2 часа подряд. Анна уходит.', 'держит смартфон 2 часа подряд.'],
+      ['Марк набирает на iPhone 3 цифры. Анна уходит.', 'набирает на смартфоне 3 цифры.'],
+      ['Mark looks at his iPhone 10 minutes later. Anna leaves.', 'his smartphone 10 minutes later.'],
+      ['Анна достаёт iPhone 15 и звонит Марку. Он бежит.', 'достаёт смартфон и звонит'],
+      ['iPhone 15 лежит на столе. Анна берёт его.', 'Смартфон лежит на столе.'],
+      ['Her iPhone 15 rings. Anna answers.', 'Her smartphone rings.'],
+      ['Марк держит iPhone 15 Pro Max. Анна уходит.', 'держит смартфон.'],
+    ];
+    for (const [text, words] of cases) {
+      const sent = composeClip(planOf(text), { how: 'story', known: [], sound: true });
+      assert.ok(sent.includes(words), sent);
+    }
+  });
+  it('leaves no hole where a make of clothes stood alone', () => {
+    const cases: [string, string][] = [
+      ['Девушка в Nike бежит по парку. Парень догоняет её.', 'Девушка в одежде без логотипа бежит'],
+      ['Девушка надевает Nike и бежит. Марк смеётся.', 'надевает одежду без логотипа и бежит'],
+      ['Анна идёт в кроссовках Nike. Марк встаёт.', 'в кроссовках без логотипа'],
+      ['Анна покупает Coca-Cola. Марк смеётся.', 'покупает газировку'],
+    ];
+    for (const [text, words] of cases) {
+      const sent = composeClip(planOf(text), { how: 'story', known: [], sound: true });
+      assert.ok(sent.includes(words), sent);
+    }
+  });
+  it('takes the seconds of the first words for the length and does not send them', () => {
+    const cases: [string, number][] = [
+      [
+        'Снимите пожалуйста 15 секунд: повар режет лук, плачет. Повар вытирает слёзы фартуком и смеётся в камеру.',
+        15,
+      ],
+      ['Видео 15 секунд. Повар режет лук. Он плачет. Он смеётся.', 15],
+      ['Снимите, пожалуйста, 15 секунд, повар режет лук и плачет. Официант забирает тарелку.', 15],
+      ['Make 15 seconds, a cook cuts an onion and cries. A waiter takes the plate.', 15],
+      ['15 секунд, вертикально. Повар режет лук. Он плачет. Он смеётся.', 15],
+      ['Make a 12 second video: a cook cuts an onion. He cries. He laughs.', 12],
+    ];
+    for (const [text, seconds] of cases) {
+      const plan = planOf(text);
+      assert.equal(plan.wholeSeconds, seconds, text);
+      const sent = composeClip(plan, { how: 'story', known: [], sound: true });
+      assert.ok(!/секунд|Снимите|second video/u.test(sent.split('hard cuts:')[1] ?? ''), sent);
+    }
+  });
+  it('leaves seconds of the story alone', () => {
+    const plan = planOf('Он ждёт 15 секунд. Потом открывает дверь. За дверью никого нет.');
+    assert.notEqual(plan.wholeSeconds, 15);
+  });
+});
+
 describe('a plan from the disk or from a model', () => {
+  it('keeps the cards of a text that is still too long', () => {
+    const text = Array.from({ length: 26 }, (_, k) => `Anna opens box number ${k + 1}.`).join(' ');
+    const plan = removeShot(planOf(text), 's3');
+    assert.ok(plan.shots.length > ONE_PROMPT.maxShots);
+    assert.deepEqual(checkPlan(plan, text), []);
+  });
+
   const plan = planOf(his);
   it('refuses what does not fit the text', () => {
     const faults = (change: (own: ClipPlan) => unknown, text = his) =>

@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * The take player of the Stage (spec 3.2): a plain `<video>` (9:16, loop, mute toggle) fed by the signed access URL of our
- * media origin, never by ComfyUI. Frame step ← →, a scrub slider, 0.5×/1×, full screen, and for takes of the local recipe the
- * usable window: the first and the last 8 frames are shaded «обрезать». Two players in one `SyncGroup` play, pause, seek and
+ * The take player of the Stage (spec 3.2): a plain `<video>` (9:16, loop) fed by the signed access URL of our media origin,
+ * never by ComfyUI. It plays with sound, because a press starts it; the sound button lies on the picture, and the choice is
+ * remembered. Frame step ← →, a scrub slider, 0.5×/1×, full screen, and for takes of the local recipe the usable window: the first and the last 8 frames are shaded «обрезать». Two players in one `SyncGroup` play, pause, seek and
  * change speed together.
  */
 import { ChevronLeft, ChevronRight, Maximize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
@@ -15,10 +15,18 @@ import { Spinner } from '@/components/ui/Spinner';
 import { RECIPE } from '@platform/contracts/dist/video-studio';
 import { clock } from './logic';
 import { useStudioI18n } from './messages';
+import { useRememberedMuted } from './remembered';
 import { useAccessUrl } from './TakeCard';
 
 /** Frames cut from each end of a take (spec 3.2). */
 export const TRIM_FRAMES = 8;
+
+/**
+ * The place of the picture. On a laptop the height of the window sets the size, so the slider and the buttons below stay on
+ * the screen. What stands around the picture there is higher in an opened shot, which sets the variable.
+ */
+export const PREVIEW_FRAME =
+  'relative mx-auto aspect-[9/16] w-full max-w-sm overflow-hidden rounded-frame bg-black lg:w-[min(100%,max(11rem,(100dvh-var(--studio-around,23rem))*9/16))]';
 
 /** Players that move together in the 2-up compare. */
 export class SyncGroup {
@@ -48,6 +56,7 @@ export function StudioPreview({
   fps = RECIPE.fps,
   sync,
   trim = true,
+  silent = false,
 }: {
   assetId: string;
   /** Accessible name of the video, for example «Дубль 3». */
@@ -56,6 +65,8 @@ export function StudioPreview({
   sync?: SyncGroup;
   /** False for a paid take: its seconds were ordered and paid for, and the window was measured on the local model. */
   trim?: boolean;
+  /** The second of two players that run together: two voices at once are noise. */
+  silent?: boolean;
 }) {
   const { s, format } = useStudioI18n();
   const url = useAccessUrl(assetId);
@@ -63,7 +74,10 @@ export function StudioPreview({
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(true);
+  const [isMuted, setMuted] = useRememberedMuted();
+  /** The browser refused the sound: this clip plays without it until he asks for it. */
+  const [isRefused, setRefused] = useState(false);
+  const muted = silent || isMuted || isRefused;
   const [rate, setRate] = useState(1);
   const [failed, setFailed] = useState(false);
 
@@ -90,8 +104,20 @@ export function StudioPreview({
   const toggle = () => {
     const element = video.current;
     if (!element) return;
-    if (element.paused) void element.play();
-    else element.pause();
+    if (!element.paused) {
+      element.pause();
+      return;
+    }
+    element.play().catch((error: unknown) => {
+      if (!(error instanceof DOMException) || error.name !== 'NotAllowedError' || element.muted) return;
+      element.muted = true;
+      setRefused(true);
+      element.play().catch(() => {});
+    });
+  };
+  const switchSound = () => {
+    setRefused(false);
+    setMuted(!muted);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -116,9 +142,7 @@ export function StudioPreview({
 
   return (
     <div className="grid gap-2" data-testid="studio-preview" onKeyDown={onKeyDown}>
-      {/* On a laptop the height of the window sets the size, so the slider and the buttons below stay on the screen. What
-          stands around the picture there is higher in an opened shot, which sets the variable. */}
-      <div className="relative mx-auto aspect-[9/16] w-full max-w-sm overflow-hidden rounded-frame bg-black lg:w-[min(100%,max(11rem,(100dvh-var(--studio-around,23rem))*9/16))]">
+      <div className={PREVIEW_FRAME}>
         {url.data && !failed ? (
           <video
             ref={video}
@@ -133,7 +157,7 @@ export function StudioPreview({
             onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
             onPlay={(event) => {
               setPlaying(true);
-              sync?.echo(event.currentTarget, (other) => void other.play());
+              sync?.echo(event.currentTarget, (other) => void other.play().catch(() => {}));
             }}
             onPause={(event) => {
               setPlaying(false);
@@ -166,6 +190,17 @@ export function StudioPreview({
               </span>
             )}
           </button>
+        )}
+        {url.data && !failed && !silent && (
+          <span className="absolute end-2 top-2">
+            <IconButton
+              icon={muted ? VolumeX : Volume2}
+              variant="media"
+              label={s(muted ? 'preview.unmute' : 'preview.mute')}
+              onClick={switchSound}
+              testId="studio-preview-sound"
+            />
+          </span>
         )}
       </div>
       <div className="relative" dir="ltr">
@@ -210,21 +245,19 @@ export function StudioPreview({
           onClick={toggle}
         />
         <IconButton icon={ChevronRight} label={s('preview.nextFrame')} onClick={() => step(1)} />
-        <IconButton
-          icon={muted ? VolumeX : Volume2}
-          label={s(muted ? 'preview.unmute' : 'preview.mute')}
-          onClick={() => setMuted((now) => !now)}
-        />
-        <Button
-          size="sm"
-          variant="ghost"
-          label={s('preview.speed', { rate: format.number(rate === 1 ? 0.5 : 1) })}
-          onClick={() => {
-            const next = rate === 1 ? 0.5 : 1;
-            setRate(next);
-            if (video.current) video.current.playbackRate = next;
-          }}
-        />
+        {/* A phone has one row for the buttons. */}
+        <span className="max-md:hidden">
+          <Button
+            size="sm"
+            variant="ghost"
+            label={s('preview.speed', { rate: format.number(rate === 1 ? 0.5 : 1) })}
+            onClick={() => {
+              const next = rate === 1 ? 0.5 : 1;
+              setRate(next);
+              if (video.current) video.current.playbackRate = next;
+            }}
+          />
+        </span>
         <IconButton icon={Maximize} label={s('preview.fullscreen')} onClick={fullScreen} />
       </div>
       {trim && (

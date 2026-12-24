@@ -46,6 +46,7 @@ import { useGpuStatus, useModelViews } from '@/features/video-studio/hooks';
 import { AUTO_SHOT_MS, isMock, offersCloud, queuePositions } from '@/features/video-studio/logic';
 import { QueueDrawer } from '@/features/video-studio/QueueDrawer';
 import { useQueueJobs } from '@/features/video-studio/QueueTable';
+import { readReject, useRejectVersion } from '@/features/video-studio/rejects';
 import { lastModelOf, rememberQuality } from '@/features/video-studio/remembered';
 import type { StageNext } from '@/features/video-studio/Stage';
 import { runTwoStep, type RunAnswer } from '@/features/video-studio/spend';
@@ -298,6 +299,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
   const needThumb = shots.filter((shot) => !shot.selectedTake && newestJobs.has(shot.id));
   const thumbJobIds = needThumb.map((shot) => newestJobs.get(shot.id)!.id);
   const thumbDetails = useJobDetails(thumbJobIds);
+  useRejectVersion();
   const newestResult = new Map<string, AiResult>();
   thumbDetails.forEach((query, index) => {
     const result = query.data?.results[0];
@@ -355,9 +357,16 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
     setStartTab(tab);
     setShotId(shot.id);
   };
+  /** Its only take has been marked as bad: that one is not to be chosen, and the way to a better one stands beside it. */
+  const isRefused = (shot: Shot) => {
+    const result = newestResult.get(shot.id);
+    return takeCounts.get(shot.id) === 1 && result !== undefined && readReject(result.id) !== null;
+  };
   /** Finished takes are chosen from before anything new is shot and paid for. */
-  const stepLabel = (shot: Shot) =>
-    x(waits(shot) ? 'board.next.choose' : 'board.next.shoot', { n: numberOf(shot) });
+  const stepLabel = (shot: Shot) => {
+    const waitsFor = isRefused(shot) ? 'reshoot' : 'choose';
+    return x(`board.next.${waits(shot) ? waitsFor : 'shoot'}`, { n: numberOf(shot) });
+  };
   const openStep = (shot: Shot) => open(shot, waits(shot) ? 'takes' : 'shoot');
   const step = boardStep({
     isScriptWaiting: approval.need !== null,

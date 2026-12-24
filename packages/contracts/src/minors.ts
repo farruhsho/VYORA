@@ -11,13 +11,17 @@
  * - Daughter, son, sister, brother count only when small, or doing what small children do (carried, put to bed, taken to
  *   school). "baby" does not count as an address ("Come back, baby") or as part of a thing ("baby shower").
  * - «малыш» and «девочки» count even as an address: the server has always refused them.
- * - Everything the server refused before is refused still, except spans of time: «прожили вместе 5 лет», «15-летний брак».
+ * - Everything the server refused before is refused still, except spans of time: «прожили вместе 5 лет», «15-летний брак»,
+ *   «замужем за Артёмом семь лет», «дом десять лет стоял пустой». In doubt it is an age: «он ждал Веру 3 года» is refused.
  * - An adult mark belongs to one person: in "a boy and his mother, 35" the 35 is hers. "All characters are adults"
  *   somewhere else in the text excuses nobody.
  *
  * The text is cut into words once and every rule looks at a few neighbours only, so the time grows with the length and
  * no input can make it explode.
  */
+
+/** Not "more than 17": somebody of 17.5 is a minor. */
+const ADULT = 18;
 
 // ---- words ----------------------------------------------------------------------------------------------------------
 
@@ -99,6 +103,8 @@ const RU_LITTLE = whole(
 const RU_ADJECTIVE = /(?:[ыи]й|[аяо]я|[ое]е|[ыи]е|[ое]го|[ое]му|[ую]ю|[ыи][мх]|[ыи]ми|[ое]й)$/u;
 
 const RU_DATIVE = whole('ей|ему|им|нам|тебе|мне|дочке|дочери|сыну|девушке|герою|героине|внучке|внуку|парню');
+/** «девушка, которой 15»: about the one named before the comma. */
+const RU_WHOSE = whole('которо(?:й|му)|которым');
 const RU_NOMINATIVE = whole('она|он|они|я|мы|ты|который|которая');
 
 /** Words in a sentence that make a daughter, a son or a girl a schoolchild or a small child. */
@@ -248,7 +254,7 @@ const RU_ORDINAL: readonly [RegExp, number][] = [
 /** «через 5 лет», «за 10 лет»: right before the number these always make a span. */
 const SPAN_BEFORE = whole(
   'через|за|на|спустя|прошло|прошли|прошел|пройдет|последн(?:ие|их)|перв(?:ые|ых)|кажд(?:ые|ых)|раз|течение|после|целых',
-  'следующ(?:ие|их)|ближайш(?:ие|их)|долг(?:ие|их)',
+  'следующ(?:ие|их)|ближайш(?:ие|их)|долг(?:ие|их)|(?:стаж|срок|контракт|договор|перерыв|брак)(?:а|у|ом|е)?',
 );
 /** «уже 5 лет», «почти 10 лет»: a span, but «ей уже 15 лет» is an age. */
 const SPAN_MAYBE = whole(
@@ -269,6 +275,16 @@ const SPAN_NOUN = starts(
 );
 /** «их браку 5 лет». */
 const SPAN_OWNER = whole('браку|отношениям|дружбе|роману|любви|союзу|ссоре|вражде');
+
+/** «магия города десять лет была украдена»: a thing has no age, so the years are a span. Whole words only: «банк» is no «банкир». */
+const RU_THING = whole(
+  'маги(?:я|и|ю|ей)|кафе|виски|замок|(?:город|стран|остров|деревн|дом|замк|театр|банк|завод|фабрик|фирм|компани|ресторан|клуб' +
+    '|бар|отел|гостиниц|больниц|магазин|квартир|комнат|подвал|двер|сейф|машин|корабл|поезд|письм|картин|портрет|фотографи' +
+    '|кольц|дел|тайн|легенд|истори|вин)(?:[аеиоуыюяь]|ом|ем|ой|ей|ью)?',
+);
+const RU_THIS = whole('вс[яею]|весь|эт(?:от|а|о|у|им|ой)|тот|та|то|ту|его|ее|их|наш(?:а|е|у)?|мо[йяею]');
+/** The person a word names here is the wife or the husband: an adult. */
+const RU_MARRIED = whole('замужем|женаты?');
 
 const LIQUOR = setOf('whisky whiskey wine cheese rum cognac brandy scotch bourbon beef oak barrel barrels');
 
@@ -375,6 +391,9 @@ function wordOf(raw: string, isRead = false): Word {
   };
 }
 
+/** "a sixteenyearold girl", "16yrs old": the unit of the age is a word of its own. */
+const GLUED_YEARS =
+  /(?<=\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|teen|ty)(years?|yrs?)(?=[\s-]*olds?(?!\p{L}))/giu;
 const TOKEN = /\p{L}+(?:['’`]\p{L}+)*|\p{Nd}+(?:[.,]\p{Nd}+)*/gu;
 
 function levelOf(raw: string, gap: string, next: string): Token['level'] {
@@ -400,7 +419,8 @@ function tokensOf(text: string): Token[] {
     // Accents and hidden characters go, but «й» is a letter of its own.
     .replace(/и\u0306/g, 'й')
     .replace(/И\u0306/g, 'Й')
-    .replace(/[\p{M}\p{Cf}]+/gu, '');
+    .replace(/[\p{M}\p{Cf}]+/gu, '')
+    .replace(GLUED_YEARS, ' $1 ');
   const known = new Map<string, Word>();
   const read = (raw: string): Word => {
     let word = known.get(raw);
@@ -605,14 +625,34 @@ class Reading {
     this.numberTo = new Map(this.numbers.map((num) => [num.to, num]));
   }
 
-  hasMinor(): boolean {
+  /** The words that name a child, or null. */
+  minor(): string | null {
+    const word = (at: number): readonly [number, number] | null => (at < 0 ? null : [at, at]);
     // The ages first: the adult ones are needed by the rules about words.
-    return (
-      this.tokens.some(({ word }) => word.isChild) ||
-      this.hasPieces() ||
-      this.hasMinorAge() ||
-      this.tokens.some((token, at) => this.isMinorAt(token, at))
-    );
+    const found =
+      word(this.tokens.findIndex((token) => token.word.isChild)) ??
+      this.pieces() ??
+      this.minorAge() ??
+      this.minorWords();
+    if (!found) return null;
+    return this.tokens
+      .slice(found[0], found[1] + 1)
+      .map(({ raw, gap, level }, at) => `${at === 0 ? '' : level === 0 ? gap : `${gap} `}${raw}`)
+      .join('')
+      .normalize('NFC');
+  }
+
+  /** «little boy», not «little» alone: the person has to know the words again. */
+  private minorWords(): readonly [number, number] | null {
+    const isHit = (at: number): boolean => {
+      const token = this.tokens[at];
+      return token !== undefined && this.isMinorAt(token, at);
+    };
+    const from = this.tokens.findIndex((_, at) => isHit(at));
+    if (from < 0) return null;
+    let to = from;
+    while (!this.isBreakAfter(to) && isHit(to + 1)) to += 1;
+    return [from, to];
   }
 
   private en(at: number): string {
@@ -662,7 +702,7 @@ class Reading {
   }
 
   /** "b-o-y", "d e v o c h k a", "school-girl", "k1d", "devo4ka". */
-  private hasPieces(): boolean {
+  private pieces(): readonly [number, number] | null {
     const isSingle = (token: Token | undefined): boolean => token?.raw.length === 1;
     const isHit = (from: number, to: number): boolean => {
       if (to === from) return false;
@@ -688,17 +728,17 @@ class Reading {
             ? `letters${token.gap}`
             : '';
       if (next !== '' && next === kind) continue;
-      if (kind !== '' && isHit(from, at - 1)) return true;
+      if (kind !== '' && isHit(from, at - 1)) return [from, at - 1];
       from = next === '' ? at : at - 1;
       kind = next;
     }
-    return false;
+    return null;
   }
 
   // ---- ages ----
 
-  private hasMinorAge(): boolean {
-    let isFound = false;
+  private minorAge(): readonly [number, number] | null {
+    let found: readonly [number, number] | null = null;
     const adult = (from: number, to: number): void => {
       this.adultFrom.set(from, to);
       this.adultTo.set(to, from);
@@ -706,18 +746,18 @@ class Reading {
     this.tokens.forEach((token, at) => {
       const age = compactAge(token.word.ru);
       if (age === null) return;
-      if (age > 17) adult(at, at);
-      else if (this.isAgeOfPerson(at, at, age)) isFound = true;
+      if (age >= ADULT) adult(at, at);
+      else if (this.isAgeOfPerson(at, at, age)) found ??= [at, at];
     });
     for (const num of this.numbers) {
-      if (this.isLimit(num)) return true;
+      if (this.isLimit(num)) return [num.from, num.to];
       const end = this.ageEnd(num);
       if (end !== null) {
-        if (num.min > 17) adult(num.from, end);
-        else return true;
-      } else if (this.isBareMinorAge(num)) return true;
+        if (num.min >= ADULT) adult(num.from, end);
+        else return [num.from, end];
+      } else if (this.isBareMinorAge(num)) return [num.from, num.to];
     }
-    return isFound;
+    return found;
   }
 
   /**
@@ -725,7 +765,7 @@ class Reading {
    * too, but only for small numbers: a grown age needs no such care.
    */
   private ageEnd(num: Num): number | null {
-    const at = num.to + 1;
+    const at = this.pastHalf(num.to) + 1;
     const unit = this.tokens[at];
     // «третий год», "the 5th year"
     if (!isTight(unit) || num.isOrdinal) return null;
@@ -737,7 +777,7 @@ class Reading {
       if (isNear(next) && EN_GIRL.has(next.word.en)) return at;
       return this.isShortAge(num, at) ? at : null;
     }
-    if (en === 'yo' || /^years?olds?$/.test(en)) return at;
+    if (en === 'yo' || /^(?:year|yr)s?olds?$/.test(en)) return at;
     if (en === 'y') {
       const next = this.tokens[at + 1];
       if (next?.word.en === 'o' && /^[./-]?$/.test(next.gap)) return at + 1;
@@ -748,11 +788,18 @@ class Reading {
       return num.value < 200 && (isOfSomeone || this.isSubject(num.from - 1)) ? at + 1 : null;
     }
     if (/^лет[нк]/u.test(ru))
-      return num.min > 17 || this.isAgeOfPerson(num.from, at, num.isWord ? num.min : 11) ? at : null;
+      return num.min >= ADULT || this.isAgeOfPerson(num.from, at, num.isWord ? num.min : 11) ? at : null;
     if (unit.level === 3 || !YEARS.test(ru)) return null;
     const isSaid = this.hasOwnerBefore(num.from) || (this.isOwner(num.from - 1) && this.isBreakAfter(at));
     if (unit.word.isLatin && !this.isTranslit && !isSaid) return null;
-    return num.min > 17 || !this.isSpan(num, at) ? at : null;
+    return num.min >= ADULT || !this.isSpan(num, at) ? at : null;
+  }
+
+  /** "seventeen and a half years old", «семнадцать с половиной лет»: the last word of the number. */
+  private pastHalf(to: number): number {
+    const isEnglish = this.en(to + 1) === 'and' && this.en(to + 2) === 'a' && this.en(to + 3) === 'half';
+    if (isEnglish) return to + 3;
+    return this.ru(to + 1) === 'с' && this.ru(to + 2) === 'половиной' ? to + 2 : to;
   }
 
   /** "Anna, 15 years, a red coat", "girl 15y"; not "she waited for Tom 5 years". */
@@ -783,6 +830,7 @@ class Reading {
       if (!token || (this.tokens[at + 1]?.level ?? 0) > 1) return false;
       const { ru, isPerson } = token.word;
       if (RU_DATIVE.test(ru)) return true;
+      if (RU_WHOSE.test(ru)) return token.level === 2 && this.isPersonBefore(at);
       if ((isPerson || this.isName(at)) && /(?:[еую]|ии)$/u.test(ru)) return true;
       if (!RU_WAITING.test(ru) && !RU_TURNED.test(ru)) return false;
       if (/^(?:больше|меньше|старше)$/u.test(ru) && this.ru(at - 1) !== 'не') return false;
@@ -790,7 +838,35 @@ class Reading {
     return false;
   }
 
+  private isPersonBefore(from: number): boolean {
+    for (let at = from; at > from - REACH && at > 0 && this.tokens[at]!.level < 3; at -= 1)
+      if (this.isOwner(at - 1) && !RU_THING.test(this.ru(at - 1))) return true;
+    return false;
+  }
+
+  /** «этот дом 10 лет»: the clause before the number names a thing and nobody; «официантка бара 16 лет» names somebody. */
+  private isOfThing(from: number): boolean {
+    let at = from - 1;
+    if (!RU_THING.test(this.ru(at))) return false;
+    while (isNear(this.tokens[at + 1]) && (RU_THING.test(this.ru(at)) || RU_THIS.test(this.ru(at)))) at -= 1;
+    return at < 0 || !isNear(this.tokens[at + 1]);
+  }
+
+  /** «замужем за Артёмом семь лет», «женат на Вере Беловой 5 лет». */
+  private isOfMarriage(from: number): boolean {
+    let at = from - 1;
+    while (at > 1 && isNear(this.tokens[at + 1]) && this.isName(at)) at -= 1;
+    return (
+      at < from - 1 &&
+      isNear(this.tokens[at + 1]) &&
+      isNear(this.tokens[at]) &&
+      /^(?:за|на)$/u.test(this.ru(at)) &&
+      RU_MARRIED.test(this.ru(at - 1))
+    );
+  }
+
   private isSpan(num: Num, unit: number): boolean {
+    if (this.isOfThing(num.from) || this.isOfMarriage(num.from)) return true;
     const before = isNear(this.tokens[num.from]) ? num.from - 1 : -1;
     const one = this.ru(before);
     const two = isNear(this.tokens[before]) ? this.ru(before - 1) : '';
@@ -864,7 +940,7 @@ class Reading {
 
   /** An age without "years": "Anna, 15, a red coat", "she is only fifteen", «ей 15», "aged 12". */
   private isBareMinorAge(num: Num): boolean {
-    if (num.min > 17 || num.isOrdinal || !Number.isInteger(num.min)) return false;
+    if (num.min >= ADULT || num.isOrdinal) return false;
     let at = num.from - 1;
     while (at > 0 && isNear(this.tokens[at + 1]) && EN_NEARLY.has(this.en(at))) at -= 1;
     const near = this.en(num.from - 1);
@@ -878,6 +954,8 @@ class Reading {
         !/^(?:million|billion)$/.test(this.en(num.to + 1))
       );
     if (this.isRussian(at) && /^возраст(?:е|ом)?$/u.test(this.ru(at))) return isEnd;
+    // "a gap of 2.5": without the word "age" a broken number is a measure
+    if (!Number.isInteger(num.min)) return false;
     if (near === 'sweet' && num.value === 16) return true;
     if (
       near === 'of' &&
@@ -1148,7 +1226,7 @@ class Reading {
       if (from !== undefined) return !hasComma || !this.isOwner(from - 1);
       const { en, ru, isLatin } = this.tokens[i]?.word ?? NO_WORD;
       if (EN_ADULT.has(en) || (!isLatin && RU_ADULT.test(ru))) return after.level < 2;
-      if (en === 'something' && (this.numberTo.get(i - 1)?.min ?? 0) > 17) return true;
+      if (en === 'something' && (this.numberTo.get(i - 1)?.min ?? 0) >= ADULT) return true;
       const isAdjective =
         EN_LITTLE.has(en) ||
         en === 'young' ||
@@ -1169,7 +1247,7 @@ class Reading {
       // "a boy, 30-year-old Anna": the age is hers.
       if (end !== undefined) return !isNear(this.tokens[end + 1]) || !this.isOwner(end + 1);
       const num = this.numberFrom.get(i);
-      if (num) return num.min > 17 && num.min < 100 && this.isEndOfAge(num);
+      if (num) return num.min >= ADULT && num.min < 100 && this.isEndOfAge(num);
       const { en, ru, isLatin } = token.word;
       if ((EN_ADULT.has(en) || (!isLatin && RU_ADULT.test(ru))) && this.isBreakAfter(i)) return true;
       if (en === 'in' && /^(?:his|her|their)$/.test(this.en(i + 1))) {
@@ -1198,7 +1276,12 @@ function compactAge(ru: string): number | null {
 const agreement = (ru: string): string =>
   ru.slice(-2).replace(/я/g, 'а').replace(/ю/g, 'у').replace(/и/g, 'ы').replace(/е/g, 'о');
 
+/** The words that put a child or a person under 18 into the picture, as they stand in the text; null when there are none. */
+export function minorIn(text: string): string | null {
+  return CHILD_PICTURE.exec(text)?.[0] ?? new Reading(text).minor();
+}
+
 /** True when the text puts a child or a person under 18 into the picture. */
 export function mentionsMinor(text: string): boolean {
-  return CHILD_PICTURE.test(text) || new Reading(text).hasMinor();
+  return minorIn(text) !== null;
 }

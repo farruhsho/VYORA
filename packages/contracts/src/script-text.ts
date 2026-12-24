@@ -1249,3 +1249,10 @@ export function scriptOfDocument(raw: string): ScriptDocument {
     leftOut: onlyCards ? outside.filter(Boolean) : front,
   };
 }
+
+/** How long a script is by its shots, written or made by rule: what the studio offers when a script is filmed as one clip. */
+export function secondsOfScript(raw: string): number {
+  const content = withShotsByRule(screenplayFromText(scriptOfDocument(raw).text, String));
+  const shots = scenesOfScript(content).flatMap((scene) => scene.shots);
+  return Math.round(shots.reduce((sum, { durationMs }) => sum + durationMs, 0) / 1000);
+}

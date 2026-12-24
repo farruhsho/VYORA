@@ -5,7 +5,7 @@ import type { Actor } from '@/features/studio-actors/api';
 import { AREN_ID, actor, reference, uuid } from '@/features/studio-actors/testing';
 import { json, stubApi, type Call } from '../../../test/network';
 import { Composer } from './Composer';
-import { sessionDraft } from './draft';
+import { savedDraft } from './draft';
 import {
   PICTURE_ID,
   PROJECT_ID,
@@ -74,8 +74,8 @@ function api({
 }
 
 beforeEach(() => {
-  sessionStorage.clear();
   localStorage.clear();
+  sessionStorage.clear();
   URL.createObjectURL = vi.fn(() => 'blob:girl');
   URL.revokeObjectURL = vi.fn();
 });
@@ -106,20 +106,12 @@ describe('the actors of a take', () => {
     const sent = screen.getByTestId('studio-actors-sent');
     expect(within(sent).getAllByRole('listitem')).toHaveLength(2);
     expect(sent).toHaveTextContent('Image 2 · Лена');
-    expect(screen.getByText(LENA)).toBeInTheDocument();
+    expect(screen.getByTestId('studio-sent')).toHaveTextContent(`${LENA} She turns to the window.`);
 
     fireEvent.click(await face('Лена'));
     await waitFor(() => expect(priced(calls)?.references).toEqual([]), { timeout: 3000 });
     expect(priced(calls)?.prompt).toBe('She turns to the window.');
     expect(screen.queryByTestId('studio-actors-sent')).toBeNull();
-  });
-
-  it('of a series are not in a clip of its own, and that is said (ru)', async () => {
-    api({ actors: [] });
-    renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
-    expect(
-      await screen.findByText('Здесь только актёры отдельных клипов. Героев сериала снимайте в его шотах.'),
-    ).toBeInTheDocument();
   });
 
   it('who were deleted from the series are named, so nobody pays for a take without the hero (ru)', async () => {
@@ -157,7 +149,7 @@ describe('the actors of a take', () => {
       fireEvent.click(generate());
       expect(await screen.findByRole('dialog')).toHaveTextContent(text);
     };
-    const named = shot({ prompt: 'She turns.', description: '01 · Окно\nЛену зовёт голос за дверью.' });
+    const named = shot({ prompt: 'She turns.', description: '01 · Окно\nЛена стоит у окна.' });
     const first = open(named);
     await waitFor(async () => expect(await face('Лена')).toHaveAttribute('aria-pressed', 'true'));
     expect(await face('Арен')).toHaveAttribute('aria-pressed', 'false');
@@ -315,12 +307,12 @@ describe('the actors of a take', () => {
 
   it('come back with the draft of the sandbox, without a signed link', async () => {
     api();
-    const first = renderStudio(<Composer context={sandbox} draft={sessionDraft('person-1', PROJECT_ID)} />);
+    const first = renderStudio(<Composer context={sandbox} draft={savedDraft('person-1', PROJECT_ID)} />);
     fireEvent.click(await face('Лена'));
-    await waitFor(() => expect(Object.values({ ...sessionStorage }).join()).toContain(uuid(8001)));
-    expect(Object.values({ ...sessionStorage }).join()).not.toContain('https://');
+    await waitFor(() => expect(Object.values({ ...localStorage }).join()).toContain(uuid(8001)));
+    expect(Object.values({ ...localStorage }).join()).not.toContain('https://');
     first.unmount();
-    renderStudio(<Composer context={sandbox} draft={sessionDraft('person-1', PROJECT_ID)} />);
+    renderStudio(<Composer context={sandbox} draft={savedDraft('person-1', PROJECT_ID)} />);
     expect(await face('Лена')).toHaveAttribute('aria-pressed', 'true');
   });
 

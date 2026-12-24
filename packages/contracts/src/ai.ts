@@ -342,7 +342,10 @@ export const AiBlockerSchema = z.object({
   message: z.string(),
   /** Position in `items`. Null when it concerns the whole action. */
   itemIndex: z.int().nullable(),
+  /** PROMPT_BLOCKED: the rule and the words it found, as they stand in the text. */
+  found: z.object({ rule: z.string(), word: z.string() }).optional(),
 });
+export type AiBlocker = z.infer<typeof AiBlockerSchema>;
 
 export const AiEstimateSchema = z.object({
   /** Null when the action is blocked. */
