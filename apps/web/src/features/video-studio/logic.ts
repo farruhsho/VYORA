@@ -35,7 +35,7 @@ import {
   cloudReferencesOf,
   cloudSettingsOf,
   cloudValuesOf,
-  isFileWaiting,
+  fileWaitOf,
   lateCancelOf,
   sellerOf,
   type CloudBlocker,
@@ -357,7 +357,7 @@ export function cardStateOf(
       };
     case 'SUBMITTING':
     case 'RUNNING': {
-      if (isFileWaiting(job)) return { ...base, tone: 'warning', key: 'job.cloud.fileWaiting' };
+      if (fileWaitOf(job)) return { ...base, tone: 'warning', key: 'job.cloud.fileWaiting' };
       // Asked for already, and a second request would be refused. A seller that has begun still finishes the take.
       if (job.cancelRequestedAt !== null) {
         const key: StudioKey = lateCancelOf(job) ? 'job.cloud.tooLate' : 'job.cancelling';

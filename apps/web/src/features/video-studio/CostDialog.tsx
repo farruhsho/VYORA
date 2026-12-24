@@ -18,6 +18,8 @@ export interface CostAsk {
   modelName?: string;
   /** Names of the people whose photos go along. Unknown when a finished job is repeated. */
   actors?: readonly string[];
+  /** Names of heroes whom the text names and nobody has chosen. */
+  unchosen?: readonly string[];
 }
 
 /** `ask(...)` opens the question and resolves true when the person accepts the price. Render `dialog` on the screen. */
@@ -157,7 +159,14 @@ function CostDialog({ ask, onAnswer }: { ask: CostAsk; onAnswer: (ok: boolean) =
       }}
     >
       <div className="grid gap-4">
-        <Rows rows={cast} />
+        <div className="grid gap-1 empty:hidden">
+          <Rows rows={cast} />
+          {ask.unchosen && ask.unchosen.length > 0 && (
+            <p className="text-body-sm text-fg-muted" data-testid="studio-cost-unchosen">
+              {s('actors.unchosen', { names: ask.unchosen.join(', '), n: ask.unchosen.length })}
+            </p>
+          )}
+        </div>
         {day !== null && month !== null && (
           <p className="text-body-sm text-fg-muted">
             {s('cloud.left', {

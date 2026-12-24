@@ -1,5 +1,6 @@
 import type { AdminAuditRecord } from '@platform/contracts';
 import type { BadgeVariant } from '@/components/ui/Badge';
+import { flagLabel } from '@/features/economy/flagLabel';
 import type { EconomyText } from '@/features/economy/text';
 import type { MessageKey } from '@/i18n/messages';
 import type { Translator } from '@/i18n/translator';
@@ -45,6 +46,30 @@ export function actionLabel(t: Translate, action: string): string {
   return t.has(group) ? `${t(group as MessageKey)}: ${action}` : action;
 }
 
+const SWITCH = 'feature_flag';
+
+/**
+ * What was done, in one line. A switch is named in it by the words of its page, because «Stopped» alone says nothing:
+ * «Stopped: New AI generation jobs».
+ */
+export function recordLabel(
+  t: Translate,
+  e: EconomyText,
+  { action, entityType, entityId }: Pick<AdminAuditRecord, 'action' | 'entityType' | 'entityId'>,
+): string {
+  const label = actionLabel(t, action);
+  return entityType === SWITCH && entityId ? `${label}: ${flagLabel(e, entityId)}` : label;
+}
+
+/** `Episode 01a294a2`. The name of a switch is in `recordLabel`, and its key in the record. */
+export const objectLabel = (
+  t: Translate,
+  { entityType, entityId }: Pick<AdminAuditRecord, 'entityType' | 'entityId'>,
+): string =>
+  entityId && entityType !== SWITCH
+    ? `${entityLabel(t, entityType)} ${shortId(entityId)}`
+    : entityLabel(t, entityType);
+
 /** The areas the filter offers, in the order of the menu. Each matches the actions whose key starts with it. */
 export const ACTION_GROUPS = [
   'users',
@@ -68,6 +93,7 @@ export const ACTION_GROUPS = [
   'legal',
   'platform',
   'integrations',
+  'system',
   'approvals',
   'testing',
   'audit',

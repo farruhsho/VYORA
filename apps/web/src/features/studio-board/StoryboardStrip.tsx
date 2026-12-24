@@ -3,8 +3,8 @@
 /**
  * The storyboard strip under the board (spec 4): every shot in order, as its chosen take, its key frame or a gap, red while
  * its takes wait for a choice, with the chosen length against the plan. «Смотреть подряд» plays the chosen takes one after
- * another in the browser, large and over the page, each trimmed to its usable window with `currentTime`. It is a playlist,
- * not a render.
+ * another in the browser, large and over the page, each cut as the film cuts it (`usableWindow`). It is a playlist, not a
+ * render.
  */
 import type { SceneSummary, Shot } from '@platform/contracts';
 import { Play } from 'lucide-react';
@@ -12,6 +12,7 @@ import { clsx } from 'clsx';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
+import { sellerOf } from '@/features/video-studio/cloud';
 import { clock } from '@/features/video-studio/logic';
 import { useAccessUrl } from '@/features/video-studio/TakeCard';
 import { SCENE_TARGET_MS, needsChoice, usableWindow } from './logic';
@@ -22,6 +23,8 @@ export interface StripItem {
   /** Asset of the chosen video take, if any. */
   assetId: string | null;
   takeDurationMs: number | null;
+  /** Made by the model on our own computer, which spoils the edges of a take. */
+  isLocal: boolean;
 }
 
 export function stripItems(shots: readonly Shot[]): StripItem[] {
@@ -33,6 +36,7 @@ export function stripItems(shots: readonly Shot[]): StripItem[] {
         shot,
         assetId: asset?.kind === 'VIDEO' ? asset.id : null,
         takeDurationMs: shot.selectedTake?.result.durationMs ?? asset?.durationMs ?? null,
+        isLocal: sellerOf(shot.selectedTake?.modelKey) === null,
       };
     });
 }
@@ -43,7 +47,7 @@ function Player({ items, onClose }: { items: readonly StripItem[]; onClose: () =
   const item = items[index] ?? null;
   const url = useAccessUrl(item?.assetId, Boolean(item));
   if (!item) return null;
-  const range = usableWindow(item.takeDurationMs, item.shot.durationMs);
+  const range = usableWindow(item.takeDurationMs, item.isLocal);
   const next = () => {
     if (index + 1 >= items.length) onClose();
     else setIndex(index + 1);
@@ -78,15 +82,12 @@ export function StoryboardStrip({
   scenes,
   shots,
   takeCounts,
-  primary = true,
   onOpenShot,
 }: {
   scenes: readonly SceneSummary[];
   shots: readonly Shot[];
   /** Finished takes per shot. */
   takeCounts: ReadonlyMap<string, number>;
-  /** False while the board has another next step: one screen has one main button. */
-  primary?: boolean;
   onOpenShot: (shotId: string) => void;
 }) {
   const { x } = useScreensI18n();
@@ -115,7 +116,6 @@ export function StoryboardStrip({
         <span className="ms-auto">
           <Button
             size="sm"
-            variant={primary ? 'primary' : 'secondary'}
             iconStart={Play}
             label={x('strip.play')}
             disabled={playable.length === 0}

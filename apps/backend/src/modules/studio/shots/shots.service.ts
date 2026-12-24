@@ -12,6 +12,7 @@ import { EXCLUSIONS } from '../../ai/ai.types';
 import { PromptSafetyService } from '../../ai/prompt-safety.service';
 import { MediaAssetsService } from '../../media/media-assets.service';
 import { GatesService } from '../../studio-core/gates.service';
+import { markRemoved, partName, unmarkRemoved } from '../story/board-marks';
 import { refuseSandbox } from '../story/story-access';
 import { sceneOutputRef } from '../story/story-artifacts';
 import { StoryViews } from '../story/story-views';
@@ -87,7 +88,7 @@ export class ShotsService {
     const { project } = await this.access.scene(actor, sceneId, 'studio.project.edit');
     refuseSandbox(project);
     const id = await this.prisma.inTransaction(async (tx) => {
-      await lockScene(tx, sceneId);
+      const { scriptVersionId, sceneNumber } = await lockScene(tx, sceneId);
       const last = await tx.shot.aggregate({ where: { sceneId }, _max: { shotNumber: true } });
       const shotNumber = body.shotNumber ?? (last._max.shotNumber ?? 0) + 1;
       const taken = await tx.shot.count({ where: { sceneId, shotNumber } });
@@ -109,6 +110,7 @@ export class ShotsService {
           updatedAt: now,
         },
       });
+      await unmarkRemoved(tx, scriptVersionId, partName(sceneNumber, shotNumber));
       return shot.id;
     });
     return this.access.view(id);
@@ -136,17 +138,19 @@ export class ShotsService {
 
   /**
    * Removes a shot, never while one of its jobs runs. Its takes stay in the media library. The shot list is part of the
-   * G4 artifact, so an approval of the scene output is voided. Audited.
+   * G4 artifact, so an approval of the scene output is voided. The board does not ask for the shot again, although the script
+   * has it. Audited.
    */
   async delete(actor: UserActor, shotId: string): Promise<void> {
     const { scene } = await this.access.shot(actor, shotId, 'studio.project.edit');
     await this.prisma.inTransaction(async (tx) => {
-      await lockScene(tx, scene.id);
+      const { scriptVersionId, sceneNumber } = await lockScene(tx, scene.id);
       const shot = await lockShot(tx, shotId);
       const running = await tx.generationJob.count({ where: { shotId, status: { in: [...UNFINISHED] } } });
       if (running > 0) throw new AppError('INVALID_STATE', { currentState: 'GENERATING' });
       await this.gates.artifactChanged(tx, (await sceneOutputRef(tx, scene.id))!);
       await tx.shot.delete({ where: { id: shotId } });
+      await markRemoved(tx, scriptVersionId, partName(sceneNumber, shot.shotNumber));
       this.audit.record(tx, {
         action: 'studio.shot.delete',
         entityType: 'shot',
@@ -163,7 +167,7 @@ export class ShotsService {
 
   /**
    * Saves the prompt, settings and references. The prompt is checked by the same safety rules as the gateway
-   * (PROMPT_BLOCKED). The camera preset in the prompt sets `cameraMovement` (its ru label). `references` replaces the
+   * (PROMPT_BLOCKED). A shot that has no words yet remembers a refusal, so the board does not offer them again. The camera preset in the prompt sets `cameraMovement` (its ru label). `references` replaces the
    * list; omitted, the stored references stay.
    */
   async setPrompt(actor: UserActor, shotId: string, body: PromptBody): Promise<Shot> {
@@ -171,7 +175,13 @@ export class ShotsService {
     if (body.promptTemplateVersionId)
       throw invalid('body.promptTemplateVersionId', 'Prompt templates are not part of this build');
     const verdict = await this.safety.check(body.prompt, body.negativePrompt);
-    if (!verdict.ok) throw new AppError('PROMPT_BLOCKED', { rule: verdict.rule });
+    if (!verdict.ok) {
+      await this.prisma.shot.updateMany({
+        where: { id: shotId, prompt: null },
+        data: { isPromptRefused: true },
+      });
+      throw new AppError('PROMPT_BLOCKED', { rule: verdict.rule });
+    }
     const references = body.references ? dedupe(body.references) : null;
     if (references) await this.requireFrames(actor, project, references);
     await this.prisma.inTransaction(async (tx) => {
@@ -182,6 +192,7 @@ export class ShotsService {
         where: { id: shotId },
         data: {
           prompt: body.prompt,
+          isPromptRefused: false,
           ...(body.negativePrompt !== undefined ? { negativePrompt: body.negativePrompt } : {}),
           ...(body.settings !== undefined
             ? { settings: settingsOf(body.settings) as Prisma.InputJsonValue }

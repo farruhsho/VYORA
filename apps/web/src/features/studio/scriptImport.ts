@@ -76,14 +76,6 @@ export function importScript(raw: string, untitled: (n: number) => string): Impo
   };
 }
 
-/** «zavtra_episode 1.docx» as a title, when the text has none of its own. */
-export const titleOfFile = (name: string): string =>
-  name
-    .replace(/\.[a-z0-9]{1,5}$/i, '')
-    .replace(/[_\s]+/g, ' ')
-    .trim()
-    .slice(0, 200);
-
 export const fileProblemKey = (problem: ScriptFileProblem): ScreensKey => `import.problem.${problem}`;
 
 /** What the file picker shows. Windows without Word knows no type for a .docx, so the extensions stand here too. */

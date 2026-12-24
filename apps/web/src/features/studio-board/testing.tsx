@@ -2,6 +2,8 @@
 import type {
   GateStatus,
   Project,
+  RenderFilm,
+  RenderJob,
   Scene,
   SceneSummary,
   Script,
@@ -103,6 +105,7 @@ export const scriptVersion = (change: Partial<ScriptVersion> = {}): ScriptVersio
     },
     checks: [],
     continuityCheckedAt: null,
+    removedFromBoard: [],
     gate: gate({ gate: 'G1_SCRIPT', state: 'APPROVED' }),
     ...change,
   }) as ScriptVersion;
@@ -158,6 +161,49 @@ export const scene = (change: Partial<Scene> = {}): Scene =>
     ...change,
   }) as Scene;
 
+/** A finished film of the episode without anything to say about it. */
+export const filmJob = (
+  change: Partial<Omit<RenderJob, 'film'>> = {},
+  film: Partial<RenderFilm> = {},
+): RenderJob => ({
+  id: 'film-1',
+  kind: 'EPISODE_ASSEMBLY',
+  quality: 'PREVIEW',
+  status: 'SUCCEEDED',
+  priority: 5,
+  projectId: PROJECT_ID,
+  projectTitle: null,
+  episodeId: EPISODE_ID,
+  episodeNumber: 1,
+  videoAssetId: null,
+  localizationJobId: null,
+  outputs: [{ assetId: 'film-file', role: 'episode-video' }],
+  film: {
+    takes: [],
+    skippedShotIds: [],
+    missing: [],
+    width: 720,
+    height: 1280,
+    durationMs: 72_000,
+    canBeEpisodeVideo: true,
+    isOutdated: false,
+    notes: [],
+    ...film,
+  },
+  progressPct: 100,
+  attempts: 1,
+  maxAttempts: 2,
+  errorCode: null,
+  errorMessage: null,
+  computeSeconds: 60,
+  requestedBy: null,
+  queuedAt: NOW,
+  startedAt: NOW,
+  finishedAt: NOW,
+  cancelRequestedAt: null,
+  ...change,
+});
+
 type Answer = (call: Call) => Response | undefined;
 
 /** The common answers of a studio screen (model options, jobs, estimates); `own` answers first. */
@@ -168,6 +214,7 @@ export function stubStudio(own: Answer) {
     const { route } = call;
     if (route.startsWith('GET /api/v1/ai/models')) return json(modelOptions([option()]));
     if (route.startsWith('GET /api/v1/ai/jobs')) return json(page([]));
+    if (route.startsWith('GET /api/v1/studio/renders?')) return json(page([]));
     if (route === 'POST /api/v1/ai/estimates')
       return json({
         estimateToken: 'estimate-token-0123456789abcdef',

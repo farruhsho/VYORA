@@ -20,6 +20,7 @@ import { AiGatewayService } from '../../src/modules/ai/ai-gateway.service';
 import { AiModule } from '../../src/modules/ai/ai.module';
 import { AiDispatchHandler } from '../../src/modules/ai/handlers/dispatch.handler';
 import { Clips } from '../../src/modules/media/clips.fixture-spec';
+import { MediaToolError, MediaTools } from '../../src/modules/media/ffmpeg/media-tools';
 import { pictureObject } from '../../src/modules/media/upload/intake.service';
 import { TestApp, type SignedIn } from '../harness';
 
@@ -683,6 +684,124 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
     await settle(2);
     expect(await money(jobId)).toMatchObject({ status: 'SUCCEEDED', platform: spent(TAKE) });
     expect(sellers.submissions()).toHaveLength(1);
+  });
+
+  describe('does not lose a take that this computer cannot take in at the moment', () => {
+    const downloads = () => sellers.requests.filter(({ host }) => host === 'v3b.fal.media').length;
+    const files = () =>
+      app.prisma.mediaAsset.findMany({ where: { projectId }, orderBy: { createdAt: 'asc' } });
+    const system = (code: string) => Object.assign(new Error(code), { code });
+    const troubles = {
+      memory: () =>
+        jest
+          .spyOn(app.get(MediaTools), 'ffmpeg')
+          .mockRejectedValue(new MediaToolError('ffmpeg ended with -12', 'Cannot allocate memory')),
+      disk: () => jest.spyOn(app.get(StorageService), 'put').mockRejectedValue(system('ENOSPC')),
+      storage: () => jest.spyOn(app.get(StorageService), 'put').mockRejectedValue(system('EPERM')),
+    };
+
+    it.each([
+      // With the file in our storage the seller is not asked for it again.
+      ['memory', 'NO_MEMORY', 'Видео готово. Не хватает памяти, пробую ещё раз', 1],
+      ['disk', 'NO_DISK_SPACE', 'Видео готово. Не хватает места на диске, пробую ещё раз', 5],
+      ['storage', 'NOT_STORED', 'Видео готово. Файл пока не сохранился, пробую ещё раз', 5],
+    ] as const)(
+      '%s: says what it waits for, and brings the take as soon as it can',
+      async (kind, code, text, fetched) => {
+        sellers.answer = falWorks();
+        const before = (await files()).length;
+        const jobId = await start([item(`This computer has no ${kind}`)]);
+        const trouble = troubles[kind]();
+        try {
+          expect(await settle(2)).toEqual([]);
+          expect(await money(jobId)).toMatchObject({
+            status: 'RUNNING',
+            code,
+            text,
+            reserved: HOLD,
+            costs: [],
+          });
+          // The pauses grow: about four tries in the first five minutes.
+          expect(await settle(10)).toEqual([]);
+          expect(trouble).toHaveBeenCalledTimes(4);
+          expect(await money(jobId)).toMatchObject({ status: 'RUNNING', text });
+        } finally {
+          trouble.mockRestore();
+        }
+        app.clock.advance(5 * 60_000);
+        expect(await settle(2)).toEqual([]);
+        const done = await money(jobId);
+        expect(done).toMatchObject({ status: 'SUCCEEDED', code: null, text: '', attempts: 1 });
+        expect(done).toMatchObject({ platform: spent(TAKE), costs: [[TAKE, 'METERED']] });
+        expect(sellers.submissions()).toHaveLength(1);
+        expect(downloads()).toBe(fetched);
+        // One file, and none that nobody uses.
+        expect((await files()).slice(before).map(({ status }) => status)).toEqual(['READY']);
+        expect(await app.jobs.waiting('ai.import')).toEqual([]);
+      },
+    );
+
+    it('is not taken for lost by the sweep while it waits', async () => {
+      sellers.answer = falWorks();
+      const jobId = await start([item('Waits for memory for an hour')]);
+      const trouble = troubles.memory();
+      try {
+        for (let minutes = 0; minutes < 60; minutes += 5) {
+          expect(await settle(2)).toEqual([]);
+          app.clock.advance(4 * 60_000);
+          await app.jobs.runCron('ai.sweep');
+          expect(await app.jobs.waiting('ai.reconcile')).toEqual([]);
+        }
+        expect(await app.jobs.waiting('ai.import')).toHaveLength(1);
+        expect(await money(jobId)).toMatchObject({ status: 'RUNNING', reserved: HOLD, costs: [] });
+      } finally {
+        trouble.mockRestore();
+      }
+      app.clock.advance(5 * 60_000);
+      expect(await settle(2)).toEqual([]);
+      expect(await money(jobId)).toMatchObject({ status: 'SUCCEEDED', platform: spent(TAKE) });
+    });
+
+    it('gives it up when the seller keeps the file no longer, and books it once', async () => {
+      sellers.answer = falWorks();
+      const before = (await files()).length;
+      const jobId = await start([item('No memory for a whole day')]);
+      const trouble = troubles.memory();
+      try {
+        expect(await settle(2)).toEqual([]);
+        app.clock.advance(23 * 60 * 60_000);
+        expect(await settle(3)).toEqual([]);
+      } finally {
+        trouble.mockRestore();
+      }
+      expect(await money(jobId)).toMatchObject({
+        status: 'FAILED_NEEDS_REVIEW',
+        text: expect.stringContaining('оплачено'),
+        platform: spent(TAKE),
+        costs: [[TAKE, 'METERED']],
+      });
+      const [file, ...others] = (await files()).slice(before);
+      expect(others).toEqual([]);
+      expect(file!.status).toBe('REJECTED');
+      const { objectKey } = file!;
+      expect(await app.get(StorageService).head({ bucket: 'quarantine', key: objectKey })).toBeNull();
+    });
+
+    it('refuses a file that is really broken at once', async () => {
+      const works = falWorks();
+      sellers.answer = (request) =>
+        request.host === 'v3b.fal.media' ? { body: video.subarray(0, video.length / 2) } : works(request);
+      const jobId = await start([item('Half a file')]);
+      expect(await settle(2)).toEqual([]);
+      expect(await money(jobId)).toMatchObject({
+        status: 'FAILED_NEEDS_REVIEW',
+        code: 'UPLOAD_REJECTED',
+        platform: spent(TAKE),
+        costs: [[TAKE, 'METERED']],
+      });
+      expect(downloads()).toBe(1);
+      expect(sellers.submissions()).toHaveLength(1);
+    });
   });
 
   it('gives the place of a finished take without its file to the next one, and never runs more than two', async () => {

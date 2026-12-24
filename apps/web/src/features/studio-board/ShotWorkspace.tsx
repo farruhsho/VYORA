@@ -25,6 +25,7 @@ import { lastModelOf } from '@/features/video-studio/remembered';
 import { Button } from '@/components/ui/Button';
 import { Tabs } from '@/components/ui/Tabs';
 import { useSession } from '@/lib/session/provider';
+import { PHONE, useMediaQuery } from '@/lib/utils/useMediaQuery';
 import { useScreensI18n } from './messages';
 
 export type WorkspaceContext =
@@ -76,6 +77,7 @@ export function ShotWorkspace({
   onBusy,
   start = 'composer',
   next = null,
+  locked = false,
 }: {
   context: WorkspaceContext;
   page?: boolean;
@@ -86,9 +88,12 @@ export function ShotWorkspace({
   start?: WorkspacePane;
   /** Where the work goes on once a take of the shot is chosen. */
   next?: StageNext | null;
+  /** Nothing can be shot now. The screen around it says why. */
+  locked?: boolean;
 }) {
   const { x } = useScreensI18n();
   const { me } = useSession();
+  const isPhone = useMediaQuery(PHONE);
   const [pane, setPane] = useState<WorkspacePane>(start);
   const shotLabel = context.kind === 'shot' ? `${context.shot.sceneNumber}.${context.shot.shotNumber}` : '';
   const source = sourceOf(context, shotLabel);
@@ -114,7 +119,7 @@ export function ShotWorkspace({
   const show = (next: WorkspacePane) => {
     if (!page || next === pane) return;
     setPane(next);
-    if (window.matchMedia?.('(max-width: 839.98px)').matches) window.scrollTo({ top: 0 });
+    if (isPhone) window.scrollTo({ top: 0 });
   };
   const reuse = (values: Partial<ComposerValues>) => {
     setApply((now) => ({ nonce: (now?.nonce ?? 0) + 1, values }));
@@ -158,6 +163,7 @@ export function ShotWorkspace({
         <Composer
           key={context.kind === 'shot' ? context.shot.id : context.projectId}
           context={context}
+          locked={locked}
           {...(apply ? { apply } : {})}
           {...(draft ? { draft } : {})}
           {...(onBusy ? { onBusy } : {})}
@@ -176,6 +182,7 @@ export function ShotWorkspace({
           currentModelKey={currentModelKey}
           onReuse={reuse}
           next={next}
+          locked={locked}
         />
       </section>
       <section aria-label={x('workspace.takes')} className={paneClass('takes', beside)}>
@@ -183,7 +190,7 @@ export function ShotWorkspace({
         {page && take && (
           <div className="mb-3 md:hidden">
             <Button
-              variant="primary"
+              variant={locked ? 'secondary' : 'primary'}
               fullWidth
               label={x('workspace.watch')}
               onClick={() => show('stage')}
@@ -195,6 +202,8 @@ export function ShotWorkspace({
           source={source}
           activeResultId={take?.result?.id ?? null}
           etaPerTakeSec={etaPerTake}
+          locked={locked}
+          isNewestShown={chosenId === null && (!page || !isPhone || pane === 'stage')}
           onOpen={(opened) => {
             setChosenId(opened.job.id);
             // The result comes a moment after the status.

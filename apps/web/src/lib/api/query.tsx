@@ -4,7 +4,7 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { useState, type ReactNode } from 'react';
 import { useToast } from '@/components/ui/Toast';
 import { useI18n } from '@/i18n/provider';
-import { describeError, isTransient } from './errors';
+import { describeError, isTransient, ReauthCancelled } from './errors';
 
 declare module '@tanstack/react-query' {
   interface Register {
@@ -39,7 +39,7 @@ export function QueryProvider({ children }: { children: ReactNode }) {
         },
         mutationCache: new MutationCache({
           onError: (error, _variables, _context, mutation) => {
-            if (mutation.meta?.handlesError) return;
+            if (mutation.meta?.handlesError || error instanceof ReauthCancelled) return;
             const { message, reference } = describeError(t, error);
             toast.show({ variant: 'error', message: reference ? `${message} ${reference}` : message });
           },

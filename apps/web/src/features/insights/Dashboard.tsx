@@ -130,13 +130,18 @@ const SEVERITY: Record<AnalyticsAlert['severity'], BadgeVariant> = {
 };
 
 /** Open problems of the areas this person works in. They go away by themselves once the cause is fixed. */
-export function Alerts() {
-  const r = useInsightsText();
-  const { format } = useI18n();
-  const alerts = useQuery({
+export function useAlerts(enabled = true) {
+  return useQuery({
     queryKey: insightsKeys.alerts,
     queryFn: ({ signal }) => api.analytics.listAlerts(undefined, { signal }),
+    enabled,
   });
+}
+
+/** The problems in a card of their own. The page of the owner puts them together with what waits for his decision. */
+export function Alerts() {
+  const r = useInsightsText();
+  const alerts = useAlerts();
   return (
     <Card title={r('alertsTitle')}>
       {alerts.isPending ? (
@@ -146,34 +151,42 @@ export function Alerts() {
       ) : alerts.data.items.length === 0 ? (
         <p className="text-body-md text-fg-muted">{r('alertsNone')}</p>
       ) : (
-        <ul className="grid gap-3">
-          {alerts.data.items.map((alert) => {
-            const key = `alert_${alert.kind}`;
-            return (
-              <li key={alert.id} className="flex flex-wrap items-center justify-between gap-3">
-                <span className="grid min-w-0 gap-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <Badge variant={SEVERITY[alert.severity]} label={r(`severity_${alert.severity}`)} />
-                    <span className="text-label-lg">
-                      {r.has(key) ? r(key, { count: alert.count }) : alert.message}
-                    </span>
-                  </span>
-                  <span className="text-caption text-fg-subtle">
-                    {r('alertSince', { when: format.relative(alert.since) })}
-                  </span>
-                </span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  label={r('alertOpen')}
-                  iconEnd={ArrowRight}
-                  href={alert.path}
-                />
-              </li>
-            );
-          })}
-        </ul>
+        <AlertList items={alerts.data.items} />
       )}
     </Card>
+  );
+}
+
+export function AlertList({ items }: { items: readonly AnalyticsAlert[] }) {
+  const r = useInsightsText();
+  const { format } = useI18n();
+  return (
+    <ul className="grid gap-3">
+      {items.map((alert) => {
+        const key = `alert_${alert.kind}`;
+        return (
+          <li key={alert.id} className="flex flex-wrap items-center justify-between gap-3">
+            <span className="grid min-w-0 gap-1">
+              <span className="flex flex-wrap items-center gap-2">
+                <Badge variant={SEVERITY[alert.severity]} label={r(`severity_${alert.severity}`)} />
+                <span className="text-label-lg">
+                  {r.has(key) ? r(key, { count: alert.count }) : alert.message}
+                </span>
+              </span>
+              <span className="text-caption text-fg-subtle">
+                {r('alertSince', { when: format.relative(alert.since) })}
+              </span>
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              label={r('alertOpen')}
+              iconEnd={ArrowRight}
+              href={alert.path}
+            />
+          </li>
+        );
+      })}
+    </ul>
   );
 }

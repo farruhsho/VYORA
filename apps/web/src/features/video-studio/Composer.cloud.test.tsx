@@ -51,6 +51,7 @@ async function choose(row = 0) {
   await screen.findByTestId('studio-cloud-pictures');
 }
 const picker = () => screen.getByTestId('studio-model-picker');
+const expectQuality = (name: string) => expect(screen.getByRole('radio', { name })).toBeChecked();
 const settingsIn = (call: Call) =>
   (
     call.body as {
@@ -67,7 +68,9 @@ describe('Composer with HappyWan', () => {
     await waitFor(() => expect(picker()).toHaveTextContent('HappyWan · fal.ai'));
     expect(picker()).toHaveTextContent('Сменить');
     expect(screen.getByRole('radio', { name: '5 с' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: '480p' })).toBeChecked();
+    // What each quality is good for is said before the payment, not on the finished film.
+    expectQuality('480p: проба');
+    expect(screen.getByRole('radio', { name: '720p: для зрителей' })).toBeInTheDocument();
     expect(generate()).toHaveTextContent('Создать · ≈ 0,13 $');
     // Nothing of the local recipe, and only one next step.
     expect(screen.queryByRole('radio', { name: 'Чистовое' })).toBeNull();
@@ -197,6 +200,60 @@ describe('Composer with HappyWan', () => {
     expect(generate()).toHaveTextContent('Создать · ≈ 0,60 $');
     fireEvent.click(screen.getByRole('radio', { name: '2' }));
     expect(generate()).toHaveTextContent('Создать 2 дубля · ≈ 1,20 $');
+  });
+
+  it('starts the next new shot of the series with the quality of the last take, and changes no other (ru)', async () => {
+    const start = `POST /api/v1/studio/shots/${SHOT_ID}/generate`;
+    const calls = api(({ route, body }) => {
+      if (route === `PUT /api/v1/studio/shots/${SHOT_ID}/prompt`) return json(shot());
+      if (route !== start) return undefined;
+      return (body as { estimateToken?: string }).estimateToken
+        ? json({ outcome: 'STARTED', jobs: [job()], result: null })
+        : json({ outcome: 'ESTIMATE', estimate: paidEstimate() });
+    });
+    /** As the script writes a new shot: in the cheapest quality. */
+    const ofScript = {
+      resolution: '480p',
+      durationSec: 5,
+      aspectRatio: '9:16' as const,
+      fps: 24,
+      nativeAudio: true,
+    };
+    const open = async (change: Parameters<typeof shot>[0] = {}, projectId = PROJECT_ID) => {
+      const view = renderStudio(
+        <Composer
+          autosaveMs={40}
+          context={{
+            kind: 'shot',
+            projectId,
+            shot: shot({ prompt: 'She turns.', settings: ofScript, ...change }),
+          }}
+        />,
+        { segment: 'ru' },
+      );
+      await waitFor(() => expect(picker()).toHaveTextContent('HappyWan · fal.ai'));
+      return view;
+    };
+    const first = await open();
+    expectQuality('480p: проба');
+    fireEvent.click(screen.getByRole('radio', { name: '720p: для зрителей' }));
+    await waitFor(() => expect(generate()).toBeEnabled());
+    fireEvent.click(generate());
+    fireEvent.click(await screen.findByRole('button', { name: /^Создать за/ }));
+    await waitFor(() => expect(calls.filter(({ route }) => route === start)).toHaveLength(2));
+    first.unmount();
+    sessionStorage.clear();
+
+    const second = await open();
+    expectQuality('720p: для зрителей');
+    expect(generate()).toHaveTextContent('Создать · ≈ 0,25 $');
+    second.unmount();
+    // A shot that has a take keeps what it was made with, and another series knows nothing of this one.
+    const shotOnce = await open({ status: 'GENERATED' });
+    expectQuality('480p: проба');
+    shotOnce.unmount();
+    await open({}, SCENE_ID);
+    expectQuality('480p: проба');
   });
 
   it('asks with the price of the server and sends exactly what was confirmed (ru)', async () => {

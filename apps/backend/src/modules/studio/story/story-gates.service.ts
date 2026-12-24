@@ -115,6 +115,9 @@ export class StoryGatesService implements OnModuleInit {
         if (version.version > script.currentVersionNo)
           throw new AppError('INVALID_STATE', { currentState: 'DRAFT' });
         if (body.artifactVersion !== version.version) throw new AppError('APPROVAL_VOID');
+        // Somebody wrote a newer version meanwhile. Approving the old words would take its shots off the board.
+        if (body.decision === 'APPROVED' && version.version < script.currentVersionNo)
+          throw new AppError('VERSION_CONFLICT', { currentVersion: script.currentVersionNo });
         const ref = scriptVersionRef({
           ...version,
           projectId: script.projectId,

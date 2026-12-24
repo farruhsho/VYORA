@@ -21,7 +21,7 @@ describe('ProjectList', () => {
       permissions: [...STUDIO_PERMISSIONS, 'studio.project.create'],
     });
     const table = await screen.findByRole('table');
-    expect(await within(table).findByText('2 эпизода · со сценарием: 1')).toBeInTheDocument();
+    expect(await within(table).findByText('2 серии · со сценарием: 1')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('projects-new'));
     const dialog = await screen.findByTestId('projects-new-dialog');

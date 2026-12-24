@@ -16,7 +16,8 @@ export interface ToastOptions {
 }
 
 interface ToastApi {
-  show: (toast: ToastOptions) => void;
+  /** Answers with a way to take it away before its time, for example when what it says was seen. */
+  show: (toast: ToastOptions) => () => void;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -32,17 +33,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const nextId = useRef(0);
   const layer = useRef<HTMLDivElement>(null);
 
-  const show = useCallback((toast: ToastOptions) => {
-    setQueue((waiting) =>
-      waiting.some((other) => other.message === toast.message)
-        ? waiting
-        : [...waiting, { ...toast, id: nextId.current++ }],
-    );
-  }, []);
-  const close = useCallback(() => {
+  const close = useCallback((id: number) => {
     setPaused(false);
-    setQueue((waiting) => waiting.slice(1));
+    setQueue((waiting) => waiting.filter((toast) => toast.id !== id));
   }, []);
+  const show = useCallback(
+    (toast: ToastOptions) => {
+      const id = nextId.current++;
+      setQueue((waiting) =>
+        waiting.some((other) => other.message === toast.message) ? waiting : [...waiting, { ...toast, id }],
+      );
+      return () => close(id);
+    },
+    [close],
+  );
   const api = useMemo(() => ({ show }), [show]);
   const current = queue[0];
 
@@ -56,7 +60,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!current || paused) return;
-    const timer = setTimeout(close, current.duration ?? (current.action ? 8000 : 4000));
+    const timer = setTimeout(() => close(current.id), current.duration ?? (current.action ? 8000 : 4000));
     return () => clearTimeout(timer);
   }, [current, paused, close]);
 
@@ -101,13 +105,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   className="min-h-11 shrink-0 rounded-control px-3 text-label-lg text-link hover:bg-hover"
                   onClick={() => {
                     current.action?.onClick();
-                    close();
+                    close(current.id);
                   }}
                 >
                   {current.action.label}
                 </button>
               )}
-              <IconButton icon={X} size="sm" label={t('common.dismiss')} onClick={close} />
+              <IconButton icon={X} size="sm" label={t('common.dismiss')} onClick={() => close(current.id)} />
             </div>
           )}
         </div>

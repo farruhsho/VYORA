@@ -25,8 +25,8 @@ import { newId as newIdempotencyKey } from '@/lib/utils/id';
 import {
   KEYS_PAGE,
   STUDIO_PAGE,
-  leftOf,
   limitFrom,
+  limitParts,
   limitText,
   useSpendLimits,
   type LimitScope,
@@ -135,12 +135,13 @@ function LimitCard({
 }) {
   const e = useEconomyText();
   const { format } = useI18n();
-  const { limitMicrosUsd: limit, spentMicrosUsd: spent, reservedMicrosUsd: reserved } = budget;
+  const limit = budget.limitMicrosUsd;
+  const { spent, reserved, left } = limitParts(budget);
   const share = (part: number) => `${limit > 0 ? Math.min(100, (part / limit) * 100) : 0}%`;
   const rows = [
     ['spent', e('limitSpent'), format.usdCents(spent)],
     ['reserved', e('limitReserved'), format.usdCents(reserved)],
-    ['left', e('limitLeft'), format.usdCents(leftOf(budget), Math.floor)],
+    ['left', e('limitLeft'), format.usdCents(left, Math.floor)],
   ] as const;
   return (
     <section

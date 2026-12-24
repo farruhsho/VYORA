@@ -7,7 +7,7 @@ import {
   withShotsByRule,
 } from '@platform/contracts/dist/script-text';
 import { randomUUID } from 'node:crypto';
-import { StudioStoryModule } from '../../src/modules/studio/story/studio-story.module';
+import { StudioShotsModule } from '../../src/modules/studio/shots/studio-shots.module';
 import { TestApp, type SignedIn } from '../harness';
 
 const api = routes.studio;
@@ -50,7 +50,7 @@ describe('a corrected script and the board (carry-over)', () => {
   let providerId: string;
 
   beforeAll(async () => {
-    app = await TestApp.start({ imports: [StudioStoryModule] });
+    app = await TestApp.start({ imports: [StudioShotsModule] });
     writer = await app.make.staff('creator');
     director = await app.make.staff('owner');
     projectId = (
@@ -58,12 +58,7 @@ describe('a corrected script and the board (carry-over)', () => {
         body: { title: 'Чужой лифт', originalLanguageCode: 'ru' },
       })
     ).id;
-    episodeId = (
-      await writer.client.call(api.createEpisodes, {
-        params: { projectId },
-        body: { episodes: [{ episodeNumber: 1 }] },
-      })
-    ).items[0]!.id;
+    await newEpisode(1);
     const provider = await app.prisma.aiProvider.create({
       data: {
         key: 'carry-test',
@@ -91,6 +86,13 @@ describe('a corrected script and the board (carry-over)', () => {
   });
   afterAll(() => app.close());
 
+  const newEpisode = async (episodeNumber: number) => {
+    const { items } = await writer.client.call(api.createEpisodes, {
+      params: { projectId },
+      body: { episodes: [{ episodeNumber }] },
+    });
+    episodeId = items[0]!.id;
+  };
   /** The writer saves and freezes, the director approves. */
   const approve = async (text: string) => {
     const { draft } = await writer.client.call(api.getScript, { params: { episodeId } });
@@ -284,5 +286,67 @@ describe('a corrected script and the board (carry-over)', () => {
       ['v3 3 КРЫША — НОЧЬ', [edge]],
       ['v3 4 ДВОР', []],
     ]);
+  });
+
+  /** What the board does not ask for, as the screens get it. */
+  const removed = async () =>
+    (await writer.client.call(api.getScript, { params: { episodeId } })).current!.removedFromBoard;
+
+  it('does not ask again for a shot or a scene that a person took off the board', async () => {
+    await newEpisode(2);
+    await approve(SCRIPT);
+    await fill(SCRIPT);
+    expect(await removed()).toEqual([]);
+    const [lift, hall, roof] = await board();
+    await writer.client.call(api.deleteShot, { params: { shotId: lift!.shots[1]![1] } });
+    await writer.client.call(api.deleteShot, { params: { shotId: hall!.shots[0]![1] } });
+    await writer.client.call(api.deleteScene, { params: { sceneId: roof!.id } });
+    expect(await removed()).toEqual(['1.2', '2.1', '3']);
+
+    // The corrected script has the closing door as its third shot, other words for the question and the same roof.
+    await approve(CORRECTED);
+    expect(await removed()).toEqual(['1.3', '3']);
+    expect((await board()).map(({ at, shots }) => [at, shots.map(([shotNumber]) => shotNumber)])).toEqual([
+      ['v2 1 ЛИФТ — НОЧЬ', [1]],
+      ['v2 2 КОРИДОР — НОЧЬ', [2]],
+    ]);
+
+    // Whoever makes them again wants them again.
+    await writer.client.call(api.createShot, {
+      params: { sceneId: lift!.id },
+      body: { shotNumber: 3, durationMs: 5000 },
+    });
+    expect(await removed()).toEqual(['3']);
+    await writer.client.call(api.createScene, {
+      params: { episodeId },
+      body: { sceneNumber: 3, heading: 'КРЫША — НОЧЬ' },
+    });
+    expect(await removed()).toEqual([]);
+  });
+
+  it('keeps to the choice also when nothing is left on the board', async () => {
+    await newEpisode(3);
+    await approve(SCRIPT);
+    await fill(SCRIPT);
+    for (const { id } of await board())
+      await writer.client.call(api.deleteScene, { params: { sceneId: id } });
+    await approve(`${SCRIPT}\n\nНАТ. ДВОР — НОЧЬ\nСнег.`);
+    expect(await removed()).toEqual(['1', '2', '3']);
+  });
+
+  it('refuses to approve an older version, and the board stays as it is', async () => {
+    await newEpisode(4);
+    const first = await approve(SCRIPT);
+    const second = await approve(CORRECTED);
+    await fill(CORRECTED);
+    const before = await board();
+    expect(
+      await director.client.fail(api.decideGate, {
+        body: { gate: 'G1_SCRIPT', artifactId: first, artifactVersion: 1, decision: 'APPROVED' },
+      }),
+    ).toMatchObject({ status: 409, code: 'VERSION_CONFLICT' });
+    expect(await board()).toEqual(before);
+    const { current, approvedVersion } = await writer.client.call(api.getScript, { params: { episodeId } });
+    expect([current!.id, current!.status, approvedVersion]).toEqual([second, 'APPROVED', 2]);
   });
 });

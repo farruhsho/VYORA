@@ -1,14 +1,15 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import type { MediaAsset } from '@prisma/client';
 import { isAppError } from '../../../common/errors/app-error';
+import { AppConfig } from '../../../config/app-config.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { Clock } from '../../../kernel/clock/clock';
 import { JobHandler, type JobContext, type JobHandlerOf } from '../../../kernel/jobs/job-handler';
 import { JobsService } from '../../../kernel/jobs/jobs.service';
 import { StorageService } from '../../../kernel/storage/storage.service';
-import { HOUR, addMs } from '../../../kernel/util/time';
+import { HOUR, SECOND, addMs } from '../../../kernel/util/time';
 import { filesOf } from '../render/hls-package';
-import { RenderService } from '../render.service';
+import { ENDED_SILENCE_MS, RenderService } from '../render.service';
 import { IntakeService, objectOf, pictureObject } from '../upload/intake.service';
 import { UploadsService } from '../upload/uploads.service';
 import { readReport } from '../upload/validation';
@@ -34,17 +35,26 @@ export class RenderJobRunner implements JobHandlerOf<'media.render'> {
   }
 }
 
-/** Every five minutes: ends abandoned uploads and continues what a dead worker left behind. */
+/** Every five minutes, and soon after a start: ends abandoned uploads and continues what a dead worker left behind. */
 @Injectable()
 @JobHandler('media.sweep')
-export class SweepJob implements JobHandlerOf<'media.sweep'> {
+export class SweepJob implements JobHandlerOf<'media.sweep'>, OnApplicationBootstrap {
   constructor(
+    private readonly config: AppConfig,
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
     private readonly jobs: JobsService,
     private readonly uploads: UploadsService,
     private readonly renders: RenderService,
   ) {}
+
+  /** The process before this one may have been killed in the middle of a film, and somebody looks at it standing still. */
+  async onApplicationBootstrap(): Promise<void> {
+    if (this.config.isTest || !this.config.role.consumes.includes('worker-media')) return;
+    // A little later than the moment from which a killed worker counts as dead.
+    const startAfter = addMs(this.clock.now(), ENDED_SILENCE_MS + 5 * SECOND);
+    await this.jobs.enqueue('media.sweep', {}, { startAfter });
+  }
 
   async handle(): Promise<void> {
     await this.uploads.expire();
@@ -53,11 +63,18 @@ export class SweepJob implements JobHandlerOf<'media.sweep'> {
     await this.continueScans();
   }
 
-  /** A check whose worker was killed in its last attempt has no job any more. */
+  /**
+   * A check whose worker was killed in its last attempt has no job any more. Files of models are not meant: the import
+   * that brought one checks it, again and again if it must, and only that import may give a paid take up.
+   */
   private async continueScans(): Promise<void> {
     const now = this.clock.now();
     const stuck = await this.prisma.mediaAsset.findMany({
-      where: { status: { in: ['UPLOADED', 'VALIDATING'] }, updatedAt: { lt: addMs(now, -HOUR) } },
+      where: {
+        status: { in: ['UPLOADED', 'VALIDATING'] },
+        uploadedById: { not: null },
+        updatedAt: { lt: addMs(now, -HOUR) },
+      },
       select: { id: true },
       take: 100,
     });

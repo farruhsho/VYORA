@@ -2,8 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { AppConfig } from '../../../config/app-config.service';
-import { MediaToolError } from '../../media/ffmpeg/media-tools';
-import { FilmLimits, diskNeedOf, isDiskFull } from './film-limits';
+import { FilmLimits, diskNeedOf } from './film-limits';
 
 const MB = 1_000_000;
 
@@ -80,14 +79,5 @@ describe('the limits of this computer', () => {
     const stopped = service.waitForMemory(stop.signal);
     stop.abort(new Error('cancelled'));
     await expect(stopped).rejects.toMatchObject({ name: 'AbortError' });
-  });
-
-  it('recognise a disk that became full on the way', () => {
-    expect(isDiskFull(Object.assign(new Error('write'), { code: 'ENOSPC' }))).toBe(true);
-    expect(
-      isDiskFull(new MediaToolError('ffmpeg', 'av_interleaved_write_frame(): No space left on device')),
-    ).toBe(true);
-    expect(isDiskFull(new MediaToolError('ffmpeg', 'Invalid data found'))).toBe(false);
-    expect(isDiskFull(null)).toBe(false);
   });
 });

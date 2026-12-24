@@ -35,6 +35,15 @@ describe.each(['dialog', 'sheet'] as const)('%s', (kind) => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(trigger).toHaveFocus();
   });
+  it('gives the focus back without scrolling: the page may have been moved to its next step', () => {
+    renderApp(<Example kind={kind} />);
+    const trigger = screen.getByRole('button', { name: 'Open' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const focus = vi.spyOn(trigger, 'focus');
+    pressEscape(screen.getByRole('dialog'));
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
   it('closes by its button and by the backdrop, but not when a press started inside', () => {
     renderApp(<Example kind={kind} />);
     const open = () => {
@@ -59,6 +68,31 @@ describe.each(['dialog', 'sheet'] as const)('%s', (kind) => {
     pressEscape(dialog);
     expect(dialog).toBeVisible();
     expect(within(dialog).queryByRole('button', { name: 'Close' })).toBeNull();
+  });
+});
+
+describe('the title of a sheet', () => {
+  it('takes two lines at most, with room above and below, and is read out in full', () => {
+    const title = 'Shot 4.2 · A woman in the same dress sits at the table with her back to them and turns';
+    renderApp(
+      <Sheet open onClose={() => {}} title={title}>
+        <p>Text</p>
+      </Sheet>,
+    );
+    const heading = screen.getByRole('heading', { name: title });
+    expect(heading).toHaveClass('line-clamp-2', 'min-w-0');
+    expect(heading).toHaveAttribute('title', title);
+    expect(heading.closest('header')).toHaveClass('min-h-14', 'py-3');
+  });
+  it('gives no room when it only names the dialog', () => {
+    renderApp(
+      <Sheet open onClose={() => {}} title="Comments" hideTitle>
+        <p>Text</p>
+      </Sheet>,
+    );
+    const header = screen.getByRole('heading', { name: 'Comments' }).closest('header');
+    expect(header).toHaveClass('h-0');
+    expect(header).not.toHaveClass('py-3');
   });
 });
 
@@ -116,6 +150,30 @@ describe('toast', () => {
     expect(screen.getByText('Synced')).toBeVisible();
     act(() => vi.advanceTimersByTime(4000));
     expect(screen.queryByTestId('app-toast')).toBeNull();
+  });
+  it('can be taken away before its time, alone', () => {
+    let closeFirst = () => {};
+    function Own() {
+      const toast = useToast();
+      return (
+        <Button
+          label="Go"
+          onClick={() => {
+            closeFirst = toast.show({ message: 'Ready' });
+            toast.show({ message: 'Synced' });
+          }}
+        />
+      );
+    }
+    renderApp(<Own />);
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(screen.getByText('Ready')).toBeVisible();
+    act(() => closeFirst());
+    expect(screen.queryByText('Ready')).toBeNull();
+    expect(screen.getByText('Synced')).toBeVisible();
+    // Once more does nothing to the one that came after it.
+    act(() => closeFirst());
+    expect(screen.getByText('Synced')).toBeVisible();
   });
   it('waits while a person uses it', () => {
     vi.useFakeTimers();

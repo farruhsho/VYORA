@@ -30,7 +30,8 @@ export interface QueuePayloads {
   'ai.dispatch': { generationJobId: string };
   /** `cancel`: only asks the seller to stop, beside the checks that are already planned. It plans no check itself. */
   'ai.poll': { attemptId: string; poll: number; cancel?: true };
-  'ai.import': { attemptId: string };
+  /** `tries`: how often the file of a paid take could not be brought in so far. */
+  'ai.import': { attemptId: string; tries?: number };
   'ai.reconcile': { attemptId: string };
   'studio.stage': { stageRunId: string };
   'localization.step': { localizationJobId: string };

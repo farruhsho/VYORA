@@ -403,6 +403,38 @@ describe('a script from a document', () => {
     assert.deepEqual(screenplayFromText(textFromScreenplay(content, 'ru'), untitled), content);
   });
 
+  it('lets nobody in the picture speak the words that come out of a phone', () => {
+    const promptOf = (how: string) =>
+      scenesOfScript(
+        withShotsByRule(
+          screenplayFromText(
+            `ШОТ 1\nДействие: Вера держит телефон.\nРеплика: РОМАН (${how}): «Жди»`,
+            untitled,
+          ),
+        ),
+      )[0]!
+        .shots[0]!.prompt.split('\n')
+        .find((line) => line.includes('speaks'));
+    const closed = '"Жди" All lips in the frame stay closed.';
+    for (const how of [
+      'голос в трубке',
+      'из динамика',
+      'голос по телефону',
+      'по громкой связи',
+      'over the phone',
+    ])
+      assert.equal(promptOf(how), `РОМАН speaks in Russian, off screen, through a phone: ${closed}`, how);
+    assert.equal(
+      promptOf('голос в телефоне, тихо'),
+      `РОМАН speaks in Russian, off screen, through a phone (тихо): ${closed}`,
+    );
+    // He holds the phone himself.
+    assert.equal(
+      promptOf('шепчет в трубку'),
+      `РОМАН speaks in Russian (шепчет в трубку): "Жди" Only РОМАН's lips move.`,
+    );
+  });
+
   it('keeps the prompt that a card brings, and the heading above the cards', () => {
     const content = screenplayFromText(
       'НАТ. КРЫША — НОЧЬ\nСЦЕНА 1 | 5 с\nДействие: она прыгает.\nПромпт: A roof at night.\nShe jumps.\n\nСЦЕНА 2 | 5 с\nМесто: двор\nДействие: он ждёт.',

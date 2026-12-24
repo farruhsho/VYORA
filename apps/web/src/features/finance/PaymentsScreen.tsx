@@ -27,6 +27,7 @@ import { Select } from '@/components/ui/Select';
 import { Sheet } from '@/components/ui/Sheet';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
+import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
 import { useReauth, visibleError } from '@/features/account/useReauth';
 import { ApiError } from '@/lib/api/errors';
 import { Failure, reasonOptions } from '@/features/economy/parts';
@@ -411,7 +412,7 @@ export function RefundDialog({
   const [checked, setChecked] = useState(false);
   const key = useRef(newId());
   const [changed, setChanged] = useState(false);
-  const preview = useQuery({
+  const { query: preview, dialog: previewQuestion } = useConfirmedQuery({
     queryKey: financeKeys.refundPreview(payment.id),
     queryFn: ({ signal }) => api.finance.getRefundPreview({ params: { paymentId: payment.id } }, { signal }),
     gcTime: 0,
@@ -521,6 +522,7 @@ export function RefundDialog({
         </div>
       </Dialog>
       {dialog}
+      {previewQuestion}
     </>
   );
 }

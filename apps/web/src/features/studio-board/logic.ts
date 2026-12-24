@@ -8,6 +8,7 @@ import type {
   ProjectSummary,
   SceneSummary,
   Script,
+  ScriptVersion,
   Shot,
   StudioEpisode,
 } from '@platform/contracts';
@@ -42,6 +43,8 @@ export interface ShotChipFacts {
   sceneGate?: GateStatus['state'] | null;
   /** Seconds one take takes, for «Съёмка 1:12 из ~1:40». */
   etaSec?: number | null;
+  /** Its scene is of an older script, so it is history: nothing can be shot there. */
+  isOld?: boolean;
   now?: number;
 }
 
@@ -50,7 +53,7 @@ const elapsedOf = (startedAt: string | null, now: number): number | null =>
 
 /**
  * The status chip of a shot card: Черновик / Готов к съёмке / В очереди №n / Съёмка 1:12 из ~1:40 / Дублей: n /
- * Выбран дубль n / Одобрен ✓ / Устарел / Ошибка / Статус неизвестен / Платная модель · нет разрешения.
+ * Выбран дубль n / Одобрен ✓ / Устарел / Ошибка / Статус неизвестен / Платная модель · нет разрешения / Старая сцена.
  * A running job wins over the stored status, because the shot status only moves when the job ends.
  */
 export function shotChipOf(shot: Shot, facts: ShotChipFacts = {}): ShotChip {
@@ -86,6 +89,7 @@ export function shotChipOf(shot: Shot, facts: ShotChipFacts = {}): ShotChip {
         break;
     }
   }
+  if (facts.isOld) return { key: 'shot.status.old', tone: 'neutral' };
   if (shot.status === 'STALE') return { key: 'shot.status.stale', tone: 'warning' };
   if (shot.status === 'FAILED') return { key: 'shot.status.error', tone: 'danger' };
   if (shot.selectedTake) {
@@ -101,12 +105,16 @@ export function shotChipOf(shot: Shot, facts: ShotChipFacts = {}): ShotChip {
   return { key: 'shot.status.draft', tone: 'neutral' };
 }
 
+/** A finished take is there, chosen or not. The film shows the newest one while nobody has chosen. */
+export const hasTake = (shot: Shot, takeCount = 0): boolean =>
+  shot.selectedTake !== null || takeCount > 0 || shot.status === 'GENERATED';
+
 /**
  * A red outline: takes are there and nobody has chosen one. A shot without any take is no mistake, it is simply next, so it
  * stays quiet.
  */
 export const needsChoice = (shot: Shot, takeCount = 0): boolean =>
-  shot.selectedTake === null && (takeCount > 0 || shot.status === 'GENERATED');
+  shot.selectedTake === null && hasTake(shot, takeCount);
 
 /** The shot that a person goes on with: the first without a chosen take. One that is being shot now only needs time. */
 export const nextShotOf = (shots: readonly Shot[]): Shot | null =>
@@ -174,7 +182,7 @@ export function matchesFilter(shot: Shot, filter: BoardFilter, takeCount = 0): b
     case 'noKey':
       return !hasKey(shot);
     case 'noTake':
-      return shot.selectedTake === null && takeCount === 0 && shot.status !== 'GENERATED';
+      return !hasTake(shot, takeCount);
     case 'errors':
       return (
         shot.status === 'FAILED' ||
@@ -225,10 +233,7 @@ export function episodeCounts(
     scenes: scenes.length,
     shots: shots.length,
     keys: shots.filter(hasKey).length,
-    takes: shots.filter(
-      (shot) =>
-        shot.selectedTake !== null || shot.status === 'GENERATED' || (takeCounts.get(shot.id) ?? 0) > 0,
-    ).length,
+    takes: shots.filter((shot) => hasTake(shot, takeCounts.get(shot.id))).length,
     selected: shots.filter((shot) => shot.selectedTake !== null).length,
   };
 }
@@ -293,24 +298,23 @@ export function shotsToShoot(shots: readonly Shot[]): Shot[] {
 
 // ---- «Смотреть подряд» ---------------------------------------------------------------------------------
 
-/** First and last 8 frames are trimmed (the Stage shades them «обрезать»). */
+/** The local model spoils the first and the last 8 frames of a take (the Stage shades them «обрезать»). */
 export const TRIM_FRAMES = 8;
 
 /**
- * The part of a take that plays in the storyboard: the trimmed window, at most the shot's planned length, centred in
- * what is left. Seconds, for `video.currentTime`.
+ * The part of a take that plays, as the film cuts it: a take of the local model loses its spoiled frames, one of HappyWan
+ * plays from start to end. Seconds, for `video.currentTime`.
  */
 export function usableWindow(
   takeDurationMs: number | null,
-  shotDurationMs: number,
+  isLocal: boolean,
   fps: number = RECIPE.fps,
 ): { start: number; end: number } {
-  const trim = TRIM_FRAMES / fps;
-  const total = (takeDurationMs ?? shotDurationMs) / 1000;
-  const usable = Math.max(0, total - 2 * trim);
-  const length = Math.min(usable, shotDurationMs / 1000);
-  const start = trim + (usable - length) / 2;
-  return { start: Math.round(start * 1000) / 1000, end: Math.round((start + length) * 1000) / 1000 };
+  // Without a known length it plays until the file ends.
+  const total = takeDurationMs === null ? Infinity : takeDurationMs / 1000;
+  const trim = isLocal ? Math.min(TRIM_FRAMES / fps, total / 2) : 0;
+  const rounded = (value: number) => Math.round(value * 1000) / 1000;
+  return { start: rounded(trim), end: rounded(total - trim) };
 }
 
 /** "5,0" in Russian, "5.0" in English. */
@@ -351,6 +355,9 @@ export const isSandboxTitle = (title: string): boolean => /^sandbox-/i.test(titl
 
 // ---- scenes and shots from the script --------------------------------------------------------------------
 
+/** A script version, as far as the board asks. `removedFromBoard`: «2» is a scene, «2.3» a shot. */
+export type ScriptOfBoard = Pick<ScriptVersion, 'id' | 'content' | 'removedFromBoard'>;
+
 export interface ScriptBoardStep {
   scene: ScriptScenePlan;
   /** The scene of this script version that is on the board already. */
@@ -387,35 +394,38 @@ export function filmOf<S extends Pick<SceneSummary, 'id' | 'staleReasons'>, T ex
 }
 
 /**
- * What the board still lacks of the approved script. Nothing that a person wrote is changed: a scene with the same number
- * keeps its words, and only its missing shots are added, so the same button continues after a broken connection. A script
- * without written shots gets them by rule (`withShotsByRule`), unless a person already made scenes of another kind for it.
+ * What the board still lacks of the approved script, by the same reading as the film (`scriptBoardOf` of the server).
+ * Nothing that a person wrote is changed: a scene with the same number keeps its words, and only its missing shots are
+ * added, so the same button continues after a broken connection. What a person removed is not asked for again, unless the
+ * board is empty, where the script starts anew. A shot whose words the platform refused is there too: it waits for other
+ * words. A script without written shots gets them by rule (`withShotsByRule`), unless a person made a scene of his own in
+ * the place of one of them. A scene that stands behind the script takes no place, so it stops nothing.
  */
 export function scriptBoardPlan(
-  version: { id: string; content: Parameters<typeof boardOfScript>[0] },
+  version: ScriptOfBoard,
   scenes: readonly Pick<SceneSummary, 'id' | 'sceneNumber' | 'scriptVersionId' | 'heading'>[],
-  shots: readonly Pick<Shot, 'id' | 'sceneId' | 'shotNumber' | 'prompt' | 'description'>[],
+  shots: readonly Pick<Shot, 'id' | 'sceneId' | 'shotNumber' | 'prompt' | 'promptState' | 'description'>[],
 ): ScriptBoardStep[] {
   const { scenes: planned, byRule } = boardOfScript(version.content);
-  if (planned.every(({ shots: own }) => own.length === 0)) return [];
   const onBoard = scenes.filter(({ scriptVersionId }) => scriptVersionId === version.id);
-  if (
-    byRule &&
-    onBoard.some(
-      ({ sceneNumber, heading }) =>
-        planned.find((scene) => scene.sceneNumber === sceneNumber)?.heading !== heading,
-    )
-  )
-    return [];
-  return planned.flatMap((scene) => {
+  const isOwn = ({ sceneNumber, heading }: (typeof onBoard)[number]) =>
+    planned.some((scene) => scene.sceneNumber === sceneNumber && scene.heading !== heading);
+  if (byRule && onBoard.some(isOwn)) return [];
+  const removed = onBoard.length > 0 ? version.removedFromBoard : [];
+  // By rule a scene with nothing to film, such as a closing title, gets no shot and need not stand on the board.
+  const wanted = planned.filter(
+    ({ sceneNumber, shots: own }) => !removed.includes(`${sceneNumber}`) && (!byRule || own.length > 0),
+  );
+  return wanted.flatMap((scene) => {
     const existing = onBoard.find(({ sceneNumber }) => sceneNumber === scene.sceneNumber);
     const missing = scene.shots.flatMap((shot, index) => {
       const shotNumber = index + 1;
       const own = shots.find((one) => one.sceneId === existing?.id && one.shotNumber === shotNumber);
       const isBlank = own !== undefined && !own.prompt && !own.description;
-      return own && !isBlank && (own.prompt || !shot.prompt)
-        ? []
-        : [{ shotNumber, shot, existingId: own?.id ?? null, isBlank }];
+      const isThere = own
+        ? own.promptState === 'BLOCKED' || (!isBlank && Boolean(own.prompt || !shot.prompt))
+        : removed.includes(`${scene.sceneNumber}.${shotNumber}`);
+      return isThere ? [] : [{ shotNumber, shot, existingId: own?.id ?? null, isBlank }];
     });
     return existing && missing.length === 0
       ? []
@@ -423,7 +433,60 @@ export function scriptBoardPlan(
   });
 }
 
-/** A new scene goes behind the scenes of the script that are still to be made, so it never takes a number of theirs. */
+/** The same script with what a person removed: the numbers of those shots stay theirs, and they can be brought back. */
+export const withRemoved = <T extends ScriptOfBoard>(version: T): T => ({ ...version, removedFromBoard: [] });
+
+export const shotCountOf = (plan: readonly ScriptBoardStep[]): number =>
+  plan.reduce((sum, { shots }) => sum + shots.length, 0);
+
+/** The shot stands in the script, so it can be brought back after it was deleted. */
+export const isShotOfScript = (
+  version: ScriptOfBoard,
+  scenes: readonly Pick<SceneSummary, 'id' | 'scriptVersionId'>[],
+  shot: Pick<Shot, 'sceneId' | 'sceneNumber' | 'shotNumber'>,
+): boolean =>
+  scenes.find(({ id }) => id === shot.sceneId)?.scriptVersionId === version.id &&
+  boardOfScript(version.content).scenes.some(
+    ({ sceneNumber, shots }) => sceneNumber === shot.sceneNumber && shot.shotNumber <= shots.length,
+  );
+
+/**
+ * The one thing to do now on a board, which is its one yellow button. `script`: the card «Проверьте сценарий» has it.
+ * `create`: scenes or shots of the approved script are not on the board. `shots`: there are scenes and no shot at all.
+ * `film`: every shot has a take. `shot`: the shot to go on with. Null: a take is being made, or the person may do none of it.
+ */
+export type BoardStep = { kind: 'script' | 'create' | 'shots' | 'film' } | { kind: 'shot'; shot: Shot };
+
+/** Nobody is led to pay for a shot while newer words of the script wait, or shots of it are missing. */
+export function boardStep({
+  isScriptWaiting,
+  plan,
+  film,
+  counts,
+  mayEdit,
+  mayGenerate,
+}: {
+  isScriptWaiting: boolean;
+  /** `scriptBoardPlan` */
+  plan: readonly ScriptBoardStep[];
+  /** `filmOf` */
+  film: { scenes: readonly Pick<SceneSummary, 'id' | 'staleReasons'>[]; shots: readonly Shot[] };
+  counts: Pick<EpisodeCounts, 'scenes' | 'shots' | 'takes'>;
+  mayEdit: boolean;
+  mayGenerate: boolean;
+}): BoardStep | null {
+  if (isScriptWaiting) return { kind: 'script' };
+  if (mayEdit && plan.length > 0) return { kind: 'create' };
+  if (mayEdit && counts.scenes > 0 && counts.shots === 0) return { kind: 'shots' };
+  if (counts.shots > 0 && counts.takes === counts.shots) return { kind: 'film' };
+  const shot = mayGenerate ? nextFilmShot(film.scenes, film.shots) : null;
+  return shot && { kind: 'shot', shot };
+}
+
+/**
+ * A new scene goes behind the scenes of the script that are still to be made, so it never takes a number of theirs. `plan`
+ * is the one with the removed parts (`withRemoved`).
+ */
 export const nextSceneNumber = (
   scenes: readonly Pick<SceneSummary, 'sceneNumber'>[],
   plan: readonly ScriptBoardStep[],

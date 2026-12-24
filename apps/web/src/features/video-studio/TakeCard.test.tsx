@@ -1,6 +1,6 @@
 import type { GenerationJobStatus } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, stubApi } from '../../../test/network';
 import { TakeCard } from './TakeCard';
 import { TakesGrid } from './TakesGrid';
@@ -58,6 +58,21 @@ describe('TakeCard', () => {
     });
     expect(screen.getByTestId('studio-take-elapsed')).toHaveTextContent('1:12 из ~1:40');
     expect(screen.getByTestId('studio-take-card')).not.toHaveTextContent('%');
+  });
+
+  it.each([
+    ['ru', 'NO_MEMORY', 'Видео готово, сохраняем файл', 'Не хватает памяти. Пробуем ещё раз'],
+    ['en', 'NO_MEMORY', 'Your video is ready, saving the file', 'Not enough memory. Trying again'],
+    ['en', 'NO_DISK_SPACE', 'Your video is ready, saving the file', 'Not enough disk space. Trying again'],
+  ])('says in %s why a paid file is not here yet: %s', (segment, errorCode, state, reason) => {
+    stubApi(() => undefined);
+    const waiting = job({ status: 'RUNNING', modelKey: 'fal-ai.happywan@2026-12-07', errorCode });
+    renderStudio(<TakeCard job={waiting} takeNo={1} onCancel={vi.fn()} />, { segment });
+    const card = screen.getByTestId('studio-take-card');
+    expect(card).toHaveTextContent(state);
+    expect(card).toHaveTextContent(reason);
+    // The take is paid for and made: there is nothing left to cancel.
+    expect(within(card).queryByRole('button', { name: /^(Отменить|Cancel)$/ })).not.toBeInTheDocument();
   });
 
   it('without a small picture shows the first moment of the clip, and loads no more than that', async () => {
@@ -144,6 +159,68 @@ describe('TakesGrid', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('the message «Дубль готов»', () => {
+    beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => void vi.useRealTimers());
+
+    /** One take is ready, the other one ends when the test says so. */
+    async function shooting(isNewestShown: boolean) {
+      const running = job({ status: 'RUNNING', startedAt: new Date().toISOString() });
+      const older = job({ status: 'SUCCEEDED', queuedAt: '2026-12-20T08:00:00.000Z' });
+      let status: GenerationJobStatus = 'RUNNING';
+      stubApi(({ route }) => {
+        if (route.startsWith('GET /api/v1/ai/jobs?')) return json(page([{ ...running, status }, older]));
+        for (const own of [running, older])
+          if (route === `GET /api/v1/ai/jobs/${own.id}`)
+            return json(
+              jobDetail({ ...own, status: 'SUCCEEDED' }, [result({ id: `r-${own.id}`, jobId: own.id })]),
+            );
+        return undefined;
+      });
+      const onOpen = vi.fn();
+      const view = renderStudio(
+        <TakesGrid
+          source={{ kind: 'shot', shotId: SHOT_ID, label: '1.2' }}
+          onOpen={onOpen}
+          isNewestShown={isNewestShown}
+        />,
+        { segment: 'ru' },
+      );
+      await screen.findByText('Дубли шота 1.2 · 2');
+      status = 'SUCCEEDED';
+      await vi.advanceTimersByTimeAsync(3100);
+      const openTake = async (n: number) =>
+        fireEvent.click(await screen.findByRole('button', { name: `Открыть дубль ${n}` }));
+      return { view, onOpen, running, openTake };
+    }
+
+    it('goes away when that take is opened, and not with another one', async () => {
+      const { onOpen, running, openTake } = await shooting(false);
+      expect(await screen.findByTestId('app-toast')).toHaveTextContent('Дубль готов');
+      await openTake(1);
+      expect(screen.getByTestId('app-toast')).toBeInTheDocument();
+      await openTake(2);
+      expect(onOpen).toHaveBeenLastCalledWith(
+        expect.objectContaining({ job: expect.objectContaining({ id: running.id }) }),
+      );
+      await waitFor(() => expect(screen.queryByTestId('app-toast')).not.toBeInTheDocument());
+    });
+
+    it('is only spoken when the take opened by itself: nothing covers the title', async () => {
+      await shooting(true);
+      const words = await screen.findByText('Дубль готов');
+      expect(words.closest('[role=status]')).toHaveClass('sr-only');
+      expect(screen.queryByTestId('app-toast')).not.toBeInTheDocument();
+    });
+
+    it('goes away with the list, because its button would lead nowhere', async () => {
+      const { view } = await shooting(false);
+      await screen.findByTestId('app-toast');
+      view.rerender(<p>Доска</p>);
+      await waitFor(() => expect(screen.queryByText('Дубль готов')).not.toBeInTheDocument());
+    });
   });
 
   it('retries a failed take in two steps and never offers it for an unknown state', async () => {

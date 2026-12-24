@@ -3,10 +3,12 @@ import type { GenerationResultKind, Prisma } from '@prisma/client';
 import { isAppError } from '../../../common/errors/app-error';
 import { AppConfig } from '../../../config/app-config.service';
 import { Clock } from '../../../kernel/clock/clock';
+import { CryptoService } from '../../../kernel/crypto/crypto.service';
 import { JobHandler, type JobContext, type JobHandlerOf } from '../../../kernel/jobs/job-handler';
 import type { QueuePayloads } from '../../../kernel/jobs/jobs.registry';
 import { JobsService } from '../../../kernel/jobs/jobs.service';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { isDiskFull, isOutOfMemory } from '../../media/ffmpeg/media-tools';
 import { MediaAssetsService } from '../../media/media-assets.service';
 import { ForeignHostError, readsOutputs, type AiAdapter, type ProviderFile } from '../adapters/adapter.types';
 import { AiBudgetsService } from '../ai-budgets.service';
@@ -20,14 +22,26 @@ import { AiAttemptsService, type AttemptRow } from './ai-attempts.service';
 /** A generated file is never larger than this (media accepts 5 GB, a local take is a few MB). */
 const MAX_OUTPUT_BYTES = 512 * 1024 ** 2;
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
-/** A paid result is fetched again while the seller still keeps it (24 hours), because it cannot be made again for free. */
+/** A paid result is brought in while the seller still keeps it (24 hours), because it cannot be made again for free. */
 const PAID_RETRY_FOR_MS = 23 * 60 * 60_000;
-const PAID_RETRY_MS = 5 * 60_000;
+/** Pauses between the tries; the last one repeats. `ai.sweep` takes an attempt for lost after 10 minutes of silence. */
+const PAID_PAUSES_MS = [30_000, 60_000, 2 * 60_000, 4 * 60_000, 5 * 60_000] as const;
+
+/** The seller or the line did not give the file. Whatever else goes wrong with an import goes wrong on our side. */
+class NotFetched extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'NotFetched';
+  }
+}
 
 /**
  * `ai.import {attemptId}` (spec 9.5): copies every output into our storage through `MediaAssetsService.importGenerated`
  * (the same checks as an upload), then in one transaction the results, a cost line, the settled reservation, SUCCEEDED
  * and `ai.job.finished`. The provider's copy is cleaned up afterwards. Takes are served from our media origin only.
+ *
+ * A paid take is lost only when its file is broken or the seller keeps it no longer. While this computer has no memory or
+ * no disk, or the line is down, the take says so and is tried again. A free one uses up the repeats of the queue.
  */
 @Injectable()
 @JobHandler('ai.import')
@@ -41,9 +55,10 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
     private readonly budgets: AiBudgetsService,
     private readonly attempts: AiAttemptsService,
     private readonly jobs: JobsService,
+    private readonly crypto: CryptoService,
   ) {}
 
-  async handle({ attemptId }: QueuePayloads['ai.import'], context: JobContext): Promise<void> {
+  async handle({ attemptId, tries = 0 }: QueuePayloads['ai.import'], context: JobContext): Promise<void> {
     const attempt = await this.attempts.load(attemptId);
     if (!attempt || attempt.status !== 'RUNNING' || isFinal(attempt.job.status)) return;
     const adapter = this.attempts.adapterOf(attempt);
@@ -54,6 +69,15 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
       unknown
     >;
     if (!adapter) return;
+    const paid = priceOfInput(attempt.job.input) !== null;
+    const now = this.clock.now();
+    const age = now.getTime() - (attempt.submittedAt ?? attempt.createdAt).getTime();
+    const isLastAttempt = paid ? age >= PAID_RETRY_FOR_MS : context.isLastAttempt;
+    // A slow computer needs minutes for the checks. Meanwhile `ai.sweep` should not start a second import.
+    await this.prisma.generationAttempt.update({
+      where: { id: attemptId },
+      data: { lastStatusCheckAt: now },
+    });
 
     const imported: {
       file: ProviderFile;
@@ -64,16 +88,19 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
       durationMs: number | null;
     }[] = [];
     try {
-      if (files.length === 0) throw new Error('The provider finished without a file');
-      for (const file of files) {
-        const bytes = await this.read(adapter, attempt, file, context.signal);
-        const view = await this.media.importGenerated({
-          bytes,
-          allowedHosts: [],
-          kind: file.kind,
-          projectId: attempt.job.projectId,
-          isTest: attempt.job.isTest || attempt.provider.isMock,
-        });
+      if (files.length === 0) throw new NotFetched('The provider finished without a file');
+      for (const [index, file] of files.entries()) {
+        const view = await this.media.importGenerated(
+          {
+            id: this.crypto.derivedId(`ai.import:${attemptId}:${index}`),
+            bytes: () => this.read(adapter, attempt, file, context.signal),
+            allowedHosts: [],
+            kind: file.kind,
+            projectId: attempt.job.projectId,
+            isTest: attempt.job.isTest || attempt.provider.isMock,
+          },
+          { isLastAttempt, signal: context.signal },
+        );
         imported.push({
           file,
           assetId: view.id,
@@ -85,39 +112,16 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
         });
       }
     } catch (error) {
-      const paid = priceOfInput(attempt.job.input) !== null;
       const foreign = error instanceof ForeignHostError ? error : null;
       // The list of hosts can be corrected while the seller still keeps a paid video, so that one is asked for again.
-      const final = isAppError(error, 'UPLOAD_REJECTED') || (foreign !== null && !paid);
-      // The quick repeats of the queue help against a broken line, not against a foreign host.
-      if (!context.isLastAttempt && !final && !foreign) throw error;
-      const now = this.clock.now();
+      const final = isLastAttempt || isAppError(error, 'UPLOAD_REJECTED') || (foreign !== null && !paid);
+      if (!final && !paid) throw error;
       await this.prisma.inTransaction(async (tx) => {
         const locked = await this.attempts.lockWaiting(tx, attemptId);
         if (!locked || isFinal(locked.job.status)) return;
-        const age = now.getTime() - (locked.submittedAt ?? locked.createdAt).getTime();
-        if (paid && !final && age < PAID_RETRY_FOR_MS) {
-          context.logger.warn({ err: error, attemptId }, 'A paid result could not be fetched yet');
-          await tx.generationAttempt.update({
-            where: { id: attemptId },
-            data: { lastStatusCheckAt: now, updatedAt: now },
-          });
-          // The screen says why a finished take is still not there, and where its file is.
-          await tx.generationJob.update({
-            where: { id: locked.jobId },
-            data: {
-              errorCode: foreign ? 'FOREIGN_HOST' : 'IMPORT_FAILED',
-              errorMessage: foreign
-                ? `${STAGE_TEXT.foreignHostWaiting} (${foreign.host})`.slice(0, 2000)
-                : STAGE_TEXT.resultWaiting,
-              updatedAt: now,
-            },
-          });
-          await this.jobs.enqueue(
-            'ai.import',
-            { attemptId },
-            { tx, startAfter: new Date(now.getTime() + PAID_RETRY_MS) },
-          );
+        if (!final) {
+          context.logger.warn({ err: error, attemptId, tries }, 'A paid result could not be brought in yet');
+          await this.tryLater(tx, locked, tries, error);
           return;
         }
         await this.attempts.fail(tx, locked.job, attemptId, {
@@ -150,6 +154,35 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
       await adapter
         .cleanup?.(files)
         .catch((error: unknown) => context.logger.warn({ err: error }, 'Cleanup failed'));
+  }
+
+  /** The screen says why a finished take is still not there. The seller is asked for nothing but its file again. */
+  private async tryLater(
+    tx: Prisma.TransactionClient,
+    { id: attemptId, jobId }: AttemptRow,
+    tries: number,
+    error: unknown,
+  ): Promise<void> {
+    const now = this.clock.now();
+    const { code, text } = waitingOf(error);
+    await tx.generationAttempt.update({
+      where: { id: attemptId },
+      data: { lastStatusCheckAt: now, updatedAt: now },
+    });
+    await tx.generationJob.update({
+      where: { id: jobId },
+      data: {
+        errorCode: code,
+        errorMessage: text.slice(0, 2000),
+        updatedAt: now,
+      },
+    });
+    const pause = PAID_PAUSES_MS[tries] ?? PAID_PAUSES_MS.at(-1)!;
+    await this.jobs.enqueue(
+      'ai.import',
+      { attemptId, tries: tries + 1 },
+      { tx, startAfter: new Date(now.getTime() + pause) },
+    );
   }
 
   private async record(
@@ -263,8 +296,16 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
     return actual;
   }
 
+  private async read(...args: Parameters<AiImportHandler['fetch']>): Promise<Buffer> {
+    try {
+      return await this.fetch(...args);
+    } catch (error) {
+      throw error instanceof ForeignHostError ? error : new NotFetched(error);
+    }
+  }
+
   /** The bytes of one output: from the adapter itself, or downloaded from the provider's own host only. */
-  private async read(
+  private async fetch(
     adapter: AiAdapter,
     attempt: AttemptRow,
     file: ProviderFile,
@@ -311,6 +352,16 @@ export class AiImportHandler implements JobHandlerOf<'ai.import'> {
       return [];
     }
   }
+}
+
+/** Why a finished take is not here yet. The screens say it by the code in every language, the text is for Russian readers. */
+function waitingOf(error: unknown): { code: string; text: string } {
+  if (error instanceof ForeignHostError)
+    return { code: 'FOREIGN_HOST', text: `${STAGE_TEXT.foreignHostWaiting} (${error.host})` };
+  if (error instanceof NotFetched) return { code: 'IMPORT_FAILED', text: STAGE_TEXT.resultWaiting };
+  if (isOutOfMemory(error)) return { code: 'NO_MEMORY', text: STAGE_TEXT.memoryWaiting };
+  if (isDiskFull(error)) return { code: 'NO_DISK_SPACE', text: STAGE_TEXT.diskWaiting };
+  return { code: 'NOT_STORED', text: STAGE_TEXT.storageWaiting };
 }
 
 /** The seconds the seller bills, as it told them with the result. Null when it told none. */

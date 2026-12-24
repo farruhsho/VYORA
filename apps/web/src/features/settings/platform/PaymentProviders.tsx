@@ -8,7 +8,7 @@ import type {
   ProductType,
 } from '@platform/contracts';
 import { ClientPlatformSchema, ProductTypeSchema } from '@platform/contracts/dist/generated/enums';
-import { useQuery } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { Pencil, Plus, Route, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Environment } from '@/components/shell/StaffShell';
@@ -24,6 +24,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
 import { api, keys } from '@/features/economy/api';
 import { Failure, MoreDetails, StatusBadge, useOwnerChange } from '@/features/economy/parts';
 import { useEconomyText } from '@/features/economy/useEconomyText';
@@ -36,11 +37,26 @@ import { fieldLabel } from './values';
  * not offered in production, where the API refuses it (BR-806).
  */
 export function PaymentProviders({ environment }: { environment: Environment }) {
-  const e = useEconomyText();
-  const query = useQuery({
+  const { query, dialog } = useConfirmedQuery({
     queryKey: keys.paymentProviders,
     queryFn: ({ signal }) => api.admin.listPaymentProviders(undefined, { signal }),
   });
+  return (
+    <>
+      <ProviderCards environment={environment} query={query} />
+      {dialog}
+    </>
+  );
+}
+
+function ProviderCards({
+  environment,
+  query,
+}: {
+  environment: Environment;
+  query: UseQueryResult<AdminPaymentProviderList>;
+}) {
+  const e = useEconomyText();
   const data = query.data;
   if (query.isError && !data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (!data) {

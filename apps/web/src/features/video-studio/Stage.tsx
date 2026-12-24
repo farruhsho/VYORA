@@ -25,6 +25,7 @@ import { DownloadButton } from './DownloadButton';
 import { clock, valuesFromJobInput, type ComposerValues } from './logic';
 import { useStudioI18n } from './messages';
 import { readReject, useRejectVersion, writeReject } from './rejects';
+import { putShot, saveInTurn } from './shotSaves';
 import { StudioPreview, SyncGroup } from './StudioPreview';
 import type { Take } from './TakesGrid';
 
@@ -41,6 +42,8 @@ export interface StageProps {
   onReuse?: (values: Partial<ComposerValues>) => void;
   /** Where the work goes on once the take of this shot is chosen. */
   next?: StageNext | null;
+  /** The next step stands above, for example a script that waits: then nothing here is yellow and nothing leads on. */
+  locked?: boolean;
 }
 
 export type StageNext = { label: string } & ({ href: string } | { onClick: () => void });
@@ -97,7 +100,15 @@ function RejectDialog({ resultId, onClose }: { resultId: string; onClose: () => 
   );
 }
 
-export function Stage({ context, take, takes = [], currentModelKey, onReuse, next }: StageProps) {
+export function Stage({
+  context,
+  take,
+  takes = [],
+  currentModelKey,
+  onReuse,
+  next,
+  locked = false,
+}: StageProps) {
   const { s, t, format } = useStudioI18n();
   const toast = useToast();
   const client = useQueryClient();
@@ -170,20 +181,25 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse, nex
     const frame = { assetId: asset.id, thumbnailUrl: asset.thumbnailUrl, name: asset.originalFilename };
     if (shot) {
       try {
-        await api.studio.setShotPrompt({
-          params: { shotId: shot.id },
-          body: {
-            // A video that starts with a frame takes no other pictures, so the lines about the actors go as well.
-            prompt: withoutActorLines(shot.prompt?.trim() || prompt || '') || '-',
-            negativePrompt: shot.negativePrompt,
-            settings: shot.settings,
-            references: [
-              ...shot.references
-                .filter(({ kind }) => kind === 'LAST_FRAME' || kind === 'VOICE_SAMPLE')
-                .map((ref) => ({ assetId: ref.asset.id, kind: ref.kind })),
-              { assetId: asset.id, kind: 'FIRST_FRAME' as const },
-            ],
-          },
+        // Behind the saves of the clip form, and from the words that they left: otherwise it brings old ones back.
+        await saveInTurn(shot.id, async () => {
+          const now = client.getQueryData<Shot>(keys.shot(shot.id)) ?? shot;
+          const saved = await api.studio.setShotPrompt({
+            params: { shotId: now.id },
+            body: {
+              // A video that starts with a frame takes no other pictures, so the lines about the actors go as well.
+              prompt: withoutActorLines(now.prompt?.trim() || prompt || '') || '-',
+              negativePrompt: now.negativePrompt,
+              settings: now.settings,
+              references: [
+                ...now.references
+                  .filter(({ kind }) => kind === 'LAST_FRAME' || kind === 'VOICE_SAMPLE')
+                  .map((ref) => ({ assetId: ref.asset.id, kind: ref.kind })),
+                { assetId: asset.id, kind: 'FIRST_FRAME' as const },
+              ],
+            },
+          });
+          putShot(client, saved);
         });
         void client.invalidateQueries({ queryKey: keys.all });
       } catch (error) {
@@ -224,7 +240,7 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse, nex
         {/* The choice stands above the picture: below the player it would be under the edge of a laptop screen. */}
         {shot && isVideo && !result.isSelected && (
           <Button
-            variant="primary"
+            variant={locked ? 'secondary' : 'primary'}
             size="sm"
             iconStart={Star}
             label={s('actions.select')}
@@ -233,8 +249,8 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse, nex
             onClick={() => (shot.selectedTake === null ? void select() : setConfirmSelect(true))}
           />
         )}
-        {shot && result.isSelected && next && (
-          <Button variant="primary" size="sm" iconEnd={ArrowRight} {...next} testId="studio-next" />
+        {shot && result.isSelected && next && !locked && (
+          <Button variant="primary" iconEnd={ArrowRight} {...next} testId="studio-next" />
         )}
         {asset && <DownloadButton assetId={asset.id} />}
         {isVideo && (

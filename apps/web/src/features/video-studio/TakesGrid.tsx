@@ -101,6 +101,8 @@ export function TakesGrid({
   etaPerTakeSec,
   onOpen,
   onReuse,
+  locked = false,
+  isNewestShown = false,
 }: {
   source: TakesSource;
   activeResultId?: string | null;
@@ -109,6 +111,10 @@ export function TakesGrid({
   onOpen?: (take: Take) => void;
   /** Puts the settings and the pictures of a refused take into the composer. */
   onReuse?: (values: Partial<ComposerValues>) => void;
+  /** Nothing can be shot now, so a failed take is not started once more. */
+  locked?: boolean;
+  /** The newest take opens by itself, in sight of the person: no message stands over it. */
+  isNewestShown?: boolean;
 }) {
   const { s, sKey, t } = useStudioI18n();
   const toast = useToast();
@@ -155,10 +161,25 @@ export function TakesGrid({
 
   // A take that finished since the last answer: a toast and «(n) Готово» in the tab title until the tab is looked at.
   const seen = useRef<Map<string, string> | null>(null);
-  const openRef = useRef(onOpen);
+  /** The message «Дубль готов» goes away with the first look at that take, and with its button when this list goes. */
+  const [message, setMessage] = useState<{ jobId: string; close: () => void } | null>(null);
+  /** The same words for a screen reader alone, when the take opened by itself. */
+  const [spoken, setSpoken] = useState<string | null>(null);
+  const open =
+    onOpen &&
+    ((take: Take) => {
+      if (take.job.id === message?.jobId) message.close();
+      onOpen(take);
+    });
+  const now = useRef({ open, isNewestShown, message });
   useEffect(() => {
-    openRef.current = onOpen;
+    now.current = { open, isNewestShown, message };
   });
+  const isMessageSeen = isNewestShown && message !== null && message.jobId === doneIds[0];
+  useEffect(() => {
+    if (isMessageSeen) message.close();
+  }, [isMessageSeen, message]);
+  useEffect(() => () => message?.close(), [message]);
   useEffect(() => {
     if (!jobsQuery.data) return;
     const before = seen.current;
@@ -169,17 +190,24 @@ export function TakesGrid({
     );
     if (finished.length === 0) return;
     const first = finished[0]!;
-    toast.show({
-      variant: 'success',
-      message: s('takes.ready'),
-      action: {
-        label: s('takes.show'),
-        onClick: () => {
-          const detail = client.getQueryData<AiJob>(keys.job(first.id));
-          openRef.current?.({ job: first, result: detail?.results[0] ?? null, takeNo: 0 });
+    const newest = jobs.find((job) => job.status === 'SUCCEEDED');
+    if (now.current.isNewestShown && newest?.id === first.id) setSpoken(first.id);
+    else {
+      // One message at a time, and its button leads to the take that ended last.
+      now.current.message?.close();
+      const close = toast.show({
+        variant: 'success',
+        message: s('takes.ready'),
+        action: {
+          label: s('takes.show'),
+          onClick: () => {
+            const detail = client.getQueryData<AiJob>(keys.job(first.id));
+            now.current.open?.({ job: first, result: detail?.results[0] ?? null, takeNo: 0 });
+          },
         },
-      },
-    });
+      });
+      setMessage({ jobId: first.id, close });
+    }
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
       const original = document.title.replace(/^\(\d+\) [^·]+· /, '');
       document.title = `${s('takes.titleReady', { n: finished.length })} · ${original}`;
@@ -257,6 +285,9 @@ export function TakesGrid({
   return (
     <section className="grid min-h-0 content-start gap-3" aria-label={header} data-testid="studio-takes">
       <h2 className="type-title-md">{header}</h2>
+      <p role="status" className="sr-only">
+        {spoken && <span key={spoken}>{s('takes.ready')}</span>}
+      </p>
       {/* Nothing to sort out among one or two. */}
       {(takes.length > 2 || filter !== 'all') && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label={s('takes.filters')}>
@@ -292,9 +323,9 @@ export function TakesGrid({
                   active={Boolean(activeResultId && take.result?.id === activeResultId)}
                   rejectLabel={tag ? sKey(tag.labelKey) : null}
                   busy={busy === take.job.id}
-                  {...(onOpen ? { onOpen: () => onOpen(take) } : {})}
+                  {...(open ? { onOpen: () => open(take) } : {})}
                   onCancel={() => void cancel(take.job)}
-                  onRetry={() => void retry(take.job)}
+                  {...(locked ? {} : { onRetry: () => void retry(take.job) })}
                   {...(onReuse ? { onEdit: () => void edit(take.job) } : {})}
                 />
               </li>

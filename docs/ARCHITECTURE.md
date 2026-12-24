@@ -559,7 +559,7 @@ export interface ViewerContext {
 export class MediaAssetsService {
   createUpload(actor: UserActor, req: CreateUploadRequest): Promise<UploadSession>;
   completeUpload(actor: UserActor, uploadId: string, parts: CompleteUploadRequest): Promise<void>;                   // queues media.scan
-  importGenerated(cmd: { url?: string; bytes?: Buffer; allowedHosts: readonly string[]; kind: MediaKind; projectId: string | null; isTest: boolean }): Promise<MediaAssetView>;
+  importGenerated(file: { id: string; url?: string; bytes?: () => Promise<Buffer>; allowedHosts: readonly string[]; kind: 'VIDEO' | 'AUDIO' | 'IMAGE'; projectId: string | null; isTest: boolean }, run: { isLastAttempt: boolean; signal: AbortSignal }): Promise<MediaAssetView>;  // the same id goes on where the last try stopped
   requireReady(assetId: string): Promise<MediaAssetView>;                                     // FILE_QUARANTINED
   signedReadUrl(assetId: string, ttlSeconds: number): Promise<string>;
 }
@@ -1543,7 +1543,7 @@ Exact commands, sources and the device test list are in [research/infrastructure
 Rules for `media.render`:
 
 1. `RenderService.enqueue` inserts a `render_jobs` row and the queue job in one transaction. The idempotency key contains the input hash, so equal work runs once.
-2. The worker claims the row with `UPDATE … WHERE status = 'QUEUED'`. A redelivery of a running job with a dead worker is detected by the pg-boss expiry and restarts the same row within `max_attempts`.
+2. The worker claims the row with `UPDATE … WHERE status = 'QUEUED'`. `media.sweep` gives the job of a dead worker back to the queue within `max_attempts`: after 3 minutes of silence, or after 45 seconds when its process is gone from this computer. A process that ends in order stops its renders at once and gives them back without using up an attempt.
 3. FFmpeg gets arguments as an array, never through a shell. File names are our own. Only local files are opened (`-protocol_whitelist file,pipe`). Time, memory and output size are limited, and the process is killed when the job is cancelled or expires.
 4. Output goes to a temporary directory, is validated, and is uploaded. The last step is one transaction that sets the `video_assets` or track row to `READY`. A half-written package is never visible.
 5. Validation: packet counts, a keyframe at each segment start, equal target durations, duration within one frame of the master, loudness measured on the result.
@@ -1632,7 +1632,7 @@ Cron, started by `scheduler`, UTC. Each task is a queue of the same name with th
 | When | Task |
 |---|---|
 | Every minute | `catalog.publish-due`, `notifications.schedule-due`, `marketing.schedule-due`, `billing.checkout-due` (open sessions, with growing distance) |
-| Every 5 min | `wallet.expire-lots`, `access.expire-entitlements`, `ads.expire-attempts` (attempts without proof; not while a stored callback for them waits; the end of an unlock needs no job), `rights.expire`, `ai.sweep` (lost polls, expired reservations), `media.sweep` (abandoned uploads, dead workers) |
+| Every 5 min | `wallet.expire-lots`, `access.expire-entitlements`, `ads.expire-attempts` (attempts without proof; not while a stored callback for them waits; the end of an unlock needs no job), `rights.expire`, `ai.sweep` (lost polls, expired reservations), `media.sweep` (abandoned uploads, dead workers; also 50 seconds after a start) |
 | Hourly | `billing.renew-due`, `admin.report-schedules`, `wallet.reconcile`, `ai.model-stats`, `analytics.rollup` (title and episode statistics), `discovery.counters` |
 | Daily | `wallet.reconcile-full`, `audit.verify-chain`, `billing.reconcile`, `ai.costs-reconcile`, `ads.revenue-import` (estimates of yesterday, confirmation of finalized days), `ads.counter-check` (`app_reward_counter_breaks`), `finance.settlements-due`, `retention.purge`, `rights.warn`, `users.delete-due`, `seo.performance-import` |
 

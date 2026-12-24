@@ -5,7 +5,7 @@ import type {
   FinanceDeclineRefundRequest,
   FinanceRefundRequestItem,
 } from '@platform/contracts';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PageHeader } from '@/components/shell/StaffShell';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/Input';
 import { CursorPager } from '@/components/ui/Pagination';
 import { Select } from '@/components/ui/Select';
 import { Sheet } from '@/components/ui/Sheet';
+import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
 import { Failure, reasonOptions, useOwnerChange } from '@/features/economy/parts';
 import { useEconomyText } from '@/features/economy/useEconomyText';
 import { RefundDialog } from '@/features/finance/PaymentsScreen';
@@ -40,7 +41,7 @@ export function RefundRequests() {
   const e = useEconomyText();
   const pages = useCursorPages('refund-requests');
   const [open, setOpen] = useState<Item | null>(null);
-  const query = useQuery({
+  const { query, dialog } = useConfirmedQuery({
     queryKey: [...trustKeys.refundRequests, pages.cursor],
     queryFn: ({ signal }) => api.finance.listRefundRequests({ query: { cursor: pages.cursor } }, { signal }),
     placeholderData: keepPreviousData,
@@ -126,6 +127,7 @@ export function RefundRequests() {
           eligibilityText={e(`eligibility_${open.eligibility}`)}
         />
       )}
+      {dialog}
     </>
   );
 }

@@ -202,13 +202,13 @@ function missingOf(
     ({ sceneNumber, shots }) => shots.length === 0 && !script.nothingToFilm.includes(sceneNumber),
   );
   const absent = script.scenes.filter(({ sceneNumber }) => !onBoard.has(sceneNumber));
-  const shots = script.scenes.flatMap(({ sceneNumber, shots: count }) => {
+  const shots = script.scenes.flatMap(({ sceneNumber, shots: wanted }) => {
     const there = onBoard.get(sceneNumber) ?? [];
     // Without any shot the scene itself is what is missing.
     if (there.length === 0) return [];
-    return Array.from({ length: count }, (_, index) => ({ sceneNumber, shotNumber: index + 1 })).filter(
-      ({ shotNumber }) => !there.some((shot) => shot.shotNumber === shotNumber),
-    );
+    return wanted
+      .filter((shotNumber) => !there.some((shot) => shot.shotNumber === shotNumber))
+      .map((shotNumber) => ({ sceneNumber, shotNumber }));
   });
   const whole = [...empty, ...(script.isBinding ? absent : [])];
   const missing: MissingPart[] = [

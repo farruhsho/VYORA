@@ -62,7 +62,9 @@ async function start(call: () => Promise<RunAnswer>): Promise<RunAnswer> {
   try {
     return await call();
   } catch (error) {
-    throw noAnswer(error) ? new AnswerLost() : error;
+    // «This key was used» for another text of the shot: the first call had arrived, and the shot was changed after it.
+    const hasStarted = error instanceof ApiError && error.is('IDEMPOTENCY_CONFLICT');
+    throw noAnswer(error) || hasStarted ? new AnswerLost() : error;
   }
 }
 

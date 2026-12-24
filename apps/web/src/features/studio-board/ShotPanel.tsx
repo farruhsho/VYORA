@@ -36,17 +36,37 @@ export interface ShotPanelProps {
   draft: DraftStore;
   /** The tab that the side sheet opens on. */
   start?: ShotPanelTab;
-  /** The shot to go on with once a take of this one is chosen. */
-  next?: StageNext | null;
+  /** Where the work goes on once a take of this shot is chosen. */
+  next: StageNext;
+  /** The script waits, so nothing can be shot: why, and the way to it. */
+  lock: ShotLock | null;
+}
+
+export interface ShotLock {
+  title: string;
+  action: StageNext;
+}
+
+export function LockBanner({ lock }: { lock: ShotLock }) {
+  return (
+    <Banner
+      variant="warning"
+      live={false}
+      body={lock.title}
+      action={{ variant: 'primary', ...lock.action }}
+    />
+  );
 }
 
 function TakesTab({
   shot,
   next,
+  locked,
   onReuse,
 }: {
   shot: Shot;
-  next: StageNext | null;
+  next: StageNext;
+  locked: boolean;
   onReuse: (values: Partial<ComposerValues>) => void;
 }) {
   const label = `${shot.sceneNumber}.${shot.shotNumber}`;
@@ -57,11 +77,20 @@ function TakesTab({
   return (
     <div className="grid gap-4">
       {take && (
-        <Stage context={{ kind: 'shot', shot }} take={take} takes={finished} next={next} onReuse={onReuse} />
+        <Stage
+          context={{ kind: 'shot', shot }}
+          take={take}
+          takes={finished}
+          next={next}
+          locked={locked}
+          onReuse={onReuse}
+        />
       )}
       <TakesGrid
         source={{ kind: 'shot', shotId: shot.id, label }}
         activeResultId={take?.result?.id ?? null}
+        locked={locked}
+        isNewestShown={chosen === null}
         onOpen={(opened) => setChosen(opened.job.id)}
         onReuse={onReuse}
       />
@@ -80,7 +109,8 @@ export function ShotPanel({
   onClose,
   draft,
   start = 'shoot',
-  next = null,
+  next,
+  lock,
 }: ShotPanelProps) {
   const { x } = useScreensI18n();
   const [tab, setTab] = useState<ShotPanelTab>(start);
@@ -119,8 +149,8 @@ export function ShotPanel({
             <Button size="sm" variant="ghost" label={x('common.close')} onClick={onClose} />
           </span>
         </header>
-        {oldScript}
-        <ShotWorkspace context={context} draft={draft} next={next} onBusy={setBusy} />
+        {lock ? <LockBanner lock={lock} /> : oldScript}
+        <ShotWorkspace context={context} draft={draft} next={next} onBusy={setBusy} locked={lock !== null} />
       </section>
     );
   }
@@ -151,7 +181,7 @@ export function ShotPanel({
             />
           </span>
         </div>
-        {oldScript}
+        {lock ? <LockBanner lock={lock} /> : oldScript}
         {/* Only hidden behind the other tabs: the model, the text and the pictures stay as they are. */}
         <div hidden={tab !== 'shoot'}>
           <Composer
@@ -159,6 +189,7 @@ export function ShotPanel({
             context={context}
             draft={draft}
             onBusy={setBusy}
+            locked={lock !== null}
             // What was just started has to be seen: how far it is, how to stop it, and when it is ready.
             onSubmitted={() => setTab('takes')}
             {...(apply ? { apply } : {})}
@@ -168,6 +199,7 @@ export function ShotPanel({
           <TakesTab
             shot={shot}
             next={next}
+            locked={lock !== null}
             onReuse={(values) => {
               setApply((now) => ({ nonce: (now?.nonce ?? 0) + 1, values }));
               setTab('shoot');

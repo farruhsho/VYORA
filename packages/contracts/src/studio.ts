@@ -795,6 +795,8 @@ export const ScriptVersionSchema = ScriptVersionSummarySchema.extend({
   checks: z.array(ScriptCheckSchema),
   /** Null until the continuity check ran on this version. */
   continuityCheckedAt: IsoDateTimeSchema.nullable(),
+  /** Scenes («2») and shots («2.3») of this version that a person removed from the board: it does not ask for them again. */
+  removedFromBoard: z.array(z.string()),
   gate: GateStatusSchema,
 });
 export type ScriptVersion = z.infer<typeof ScriptVersionSchema>;
@@ -895,6 +897,7 @@ export const ShotSchema = z.object({
   durationMs: z.int(),
   prompt: z.string().nullable(),
   negativePrompt: z.string().nullable(),
+  /** BLOCKED: the safety check refused the words, and nobody has written other ones. */
   promptState: z.enum(['MISSING', 'DRAFT', 'READY', 'BLOCKED']),
   settings: GenerationSettingsSchema,
   references: z.array(
@@ -1463,7 +1466,7 @@ export type FilmNote = z.infer<typeof FilmNoteSchema>;
 export const RenderFilmSchema = z.object({
   /** In the order of the film. */
   takes: z.array(z.object({ shotId: IdSchema, resultId: IdSchema })),
-  /** Shots without a take that can be used. The film goes on without them. */
+  /** Shots without a take that can be used: today, while the film is not outdated. The film goes on without them. */
   skippedShotIds: z.array(IdSchema),
   /**
    * What the episode still needs on the board before it can be filmed: a scene without a shot, or one of the approved script
@@ -1476,7 +1479,7 @@ export const RenderFilmSchema = z.object({
   durationMs: z.int().nullable(),
   /** Whole (nothing skipped, nothing missing), at least 720 wide, with sound, and its file still exists. */
   canBeEpisodeVideo: z.boolean(),
-  /** The episode has other takes or other shots now than the film was made from. Joining again gives another film. */
+  /** Joined again now, the film would have other takes, or the same ones in another order. */
   isOutdated: z.boolean(),
   notes: z.array(FilmNoteSchema),
 });

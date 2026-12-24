@@ -13,6 +13,7 @@ import { Clock } from '../../../kernel/clock/clock';
 import { CryptoService } from '../../../kernel/crypto/crypto.service';
 import type { Tx } from '../../../prisma/prisma.service';
 import { GatesService } from '../../studio-core/gates.service';
+import { markRemoved, partName } from './board-marks';
 import { sceneOutputRef } from './story-artifacts';
 import { sceneFields, sceneHash } from './story-scenes.service';
 
@@ -30,7 +31,7 @@ const wordsOf = ({ durationMs, prompt, title, description }: ScriptShot): string
  *
  * What stays with the old version is a shot whose words changed and that somebody worked on. An old shot that is nothing but
  * the words of the script is removed. The new version has its own: the board adds what is missing (`createScene`,
- * `createShot`).
+ * `createShot`). What a person took off the board stays away, as long as its words are the same.
  */
 @Injectable()
 export class StoryCarryOver {
@@ -43,12 +44,59 @@ export class StoryCarryOver {
 
   /** To call in the transaction that approves `version`, with the script locked. */
   async run(tx: Tx, version: ScriptVersion, episodeId: string): Promise<void> {
+    const plan = boardOf(version.content).scenes;
+    // Read before anything moves: which version the board belonged to is seen by its scenes.
+    const removed = await this.removedWords(tx, version);
+    const placed = await this.moveShots(tx, version, episodeId, plan);
+    for (const { sceneNumber, shots } of plan) {
+      const left = shots.flatMap((said, index) => {
+        const part = partName(sceneNumber, index + 1);
+        const at = placed.has(part) ? -1 : removed.indexOf(wordsOf(said));
+        if (at < 0) return [];
+        removed.splice(at, 1);
+        return [part];
+      });
+      const isWhole = left.length > 0 && left.length === shots.length;
+      for (const part of isWhole ? [partName(sceneNumber)] : left) await markRemoved(tx, version.id, part);
+    }
+  }
+
+  /** The words of every shot that a person took off the board before this version. */
+  private async removedWords(tx: Tx, version: ScriptVersion): Promise<string[]> {
+    const last = await tx.scriptVersion.findFirst({
+      where: {
+        scriptId: version.scriptId,
+        id: { not: version.id },
+        OR: [{ scenes: { some: {} } }, { removedFromBoard: { isEmpty: false } }],
+      },
+      orderBy: { version: 'desc' },
+      select: { content: true, removedFromBoard: true },
+    });
+    if (!last || last.removedFromBoard.length === 0) return [];
+    return boardOf(last.content).scenes.flatMap(({ sceneNumber, shots }) =>
+      shots
+        .filter(
+          (_, index) =>
+            last.removedFromBoard.includes(partName(sceneNumber)) ||
+            last.removedFromBoard.includes(partName(sceneNumber, index + 1)),
+        )
+        .map(wordsOf),
+    );
+  }
+
+  /** Answers which shots of the new script have the shot of the old one now («2.3»). */
+  private async moveShots(
+    tx: Tx,
+    version: ScriptVersion,
+    episodeId: string,
+    plan: readonly ScriptScenePlan[],
+  ): Promise<ReadonlySet<string>> {
+    const placed = new Set<string>();
     const scenes = await this.load(tx, episodeId);
     const old = scenes.filter(({ scriptVersionId }) => scriptVersionId !== version.id);
-    if (old.length === 0) return;
+    if (old.length === 0) return placed;
     const before = await Promise.all(old.map(async ({ id }) => (await sceneOutputRef(tx, id))!));
     const now = this.clock.now();
-    const plan = boardOf(version.content).scenes;
     const written = writtenShots(old);
 
     /** Unmoved shots by their words: the newest version first, then in the order of the script. */
@@ -100,6 +148,7 @@ export class StoryCarryOver {
         sceneId = await this.addScene(tx, { ...kept[0]!.from.scene, scriptVersionId: version.id }, scene);
 
       for (const { from, said, shotNumber } of kept) {
+        placed.add(partName(scene.sceneNumber, shotNumber));
         if (taken.has(shotNumber)) continue;
         moved.add(from.shot.id);
         await tx.shot.update({
@@ -139,13 +188,14 @@ export class StoryCarryOver {
       const after = await sceneOutputRef(tx, output.id);
       if (after?.hash !== output.hash) await this.gates.artifactChanged(tx, output);
     }
-    if (moved.size + removed.length + emptied.length === 0) return;
-    this.audit.record(tx, {
-      action: 'studio.script.carry_over',
-      entityType: 'script_version',
-      entityId: version.id,
-      after: { movedShotIds: [...moved], removedShotIds: removed, removedSceneIds: emptied },
-    });
+    if (moved.size + removed.length + emptied.length > 0)
+      this.audit.record(tx, {
+        action: 'studio.script.carry_over',
+        entityType: 'script_version',
+        entityId: version.id,
+        after: { movedShotIds: [...moved], removedShotIds: removed, removedSceneIds: emptied },
+      });
+    return placed;
   }
 
   private async load(tx: Tx, episodeId: string) {

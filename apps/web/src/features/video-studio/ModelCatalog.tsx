@@ -136,13 +136,32 @@ export function SellerPrices({ view }: { view: ModelView }) {
   );
 }
 
+/** Words of a version that name the build of a file and not the model: they start the part nobody needs in a name. */
+const BUILD =
+  /[-+](?:gguf|ggml|unet|hf|pt|openai|comfy|local|repack|resharded|lightx2v|\d+hz|(?:fp|bf|int)\d+|w\d+a\d+)(?![a-z\d]).*$/;
+const PRECISION = /(?:^|[-+_])((?:i?q|fp|bf|int)\d+|w\d+a\d+)/;
+
+/**
+ * Short names for models without files, which nobody can choose: `Wan 2.2-i2v-a14b` for
+ * `Wan 2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step`. Two builds of one model differ by their precision: `(q5)`, `(fp8)`.
+ */
+export function shortNames(names: readonly string[]): string[] {
+  const short = names.map((name) => name.replace(BUILD, ''));
+  return short.map((name, index) => {
+    const precision = PRECISION.exec(names[index]!.slice(name.length))?.[1];
+    return precision && short.indexOf(name) !== short.lastIndexOf(name) ? `${name} (${precision})` : name;
+  });
+}
+
 function ModelCard({
   view,
+  name,
   mode,
   selected,
   onSelect,
 }: {
   view: ModelView;
+  name: string;
   mode: CatalogMode;
   selected: boolean;
   onSelect?: (view: ModelView) => void;
@@ -186,7 +205,7 @@ function ModelCard({
       <span className="flex items-start justify-between gap-2">
         <span className="min-w-0">
           <span className="block type-title-sm wrap-anywhere" dir="auto">
-            {view.name}
+            {name}
           </span>
           {isPicker && !view.cloud && key}
         </span>
@@ -231,7 +250,7 @@ function ModelCard({
         disabled={!choosable}
         aria-pressed={selected}
         // The name of a cloud model is its whole card: which seller it is and what it costs belong to the choice.
-        aria-label={view.cloud ? undefined : `${view.name} ${view.key}${reasons ? ` · ${reasons}` : ''}`}
+        aria-label={view.cloud ? undefined : `${name} ${view.key}${reasons ? ` · ${reasons}` : ''}`}
         onClick={() => choosable && onSelect?.(view)}
         data-testid="studio-model-option"
       >
@@ -282,7 +301,10 @@ export function ModelCatalog({
       return true;
     });
   }, [views, search, filters]);
-  const groups = groupModels(shown);
+  const groups = groupModels(shown).map(({ group, items }) => {
+    const names = items.map(({ name }) => name);
+    return { group, items, names: group === 'notInstalled' ? shortNames(names) : names };
+  });
   const recommended = views.find((view) => view.recommended && !isMock(view));
 
   const toggle = (filter: Filter) =>
@@ -304,7 +326,7 @@ export function ModelCatalog({
     <EmptyState variant="no-results" title={s('model.empty')} body={s('model.emptyBody')} compact />
   ) : (
     <div className="grid grid-cols-1 gap-5">
-      {groups.map(({ group, items }) => (
+      {groups.map(({ group, items, names }) => (
         <section
           key={group}
           aria-labelledby={`studio-group-${group}`}
@@ -316,10 +338,11 @@ export function ModelCatalog({
           <div
             className={clsx('grid grid-cols-1 gap-2', mode !== 'picker' && 'sm:grid-cols-2 xl:grid-cols-3')}
           >
-            {items.map((view) => (
+            {items.map((view, index) => (
               <ModelCard
                 key={view.modelId}
                 view={view}
+                name={names[index]!}
                 mode={mode}
                 selected={view.modelId === selectedId}
                 {...(onSelect ? { onSelect } : {})}

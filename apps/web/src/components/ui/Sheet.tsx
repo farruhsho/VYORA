@@ -103,13 +103,17 @@ export function Sheet({
             </div>
           )}
           <header
-            className={clsx('flex shrink-0 items-center gap-2 ps-6 pe-3', hideTitle ? 'h-0' : 'min-h-14')}
+            className={clsx(
+              'flex shrink-0 items-center gap-2 ps-6 pe-3',
+              hideTitle ? 'h-0' : 'min-h-14 py-3',
+            )}
           >
             <h2
               id={`${id}-title`}
               tabIndex={-1}
               data-initial-focus=""
-              className={hideTitle ? 'sr-only' : 'flex-1 type-title-lg'}
+              title={hideTitle ? undefined : title}
+              className={hideTitle ? 'sr-only' : 'line-clamp-2 min-w-0 flex-1 type-title-lg'}
             >
               {title}
             </h2>
@@ -119,7 +123,10 @@ export function Sheet({
               </span>
             )}
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6">{children}</div>
+          {/* A bar that sticks to the lower edge would stop at the padding. `--sheet-end` lets it reach the edge. */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-(--sheet-end) [--sheet-end:1.5rem]">
+            {children}
+          </div>
           {footer && (
             <footer className="shrink-0 border-t border-line-subtle px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {footer}

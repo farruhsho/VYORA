@@ -83,10 +83,10 @@ describe('SeriesPath', () => {
     });
     renderStudio(<SeriesPath projectId={PROJECT_ID} current="actors" />, { segment: 'ru' });
     await waitFor(() => expect(screen.queryByText('…')).toBeNull());
-    await waitFor(() => expect(step('shoot')).toHaveTextContent('Эпизод 2: Снято 1 из 3'));
+    await waitFor(() => expect(step('shoot')).toHaveTextContent('Серия 2: Снято 1 из 3'));
     expect(step('actors')).toHaveTextContent('2 актёра');
     expect(step('actors')).toHaveAttribute('aria-current', 'step');
-    expect(step('script')).toHaveTextContent('Эпизод 2: Ждёт утверждения');
+    expect(step('script')).toHaveTextContent('Серия 2: Ждёт утверждения');
     expect(step('script')).not.toHaveAttribute('aria-current');
     expect(step('script')).toHaveAttribute('href', `${PAGE}/episodes/${SECOND_ID}?script=1`);
     expect(step('shoot')).toHaveAttribute('href', `${PAGE}/episodes/${SECOND_ID}`);
@@ -103,7 +103,7 @@ describe('SeriesPath', () => {
     });
     await waitFor(() => expect(step('actors')).toHaveTextContent('Не у всех есть фото'));
     expect(step('script')).toHaveTextContent('Утверждён');
-    expect(step('script')).not.toHaveTextContent('Эпизод');
+    expect(step('script')).not.toHaveTextContent('Серия');
     expect(step('shoot')).toHaveAttribute('href', `${PAGE}/episodes/${EPISODE_ID}`);
   });
 

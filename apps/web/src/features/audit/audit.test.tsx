@@ -1,9 +1,32 @@
 import type { AdminAuditDetail } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi } from '../../../test/network';
 import { person, renderAs } from '@/features/account/testing';
+import { CATALOGS, COMPLETE_LOCALES } from '@/i18n/messages';
 import { AuditLog } from './AuditLog';
+import { ACTION_GROUPS, ENTITY_TYPES, actionGroup } from './labels';
+
+const API = path.resolve(import.meta.dirname, '../../../../backend/src');
+
+/** The literal actions and objects in the files of the API that write to the audit log. */
+function writtenByApi() {
+  const actions = new Set<string>();
+  const entities = new Set<string>();
+  for (const file of readdirSync(API, { recursive: true, encoding: 'utf8' })) {
+    if (!file.endsWith('.ts') || file.endsWith('spec.ts')) continue;
+    const code = readFileSync(path.join(API, file), 'utf8');
+    if (!code.includes('audit')) continue;
+    // The line of the action, and all of its value when that takes several lines.
+    for (const [line] of [...code.matchAll(/\baction:.*/g), ...code.matchAll(/\baction:[^,;]*/g)]) {
+      for (const [, action] of line.matchAll(/'([a-z_]+(?:\.[a-z_]+)+)'/g)) actions.add(action!);
+    }
+    for (const [, type] of code.matchAll(/\bentityType: '([a-z_]+)'/g)) entities.add(type!);
+  }
+  return { actions: [...actions], entities: [...entities] };
+}
 
 let search = new URLSearchParams();
 const replace = vi.fn();
@@ -97,6 +120,46 @@ describe('AuditLog', () => {
     const chain = await screen.findByTestId('app-audit-chain');
     await waitFor(() => expect(chain).toHaveTextContent('Record 17 does not match its hash.'));
     expect(within(chain).queryByRole('button', { name: 'Verify chain now' })).toBeNull();
+  });
+
+  it('says which switch was stopped or turned on, by the name of its page (ru)', async () => {
+    const line = (seq: number, action: string, entityId: string) => ({
+      ...record,
+      id: `0192f0c1-0000-7000-8000-0000000000d${seq}`,
+      seq,
+      action,
+      entityType: 'feature_flag',
+      entityId,
+    });
+    const items = [
+      line(3, 'platform.flags.turn_on', 'ai_generation'),
+      line(2, 'platform.flags.turn_off', 'ai_generation'),
+      // Written before the two actions above were told apart.
+      line(1, 'platform.flags.update', 'payments.gateway'),
+    ];
+    stubApi(({ route }) => {
+      if (route.includes('/admin/audit-chain'))
+        return json({ state: 'NEVER_CHECKED', checkedAt: null, checkedRecords: 0, brokenAtSeq: null });
+      const own = items.find(({ id }) => route.includes(`/admin/audit-logs/${id}`));
+      if (own) return json(own);
+      if (route.includes('/admin/audit-logs')) return json({ items, nextCursor: null });
+      return apiError('NOT_FOUND', 404);
+    });
+    renderAs(auditor(), <AuditLog />, 'ru');
+    const table = await screen.findByRole('table');
+    expect(await within(table).findByText('Включено: Новые задания генерации ИИ')).toBeInTheDocument();
+    expect(within(table).getByText('Остановлено: Новые задания генерации ИИ')).toBeInTheDocument();
+    expect(within(table).getByText(/^Изменён переключатель функции: \D+$/)).toBeInTheDocument();
+    expect(table).not.toHaveTextContent('ai_generation');
+    expect(table).not.toHaveTextContent('payments.gateway');
+
+    fireEvent.click(within(table).getByRole('button', { name: /Остановлено: .* 2$/ }));
+    const detail = await screen.findByTestId('app-audit-detail');
+    // The key is for support, and only in the record.
+    expect(await within(detail).findByText('ai_generation')).toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: 'Остановлено: Новые задания генерации ИИ' }),
+    ).toBeInTheDocument();
   });
 
   it('names actions, roles and objects in words, and the key only in the record', async () => {
@@ -213,20 +276,18 @@ describe('AuditLog', () => {
     expect(url).not.toContain('group=');
   });
 
-  it('offers every object type and area the API writes', async () => {
-    const { ACTION_GROUPS, ENTITY_TYPES } = await import('./labels');
-    expect(ACTION_GROUPS).toContain('playback');
-    for (const type of [
-      'episode_unlock',
-      'rewarded_unlock',
-      'copyright_record',
-      'collection',
-      'genre',
-      'home_rails',
-      'video_asset',
-      'route',
-    ]) {
-      expect(ENTITY_TYPES).toContain(type);
+  it('has words in both languages for every action and object the API writes, and offers their areas', () => {
+    const { actions, entities } = writtenByApi();
+    // The code of the API is really read, whatever becomes of the scan.
+    expect(actions).toEqual(expect.arrayContaining(['studio.render.remove_file', 'content.series.create']));
+    expect(entities).toEqual(expect.arrayContaining(['render_job', 'episode']));
+    for (const locale of COMPLETE_LOCALES) {
+      const words: object = CATALOGS[locale].staff;
+      expect(actions.filter((action) => !(`act_${action.replaceAll('.', '_')}` in words))).toEqual([]);
+      expect(entities.filter((type) => !(`entity_${type}` in words))).toEqual([]);
     }
+    expect(entities.filter((type) => !(ENTITY_TYPES as readonly string[]).includes(type))).toEqual([]);
+    const groups = [...new Set(actions.map(actionGroup))];
+    expect(groups.filter((group) => !(ACTION_GROUPS as readonly string[]).includes(group))).toEqual([]);
   });
 });

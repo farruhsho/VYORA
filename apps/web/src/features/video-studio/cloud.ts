@@ -112,7 +112,7 @@ export function withSource(
   return { source, actors: [], firstFrame: { assetId, thumbnailUrl, name }, pictures: [] };
 }
 
-const NO_ACTORS: ActorPrompt = { references: [], lines: '', leftOut: [] };
+const NO_ACTORS: ActorPrompt = { references: [], lines: '', shown: [], leftOut: [] };
 /** What the chosen actors add to the take: their photos behind the pictures of the person, and the lines about them. */
 export const actorPartOf = (values: Pick<CloudValues, 'source' | 'pictures' | 'actors'>): ActorPrompt =>
   values.source === 'pictures' ? actorPrompt(values.actors, values.pictures) : NO_ACTORS;
@@ -344,23 +344,32 @@ function limitFull({ budgets, usd }: CloudBlockerInput): CloudBlocker {
 /** What the person can do about a failed take: change it, or open the screen of the key or the limits. */
 export type CloudFix = 'edit' | 'keys' | 'limits';
 
-/** Codes of a video that was made and paid for, and whose file we could not fetch. */
-const FILE_CODES: ReadonlySet<string> = new Set(['FOREIGN_HOST', 'IMPORT_FAILED', 'UPLOAD_REJECTED']);
+/** Codes of a video that is made and paid for, and whose file is still on its way to us. */
+const FILE_WAITS = {
+  FOREIGN_HOST: 'job.cloud.wait.host',
+  IMPORT_FAILED: 'job.cloud.wait.download',
+  NO_MEMORY: 'job.cloud.wait.memory',
+  NO_DISK_SPACE: 'job.cloud.wait.disk',
+  NOT_STORED: 'job.cloud.wait.storage',
+} as const satisfies Record<string, StudioKey>;
 
-/** The seller has finished and the server keeps trying to fetch the file: nothing is left to cancel. */
-export const isFileWaiting = (job: Pick<AiJobSummary, 'status' | 'errorCode' | 'modelKey'>): boolean =>
-  isCloudJob(job) && job.status === 'RUNNING' && FILE_CODES.has(job.errorCode ?? '');
+/** Why the file of a finished take is not here yet. The server keeps trying to bring it in: nothing is left to cancel. */
+export function fileWaitOf(job: Pick<AiJobSummary, 'status' | 'errorCode' | 'modelKey'>): StudioKey | null {
+  if (!isCloudJob(job) || job.status !== 'RUNNING') return null;
+  return FILE_WAITS[job.errorCode as keyof typeof FILE_WAITS] ?? null;
+}
 
 /**
- * The server explains in Russian why a paid take failed or is late, with the reason of the seller and what happened to the
- * money. Null for other languages and other jobs: they show the text of the code.
+ * The server explains in Russian why a paid take failed, with the reason of the seller and what happened to the money, and at
+ * which unknown address its file lies. Null for other languages and other jobs: they show the text of the code.
  */
 export function serverTextOf(
   job: Pick<AiJobSummary, 'status' | 'errorCode' | 'errorMessage' | 'modelKey'>,
   language: string,
 ): string | null {
   if (!isCloudJob(job) || language !== 'ru') return null;
-  return job.status === 'FAILED_NEEDS_REVIEW' || isFileWaiting(job) ? job.errorMessage || null : null;
+  const isUnknownHost = fileWaitOf(job) === FILE_WAITS.FOREIGN_HOST;
+  return job.status === 'FAILED_NEEDS_REVIEW' || isUnknownHost ? job.errorMessage || null : null;
 }
 
 /** Code of a running take: the seller was asked to stop and answered that it had already begun. */

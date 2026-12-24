@@ -25,8 +25,20 @@ export function limitFrom(text: string): number | null {
 /** The amount as a person types it: 20 or 20.5. */
 export const limitText = (microsUsd: number): string => String(microsUsd / 1_000_000);
 
-export const leftOf = (budget: Pick<AiBudget, 'limitMicrosUsd' | 'reservedMicrosUsd' | 'spentMicrosUsd'>) =>
-  Math.max(0, budget.limitMicrosUsd - budget.reservedMicrosUsd - budget.spentMicrosUsd);
+/** A sum that is gone, in whole cents and never too low: what is left of a limit is never shown too high then. */
+export const centsUp = (microsUsd: number): number =>
+  Math.ceil(microsUsd / MICROS_PER_CENT) * MICROS_PER_CENT;
+
+/** The three parts of a limit in whole cents. On the screen they add up to the limit: 16.47 + 43.53 = 60. */
+export function limitParts({
+  limitMicrosUsd,
+  spentMicrosUsd,
+  reservedMicrosUsd,
+}: Pick<AiBudget, 'limitMicrosUsd' | 'reservedMicrosUsd' | 'spentMicrosUsd'>) {
+  const spent = centsUp(spentMicrosUsd);
+  const used = centsUp(spentMicrosUsd + reservedMicrosUsd);
+  return { spent, reserved: used - spent, left: Math.max(0, limitMicrosUsd - used) };
+}
 
 export function useSpendLimits(enabled = true) {
   const query = useQuery({

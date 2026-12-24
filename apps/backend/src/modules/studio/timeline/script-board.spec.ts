@@ -28,8 +28,8 @@ describe('what the approved script wants on the board', () => {
   it('counts the written shots, and a scene without one too: it was forgotten', () => {
     expect(scriptBoardOf(WITH_SHOTS, [])).toEqual({
       scenes: [
-        { sceneNumber: 1, shots: 2 },
-        { sceneNumber: 2, shots: 0 },
+        { sceneNumber: 1, shots: [1, 2] },
+        { sceneNumber: 2, shots: [] },
       ],
       nothingToFilm: [],
       isBinding: true,
@@ -39,7 +39,7 @@ describe('what the approved script wants on the board', () => {
   it('makes shots by the same rule as the board when none are written', () => {
     const { scenes, isBinding } = scriptBoardOf(TEXT_ONLY, []);
     expect(scenes.map(({ sceneNumber }) => sceneNumber)).toEqual([1, 2]);
-    expect(scenes.every(({ shots }) => shots > 0)).toBe(true);
+    expect(scenes.every(({ shots }) => shots.length > 0)).toBe(true);
     expect(isBinding).toBe(true);
     // The importer wrote the same shots into the script. Then they are written ones.
     const written = withShotsByRule(TEXT_ONLY as never) as unknown as Pick<Screenplay, 'scenes'>;
@@ -52,6 +52,25 @@ describe('what the approved script wants on the board', () => {
     expect(scriptBoardOf(WITH_SHOTS, own).isBinding).toBe(true);
     // A scene behind the script is an addition and takes the place of nothing.
     expect(scriptBoardOf(TEXT_ONLY, [{ sceneNumber: 3, heading: 'Крыша' }]).isBinding).toBe(true);
+  });
+
+  it('does not ask again for what a person took off the board', () => {
+    expect(scriptBoardOf(WITH_SHOTS, [], ['1.1'])).toEqual({
+      scenes: [
+        { sceneNumber: 1, shots: [2] },
+        { sceneNumber: 2, shots: [] },
+      ],
+      nothingToFilm: [],
+      isBinding: true,
+    });
+    const without = (...removed: string[]) => {
+      const { scenes, nothingToFilm } = scriptBoardOf(WITH_SHOTS, [], removed);
+      return [scenes.map(({ sceneNumber }) => sceneNumber), nothingToFilm];
+    };
+    expect(without('2')).toEqual([[1], [2]]);
+    // An empty scene may stay when every one of its shots was removed. One without shots in the script was forgotten.
+    expect(without('1.1', '1.2')).toEqual([[2], [1]]);
+    expect(without('1', '2')).toEqual([[], [1, 2]]);
   });
 
   it('asks for nothing without a script', () => {

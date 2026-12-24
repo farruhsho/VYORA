@@ -6,7 +6,6 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { AppConfig } from '../../../config/app-config.service';
 import { PermanentJobError } from '../../../kernel/jobs/job-handler';
 import { MINUTE, SECOND } from '../../../kernel/util/time';
-import { MediaToolError } from '../../media/ffmpeg/media-tools';
 import { maxRateOf } from './film-graphs';
 
 const MB = 1_000_000;
@@ -47,9 +46,6 @@ export const diskFull = (missingBytes: number): PermanentJobError =>
     'DISK_FULL',
     `Not enough disk space. Free ${Math.max(1, Math.ceil(missingBytes / GB))} GB`,
   );
-export const isDiskFull = (error: unknown): boolean =>
-  (error as NodeJS.ErrnoException | null)?.code === 'ENOSPC' ||
-  (error instanceof MediaToolError && /No space left on device/i.test(error.log));
 
 /** What this computer can give to a film. Checked before anything starts, so it never stops halfway for this reason. */
 @Injectable()

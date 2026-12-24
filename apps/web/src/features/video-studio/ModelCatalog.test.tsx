@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { json, stubApi } from '../../../test/network';
-import { ModelCatalog } from './ModelCatalog';
+import { ModelCatalog, shortNames } from './ModelCatalog';
 import {
   KLEIN_ID,
   LTX_ID,
@@ -28,7 +28,8 @@ function registryApi() {
           option({
             modelId: KLEIN_ID,
             key: 'wan22.a14b',
-            modelFamily: 'Wan 2.2 A14B',
+            modelFamily: 'wan',
+            version: '2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step',
             eligible: false,
             isRecommended: false,
             exclusionReasons: ['MODEL_DISABLED'],
@@ -100,6 +101,40 @@ function registryApi() {
   });
 }
 
+describe('shortNames', () => {
+  it('drops the build of a file, and names it only where two builds of one model stand together', () => {
+    expect(
+      shortNames([
+        'Wan 2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step',
+        'Wan 2.2-i2v-a14b-lightx2v-4step-w4a8',
+        'Wan 2.2-i2v-a14b-fp8_scaled-comfy',
+        'Wan 2.2-ti2v-5b-fp16+longlive-4step',
+        'Wan 2.2-animate-14b-int8_convrot-comfy',
+        'Qwen4 35b-a3b-gguf-q4_k_m-ggml-org',
+        'Qwen4 35b-a3b-gguf-ud-iq2_xxs-unsloth',
+        'Qwen-image edit-2511-bf16',
+        'Whisper large-v3-turbo-hf',
+        'Qwen3-tts 1.7b-voicedesign-12hz-resharded',
+        'Musetalk 1.5-v15',
+        'Wan 2.2 TI2V-5B',
+      ]),
+    ).toEqual([
+      'Wan 2.2-i2v-a14b (q5)',
+      'Wan 2.2-i2v-a14b (w4a8)',
+      'Wan 2.2-i2v-a14b (fp8)',
+      'Wan 2.2-ti2v-5b',
+      'Wan 2.2-animate-14b',
+      'Qwen4 35b-a3b (q4)',
+      'Qwen4 35b-a3b (iq2)',
+      'Qwen-image edit-2511',
+      'Whisper large-v3-turbo',
+      'Qwen3-tts 1.7b-voicedesign',
+      'Musetalk 1.5-v15',
+      'Wan 2.2 TI2V-5B',
+    ]);
+  });
+});
+
 describe('ModelCatalog', () => {
   it('admin: badges per model, the provider strip and «Проверить подключение» (ru)', async () => {
     const calls = registryApi();
@@ -116,7 +151,10 @@ describe('ModelCatalog', () => {
     expect(within(local).getByText('wan22.ti2v5b@2.2-5b')).not.toBeVisible();
     expect(within(local).getByText('Лицензия: Apache-2.0')).not.toBeVisible();
 
-    expect(screen.getByTestId('studio-model-group-notInstalled')).toHaveTextContent('Нет файлов модели');
+    const missing = screen.getByTestId('studio-model-group-notInstalled');
+    expect(missing).toHaveTextContent('Нет файлов модели');
+    expect(within(missing).getByText('Wan 2.2-i2v-a14b')).toBeVisible();
+    expect(within(missing).getByText('wan22.a14b@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step')).not.toBeVisible();
     const paid = screen.getByTestId('studio-model-group-paid');
     expect(paid).toHaveTextContent('Платно · ожидает настройки');
     expect(paid).toHaveTextContent(/0,05\s?USD\/с/);

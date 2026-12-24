@@ -6,7 +6,7 @@ import { MIN_SOURCE_WIDTH } from '../../media/episode-media.service';
 import { WITH_RENDER_TITLES, renderJobView } from '../../media/media-views';
 import type { RenderOutput } from '../../media/media.types';
 import { StoryViews } from '../story/story-views';
-import { filmHash, filmParamsOf, nameOf, planFilm, type FilmPlan, type MissingPart } from './film-plan';
+import { filmHash, filmParamsOf, planFilm, type FilmPlan } from './film-plan';
 import { FilmPlans } from './film-plans.service';
 
 type Db = Tx | PrismaService;
@@ -66,13 +66,13 @@ export async function existingFiles(db: Db, assetIds: readonly string[]): Promis
 function filmView(job: JobRow, hasFile: boolean, now: FilmPlan | null): RenderFilm | null {
   const film = filmParamsOf(job.params);
   if (!film) return null;
-  const { takes, skipped, missing, width, height, report } = film;
+  const { takes, width, height, report } = film;
   const isSame =
     now !== null &&
-    filmHash({ ...film, width: now.size.width, height: now.size.height, takes: now.takes }) ===
-      job.inputHash &&
-    // A new shot without a take changes no take of the film, but the film is no longer whole.
-    gapsOf(now) === gapsOf(film);
+    filmHash({ ...film, width: now.size.width, height: now.size.height, takes: now.takes }) === job.inputHash;
+  // Joined again it would be the same film. What the episode lacks is said as of today then: a new shot without a take
+  // changes nothing in the film, but it is no longer whole.
+  const { skipped, missing } = isSame ? now : film;
   return {
     takes: takes.map(({ shotId, resultId }) => ({ shotId, resultId })),
     skippedShotIds: skipped.map(({ shotId }) => shotId),
@@ -91,6 +91,3 @@ function filmView(job: JobRow, hasFile: boolean, now: FilmPlan | null): RenderFi
     notes: report?.notes ?? [],
   };
 }
-
-const gapsOf = ({ skipped, missing }: { skipped: readonly { shotId: string }[]; missing: MissingPart[] }) =>
-  [...skipped.map(({ shotId }) => shotId), ...missing.map(nameOf)].join();

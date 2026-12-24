@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { useEconomyText } from '@/features/economy/useEconomyText';
 import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
-import { LIMITS_PAGE, STUDIO_PAGE, useSpendLimits } from './limits';
+import { LIMITS_PAGE, STUDIO_PAGE, centsUp, useSpendLimits } from './limits';
 
 /** The limits in one line, for the page of the keys: the second thing the owner needs before the first paid take. */
 export function SpendLimitsLine() {
@@ -39,7 +39,7 @@ export function SpendLimitsLine() {
         {e('limitsLine', {
           day: format.usdCents(daily.limitMicrosUsd),
           month: format.usdCents(monthly.limitMicrosUsd),
-          spent: format.usdCents(daily.spentMicrosUsd),
+          spent: format.usdCents(centsUp(daily.spentMicrosUsd)),
         })}
       </p>
       <div className="flex flex-wrap gap-2">

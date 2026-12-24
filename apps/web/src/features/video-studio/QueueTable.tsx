@@ -17,7 +17,7 @@ import { useToast } from '@/components/ui/Toast';
 import { describeError } from '@/lib/api/errors';
 import { PHONE, useMediaQuery } from '@/lib/utils/useMediaQuery';
 import { api, keys } from './api';
-import { cloudLabelOf, lateCancelOf, serverTextOf } from './cloud';
+import { cloudLabelOf, fileWaitOf, lateCancelOf, serverTextOf } from './cloud';
 import { useCancelQuestion, useCostQuestion } from './CostDialog';
 import { POLL_MS, cardStateOf, clock, isUnfinished, ownText, queuePositions } from './logic';
 import { useStudioI18n, type StudioKey } from './messages';
@@ -184,8 +184,8 @@ export function QueueTable({
     const state = cardStateOf(job, { position: positions.get(job.id) ?? null, now });
     const text = s(state.key, state.values);
     const fits = text.length <= BADGE_LENGTH;
-    const late = lateCancelOf(job);
-    const explained = serverTextOf(job, locale.code) ?? (late ? s(late) : fits ? null : text);
+    const note = fileWaitOf(job) ?? lateCancelOf(job);
+    const explained = serverTextOf(job, locale.code) ?? (note ? s(note) : fits ? null : text);
     return (
       <span className="grid gap-0.5">
         <JobStatus

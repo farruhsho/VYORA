@@ -3,17 +3,18 @@
 import type { AdminAdConfig } from '@platform/contracts';
 import { securityRoutes } from '@platform/contracts/dist/routes/security.routes';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Environment } from '@/components/shell/StaffShell';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { HelpTip } from '@/components/ui/HelpTip';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { useFlags } from '@/features/settings/platform/Flags';
 import { useI18n } from '@/i18n/provider';
 import { apiFor } from '@/lib/api/client';
 import { useSession } from '@/lib/session/provider';
-import { api, keys } from './api';
+import { keys } from './api';
 import { GoogleAdsDialog, type GoogleAdsStep } from './GoogleAdsDialog';
 import { googleAdsOf, type GoogleAds } from './GoogleAdsState';
 import { servingRule, useRewardPolicies } from './RewardPolicies';
@@ -32,16 +33,14 @@ interface GoogleAdsNow extends GoogleAds {
   lastProofAt: string | null | undefined;
   /** The switches are still being read: nothing is claimed before they are known. */
   isLoading: boolean;
+  /** The question for the password, which the switches may need. */
+  dialog: ReactNode;
 }
 
 /** AdMob with everything else that decides whether an ad of Google can open an episode. */
 function useGoogleAds(config: AdminAdConfig, environment: Environment): GoogleAdsNow {
   const { can } = useSession();
-  const flags = useQuery({
-    queryKey: keys.flags,
-    queryFn: ({ signal }) => api.admin.listFlags(undefined, { signal }),
-    enabled: can('platform.flags.edit'),
-  });
+  const { query: flags, dialog } = useFlags(can('platform.flags.edit'));
   // The callbacks that the server has verified, as in the security center.
   const callbacks = useQuery({
     queryKey: [...keys.ads, 'callbacks'],
@@ -64,7 +63,7 @@ function useGoogleAds(config: AdminAdConfig, environment: Environment): GoogleAd
     lastProofAt,
   });
   const isLoading = google.state !== 'NONE' && [flags, callbacks, policies].some((query) => query.isLoading);
-  return { ...google, lastProofAt, isLoading };
+  return { ...google, lastProofAt, isLoading, dialog };
 }
 
 /** The first thing on the ads page: whether ads of Google run, in one line, and the one button that moves it on. */
@@ -121,6 +120,7 @@ export function GoogleAdsCard({ config, environment }: { config: AdminAdConfig; 
           onClose={() => setStep(null)}
         />
       )}
+      {google.dialog}
     </section>
   );
 }

@@ -21,7 +21,7 @@ import { useScreensI18n } from '@/features/studio-board/messages';
 import { ScriptOutline, ScriptRemarks, useFoundText } from '@/features/studio-board/ScriptOutline';
 import { describeError } from '@/lib/api/errors';
 import { MAX_FILE_BYTES, MAX_TEXT_CHARS, readScriptFile, ScriptFileError } from './docx';
-import { fileProblemKey, importScript, SCRIPT_FILES, titleOfFile } from './scriptImport';
+import { fileProblemKey, importScript, SCRIPT_FILES } from './scriptImport';
 import { EpisodeTaken, useSeriesFromScript, type ExistingSeries } from './useSeriesFromScript';
 
 /** Lines that belong to no scene, behind a press: a title page, descriptions of heroes, a check list. */
@@ -74,10 +74,10 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
   /** The words of the chosen file: what differs from them the person typed, and only that can be lost. */
   const [fileText, setFileText] = useState('');
   const [isLeaving, setLeaving] = useState(false);
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [isFromFile, setFromFile] = useState(false);
   const [reading, setReading] = useState(false);
   const [editing, setEditing] = useState(false);
-  /** Null until the person writes a title: then the one from the text is shown. */
+  /** Null until the person writes a title: then the one from the text is shown. The name of a file is no title. */
   const [ownTitle, setOwnTitle] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Nothing of the text is on the server before the button is pressed.
@@ -86,10 +86,10 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
   // A long script is read again with every letter that is typed, so the typing goes first.
   const settled = useDeferredValue(raw);
   const script = useMemo(() => importScript(settled, (n) => x('script.scene', { n })), [settled, x]);
-  const title = (ownTitle ?? script?.title ?? (fileName ? titleOfFile(fileName) : '')).trim();
+  const title = (ownTitle ?? script?.title ?? '').trim();
   const isReady = script !== null && script.problem === null;
   // Text that was typed or pasted stays in its field; the text of a file opens with a press.
-  const showText = fileName === null || !isReady || editing;
+  const showText = !isFromFile || !isReady || editing;
   const mayCreate =
     isReady && settled === raw && (series !== undefined || (title !== '' && !isSandboxTitle(title)));
 
@@ -100,7 +100,7 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
       const text = await readScriptFile(file);
       setRaw(text);
       setFileText(text);
-      setFileName(file.name);
+      setFromFile(true);
       setEditing(false);
     } catch (caught) {
       setError(x(fileProblemKey(caught instanceof ScriptFileError ? caught.problem : 'BROKEN')));
@@ -112,7 +112,7 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
   const startAgain = () => {
     setRaw('');
     setFileText('');
-    setFileName(null);
+    setFromFile(false);
     setEditing(false);
     setError(null);
     setLeaving(false);
@@ -223,7 +223,12 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
                   onClick={() => (raw === fileText ? startAgain() : setLeaving(true))}
                 />
               </div>
-              <FormField label={x(series ? 'import.episodeName' : 'import.name')} required={!series}>
+              <FormField
+                label={x(series ? 'import.episodeName' : 'import.name')}
+                required={!series}
+                // The one thing that the button still waits for.
+                helper={!series && title === '' ? x('import.nameAsk') : undefined}
+              >
                 <Input
                   value={ownTitle ?? title}
                   onChange={setOwnTitle}

@@ -2,7 +2,7 @@ import { HEADERS } from '@platform/contracts/dist/common';
 import { screenplayFromText } from '@platform/contracts/dist/script-text';
 import type { SceneSummary, Script } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { apiError, json, type Call } from '../../../test/network';
 import {
   PROJECT_ID,
@@ -197,6 +197,22 @@ describe('«Проверьте сценарий»', () => {
     expect(within(help).queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('is where the window of the script leads, and the only place that approves (ru)', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    world();
+    open('studio.gate.decide');
+    const card = await screen.findByTestId('script-approval');
+    fireEvent.click(within(card).getByRole('button', { name: 'Открыть сценарий' }));
+    const sheet = await screen.findByTestId('script-sheet');
+    const next = await within(sheet).findByRole('button', { name: 'К проверке' });
+    expect(within(sheet).queryByText('Утвердить сценарий')).not.toBeInTheDocument();
+    fireEvent.click(next);
+    await waitFor(() => expect(screen.queryByTestId('script-sheet')).not.toBeInTheDocument());
+    expect(scroll).toHaveBeenCalledWith({ top: 0 });
+    expect(await readyButton()).toBeInTheDocument();
+    scroll.mockRestore();
+  });
+
   it('has no button for a person who may not decide (ru)', async () => {
     world();
     open();
@@ -219,6 +235,12 @@ describe('«Проверьте сценарий»', () => {
     await waitFor(() =>
       expect(card).toHaveTextContent('Шоты с прежними словами останутся, вместе с дублями.'),
     );
+    // One quiet line below the button, not a box above it.
+    const line = within(card).getByText('Шоты с прежними словами останутся, вместе с дублями.');
+    expect(line).toHaveClass('text-fg-muted');
+    expect(within(card).queryByTestId(/^app-banner/)).not.toBeInTheDocument();
+    const button = within(card).getByTestId('approval-confirm');
+    expect(button.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(card).getByRole('heading', { level: 2 })).toHaveTextContent(
       'Проверьте новую версию сценария',
     );
@@ -238,5 +260,95 @@ describe('approvalNeed', () => {
     expect(approvalNeed(script({ draft: { content } as never }))).toBeNull();
     const edited = screenplayFromText(FILM, (n) => `Сцена ${n}`);
     expect(approvalNeed(script({ draft: { content: edited } as never }))).toBe('changed');
+    // Nor may a waiting version be approved once newer words are saved.
+    const draft = { content } as never;
+    expect(approvalNeed(waiting({ draft }))).toBe('finish');
+    expect(approvalNeed(waiting({ draft, approvedVersion: 0 }))).toBe('changed');
+    expect(approvalNeed(waiting({ draft: { content: edited } as never }))).toBe('check');
+    // An older version was approved over a newer one, or the newest was sent back.
+    const over = scriptVersion({ version: 2, status: 'SUPERSEDED' });
+    expect(approvalNeed(script({ current: over }))).toBe('changed');
+  });
+});
+
+describe('the window of the script and the card', () => {
+  const SCRIPT = `GET ${BASE}/episodes/${EPISODE_ID}/script`;
+  const DRAFT = `PUT ${BASE}/episodes/${EPISODE_ID}/script/draft`;
+  const FREEZE = `POST ${BASE}/episodes/${EPISODE_ID}/script/versions`;
+  /** The answers for the script come only when the test lets them. */
+  function slowScript(first: Script) {
+    const held = { isHeld: false };
+    const state = { script: first };
+    const calls = world(({ route, body }) => {
+      if (route === SCRIPT) return held.isHeld ? apiError('INTERNAL', 500) : json(state.script);
+      if (route === DRAFT) {
+        const { content } = body as { content: Script['draft'] };
+        held.isHeld = true;
+        return json({
+          content,
+          revision: 7,
+          updatedAt: '2026-12-20T10:00:00.000Z',
+          checks: [],
+          runtimeEstimateSec: 5,
+        });
+      }
+      if (route === FREEZE)
+        return json(
+          scriptVersion({
+            id: 'v2',
+            version: 2,
+            status: 'IN_REVIEW',
+            content: state.script.current!.content,
+          }),
+          201,
+        );
+      return undefined;
+    }, first);
+    return { calls, state };
+  }
+  const openText = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Открыть сценарий' }));
+    return screen.findByTestId('script-sheet');
+  };
+
+  it('never offers the older words for approval after newer ones were saved (ru)', async () => {
+    const { calls } = slowScript(waiting());
+    open('studio.gate.decide');
+    await readyButton();
+    const sheet = await openText();
+    fireEvent.change(within(sheet).getByTestId('script-text'), {
+      target: { value: FILM.replace('Лена ждёт.', 'Лена уходит навсегда.') },
+    });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(screen.queryByTestId('approval-confirm')).not.toBeInTheDocument());
+    expect(screen.getByTestId('script-approval')).toHaveTextContent('Сценарий ещё не закончен');
+
+    // And after «Готово, на проверку» the card has the new version at once.
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'Готово, на проверку' }));
+    await press();
+    await waitFor(() => expect(calls.some(({ route }) => route === DECIDE)).toBe(true));
+    expect(calls.find(({ route }) => route === DECIDE)!.body).toMatchObject({
+      artifactId: 'v2',
+      artifactVersion: 2,
+    });
+  });
+
+  it('sends the newest words to the check once more when an older version was approved over them (ru)', async () => {
+    const over = scriptVersion({
+      version: 2,
+      status: 'SUPERSEDED',
+      content: screenplayFromText(FILM, (n) => `Сцена ${n}`),
+    });
+    const { calls } = slowScript(script({ current: over, approvedVersion: 1 }));
+    open('studio.gate.decide');
+    const sheet = await openText();
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'Готово, на проверку' }));
+    await waitFor(() => expect(calls.some(({ route }) => route === FREEZE)).toBe(true));
+    expect(calls.find(({ route }) => route === DRAFT)!.body).toMatchObject({
+      content: over.content,
+      revision: 0,
+    });
+    expect(calls.find(({ route }) => route === FREEZE)!.body).toEqual({ revision: 7 });
+    expect(await readyButton()).toBeInTheDocument();
   });
 });

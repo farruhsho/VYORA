@@ -36,7 +36,8 @@ export function openWebPrices(product: AdminProduct, now: number): AdminPricePoi
 
 /**
  * App stores with a switched-on route that sells this kind of product in the app. Null when the person may not read the
- * payment routes: then nobody knows here whether a store product is needed.
+ * payment routes, or the API wants the password first: then nobody knows here whether a store product is needed. That is
+ * worth a note beside the product, not a window for the password over the prices.
  */
 export function useStoreRoutes(type: ProductType): BillingStore[] | null {
   const { can } = useSession();

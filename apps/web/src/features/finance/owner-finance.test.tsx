@@ -8,6 +8,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi } from '../../../test/network';
 import { person, renderAs } from '@/features/account/testing';
+import { InsightsHome } from '@/features/insights/InsightsHome';
 import { Expenses } from './Expenses';
 import { OwnerOverview } from './OwnerOverview';
 import { Reconciliation } from './Reconciliation';
@@ -95,6 +96,55 @@ describe('OwnerOverview', () => {
     expect(calls.find(({ route }) => route.includes('/finance/overview'))!.route).toContain(
       'includeTest=false',
     );
+  });
+
+  const failed = {
+    id: 'DEAD_LETTERS',
+    kind: 'DEAD_LETTERS',
+    severity: 'P1',
+    count: 4,
+    message: '4 jobs failed',
+    since: '2026-12-20T10:00:00.000Z',
+    path: '/admin/system/health',
+  };
+  const homeOf = (attention: object[], alerts: () => Response) => {
+    stubApi(({ route }) => {
+      if (route.startsWith('GET /api/v1/admin/finance/overview')) return json({ ...overview(), attention });
+      if (route.startsWith('GET /api/v1/admin/analytics/alerts')) return alerts();
+      return undefined;
+    });
+    renderAs(
+      staff(['finance.report.read', 'analytics.platform.read']),
+      <>
+        <OwnerOverview />
+        <InsightsHome standalone={false} />
+      </>,
+      'ru',
+    );
+  };
+
+  it('puts what waits for a decision and what failed into one block', async () => {
+    homeOf(overview().attention, () => json({ items: [failed] }));
+    expect(await screen.findByText('4 фоновые задачи окончательно не выполнены')).toBeVisible();
+    expect(await screen.findByRole('link', { name: /2$/ })).toHaveAttribute(
+      'href',
+      '/admin/finance/reconciliation',
+    );
+    expect(screen.getAllByRole('heading', { name: 'Требует внимания' })).toHaveLength(1);
+    expect(screen.queryByText('Сейчас ничего.')).toBeNull();
+  });
+
+  it('says «nothing» only when both lists are empty', async () => {
+    homeOf([], () => json({ items: [] }));
+    expect(await screen.findByText('Сейчас ничего.')).toBeVisible();
+    expect(screen.getAllByRole('heading', { name: 'Требует внимания' })).toHaveLength(1);
+  });
+
+  it('does not say «nothing» when the problems cannot be read', async () => {
+    homeOf([], () => apiError('INTERNAL_ERROR', 500));
+    await screen.findByTestId('app-owner-overview');
+    expect(await screen.findByTestId('app-attention')).toHaveTextContent('Не удалось загрузить');
+    expect(screen.queryByText('Сейчас ничего.')).toBeNull();
   });
 
   const serve = () =>

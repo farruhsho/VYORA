@@ -144,9 +144,17 @@ export class FilmEpisode {
     const { app, projectId } = this;
     app.clock.advance(1000);
     const asset = await app.asSystem(() =>
-      app
-        .get(MediaAssetsService)
-        .importGenerated({ bytes: clip, allowedHosts: [], kind: 'VIDEO', projectId, isTest: true }),
+      app.get(MediaAssetsService).importGenerated(
+        {
+          id: randomUUID(),
+          bytes: () => Promise.resolve(clip),
+          allowedHosts: [],
+          kind: 'VIDEO',
+          projectId,
+          isTest: true,
+        },
+        { isLastAttempt: true, signal: new AbortController().signal },
+      ),
     );
     const { resultId } = await this.result(shotId, asset.id, isLocal);
     if (isChosen) await this.choose(shotId, resultId);

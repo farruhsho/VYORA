@@ -25,14 +25,14 @@ import {
   ACTION_GROUPS,
   ENTITY_TYPES,
   RESULT,
-  actionLabel,
+  objectLabel,
+  recordLabel,
   entityLabel,
   groupLabel,
   hasReason,
   isResult,
   reasonLine,
   rolesShort,
-  shortId,
 } from './labels';
 
 const api = apiFor({ admin: adminRoutes });
@@ -129,10 +129,6 @@ export function AuditLog() {
 
   const who = (row: AdminAuditRecord) =>
     row.actor.displayName ?? (row.actor.type === 'SYSTEM' ? t('staff.systemActor') : row.actor.type);
-  const what = (row: AdminAuditRecord) =>
-    row.entityId
-      ? `${entityLabel(t, row.entityType)} ${shortId(row.entityId)}`
-      : entityLabel(t, row.entityType);
 
   const columns: Column<AdminAuditRecord>[] = [
     {
@@ -158,12 +154,12 @@ export function AuditLog() {
     {
       id: 'action',
       header: t('staff.action'),
-      cell: (row) => actionLabel(t, row.action),
+      cell: (row) => recordLabel(t, e, row),
     },
     {
       id: 'entity',
       header: t('staff.entity'),
-      cell: (row) => <span title={row.entityId ?? undefined}>{what(row)}</span>,
+      cell: (row) => <span title={row.entityId ?? undefined}>{objectLabel(t, row)}</span>,
     },
     {
       id: 'result',
@@ -189,13 +185,13 @@ export function AuditLog() {
   const card = (row: AdminAuditRecord) => (
     <span className="grid gap-1">
       <span className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-label-lg">{actionLabel(t, row.action)}</span>
+        <span className="text-label-lg">{recordLabel(t, e, row)}</span>
         <Badge variant={RESULT[row.result].variant} label={t(RESULT[row.result].text)} />
       </span>
       <span className="text-body-sm text-fg-muted">
         <bdi>{who(row)}</bdi>
         {' · '}
-        {what(row)}
+        {objectLabel(t, row)}
       </span>
       <span className="type-mono-md text-caption text-fg-subtle">
         {format.date(row.occurredAt, 'dateTime')}
@@ -312,7 +308,7 @@ export function AuditLog() {
         // A link that opens with half a person ID has no earlier rows to keep: an empty table that says why.
         rows={query.data?.items ?? (actorInvalid ? [] : undefined)}
         rowKey={(row) => row.id}
-        rowLabel={(row) => `${actionLabel(t, row.action)} ${row.seq}`}
+        rowLabel={(row) => `${recordLabel(t, e, row)} ${row.seq}`}
         onRowOpen={(row) => setOpen(row.id)}
         renderCard={card}
         loading={query.isFetching}

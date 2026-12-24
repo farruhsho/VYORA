@@ -51,7 +51,10 @@ export class FilmPlans {
         select: {
           episodeId: true,
           approvedVersionNo: true,
-          versions: { where: { status: 'APPROVED' }, select: { version: true, content: true } },
+          versions: {
+            where: { status: 'APPROVED' },
+            select: { version: true, content: true, removedFromBoard: true },
+          },
         },
       }),
       db.scene.findMany({
@@ -85,7 +88,10 @@ export class FilmPlans {
         const approved = script?.versions.find(({ version }) => version === script.approvedVersionNo);
         // Without an approved script there is no scene that counts, and so no film.
         const content = (approved?.content ?? { scenes: [] }) as unknown as Pick<Screenplay, 'scenes'>;
-        return [episodeId, { scenes: own.map(planScene), script: scriptBoardOf(content, current) }];
+        return [
+          episodeId,
+          { scenes: own.map(planScene), script: scriptBoardOf(content, current, approved?.removedFromBoard) },
+        ];
       }),
     );
 

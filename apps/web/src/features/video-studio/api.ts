@@ -23,7 +23,6 @@ export const keys = {
     ['video-studio', 'model-options', taskType, projectId ?? null] as const,
   models: (taskType?: AiTaskType) => ['video-studio', 'models', taskType ?? null] as const,
   providers: () => ['video-studio', 'providers'] as const,
-  providerTest: (providerId: string) => ['video-studio', 'provider-test', providerId] as const,
   routing: () => ['video-studio', 'routing'] as const,
   estimates: () => ['video-studio', 'estimate'] as const,
   estimate: (body: unknown) => ['video-studio', 'estimate', body] as const,
@@ -36,6 +35,8 @@ export const keys = {
   /** One shot, and the lists of the shots of an episode: the board reads them, the clip form writes them. */
   shot: (shotId: string) => ['video-studio', 'screens', 'shot', shotId] as const,
   shotLists: () => ['video-studio', 'screens', 'shots'] as const,
+  /** `connection`: the provider with its address and keys. Outside of `all`, so finishing a take does not test it again. */
+  providerTest: (connection: string) => ['studio-provider-test', connection] as const,
   // Two things that never change. They stand outside of `all`, so finishing a take does not load every picture again.
   asset: (assetId: string) => ['studio-asset', assetId] as const,
   jobPrompt: (jobId: string) => ['studio-job-prompt', jobId] as const,

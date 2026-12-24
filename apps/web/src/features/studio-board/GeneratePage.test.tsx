@@ -1,9 +1,10 @@
 import type { Shot } from '@platform/contracts';
 import { HEADERS } from '@platform/contracts/dist/common';
+import { screenplayFromText } from '@platform/contracts/dist/script-text';
 import { useState } from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { json, type Call } from '../../../test/network';
+import { apiError, json, type Call } from '../../../test/network';
 import {
   PROJECT_ID,
   SCENE_ID,
@@ -20,7 +21,17 @@ import {
   shot,
 } from '@/features/video-studio/testing';
 import { GeneratePage } from './GeneratePage';
-import { EPISODE_ID, ME_ID, episode, project, scene, sceneSummary, script, stubStudio } from './testing';
+import {
+  EPISODE_ID,
+  ME_ID,
+  episode,
+  project,
+  scene,
+  sceneSummary,
+  script,
+  scriptVersion,
+  stubStudio,
+} from './testing';
 
 const SANDBOX_ID = '0192f0c1-0000-7000-8000-0000000000a9';
 const SANDBOX_TITLE = `sandbox-${ME_ID}`;
@@ -125,6 +136,7 @@ describe('GeneratePage', () => {
     stubStudio(({ route }) => {
       if (route === `GET /api/v1/studio/shots/${SHOT_ID}`) return json(shot({ prompt: 'Она смотрит вниз.' }));
       if (route === `GET /api/v1/studio/scenes/${SCENE_ID}`) return json(scene());
+      if (route === `GET /api/v1/studio/episodes/${EPISODE_ID}/script`) return json(script());
       if (route === `GET /api/v1/studio/projects/${PROJECT_ID}`) return json(project());
       if (route.startsWith(`GET /api/v1/studio/projects/${PROJECT_ID}/episodes`))
         return json(page([episode()]));
@@ -160,6 +172,7 @@ describe('GeneratePage', () => {
       if (route === `POST /api/v1/studio/shots/${SHOT_ID}/generate`)
         return json({ outcome: 'ESTIMATE', estimate: paidEstimate() });
       if (route === `GET /api/v1/studio/scenes/${SCENE_ID}`) return json(scene());
+      if (route === `GET /api/v1/studio/episodes/${EPISODE_ID}/script`) return json(script());
       if (route === `GET /api/v1/studio/projects/${PROJECT_ID}`) return json(project());
       if (route.startsWith(`GET /api/v1/studio/projects/${PROJECT_ID}/episodes`))
         return json(page([episode()]));
@@ -261,12 +274,72 @@ describe('GeneratePage', () => {
     expect(stage).not.toHaveClass('max-md:hidden');
     first.unmount();
 
-    // The last shot leads to the board.
+    // The last shot leads to the film, which stands on the board.
     others = [];
     renderStudio(<GeneratePage />, { segment: 'ru' });
-    expect(await screen.findByRole('link', { name: 'К доске' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'К фильму' })).toHaveAttribute(
       'href',
       `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`,
     );
+  });
+
+  it('locks a shot while a changed script waits, and leads to where it goes on (ru)', async () => {
+    window.history.pushState({}, '', `/studio/generate?shot=${SHOT_ID}`);
+    const board = `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`;
+    const content = screenplayFromText('ИНТ. ЗАЛ — НОЧЬ\nДругие слова.', (n) => `Сцена ${n}`);
+    let own = script({ draft: { content } as never });
+    const failed = job({ status: 'FAILED_NEEDS_REVIEW', shotId: SHOT_ID });
+    const { calls } = shotServer(({ route }) => {
+      if (route === `GET /api/v1/studio/episodes/${EPISODE_ID}/script`) return json(own);
+      return route.startsWith('GET /api/v1/ai/jobs?') ? json(page([failed])) : undefined;
+    });
+    const isMain = (name: string, href: string) => {
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveClass('bg-(--vy-button-primary-bg)', 'min-h-(--vy-button-height-md)');
+    };
+    const first = renderStudio(<GeneratePage />, { segment: 'ru' });
+    expect(await screen.findByText('Сценарий изменён')).toBeInTheDocument();
+    isMain('Открыть сценарий', `${board}?script=1`);
+    // The words stay on the screen, nothing in the form can be pressed, and there is no button with a price.
+    expect((await prompt()).value).toBe('The first text.');
+    expect(screen.getByTestId('studio-composer')).toBeDisabled();
+    expect(screen.queryByTestId('studio-generate')).not.toBeInTheDocument();
+    // A failed take is not paid for again either.
+    fireEvent.click(screen.getByRole('tab', { name: /^Дубли/ }));
+    expect(await screen.findByTestId('studio-takes')).toHaveTextContent('Дубли шота 1.2');
+    expect(await screen.findByTestId('studio-take-card')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument();
+    expect(calls.some(({ route }) => /\/(generate|retry)$/.test(route))).toBe(false);
+    first.unmount();
+
+    // The new words wait for their check.
+    own = script({ current: scriptVersion({ version: 2, status: 'IN_REVIEW' }) });
+    const second = renderStudio(<GeneratePage />, { segment: 'ru' });
+    await screen.findByText('Сценарий изменён');
+    isMain('К проверке', board);
+    second.unmount();
+
+    // Without a lock the same take can be started once more.
+    own = script();
+    renderStudio(<GeneratePage />, { segment: 'ru' });
+    expect(await screen.findByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByText('Сценарий изменён')).not.toBeInTheDocument();
+  });
+
+  it('shows no form with a price before the script is known, and asks for it again (ru)', async () => {
+    window.history.pushState({}, '', `/studio/generate?shot=${SHOT_ID}`);
+    let isDown = true;
+    shotServer(({ route }) =>
+      isDown && route === `GET /api/v1/studio/episodes/${EPISODE_ID}/script`
+        ? apiError('INTERNAL', 500)
+        : undefined,
+    );
+    renderStudio(<GeneratePage />, { segment: 'ru' });
+    const again = await screen.findByRole('button', { name: 'Попробовать ещё раз' });
+    expect(screen.queryByTestId('studio-composer')).not.toBeInTheDocument();
+    isDown = false;
+    fireEvent.click(again);
+    expect((await prompt()).value).toBe('The first text.');
   });
 });

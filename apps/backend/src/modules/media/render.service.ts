@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type BeforeApplicationShutdown } from '@nestjs/common';
 import type { Prisma, RenderJob } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
+import { setTimeout as wait } from 'node:timers/promises';
 import { AppError, notFound } from '../../common/errors/app-error';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import { Clock } from '../../kernel/clock/clock';
@@ -22,6 +23,10 @@ import { inWorkDirectory, removeWorkOf, withoutWorkPaths } from './work-director
 const HEARTBEAT_MS = 20 * SECOND;
 /** A worker that was silent for this long is dead. Its job starts again. */
 const WORKER_SILENCE_MS = 3 * MINUTE;
+/** Two missed heartbeats are enough when its process is no longer on this computer: the site was closed or restarted. */
+export const ENDED_SILENCE_MS = 45 * SECOND;
+/** How long the end of the process waits for running jobs to stop their programs. It takes a second or two. */
+const ENDING_MS = 10 * SECOND;
 
 /** The job does not belong to this worker any more: it was cancelled, or another worker took it over. */
 class ClaimLost extends Error {
@@ -30,15 +35,23 @@ class ClaimLost extends Error {
     this.name = 'ClaimLost';
   }
 }
+/** The process ends in the middle of the job. That is no failure of the job, and the next process starts it again. */
+class ProcessEnding extends Error {
+  constructor() {
+    super('The process ends');
+    this.name = 'ProcessEnding';
+  }
+}
 
 /**
  * Render jobs: one row per piece of work, one queue job per attempt (ARCHITECTURE section 17). The row is the truth, so
  * a job that is delivered twice, or a worker that comes back from the dead, changes nothing.
  */
 @Injectable()
-export class RenderService {
+export class RenderService implements BeforeApplicationShutdown {
   private readonly logger = new Logger(RenderService.name);
-  private readonly processId = `${hostname()}:${process.pid}`.slice(0, 80);
+  private readonly running = new Set<Promise<void>>();
+  private readonly ending = new AbortController();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -148,6 +161,22 @@ export class RenderService {
 
   /** One attempt, for the queue `media.render`. */
   async run(renderJobId: string, signal: AbortSignal): Promise<void> {
+    const attempt = this.attempt(renderJobId, signal);
+    this.running.add(attempt);
+    try {
+      await attempt;
+    } finally {
+      this.running.delete(attempt);
+    }
+  }
+
+  /** A render lasts minutes, longer than the end of a process may take: it stops now and waits for the next process. */
+  async beforeApplicationShutdown(): Promise<void> {
+    this.ending.abort(new ProcessEnding());
+    await Promise.race([Promise.allSettled(this.running), wait(ENDING_MS, undefined, { ref: false })]);
+  }
+
+  private async attempt(renderJobId: string, signal: AbortSignal): Promise<void> {
     const job = await this.claim(renderJobId);
     if (!job) return;
     const startedAt = process.hrtime.bigint();
@@ -163,7 +192,7 @@ export class RenderService {
         const result = await handler.run({
           job: viewOf(job),
           directory,
-          signal: AbortSignal.any([signal, stopped.signal]),
+          signal: AbortSignal.any([signal, stopped.signal, this.ending.signal]),
           progress: (percent) => this.beat(job, percent),
         });
         try {
@@ -184,7 +213,8 @@ export class RenderService {
         }
       }, job.id);
     } catch (error) {
-      await this.failed(job, stopped.signal.aborted ? stopped.signal.reason : error, seconds());
+      const told = [stopped.signal, this.ending.signal].find(({ aborted }) => aborted);
+      await this.failed(job, told ? told.reason : error, seconds());
     } finally {
       clearInterval(heartbeat);
     }
@@ -192,17 +222,21 @@ export class RenderService {
 
   /** Jobs whose worker died. Returns how many were taken from it. */
   async recover(): Promise<number> {
-    const before = addMs(this.clock.now(), -WORKER_SILENCE_MS);
+    const now = this.clock.now();
+    const before = addMs(now, -WORKER_SILENCE_MS);
+    const isDead = ({ updatedAt, workerId }: Pick<RenderJob, 'updatedAt' | 'workerId'>) =>
+      updatedAt < before || (updatedAt < addMs(now, -ENDED_SILENCE_MS) && isEnded(workerId));
     const silent = await this.prisma.renderJob.findMany({
-      where: { status: 'RUNNING', updatedAt: { lt: before } },
-      select: { id: true },
+      where: { status: 'RUNNING', updatedAt: { lt: addMs(now, -ENDED_SILENCE_MS) } },
+      select: { id: true, updatedAt: true, workerId: true },
+      orderBy: { updatedAt: 'asc' },
       take: 100,
     });
     let recovered = 0;
-    for (const { id } of silent) {
+    for (const { id } of silent.filter(isDead)) {
       await this.prisma.inTransaction(async (tx) => {
         const job = await this.lock(tx, id);
-        if (job?.status !== 'RUNNING' || job.updatedAt >= before) return;
+        if (job?.status !== 'RUNNING' || !isDead(job)) return;
         recovered += 1;
         this.logger.warn({ renderJobId: id, attempts: job.attempts }, 'The worker of a render job is gone');
         await this.retryOrEnd(
@@ -231,7 +265,7 @@ export class RenderService {
 
   private async claim(id: string): Promise<RenderJob | null> {
     const now = this.clock.now();
-    const workerId = `${this.processId}:${randomUUID()}`;
+    const workerId = `${THIS_COMPUTER}:${process.pid}:${randomUUID()}`;
     const { count } = await this.prisma.renderJob.updateMany({
       where: { id, status: 'QUEUED' },
       data: {
@@ -246,16 +280,27 @@ export class RenderService {
     return count === 0 ? null : this.prisma.renderJob.findUnique({ where: { id, workerId } });
   }
 
-  /** Says that this worker is alive, and learns whether it should go on. */
+  /**
+   * Says that this worker is alive, and learns whether it should go on. Without an answer it does: minutes of work are
+   * not thrown away because the database was busy once, and the last step asks again whose job this is.
+   */
   private async beat(job: RenderJob, percent?: number): Promise<void> {
-    const { count } = await this.prisma.renderJob.updateMany({
-      where: { id: job.id, status: 'RUNNING', workerId: job.workerId, cancelRequestedAt: null },
-      data: {
-        updatedAt: this.clock.now(),
-        ...(percent === undefined ? {} : { progressPct: Math.min(99, Math.max(0, Math.round(percent))) }),
-      },
-    });
-    if (count === 0) throw new ClaimLost();
+    const answer = await this.prisma.renderJob
+      .updateMany({
+        where: { id: job.id, status: 'RUNNING', workerId: job.workerId, cancelRequestedAt: null },
+        data: {
+          updatedAt: this.clock.now(),
+          ...(percent === undefined ? {} : { progressPct: Math.min(99, Math.max(0, Math.round(percent))) }),
+        },
+      })
+      .catch((error: unknown) => {
+        this.logger.warn(
+          { err: error, renderJobId: job.id },
+          'The heartbeat of a render job was not written',
+        );
+        return null;
+      });
+    if (answer?.count === 0) throw new ClaimLost();
   }
 
   /** Files without a row are never found again, so they go at once. */
@@ -287,14 +332,30 @@ export class RenderService {
       // Somebody else continues this job. Nothing that this worker made is visible.
       if (current?.status !== 'RUNNING' || current.workerId !== job.workerId) return;
       const mayRetry = !(error instanceof PermanentJobError);
-      await this.retryOrEnd(tx, current, failure, mayRetry, computeSeconds);
+      if (error instanceof ProcessEnding && !current.cancelRequestedAt) await this.giveBack(tx, current);
+      else await this.retryOrEnd(tx, current, failure, mayRetry, computeSeconds);
     });
-    if (!(error instanceof ClaimLost)) {
+    if (!(error instanceof ClaimLost || error instanceof ProcessEnding)) {
       this.logger.error(
         { err: error, renderJobId: job.id, kind: job.kind, attempt: job.attempts },
         'A render job failed',
       );
     }
+  }
+
+  /** As if this attempt had never started. A little later, so that the ending process does not take it itself. */
+  private async giveBack(tx: Tx, job: RenderJob): Promise<void> {
+    const waiting = await tx.renderJob.update({
+      where: { id: job.id },
+      data: {
+        status: 'QUEUED',
+        workerId: null,
+        progressPct: 0,
+        attempts: { decrement: 1 },
+        queuedAt: this.nextRound(job),
+      },
+    });
+    await this.send(tx, waiting, addMs(this.clock.now(), ENDING_MS));
   }
 
   private async retryOrEnd(
@@ -352,7 +413,7 @@ export class RenderService {
     });
   }
 
-  private async send(tx: Tx, job: RenderJob): Promise<void> {
+  private async send(tx: Tx, job: RenderJob, startAfter?: Date): Promise<void> {
     await this.jobs.enqueue(
       'media.render',
       { renderJobId: job.id },
@@ -360,6 +421,7 @@ export class RenderService {
         tx,
         priority: job.priority,
         dedupeKey: `${job.id}:${job.queuedAt.getTime()}:${job.attempts + 1}`,
+        ...(startAfter ? { startAfter } : {}),
       },
     );
   }
@@ -371,6 +433,20 @@ export class RenderService {
 }
 
 const CANCELLED = { code: 'CANCELLED', message: 'The job was cancelled' };
+
+/** `worker_id` is the computer, its process and the attempt. */
+const THIS_COMPUTER = hostname().slice(0, 64);
+/** Whether the process of a worker of this computer is gone. Of other computers nobody here can say that. */
+function isEnded(workerId: string | null): boolean {
+  const [computer, pid] = workerId?.split(':') ?? [];
+  if (computer !== THIS_COMPUTER) return false;
+  try {
+    process.kill(Number(pid), 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ESRCH';
+  }
+}
 
 function describe(error: unknown): { code: string; message: string } {
   if (!(error instanceof Error)) return { code: 'ERROR', message: String(error).slice(0, 2000) };

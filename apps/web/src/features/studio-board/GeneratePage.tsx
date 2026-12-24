@@ -19,6 +19,7 @@ import type { StageNext } from '@/features/video-studio/Stage';
 import { useSession } from '@/lib/session/provider';
 import {
   useEpisodes,
+  useFilmCounts,
   useProject,
   useSandboxProject,
   useScene,
@@ -27,9 +28,10 @@ import {
   useShot,
   useShots,
 } from './hooks';
-import { needsChoice, nextFilmShot } from './logic';
+import { approvedScript, boardStep, filmOf, needsChoice, nextFilmShot, scriptBoardPlan } from './logic';
 import { useScreensI18n } from './messages';
-import { approvalNeed } from './ScriptApproval';
+import { lockOf } from './ScriptApproval';
+import { LockBanner } from './ShotPanel';
 import { ShotWorkspace, type WorkspaceContext, type WorkspacePane } from './ShotWorkspace';
 
 function Loading({ label }: { label: string }) {
@@ -92,30 +94,41 @@ function SandboxGenerator() {
   );
 }
 
-/** Where a phone goes on once the take of this shot is chosen: the next shot, or the board when there is none. */
+/** Where a phone goes on once the take of this shot is chosen: the next shot, then the film, both by the rule of the board. */
 function useAfterChoice(shotId: string, board: string, episodeId: string): StageNext {
   const { x } = useScreensI18n();
+  const { can } = useSession();
   const script = useScript(episodeId, Boolean(episodeId)).data;
   const scenes = useScenes(episodeId).data?.items;
   const shots = useShots(episodeId).data?.items;
-  const next =
-    script && scenes && shots && approvalNeed(script) === null
-      ? // The list can still have this shot as it was before the choice.
-        nextFilmShot(
-          scenes,
-          shots.filter(({ id }) => id !== shotId),
-        )
-      : null;
-  return next
-    ? {
-        label: x('board.next.go', { n: `${next.sceneNumber}.${next.shotNumber}` }),
-        href: `/studio/generate?shot=${next.id}${needsChoice(next) ? '&show=takes' : ''}`,
-      }
-    : { label: x('board.next.board'), href: board };
+  const { counts } = useFilmCounts(episodeId);
+  const back = { label: x('board.next.board'), href: board };
+  if (!script || !scenes || !shots || !counts) return back;
+  const film = filmOf(scenes, shots);
+  const approved = approvedScript(script);
+  const step = boardStep({
+    isScriptWaiting: lockOf(script) !== null,
+    plan: approved ? scriptBoardPlan(approved, scenes, shots) : [],
+    film,
+    counts,
+    mayEdit: can('studio.project.edit'),
+    mayGenerate: can('studio.generate'),
+  });
+  if (step?.kind === 'script' || step?.kind === 'create') return back;
+  // The list can still have this shot as it was before the choice.
+  const others = film.shots.filter(({ id }) => id !== shotId);
+  const next = nextFilmShot(film.scenes, others);
+  if (next)
+    return {
+      label: x('board.next.go', { n: `${next.sceneNumber}.${next.shotNumber}` }),
+      href: `/studio/generate?shot=${next.id}${needsChoice(next) ? '&show=takes' : ''}`,
+    };
+  return step?.kind === 'film' ? { label: x('film.go'), href: board } : back;
 }
 
 function ShotGenerator({ shotId, start }: { shotId: string; start: WorkspacePane }) {
   const { s, x } = useScreensI18n();
+  const { can } = useSession();
   const shot = useShot(shotId);
   const scene = useScene(shot.data?.sceneId);
   const project = useProject(scene.data?.projectId ?? '');
@@ -123,12 +136,19 @@ function ShotGenerator({ shotId, start }: { shotId: string; start: WorkspacePane
   const episodeNumber =
     episodes.data?.items.find((entry) => entry.id === scene.data?.episodeId)?.episodeNumber ?? null;
   const board = scene.data ? `/studio/p/${scene.data.projectId}/episodes/${scene.data.episodeId}` : '';
-  const next = useAfterChoice(shotId, board, scene.data?.episodeId ?? '');
-  const failed = shot.error ?? scene.error;
+  const episodeId = scene.data?.episodeId ?? '';
+  const next = useAfterChoice(shotId, board, episodeId);
+  const script = useScript(episodeId, Boolean(episodeId));
+  const lock = lockOf(script.data);
   // A shot from the memory of the page may be older than the last save: the form waits for the answer of the server.
-  const ready = shot.data && shot.isFetchedAfterMount && scene.data;
+  // It waits for the script too: nobody pays for words that were changed meanwhile.
+  const broken = shot.isError ? shot : [scene, script].find((query) => query.isLoadingError);
+  const ready = shot.data && shot.isFetchedAfterMount && scene.data && script.data;
+  let wayOut: StageNext = { label: x('board.next.board'), href: board };
+  if (lock?.way === 'check') wayOut = { label: x('script.toCheck'), href: board };
+  else if (can('studio.project.edit')) wayOut = { label: x('approval.open'), href: `${board}?script=1` };
   let body: React.ReactNode;
-  if (failed) body = <ErrorState error={failed} onRetry={() => void shot.refetch()} />;
+  if (broken) body = <ErrorState error={broken.error} onRetry={() => void broken.refetch()} />;
   else if (!ready) body = <Loading label={x('panel.loading')} />;
   else {
     const context: WorkspaceContext = {
@@ -138,7 +158,12 @@ function ShotGenerator({ shotId, start }: { shotId: string; start: WorkspacePane
       shot: shot.data!,
       cast: scene.data!.characters,
     };
-    body = <ShotWorkspace page context={context} start={start} next={next} />;
+    body = (
+      <>
+        {lock && <LockBanner lock={{ title: x(lock.title), action: wayOut }} />}
+        <ShotWorkspace page context={context} start={start} next={next} locked={lock !== null} />
+      </>
+    );
   }
   return (
     <>

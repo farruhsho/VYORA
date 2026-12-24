@@ -127,9 +127,9 @@ describe('the plan of a film', () => {
       );
     const script = (patch: Partial<ScriptBoard> = {}): ScriptBoard => ({
       scenes: [
-        { sceneNumber: 1, shots: 1 },
-        { sceneNumber: 2, shots: 2 },
-        { sceneNumber: 3, shots: 1 },
+        { sceneNumber: 1, shots: [1] },
+        { sceneNumber: 2, shots: [1, 2] },
+        { sceneNumber: 3, shots: [1] },
       ],
       nothingToFilm: [],
       isBinding: true,
@@ -152,6 +152,17 @@ describe('the plan of a film', () => {
       expect(said([filmed(1, 1), filmed(3, 1)])).toEqual(['2', false, '']);
       expect(said([filmed(1, 1), filmed(2, 2), filmed(3, 1)])).toEqual(['2.1', false, '2.1']);
       expect(said([filmed(2, 1)])).toEqual(['1,2.2,3', false, '2.2']);
+    });
+
+    it('is whole without a shot that a person removed', () => {
+      const less = script({
+        scenes: [
+          { sceneNumber: 1, shots: [1] },
+          { sceneNumber: 2, shots: [2] },
+        ],
+        nothingToFilm: [3],
+      });
+      expect(said([filmed(1, 1), filmed(2, 2)], less)).toEqual(['', true, '']);
     });
 
     it('leaves a closing title and the scenes of a replaced script out of it', () => {

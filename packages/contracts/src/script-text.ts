@@ -397,11 +397,17 @@ function sentence(text: string, max = 1200): string {
 /** «(за кадром)», «(ЗК)», «(V.O.)» */
 const OFF_SCREEN =
   /за\s+кадром|закадр\p{L}*|off[- ]?screen|(?<![\p{L}])(?:з\.?\s?к|v\.?\s?o|o\.?\s?s)\.?(?![\p{L}])/iu;
+/** «(голос в трубке)», "(over the phone)": the speaker is at the other end. «(в трубку)» holds the phone and is in the picture. */
+const THROUGH_A_PHONE =
+  /(?<!\p{L})(?:голос\p{L}*\s+(?:(?:в|из)\s+(?:телефон|смартфон|трубк|динамик|наушник|раци)\p{L}*|по\s+(?:телефон|раци|громк)\p{L}*)|(?:в|из)\s+(?:телефон[еа]|смартфон[еа]|трубк[еи]|динамик[еа]|наушник(?:ах|ов|е|а)|рации)|по\s+громкой\s+связи|(?:voice\s+(?:on|from)|over|through|from)\s+the\s+(?:phone|speaker|receiver|radio|intercom))(?!\p{L})(?:\s+связи)?/iu;
 
 function speechLine({ who, how, words }: Speech, index: number): string {
-  const isOff = OFF_SCREEN.test(how);
+  const isRemote = THROUGH_A_PHONE.test(how);
+  const isOff = isRemote || OFF_SCREEN.test(how);
   const manner = how
+    .replace(THROUGH_A_PHONE, '')
     .replace(OFF_SCREEN, '')
+    .replace(/\s*,(?:\s*,)+/gu, ',')
     .replace(/^[\s,;(]+|[\s,;.)]+$/gu, '')
     .trim();
   const name = who || (index === 0 ? 'The person in the frame' : 'the person in the frame');
@@ -417,7 +423,7 @@ function speechLine({ who, how, words }: Speech, index: number): string {
     : who
       ? `Only ${who}'s lips move.`
       : 'All other lips stay closed.';
-  return `${index === 0 ? '' : 'Then '}${name} speaks in ${isRussian(words) ? 'Russian' : 'English'}${isOff ? ', off screen' : ''}${manner ? ` (${manner})` : ''}: "${said}" ${lips}`;
+  return `${index === 0 ? '' : 'Then '}${name} speaks in ${isRussian(words) ? 'Russian' : 'English'}${isOff ? ', off screen' : ''}${isRemote ? ', through a phone' : ''}${manner ? ` (${manner})` : ''}: "${said}" ${lips}`;
 }
 
 /** The words of the script stay in their language; only the frame around them is English. */

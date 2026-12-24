@@ -2,7 +2,7 @@
 
 import { authRoutes } from '@platform/contracts/dist/routes/auth.routes';
 import { useMutation } from '@tanstack/react-query';
-import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { FormField, focusFirstError } from '@/components/ui/FormField';
@@ -12,15 +12,11 @@ import { isCode } from '@/features/auth/fields';
 import { StepError } from '@/features/auth/parts';
 import { useI18n } from '@/i18n/provider';
 import { apiFor } from '@/lib/api/client';
+import { ReauthCancelled } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
 import { asForm } from './request';
 
 const api = apiFor({ auth: authRoutes });
-
-/** The person closed the question. Nothing happened and nothing has to be said about it. */
-export class ReauthCancelled extends Error {
-  override readonly name = 'ReauthCancelled';
-}
 
 /** Hides a cancelled question from the error text of a form. */
 export const visibleError = (error: unknown): unknown => (error instanceof ReauthCancelled ? null : error);
@@ -30,15 +26,27 @@ interface Question {
   reject: (reason: ReauthCancelled) => void;
 }
 
+/** The question that is open. A page asks once: every list and change that was refused with it waits for its answer. */
+let asking: Promise<void> | null = null;
+
 /**
  * G-REAUTH. `confirmed(action)` runs the action. When the API asks to confirm the identity first, the dialog does that
- * and the action runs once more. Nothing that was typed is lost.
+ * and the action runs once more. Nothing that was typed is lost. For a list or a report see `useConfirmedQuery`.
  *
  *   const { confirmed, dialog } = useReauth();
  *   useMutation({ mutationFn: () => confirmed(() => api.users.changePassword({ body })) })
  */
 export function useReauth(): { confirmed: <T>(action: () => Promise<T>) => Promise<T>; dialog: ReactNode } {
   const [question, setQuestion] = useState<Question | null>(null);
+  const isShown = useRef(false);
+  useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+  // A question that goes away without an answer, with its screen too, ends the waiting. After an answer this does nothing.
+  useEffect(() => () => question?.reject(new ReauthCancelled()), [question]);
 
   const confirmed = useCallback(async <T,>(action: () => Promise<T>): Promise<T> => {
     try {
@@ -46,20 +54,23 @@ export function useReauth(): { confirmed: <T>(action: () => Promise<T>) => Promi
     } catch (error) {
       if (!isCode(error, 'REAUTH_REQUIRED')) throw error;
     }
-    await new Promise<void>((resolve, reject) => setQuestion({ resolve, reject }));
+    asking ??= new Promise<void>((resolve, reject) => {
+      if (isShown.current) setQuestion({ resolve, reject });
+      else reject(new ReauthCancelled());
+    }).finally(() => {
+      asking = null;
+    });
+    await asking;
     return action();
   }, []);
 
   const dialog = question && (
     <ReauthDialog
       onConfirmed={() => {
-        setQuestion(null);
         question.resolve();
-      }}
-      onCancel={() => {
         setQuestion(null);
-        question.reject(new ReauthCancelled());
       }}
+      onCancel={() => setQuestion(null)}
     />
   );
   return { confirmed, dialog };

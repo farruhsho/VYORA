@@ -5,10 +5,9 @@ import { open, readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import {
-  MediaToolError,
   MediaToolTimeout,
   MediaTools,
-  isOutOfMemory,
+  isFaultOfFile,
   localInput,
   type ToolOptions,
 } from '../ffmpeg/media-tools';
@@ -95,7 +94,8 @@ export class FileInspector {
           return plain(input);
       }
     } catch (error) {
-      if (error instanceof MediaToolTimeout) {
+      // A file that a person sends may be too heavy for us. A take of a model is short: then this computer is too busy.
+      if (error instanceof MediaToolTimeout && input.isUpload) {
         throw new FileRejected(
           'TOO_SLOW',
           'The file takes too long to check. Export it again with a lower bitrate',
@@ -425,10 +425,6 @@ export class FileInspector {
     return pictures;
   }
 }
-
-/** False for a slow or a full computer: another try may find the file in order. */
-const isFaultOfFile = (error: unknown): error is MediaToolError =>
-  error instanceof MediaToolError && !(error instanceof MediaToolTimeout) && !isOutOfMemory(error);
 
 /** Declared type → extension, type and encoder of the stored copy. AVIF encoding is slow, so it becomes PNG. */
 const PICTURE_ENCODERS: Readonly<Record<string, readonly [string, string, readonly string[]]>> = {

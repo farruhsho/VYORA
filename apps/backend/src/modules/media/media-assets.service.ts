@@ -7,7 +7,7 @@ import type {
   UploadSession,
 } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
-import type { MediaAsset, MediaKind, Prisma } from '@prisma/client';
+import type { MediaAsset, MediaKind, MediaStatus, Prisma } from '@prisma/client';
 import { AppError, notFound } from '../../common/errors/app-error';
 import { AppConfig } from '../../config/app-config.service';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
@@ -39,9 +39,7 @@ const MADE_FROM_CUT = {
 export const SOURCE_REMOVED = 'The master file was removed';
 
 /** Largest generated file per kind, and the types a provider may answer with. */
-const GENERATED: Readonly<
-  Record<'VIDEO' | 'AUDIO' | 'IMAGE', { maxBytes: number; types: readonly string[] }>
-> = {
+const GENERATED: Readonly<Record<GeneratedFile['kind'], { maxBytes: number; types: readonly string[] }>> = {
   VIDEO: { maxBytes: 5 * 1024 ** 3, types: ['video/mp4', 'video/quicktime'] },
   AUDIO: {
     maxBytes: 512 * 1024 ** 2,
@@ -50,7 +48,21 @@ const GENERATED: Readonly<
   IMAGE: { maxBytes: 50 * 1024 ** 2, types: ['image/png', 'image/jpeg', 'image/webp', 'image/avif'] },
 };
 const IMPORT_TIMEOUT_MS = 9 * MINUTE;
+/** The checks have not come to an end yet. */
+const UNCHECKED: readonly MediaStatus[] = ['UPLOADED', 'VALIDATING'];
 const OWN_WORK: MediaRightsInput = { rightsType: 'ORIGINAL_AI', territories: [] };
+
+/** What a model made: behind the address the provider gave, or as bytes, which are read when they are needed. */
+export interface GeneratedFile {
+  /** Chosen by the caller, and the same in every try to bring this file in. */
+  id: string;
+  url?: string;
+  bytes?: () => Promise<Buffer>;
+  allowedHosts: readonly string[];
+  kind: 'VIDEO' | 'AUDIO' | 'IMAGE';
+  projectId: string | null;
+  isTest: boolean;
+}
 
 /** A file that our own pipeline made from files that were already checked. */
 export interface DerivedFile {
@@ -99,59 +111,81 @@ export class MediaAssetsService {
   }
 
   /**
-   * A result of a model: from the address the provider gave, or as bytes. It passes the same checks as an upload before
-   * this returns. UPLOAD_REJECTED names the cause when it does not.
+   * A result of a model. It passes the same checks as an upload before this returns. UPLOAD_REJECTED names the cause when
+   * it does not.
+   *
+   * Every other error is about this computer or the line. The same call with the same `id` then goes on where this one
+   * stopped, and does not fetch a file again that is here already. With `isLastAttempt` nobody will call again: a file
+   * that still cannot be checked is refused.
    */
-  async importGenerated(cmd: {
-    url?: string;
-    bytes?: Buffer;
-    allowedHosts: readonly string[];
-    kind: MediaKind;
-    projectId: string | null;
-    isTest: boolean;
-  }): Promise<MediaAssetView> {
-    const { url, bytes, allowedHosts, kind, projectId, isTest } = cmd;
-    if (kind !== 'VIDEO' && kind !== 'AUDIO' && kind !== 'IMAGE')
-      throw new Error(`Models do not make ${kind} files`);
-    if ((url === undefined) === (bytes === undefined))
-      throw new Error('A generated file has an address or bytes');
-    const id = this.crypto.newId();
+  async importGenerated(
+    file: GeneratedFile,
+    { isLastAttempt, signal }: { isLastAttempt: boolean; signal: AbortSignal },
+  ): Promise<MediaAssetView> {
+    if (!(await this.isFetched(file.id))) await this.fetchGenerated(file);
+    await this.intake.process(file.id, {
+      isLastAttempt,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(IMPORT_TIMEOUT_MS)]),
+    });
+    const asset = await this.prisma.mediaAsset.findUniqueOrThrow({ where: { id: file.id } });
+    return viewOf(requireUsable(asset));
+  }
+
+  /** An earlier try has checked this file, or left it in quarantine. */
+  private async isFetched(id: string): Promise<boolean> {
+    const asset = await this.prisma.mediaAsset.findUnique({ where: { id } });
+    if (!asset) return false;
+    return !UNCHECKED.includes(asset.status) || (await this.storage.head(objectOf(asset))) !== null;
+  }
+
+  private async fetchGenerated({
+    id,
+    url,
+    bytes,
+    allowedHosts,
+    kind,
+    projectId,
+    isTest,
+  }: GeneratedFile): Promise<void> {
     const ref: ObjectRef = { bucket: 'quarantine', key: `g/${id}` };
     const { maxBytes, types } = GENERATED[kind];
     let stored: { sizeBytes: number; contentType: string };
-    if (url !== undefined) {
+    if (url !== undefined && bytes === undefined) {
       stored = await this.http.download(url, ref, {
         allowedHosts,
         timeoutMs: IMPORT_TIMEOUT_MS,
         maxBytes,
         contentTypes: types,
       });
+    } else if (bytes !== undefined && url === undefined) {
+      const content = await bytes();
+      const contentType = typeOfBytes(content, types);
+      stored = { ...(await this.storage.put(ref, content, { contentType })), contentType };
     } else {
-      const contentType = typeOfBytes(bytes!, types);
-      stored = { ...(await this.storage.put(ref, bytes!, { contentType })), contentType };
+      throw new Error('A generated file has an address or bytes');
     }
+    const file = { mimeType: stored.contentType, sizeBytes: stored.sizeBytes };
     await this.prisma.inTransaction(async (tx) => {
-      await tx.mediaAsset.create({
+      const { count } = await tx.mediaAsset.createMany({
         data: {
+          ...file,
           id,
           kind,
           status: 'UPLOADED',
           storageDriver: this.driver,
           bucket: ref.bucket,
           objectKey: ref.key,
-          mimeType: stored.contentType,
-          sizeBytes: stored.sizeBytes,
           projectId,
           rightsType: OWN_WORK.rightsType,
           isTest,
           createdAt: this.clock.now(),
         },
+        skipDuplicates: true,
       });
-      await this.rights.record(tx, id, OWN_WORK, null);
+      if (count > 0) await this.rights.record(tx, id, OWN_WORK, null);
+      // The row is older than this copy: the first one was lost.
+      else await tx.mediaAsset.updateMany({ where: { id, status: { in: [...UNCHECKED] } }, data: file });
     });
-    await this.intake.process(id, { isLastAttempt: true, signal: AbortSignal.timeout(IMPORT_TIMEOUT_MS) });
-    const asset = await this.prisma.mediaAsset.findUniqueOrThrow({ where: { id } });
-    return viewOf(requireUsable(asset));
   }
 
   /** FILE_QUARANTINED when the file is not READY. */

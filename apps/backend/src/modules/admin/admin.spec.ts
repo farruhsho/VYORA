@@ -463,7 +463,7 @@ describe('[W2-5] kill switches', () => {
 
     const records = await app.prisma.auditLog.findMany({
       where: {
-        action: 'platform.flags.update',
+        action: 'platform.flags.turn_off',
         entityId: { in: ['registrations', 'rewarded_unlocks', 'payments.gateway'] },
       },
     });
@@ -485,6 +485,33 @@ describe('[W2-5] kill switches', () => {
       });
     }
     expect((await app.client().call(auth.config)).registrationOpen).toBe(true);
+    // The line of the log says which way it went, and a change that switches nothing is only a change.
+    await boss.client.call(admin.updateFlag, {
+      params: { flagKey: 'registrations' },
+      body: {
+        enabled: true,
+        rules: { platforms: ['WEB'], countries: null, percentage: null },
+        reasonCode: 'OTHER',
+        reasonText: 'Only on the web for now',
+      },
+    });
+    const { items } = await boss.client.call(admin.listAuditLogs, {
+      query: { entityType: 'feature_flag', entityId: 'registrations', limit: 3 },
+    });
+    expect(items.map(({ action }) => action)).toEqual([
+      'platform.flags.update',
+      'platform.flags.turn_on',
+      'platform.flags.turn_off',
+    ]);
+    await boss.client.call(admin.updateFlag, {
+      params: { flagKey: 'registrations' },
+      body: {
+        enabled: true,
+        rules: { platforms: null, countries: null, percentage: null },
+        reasonCode: 'OTHER',
+        reasonText: 'Everywhere again',
+      },
+    });
   });
 });
 
@@ -564,7 +591,12 @@ describe('[W2-5] credentials', () => {
     await app.prisma.paymentProvider.upsert({
       where: { key: 'no-code-bank' },
       update: {},
-      create: { key: 'no-code-bank', displayName: 'No code bank', store: 'GATEWAY', adapterKey: 'no-code-bank' },
+      create: {
+        key: 'no-code-bank',
+        displayName: 'No code bank',
+        store: 'GATEWAY',
+        adapterKey: 'no-code-bank',
+      },
     });
     const keys = (await boss.client.call(admin.listIntegrations)).items.map(({ key }) => key);
     expect(keys).toContain(GATEWAY);

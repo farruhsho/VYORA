@@ -346,4 +346,39 @@ describe('AdsScreen, what the owner can really change', () => {
       rewardAmount: null,
     });
   });
+
+  it('stops a placement with one confirmation and nothing to type', async () => {
+    const placement = {
+      id: '0192f0c1-0000-7000-8000-0000000000d9',
+      key: 'episode_unlock',
+      format: 'REWARDED',
+      platform: 'ANDROID',
+      network: 'ADMOB',
+      adUnitId: 'ca-app-pub-1234567890123456/1234567890',
+      isTestUnit: false,
+      enabled: true,
+      rewardAmount: null,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    } as const;
+    const calls = stubApi(({ route }) => {
+      if (route === 'GET /api/v1/admin/ads/config')
+        return json(config([provider()], { placements: [placement] }));
+      if (route.startsWith('PATCH')) return json({ ...placement, enabled: false });
+      return apiError('NOT_FOUND', 404);
+    });
+    renderAs(
+      person({ roles: ['owner'], permissions: ['platform.ads.edit'] }),
+      <AdsScreen environment="DEV" />,
+    );
+    openDetails();
+    fireEvent.click(await screen.findByRole('switch', { name: 'Switch episode_unlock' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop now' }));
+    await waitFor(() =>
+      expect(calls.filter(({ route }) => route.startsWith('PATCH')).map(({ body }) => body)).toEqual([
+        { enabled: false },
+      ]),
+    );
+  });
 });

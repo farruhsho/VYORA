@@ -228,7 +228,7 @@ describe('SeriesFromScript', () => {
     show();
     await paste(FILM);
     create();
-    expect(await screen.findByText('В этом эпизоде уже есть другой сценарий.')).toBeInTheDocument();
+    expect(await screen.findByText('В этой серии уже есть другой сценарий.')).toBeInTheDocument();
     expect(sent(calls, VERSION)).toHaveLength(0);
   });
 
@@ -240,7 +240,15 @@ describe('SeriesFromScript', () => {
     choose(new File(['ИНТ. КРЫША — НОЧЬ\n\nОна ждёт.'], 'Крыша_1.md'));
     expect(await screen.findByTestId('import-found')).toHaveTextContent('1 сцена · 1 шот · 5 с');
     expect(screen.queryByText(/PDF не подходит/)).not.toBeInTheDocument();
-    expect(screen.getByTestId('import-title')).toHaveValue('Крыша 1');
+    // The name of a file is no title: the field waits for one, and so does the button.
+    expect(screen.getByTestId('import-title')).toHaveValue('');
+    expect(screen.getByTestId('import-create')).toBeDisabled();
+    expect(screen.getByTestId('import-title')).toHaveAccessibleDescription(
+      'Напишите название, и можно создавать.',
+    );
+    fireEvent.change(screen.getByTestId('import-title'), { target: { value: 'Крыша' } });
+    expect(screen.getByTestId('import-create')).toBeEnabled();
+    expect(screen.queryByText('Напишите название, и можно создавать.')).not.toBeInTheDocument();
     // The words of a file open with a press.
     expect(screen.queryByTestId('import-text')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Исправить текст' }));
@@ -264,10 +272,10 @@ describe('SeriesFromScript', () => {
   it('adds an episode to a series that exists (ru)', async () => {
     const calls = answers();
     show({ series: { id: PROJECT_ID, nextEpisodeNumber: 4 } });
-    expect(screen.getByRole('dialog', { name: 'Эпизод 4 из сценария' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Серия 4 из сценария' })).toBeInTheDocument();
     await paste(FILM);
     expect(within(screen.getByRole('dialog')).getByTestId('import-create')).toHaveTextContent(
-      'Создать эпизод',
+      'Создать серию',
     );
     create();
     await waitFor(() => expect(push).toHaveBeenCalled());

@@ -8,7 +8,7 @@
 import type { AiResult, Shot } from '@platform/contracts';
 import { AlertTriangle, MoreHorizontal } from 'lucide-react';
 import { clsx } from 'clsx';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { useAccessUrl } from '@/features/video-studio/TakeCard';
 import { seconds, shotWords, type ChipTone, type ShotChip } from './logic';
@@ -46,12 +46,27 @@ export interface ShotCardProps {
   cardRef?: Ref<HTMLButtonElement>;
 }
 
+/** The box that cuts what goes over its edge: the row of a scene, or the page. */
+function scrollerOf(element: HTMLElement): HTMLElement {
+  let box = element.parentElement;
+  while (box && getComputedStyle(box).overflowX === 'visible') box = box.parentElement;
+  return box ?? document.documentElement;
+}
+
 /** «…» of a card. The focus goes into the open menu, the arrow keys move in it, and it comes back to the button. */
 function ShotMenu({ label, actions }: { label: string; actions: readonly ShotCardAction[] }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  /** The scene scrolls sideways, so a menu that is wider than the room before its button would be cut there. */
+  const [hasNoRoom, setHasNoRoom] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const edge = scrollerOf(button.current!).getBoundingClientRect().left;
+    setHasNoRoom(button.current!.getBoundingClientRect().right - list.current!.offsetWidth < edge);
+  }, [open]);
   const items = () => [
     ...(box.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []),
   ];
@@ -85,7 +100,8 @@ function ShotMenu({ label, actions }: { label: string; actions: readonly ShotCar
     return () => document.removeEventListener('pointerdown', close);
   }, [open]);
   return (
-    <div ref={box} className="absolute end-1 top-1 z-10" onKeyDown={onKeyDown}>
+    // An open menu lies over the button of the next card.
+    <div ref={box} className={clsx('absolute end-1 top-1', open ? 'z-20' : 'z-10')} onKeyDown={onKeyDown}>
       <button
         ref={button}
         type="button"
@@ -100,10 +116,14 @@ function ShotMenu({ label, actions }: { label: string; actions: readonly ShotCar
       </button>
       {open && (
         <ul
+          ref={list}
           id={id}
           role="menu"
           aria-label={label}
-          className="absolute end-0 mt-1 grid min-w-44 gap-0.5 rounded-control border border-line bg-surface-2 p-1 shadow-e3"
+          className={clsx(
+            'absolute mt-1 grid min-w-44 gap-0.5 rounded-control border border-line bg-surface-2 p-1 shadow-e3',
+            hasNoRoom ? 'start-0' : 'end-0',
+          )}
         >
           {actions.map((action) => (
             <li key={action.id} role="none">

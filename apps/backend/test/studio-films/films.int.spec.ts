@@ -275,9 +275,13 @@ describe('the film of an episode', () => {
     expect(again.film!.takes).toEqual(first.film!.takes);
     expect((await episode.films()).map(({ id }) => id)).toEqual([again.outputs[0]!.assetId]);
 
-    // A new shot without a take: the film is no longer whole.
-    await episode.scene(1);
-    expect((await episode.get(again.id)).film).toMatchObject({ isOutdated: true });
+    // New shots without a take: joined again it would be the same film, but it is no longer whole.
+    const [, empty] = await episode.scene(2);
+    expect((await episode.get(again.id)).film).toMatchObject({
+      isOutdated: false,
+      skippedShotIds: [expect.any(String), empty],
+      canBeEpisodeVideo: false,
+    });
   }, 60_000);
 
   it('goes on without missing shots, and FINAL names them', async () => {

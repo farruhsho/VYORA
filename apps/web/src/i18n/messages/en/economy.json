@@ -80,6 +80,8 @@
   "turnOn": "Turn on",
   "turnOff": "Turn off",
   "stopNow": "Stop now",
+  "stopReason": "Reason (can stay as it is)",
+  "stopReasonDefault": "Emergency stop.",
   "flagOnDone": "{name} is on. Every server follows within 30 seconds.",
   "flagOffDone": "{name} is off. Every server follows within 30 seconds.",
   "reason_SUPPORT_COMPENSATION": "Support compensation",

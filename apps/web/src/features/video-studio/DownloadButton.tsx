@@ -8,8 +8,11 @@ import { describeError } from '@/lib/api/errors';
 import { api } from './api';
 import { useStudioI18n } from './messages';
 
-/** Saves the file of a take. Its signed link lives for a short time, so it is asked for on the press. */
-export function DownloadButton({ assetId }: { assetId: string }) {
+/**
+ * Saves a file: a take, or the film of an episode with a label of its own. The signed link lives for a short time, so it is
+ * asked for on the press.
+ */
+export function DownloadButton({ assetId, label }: { assetId: string; label?: string }) {
   const { s, t } = useStudioI18n();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -35,7 +38,7 @@ export function DownloadButton({ assetId }: { assetId: string }) {
     <Button
       size="sm"
       iconStart={Download}
-      label={s('actions.download')}
+      label={label ?? s('actions.download')}
       loading={busy}
       onClick={() => void download()}
       testId="studio-download"

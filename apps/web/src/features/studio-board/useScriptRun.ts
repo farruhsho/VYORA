@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Puts the scenes and shots of the approved script on the board, one request after another. The dialog «Сцены и шоты из
- * сценария» and the card «Проверьте сценарий» share it. Nothing is generated and nothing costs money.
+ * Puts the scenes and shots of the approved script on the board, one request after another. Nothing is generated and nothing
+ * costs money.
  */
 import { ApiError } from '@platform/contracts/dist/client';
 import { boardSceneOf, boardShotOf, type ScriptShot } from '@platform/contracts/dist/script-text';

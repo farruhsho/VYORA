@@ -1,3 +1,4 @@
+import type { AiJobSummary } from '@platform/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   CLOUD_DEFAULTS,
@@ -9,6 +10,7 @@ import {
   cloudReferencesOf,
   cloudSettingsOf,
   cloudValuesOf,
+  fileWaitOf,
   hasCyrillic,
   listPriceOf,
   moneyOf,
@@ -349,9 +351,28 @@ describe('a paid take after the start', () => {
     const paid = { modelKey: 'fal-ai.happywan@2026-12-07', errorMessage: 'Почему' };
     expect(serverTextOf(job({ ...paid, status: 'FAILED_NEEDS_REVIEW' }), 'ru')).toBe('Почему');
     expect(serverTextOf(job({ ...paid, status: 'RUNNING', errorCode: 'FOREIGN_HOST' }), 'ru')).toBe('Почему');
+    // The screen has its own words for these.
+    expect(serverTextOf(job({ ...paid, status: 'RUNNING', errorCode: 'NO_MEMORY' }), 'ru')).toBeNull();
     expect(serverTextOf(job({ ...paid, status: 'RUNNING' }), 'ru')).toBeNull();
     expect(serverTextOf(job({ ...paid, status: 'FAILED_NEEDS_REVIEW' }), 'en')).toBeNull();
     expect(serverTextOf(job({ status: 'FAILED_NEEDS_REVIEW', errorMessage: 'x' }), 'ru')).toBeNull();
+  });
+
+  it('says in every language why the file of a finished take is not here yet', () => {
+    const waits = (patch: Partial<AiJobSummary>) =>
+      fileWaitOf(job({ modelKey: 'fal-ai.happywan@2026-12-07', status: 'RUNNING', ...patch }));
+    for (const [errorCode, key] of [
+      ['FOREIGN_HOST', 'host'],
+      ['IMPORT_FAILED', 'download'],
+      ['NO_MEMORY', 'memory'],
+      ['NO_DISK_SPACE', 'disk'],
+      ['NOT_STORED', 'storage'],
+    ] as const)
+      expect(waits({ errorCode })).toBe(`job.cloud.wait.${key}`);
+    expect(waits({ errorCode: null })).toBeNull();
+    expect(waits({ errorCode: 'NO_MEMORY', status: 'FAILED_NEEDS_REVIEW' })).toBeNull();
+    // A free take of our own model has no file at a seller.
+    expect(waits({ errorCode: 'NO_MEMORY', modelKey: 'wan@1' })).toBeNull();
   });
 
   it('says what happened to the money', () => {
