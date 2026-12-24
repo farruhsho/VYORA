@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi } from '../../../test/network';
@@ -82,6 +82,20 @@ describe('StaffFrame', () => {
     fireEvent.click(ai);
     expect(ai).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('link', { name: 'Лимиты расходов на ИИ' })).toBeNull();
+  });
+
+  it('moves the menu, and only the menu, to a marked link outside the picture', async () => {
+    const at = (top: number, height: number) => ({ top, height, bottom: top + height }) as DOMRect;
+    const place = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this.matches('[aria-current="page"]') ? at(750, 40) : at(80, 500);
+    });
+    show('admin', OWNER, '/admin/ai/settings');
+    const menu = group('ИИ').closest('nav')!.parentElement!;
+    // The link stands in the middle of the menu then.
+    await waitFor(() => expect(menu.scrollTop).toBe(440));
+    place.mockRestore();
   });
 
   it('remembers on this computer which groups were opened', () => {

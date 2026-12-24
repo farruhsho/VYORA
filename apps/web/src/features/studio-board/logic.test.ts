@@ -5,9 +5,11 @@ import { job, result, shot } from '@/features/video-studio/testing';
 import {
   approvedScript,
   autoShotsPlan,
+  boardStep,
   episodeCounts,
   gpuLockOwner,
   isOfOldScript,
+  isShotOfScript,
   matchesFilter,
   nextSceneNumber,
   nextShotNumber,
@@ -16,11 +18,13 @@ import {
   needsChoice,
   nextShotOf,
   shotChipOf,
+  shotCountOf,
   shotLint,
   shotsToShoot,
   shotWords,
   takeCountsOf,
   usableWindow,
+  withRemoved,
 } from './logic';
 import { storyMessageKey } from './messages';
 import { sceneSummary } from './testing';
@@ -46,6 +50,8 @@ describe('shotChipOf: the status chip of a shot card', () => {
   it.each([
     ['draft', shot({ status: 'DRAFT' }), {}, 'shot.status.draft', undefined],
     ['ready', shot({ status: 'READY' }), {}, 'shot.status.ready', undefined],
+    ['of an old scene', shot({ status: 'READY' }), { isOld: true }, 'shot.status.old', undefined],
+    ['of an old scene, stale', shot({ status: 'STALE' }), { isOld: true }, 'shot.status.old', undefined],
     [
       'queued with position',
       shot({ activeJob: job({ status: 'QUEUED' }) }),
@@ -174,13 +180,13 @@ describe('board rules', () => {
     expect(gpuLockOwner([job({ status: 'SUCCEEDED', errorMessage: 'GPU занята: x' })])).toBeNull();
   });
 
-  it('plays the trimmed window of a take, at most the planned shot length', () => {
-    // 73 frames at 24 fps = 3.04 s; 8 frames off each end leaves 2.373 s, the shot plans 2.5 s.
-    expect(usableWindow(3040, 2500)).toEqual({ start: 0.333, end: 2.707 });
-    // A 2 s plan sits in the middle of the usable part.
-    const window = usableWindow(3040, 2000);
-    expect(window.end - window.start).toBeCloseTo(2, 2);
-    expect(window.start).toBeGreaterThan(0.333);
+  it('plays a take as the film cuts it: only the local model loses its edges', () => {
+    // 73 frames at 24 fps = 3.04 s; 8 frames off each end.
+    expect(usableWindow(3040, true)).toEqual({ start: 0.333, end: 2.707 });
+    expect(usableWindow(5000, false)).toEqual({ start: 0, end: 5 });
+    // Without a known length it plays to its end.
+    expect(usableWindow(null, true)).toEqual({ start: 0.333, end: Infinity });
+    expect(usableWindow(null, false)).toEqual({ start: 0, end: Infinity });
   });
 });
 
@@ -206,6 +212,41 @@ describe('what a person does next', () => {
     expect(nextShotOf([shot({ id: 'd', activeJob: job({ status: 'FAILED_NEEDS_REVIEW' }) })])?.id).toBe('d');
   });
 
+  it('knows the one next step of a board', () => {
+    const scenes = [sceneSummary()];
+    const plan = scriptBoardPlan(
+      {
+        id: 'v',
+        content: screenplayFromText('ИНТ. ЗАЛ — НОЧЬ\nВода стоит.', (n) => `Сцена ${n}`),
+        removedFromBoard: [],
+      },
+      [],
+      [],
+    );
+    const step = (shots: ReturnType<typeof shot>[], change: Partial<Parameters<typeof boardStep>[0]> = {}) =>
+      boardStep({
+        isScriptWaiting: false,
+        plan: [],
+        film: { scenes, shots },
+        counts: episodeCounts(scenes, shots, new Map()),
+        mayEdit: true,
+        mayGenerate: true,
+        ...change,
+      });
+    const waiting = shot({ id: 'b', status: 'GENERATED' });
+    expect(step([], { isScriptWaiting: true, plan })).toEqual({ kind: 'script' });
+    expect(step([shot(chosen)], { plan })).toEqual({ kind: 'create' });
+    expect(step([shot(chosen), shot({ id: 'b' })])).toMatchObject({ kind: 'shot', shot: { id: 'b' } });
+    // A take that nobody has chosen is enough for a film.
+    expect(step([shot(chosen), waiting])).toEqual({ kind: 'film' });
+    // Scenes that were added by hand, and nothing in them.
+    expect(step([])).toEqual({ kind: 'shots' });
+    expect(step([], { mayEdit: false })).toBeNull();
+    // Nobody is led to what the server would refuse.
+    expect(step([shot(chosen)], { plan, mayEdit: false })).toEqual({ kind: 'film' });
+    expect(step([shot()], { mayGenerate: false })).toBeNull();
+  });
+
   it('says what happens in a shot, without the number of the script', () => {
     expect(shotWords(shot({ description: '01 · Рука\nКапля падает.' }))).toBe('Рука');
     expect(shotWords(shot({ description: 'Она ждёт.' }))).toBe('Она ждёт.');
@@ -223,6 +264,7 @@ describe('what a person does next', () => {
 describe('scenes and shots from the script', () => {
   const version = {
     id: 'v2',
+    removedFromBoard: [] as string[],
     content: screenplayFromText(
       'ИНТ. ЗАЛ — НОЧЬ\nШОТ 01 · 5 с · крупный · Рука\nПРОМПТ: A hand.\n\nШОТ 02 · 5 с · Вода\n\nИНТ. КОРИДОР\nПусто.',
       (n) => `Сцена ${n}`,
@@ -252,6 +294,7 @@ describe('scenes and shots from the script', () => {
       sceneId: 'a',
       shotNumber,
       prompt,
+      promptState: prompt ? ('READY' as const) : ('MISSING' as const),
       description: 'Рука',
     });
     const half = (prompt: string | null) =>
@@ -285,6 +328,7 @@ describe('scenes and shots from the script', () => {
       sceneId: 'a',
       shotNumber: 2,
       prompt: null,
+      promptState: 'MISSING' as const,
       description,
     });
     const second = (description: string | null) =>
@@ -311,6 +355,7 @@ describe('scenes and shots from the script', () => {
   it('gives a script without shots its shots by rule, but never over scenes that a person made', () => {
     const film = {
       id: 'v2',
+      removedFromBoard: [],
       content: screenplayFromText('ИНТ. ЗАЛ — НОЧЬ\nВода стоит.\n\nКАЙ: Ты здесь?', (n) => `Сцена ${n}`),
     };
     const [step, ...others] = scriptBoardPlan(film, [], []);
@@ -319,6 +364,58 @@ describe('scenes and shots from the script', () => {
     expect(step!.shots[0]!.shot.prompt).toContain('КАЙ speaks in Russian: "Ты здесь?"');
     expect(scriptBoardPlan(film, [onBoard('a', 1)], [])).toHaveLength(1);
     expect(scriptBoardPlan(film, [onBoard('a', 1, 'v2', 'Моя сцена')], [])).toEqual([]);
+    // A scene of a person behind the script stands in nobody's way.
+    expect(scriptBoardPlan(film, [onBoard('z', 9, 'v2', 'Моя сцена')], [])).toHaveLength(1);
+  });
+
+  it('does not offer a shot again whose words were refused', () => {
+    const left = (promptState: 'MISSING' | 'BLOCKED') => {
+      const first = {
+        id: 'shot-1',
+        sceneId: 'a',
+        shotNumber: 1,
+        prompt: null,
+        promptState,
+        description: 'Рука',
+      };
+      return scriptBoardPlan(
+        version,
+        [onBoard('a', 1), onBoard('b', 2)],
+        [first, { ...first, id: 'shot-2', shotNumber: 2 }],
+      ).map(({ shots }) => shots.map((s) => s.shotNumber));
+    };
+    expect(left('MISSING')).toEqual([[1]]);
+    expect(left('BLOCKED')).toEqual([]);
+  });
+
+  it('does not ask again for what a person removed, and can bring it back', () => {
+    const removed = { ...version, removedFromBoard: ['1.2', '2'] };
+    const own = {
+      id: 'shot-1',
+      sceneId: 'a',
+      shotNumber: 1,
+      prompt: 'A hand.',
+      promptState: 'READY' as const,
+      description: 'Рука',
+    };
+    expect(scriptBoardPlan(removed, [onBoard('a', 1)], [own])).toEqual([]);
+    const whole = scriptBoardPlan(withRemoved(removed), [onBoard('a', 1)], [own]);
+    expect(whole.map(({ scene, shots }) => [scene.sceneNumber, shots.map((s) => s.shotNumber)])).toEqual([
+      [1, [2]],
+      [2, []],
+    ]);
+    expect(shotCountOf(whole)).toBe(1);
+    // A new shot takes a number behind the removed one.
+    expect(nextShotNumber('a', [own], whole)).toBe(3);
+    // An empty board starts anew with the whole script.
+    expect(scriptBoardPlan(removed, [], []).map(({ shots }) => shots.length)).toEqual([2, 0]);
+  });
+
+  it('knows whether a deleted shot can be brought back', () => {
+    const scenes = [onBoard('a', 1), onBoard('old', 1, 'v1')];
+    const of = (sceneId: string, shotNumber: number) =>
+      isShotOfScript(version, scenes, { sceneId, sceneNumber: 1, shotNumber });
+    expect([of('a', 2), of('a', 3), of('old', 2)]).toEqual([true, false, false]);
   });
 
   it('gives no auto shots to a scene of an older script version', () => {

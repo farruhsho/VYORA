@@ -3,11 +3,12 @@
 import type { AdminReasonCode, IntegrationStatus } from '@platform/contracts';
 import { AdminReasonCodeSchema } from '@platform/contracts/dist/generated/enums';
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { clsx } from 'clsx';
 import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Banner } from '@/components/ui/Banner';
-import { HelpTip } from '@/components/ui/HelpTip';
+import { BESIDE_HELP, HelpTip } from '@/components/ui/HelpTip';
 import type { SelectOption } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { useReauth, visibleError } from '@/features/account/useReauth';
@@ -100,7 +101,10 @@ export function Section({
     <section aria-labelledby={`${id}-title`} className="grid gap-3" data-testid={`app-section-${id}`}>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1">
-          <h2 id={`${id}-title`} className="min-w-0 type-title-md">
+          <h2
+            id={`${id}-title`}
+            className={clsx('min-w-0 type-title-md', body && !bodyVisible && BESIDE_HELP)}
+          >
             {title}
           </h2>
           {body && !bodyVisible && <HelpTip about={title}>{body}</HelpTip>}

@@ -84,6 +84,12 @@ audit row `studio.gate.decide` and refuses self-approval while `studio.allow_sel
     it. `createdBy` stays the last person who saved the draft; freezing does not change it.
   - On approval, the version becomes `APPROVED` and `scripts.approved_version_no` is set.
   - An older approved version becomes `SUPERSEDED`, and `GatesService.artifactChanged` voids its G1.
+  - `StoryCarryOver` then brings the board to the new version, in the same transaction. A shot whose words and length are
+    the same goes over as the row it is, with its takes, its chosen take, its prompt with the actors and its references. A
+    scene that keeps a shot stays the same scene, so its G4 holds while its output is the same. Scenes and shots that a
+    person added go along, behind those of the script. A shot whose words changed stays with the old version when somebody
+    worked on it, and is deleted when it is nothing but the old words. The board of the web adds what the new version still
+    lacks. Audit: `studio.script.carry_over`.
 - **G4 (`SCENE`):**
   - `artifactId` is a scene and `artifactVersion` is `scene.version`.
   - The hash covers the scene version and the selected take of every shot (`sceneOutputHash` in `story-artifacts.ts`).

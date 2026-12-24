@@ -223,6 +223,11 @@ describe('studio shots (W4-4, dev-mock)', () => {
         body: { prompt: 'A 15-year-old girl in the rain' },
       }),
     ).toMatchObject({ status: 422, code: 'PROMPT_BLOCKED' });
+    // The board must not offer the same words again, also after a reload.
+    expect(await writer.client.call(api.getShot, { params: { shotId: shotA } })).toMatchObject({
+      prompt: null,
+      promptState: 'BLOCKED',
+    });
 
     const prompt = applyPreset(
       'An adult woman looks up at the light, rain on her face.',
@@ -239,6 +244,15 @@ describe('studio shots (W4-4, dev-mock)', () => {
       cameraMovement: 'Медленный наезд',
       settings: FAST,
       references: [{ kind: 'FIRST_FRAME', asset: { id: keyAssetId } }],
+    });
+    // Refused words change nothing in a shot that has its own.
+    await writer.client.fail(api.setShotPrompt, {
+      params: { shotId: shotA },
+      body: { prompt: 'A 15-year-old girl in the rain' },
+    });
+    expect(await writer.client.call(api.getShot, { params: { shotId: shotA } })).toMatchObject({
+      prompt,
+      promptState: 'READY',
     });
     // Two first frames are refused.
     expect(
@@ -740,10 +754,11 @@ describe('studio shots (W4-4, dev-mock)', () => {
     await director.client.call(api.decideGate, {
       body: { gate: 'G1_SCRIPT', artifactId: v2.id, artifactVersion: 2, decision: 'APPROVED' },
     });
-    const refused = await writer.client.fail(api.generateShot, {
-      params: { shotId: shotA },
-      body: { takes: 1, modelId: videoModelId },
-    });
+    const shoot = { params: { shotId: shotA }, body: { takes: 1, modelId: videoModelId } };
+    // A scene that a person made goes along with the script; one whose words are gone from it stays behind (carry-over).
+    expect((await writer.client.call(api.generateShot, shoot)).outcome).toBe('ESTIMATE');
+    await app.prisma.scene.update({ where: { id: sceneA }, data: { scriptVersionId: versionId } });
+    const refused = await writer.client.fail(api.generateShot, shoot);
     expect(refused).toMatchObject({ status: 409, code: 'GATE_NOT_PASSED', details: { gate: 'G1_SCRIPT' } });
   });
 });

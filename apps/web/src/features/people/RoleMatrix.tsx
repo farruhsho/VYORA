@@ -30,11 +30,23 @@ export function byDomain(permissions: readonly Permission[]): [string, Permissio
  * business decision (U-07). A table on a wide screen, one card per role on a phone.
  */
 export function RoleMatrix() {
+  const { query, dialog } = useRoleMatrix();
+  return (
+    <>
+      {query.isError && !query.data ? (
+        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+      ) : !query.data ? (
+        <Skeleton className="h-96" />
+      ) : (
+        <Matrix {...query.data} />
+      )}
+      {dialog}
+    </>
+  );
+}
+
+function Matrix({ roles, permissions }: AdminRoleMatrix) {
   const { t } = useI18n();
-  const matrix = useRoleMatrix();
-  if (matrix.isPending) return <Skeleton className="h-96" />;
-  if (matrix.isError) return <ErrorState error={matrix.error} onRetry={() => void matrix.refetch()} />;
-  const { roles, permissions } = matrix.data;
   if (roles.length === 0)
     return <EmptyState title={t('staffRoles.matrixEmptyTitle')} body={t('staffRoles.matrixEmptyBody')} />;
   const name = (role: Role) => {

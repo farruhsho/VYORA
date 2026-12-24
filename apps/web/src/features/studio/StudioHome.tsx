@@ -16,8 +16,9 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { CursorPager } from '@/components/ui/Pagination';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { PageHeader } from '@/components/shell/StaffShell';
-import { useEpisodes, useShots } from '@/features/studio-board/hooks';
+import { useEpisodes, useFilmCounts } from '@/features/studio-board/hooks';
 import { currentEpisode } from '@/features/studio-board/logic';
+import { useFilmStep } from '@/features/studio-board/useFilm';
 import { useScreensI18n, type ScreensKey } from '@/features/studio-board/messages';
 import { FIX_CONNECT } from '@/features/video-studio/cloud';
 import { useModelViews } from '@/features/video-studio/hooks';
@@ -77,13 +78,37 @@ const STATE: Partial<Record<NonNullable<StudioEpisode['scriptStatus']>, ScreensK
 
 function ShotProgress({ episode, isOnly }: { episode: StudioEpisode; isOnly: boolean }) {
   const { x } = useScreensI18n();
-  const shots = useShots(episode.id);
-  if (shots.isPending) return <span className="text-fg-subtle">…</span>;
-  const items = shots.data?.items ?? [];
-  if (items.length === 0)
+  const { counts, isPending } = useFilmCounts(episode.id);
+  if (isPending) return <span className="text-fg-subtle">…</span>;
+  if (!counts?.shots)
     return x((episode.scriptStatus && STATE[episode.scriptStatus]) ?? 'home.state.noScript');
-  const values = { done: items.filter((shot) => shot.selectedTake !== null).length, total: items.length };
+  const values = { done: counts.takes, total: counts.shots };
   return isOnly ? x('home.shot', values) : x('home.shotOfEpisode', { ...values, n: episode.episodeNumber });
+}
+
+/** The one button of a series: «Продолжить», and once every shot has a take the way to the film. It only opens the board. */
+function NextButton({
+  project,
+  episode,
+  page,
+}: {
+  project: ProjectSummary;
+  episode: StudioEpisode | null;
+  page: string;
+}) {
+  const { x } = useScreensI18n();
+  const film = useFilmStep(episode?.id ?? '');
+  const label = x(film === 'watch' ? 'film.watch' : film === 'go' ? 'film.go' : 'home.continue');
+  const board = episode ? `${page}/episodes/${episode.id}` : page;
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      label={label}
+      ariaLabel={`${label}: ${project.title}`}
+      href={film === 'watch' ? `${board}?film=1` : board}
+    />
+  );
 }
 
 function ProjectCard({ project }: { project: ProjectSummary }) {
@@ -133,13 +158,7 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
           )}
         </p>
         <span className="mt-auto pt-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            label={x('home.continue')}
-            ariaLabel={x('home.continueOf', { title: project.title })}
-            href={episode ? `${page}/episodes/${episode.id}` : page}
-          />
+          <NextButton project={project} episode={episode} page={page} />
         </span>
       </div>
     </article>

@@ -1524,6 +1524,7 @@ erDiagram
     uuid script_id FK
     int version
     text content_hash
+    text_array removed_from_board
   }
   scenes {
     uuid id PK
@@ -1547,6 +1548,7 @@ erDiagram
     uuid id PK
     uuid scene_id FK
     int shot_number
+    bool is_prompt_refused
     enum status
   }
   shot_references {

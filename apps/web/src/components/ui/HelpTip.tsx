@@ -12,10 +12,13 @@ export interface HelpTipProps {
   testId?: string;
 }
 
+/** For the title before a mark: a long one breaks into lines and leaves room, so the mark never stands alone under it. */
+export const BESIDE_HELP = 'max-w-[calc(100%-3rem)]';
+
 /**
  * The explanation of a title behind a small «?» (docs/design/SIMPLE_UI.md, rule 3). A press opens the text in place and
  * a second press closes it, with a finger, a mouse or the keyboard. Put it right after the title inside a row that wraps
- * (`flex flex-wrap items-center`): the text takes the next line.
+ * (`flex flex-wrap items-center gap-x-1`): the text takes the next line. The title gets `BESIDE_HELP`.
  *
  * Never for a text that protects money or data: that one stays visible (rule 4).
  */

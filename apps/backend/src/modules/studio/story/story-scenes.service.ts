@@ -11,6 +11,8 @@ import { iso } from '../../../kernel/util/time';
 import { PrismaService, type Tx } from '../../../prisma/prisma.service';
 import { MediaAssetsService } from '../../media/media-assets.service';
 import { GatesService } from '../../studio-core/gates.service';
+import { isOfReplacedScript } from '../timeline/replaced-script';
+import { markRemoved, partName, unmarkRemoved } from './board-marks';
 import { refuseSandbox, StoryAccess } from './story-access';
 import {
   isTestTake,
@@ -104,6 +106,7 @@ export class StoryScenesService {
         },
       });
       await this.setCharacters(tx, { id: sceneId, episodeId, sceneNumber }, characterIds);
+      await unmarkRemoved(tx, approved.id, partName(sceneNumber));
       return sceneId;
     });
     return this.get(actor, id);
@@ -128,7 +131,7 @@ export class StoryScenesService {
         for (const { assetId } of body.references)
           await this.assets.requireAccess(actor, assetId, ['studio.project.edit']);
       const before = await this.contentFacts(tx, scene);
-      const fields = { ...pick(scene), ...contentOf(body) };
+      const fields = { ...sceneFields(scene), ...contentOf(body) };
       const characterIds = body.characterIds ? [...new Set(body.characterIds)] : before.characterIds;
       const references = body.references ? dedupe(body.references) : before.references;
       const hash = sceneHash(fields, characterIds, references);
@@ -179,6 +182,7 @@ export class StoryScenesService {
     return this.get(actor, sceneId);
   }
 
+  /** The board does not ask for the scene again, although the script has it. */
   async delete(actor: UserActor, sceneId: string): Promise<void> {
     await this.access.scene(actor, sceneId, 'studio.project.edit');
     await this.prisma.inTransaction(async (tx) => {
@@ -189,6 +193,8 @@ export class StoryScenesService {
       await this.gates.artifactChanged(tx, output);
       // Takes stay in the media library: results and assets are not deleted with the scene.
       await tx.scene.delete({ where: { id: sceneId } });
+      await unmarkRemoved(tx, scene.scriptVersionId, partName(scene.sceneNumber));
+      await markRemoved(tx, scene.scriptVersionId, partName(scene.sceneNumber));
       this.audit.record(tx, {
         action: 'studio.scene.delete',
         entityType: 'scene',
@@ -351,7 +357,7 @@ export class StoryScenesService {
         const version = approvedVersions.find(({ id }) => id === scene.scriptVersionId);
         const staleReasons = [
           ...(scene.status === 'STALE' ? [STORY_MESSAGE.sceneStale] : []),
-          ...(version && version.script.approvedVersionNo !== version.version
+          ...(version && isOfReplacedScript(version)
             ? [storyMessage(STORY_MESSAGE.scriptVersionSuperseded, version.version)]
             : []),
         ];
@@ -544,7 +550,7 @@ function contentOf(body: Partial<Record<ContentField, unknown>>): Partial<SceneF
   return fields as Partial<SceneFields>;
 }
 
-const pick = (scene: SceneRow): SceneFields =>
+export const sceneFields = (scene: SceneRow): SceneFields =>
   Object.fromEntries(CONTENT_FIELDS.map((key) => [key, scene[key]])) as SceneFields;
 
 const dedupe = <T extends { assetId: string; kind: string }>(items: readonly T[]): T[] => {
@@ -558,7 +564,7 @@ const dedupe = <T extends { assetId: string; kind: string }>(items: readonly T[]
 };
 
 /** Hash of what a scene asks for: its fields, its cast and its references. */
-function sceneHash(
+export function sceneHash(
   fields: Partial<SceneFields>,
   characterIds: readonly string[],
   references: readonly { assetId: string; kind: string }[],

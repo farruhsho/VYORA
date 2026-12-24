@@ -117,7 +117,9 @@ describe('the actors of a take', () => {
   it('of a series are not in a clip of its own, and that is said (ru)', async () => {
     api({ actors: [] });
     renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
-    expect(await screen.findByText('Актёры сериала — в шотах этого сериала.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Здесь только актёры отдельных клипов. Героев сериала снимайте в его шотах.'),
+    ).toBeInTheDocument();
   });
 
   it('who were deleted from the series are named, so nobody pays for a take without the hero (ru)', async () => {
@@ -137,6 +139,48 @@ describe('the actors of a take', () => {
     );
     fireEvent.click(await face('Арен'));
     await waitFor(() => expect(screen.queryByTestId('studio-actors-gone')).toBeNull());
+  });
+
+  it('are chosen at the start when the script names them, and the price says who plays (ru)', async () => {
+    const calls = api({
+      extra: ({ route }) =>
+        route === `POST /api/v1/studio/shots/${SHOT_ID}/generate`
+          ? json({ outcome: 'ESTIMATE', estimate: paidEstimate() })
+          : undefined,
+    });
+    const open = (own: Shot) =>
+      renderStudio(<Composer context={{ kind: 'shot', projectId: PROJECT_ID, shot: own }} />, {
+        segment: 'ru',
+      });
+    const row = async (text: string) => {
+      await waitFor(() => expect(generate()).toBeEnabled(), { timeout: 3000 });
+      fireEvent.click(generate());
+      expect(await screen.findByRole('dialog')).toHaveTextContent(text);
+    };
+    const named = shot({ prompt: 'She turns.', description: '01 · Окно\nЛену зовёт голос за дверью.' });
+    const first = open(named);
+    await waitFor(async () => expect(await face('Лена')).toHaveAttribute('aria-pressed', 'true'));
+    expect(await face('Арен')).toHaveAttribute('aria-pressed', 'false');
+    // Opening a shot changes nothing on the server.
+    first.unmount();
+    expect(saved(calls)).toHaveLength(0);
+
+    const second = open(named);
+    await waitFor(async () => expect(await face('Лена')).toHaveAttribute('aria-pressed', 'true'));
+    await row('АктёрыЛена');
+    expect((saved(calls).at(-1)!.body as Sent).prompt).toContain('Image 1 is Лена, face.');
+    second.unmount();
+
+    // Nobody is named: the question about the money says it.
+    const third = open(shot({ prompt: 'Rain.', description: 'Дождь.' }));
+    await face('Лена');
+    await row('Актёрыникто не выбран');
+    third.unmount();
+
+    // Once there is a take, the choice belongs to the person.
+    open({ ...named, status: 'GENERATED' });
+    await waitFor(() => expect(generate()).toBeEnabled(), { timeout: 3000 });
+    expect(await face('Лена')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('and a video that starts with a photo exclude each other, and the photo is not lost (ru)', async () => {

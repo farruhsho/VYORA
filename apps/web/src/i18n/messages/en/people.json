@@ -213,11 +213,11 @@
   "auditOpen": "Open the audit log of this account",
   "auditActorOpen": "What this person did as staff",
   "guestsTitle": "Guests",
-  "guestsBody": "People who watch without an account. Open one by the id from a support request.",
-  "guestId": "Guest session id",
-  "guestIdHelper": "The id the person finds in the app under Help, or that support received.",
+  "guestsBody": "People who watch without an account. Open a guest by the number from a ticket.",
+  "guestId": "Guest number",
+  "guestIdHelper": "The person finds it in the app under Help.",
   "guestOpen": "Open",
-  "guestIdInvalid": "This is not a valid id.",
+  "guestIdInvalid": "This number is not complete. Copy all of it.",
   "guestTitle": "Guest {id}",
   "backToGuests": "Guests",
   "guestState": "State",
@@ -240,6 +240,6 @@
   "eraseTitle": "Erase the data of this guest?",
   "eraseBody": "Watch progress, favourites and settings of this session are deleted for good. This cannot be undone.",
   "eraseDone": "The guest's data is erased.",
-  "guestNotFoundTitle": "No guest session with this id",
+  "guestNotFoundTitle": "No guest with this number",
   "guestNotFoundBody": "It may have expired and been deleted (after 90 days) or been erased on request."
 }

@@ -22,6 +22,7 @@ export function ActorsRow({
   onChange,
   cloud,
   gone = [],
+  unchosen = [],
   sandbox = false,
 }: CloudSectionProps & {
   projectId: string;
@@ -29,6 +30,8 @@ export function ActorsRow({
   cloud: boolean | null;
   /** Names of people who were chosen here and are not in the series any more. */
   gone?: readonly string[];
+  /** Names of heroes whom the text names and nobody has chosen. */
+  unchosen?: readonly string[];
   /** A clip that belongs to no series: the people of the series are not here. */
   sandbox?: boolean;
 }) {
@@ -82,6 +85,11 @@ export function ActorsRow({
       {cloud && gone.length > 0 && (
         <p role="alert" className="text-caption text-danger" data-testid="studio-actors-gone">
           {s('actors.gone', { names: gone.join(', ') })}
+        </p>
+      )}
+      {cloud && unchosen.length > 0 && (
+        <p className="text-caption text-fg-muted" data-testid="studio-actors-unchosen">
+          {s('actors.unchosen', { names: unchosen.join(', '), n: unchosen.length })}
         </p>
       )}
       {cloud && note && (

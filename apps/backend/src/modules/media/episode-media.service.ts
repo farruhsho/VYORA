@@ -22,7 +22,13 @@ import { StaffOperationsService } from '../../kernel/staff-operations/staff-oper
 import { FilesService } from './files.service';
 import { ROLES_OF_CUT, requireUsable } from './media-assets.service';
 import { EPISODE_DIRECTORY, type EpisodeDirectoryPort, type EpisodeMediaFacts } from './media.types';
-import { audioTrackView, renderJobView, subtitleTrackView, videoAssetView } from './media-views';
+import {
+  WITH_RENDER_TITLES,
+  audioTrackView,
+  renderJobView,
+  subtitleTrackView,
+  videoAssetView,
+} from './media-views';
 import { RenderService } from './render.service';
 import { EpisodePictures } from './render/episode-pictures.service';
 import { RenderRequests } from './render/render-requests.service';
@@ -35,7 +41,7 @@ type FileRole = RouteBody<R['setEpisodeFile']>['role'];
 
 const EDIT = ['content.edit'] as const satisfies readonly PermissionName[];
 /** Viewers get at least 720 pixels across (BR-1010). */
-const MIN_SOURCE_WIDTH = 720;
+export const MIN_SOURCE_WIDTH = 720;
 
 const KIND_OF_ROLE: Readonly<Record<FileRole, MediaKind>> = {
   POSTER: 'IMAGE',
@@ -84,16 +90,17 @@ export class EpisodeMediaService {
    */
   async setSource(actor: UserActor, episodeId: string, assetId: string): Promise<MediaVideoAsset> {
     await this.requireEpisode(actor, episodeId, EDIT);
-    const asset = await this.requireFile(actor, assetId, 'VIDEO', EDIT);
-    if ((asset.width ?? 0) < MIN_SOURCE_WIDTH) {
+    const { width } = await this.requireFile(actor, assetId, 'VIDEO', EDIT);
+    if ((width ?? 0) < MIN_SOURCE_WIDTH) {
       throw new AppError('UPLOAD_REJECTED', {
-        reason: `An episode needs a video of at least ${MIN_SOURCE_WIDTH} pixels across. This one has ${asset.width}`,
+        reason: `An episode needs a video of at least ${MIN_SOURCE_WIDTH} pixels across. This one has ${width}`,
       });
     }
     const streamDriver = this.streamDriver();
     return this.prisma.inTransaction((tx) =>
       this.operations.once(tx, async () => {
         const episode = await this.lockEpisode(tx, episodeId);
+        const asset = await this.stillThere(tx, assetId);
         const known = await tx.videoAsset.findFirst({
           where: {
             episodeId,
@@ -138,6 +145,7 @@ export class EpisodeMediaService {
     const asset = await this.requireFile(actor, assetId, KIND_OF_ROLE[role], permissions);
     await this.prisma.inTransaction(async (tx) => {
       const { originalLanguageCode } = await this.lockEpisode(tx, episodeId);
+      await this.stillThere(tx, asset.id);
       await this.setFile(tx, episodeId, asset.id, role, languageCode, null);
       // Every viewer gets the one poster of the episode. A poster for another language stays a file of it.
       const isForEveryone = languageCode === null || languageCode === originalLanguageCode;
@@ -444,6 +452,16 @@ export class EpisodeMediaService {
     return episode;
   }
 
+  /**
+   * The file as it is now that the episode is locked. A film that was joined in the meantime may have replaced it, and
+   * removes the older one under the same lock.
+   */
+  private async stillThere(tx: Tx, assetId: string): Promise<MediaAsset> {
+    const asset = await tx.mediaAsset.findFirst({ where: { id: assetId, status: 'READY', deletedAt: null } });
+    if (!asset) throw notFound('asset');
+    return asset;
+  }
+
   private async requireFile(
     actor: UserActor,
     assetId: string,
@@ -483,7 +501,7 @@ export class EpisodeMediaService {
   private async jobView(tx: Tx, id: string): Promise<RenderJob> {
     const job = await tx.renderJob.findUniqueOrThrow({
       where: { id },
-      include: { project: { select: { title: true } }, episode: { select: { episodeNumber: true } } },
+      include: WITH_RENDER_TITLES,
     });
     const people = job.requestedById
       ? await this.ports.find<UserDirectoryPort>(USER_DIRECTORY)?.refs([job.requestedById])

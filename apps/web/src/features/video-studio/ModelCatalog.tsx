@@ -5,7 +5,8 @@
  * - `picker`: inside the composer's side sheet, grouped, a usable model can be chosen;
  * - `studio-read`: `/studio/models`, read only;
  * - `admin`: `/admin/ai/models`, read only plus the provider strip with «Проверить подключение».
- * On `studio-read` a card has the name, the state and the price in sight, and its key, version and licence behind «Подробнее».
+ * Outside the picker a card has the name, the state and the price in sight, and its key, version and licence behind
+ * «Подробнее».
  * There are no enable toggles and no key fields here. A paid model is shown greyed out with its price and reason, except
  * HappyWan (D-045): its rows show the seller and the price of today and can be chosen, also while the key is missing.
  */
@@ -135,22 +136,41 @@ export function SellerPrices({ view }: { view: ModelView }) {
   );
 }
 
+/** Words of a version that name the build of a file and not the model: they start the part nobody needs in a name. */
+const BUILD =
+  /[-+](?:gguf|ggml|unet|hf|pt|openai|comfy|local|repack|resharded|lightx2v|\d+hz|(?:fp|bf|int)\d+|w\d+a\d+)(?![a-z\d]).*$/;
+const PRECISION = /(?:^|[-+_])((?:i?q|fp|bf|int)\d+|w\d+a\d+)/;
+
+/**
+ * Short names for models without files, which nobody can choose: `Wan 2.2-i2v-a14b` for
+ * `Wan 2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step`. Two builds of one model differ by their precision: `(q5)`, `(fp8)`.
+ */
+export function shortNames(names: readonly string[]): string[] {
+  const short = names.map((name) => name.replace(BUILD, ''));
+  return short.map((name, index) => {
+    const precision = PRECISION.exec(names[index]!.slice(name.length))?.[1];
+    return precision && short.indexOf(name) !== short.lastIndexOf(name) ? `${name} (${precision})` : name;
+  });
+}
+
 function ModelCard({
   view,
+  name,
   mode,
   selected,
   onSelect,
 }: {
   view: ModelView;
+  name: string;
   mode: CatalogMode;
   selected: boolean;
   onSelect?: (view: ModelView) => void;
 }) {
   const { s, t, format } = useStudioI18n();
   const reasons = view.reasons.map((key) => s(key)).join(' · ');
+  const isPicker = mode === 'picker';
   // A model that waits for its key or a limit can be chosen: the composer says what is missing and links to it.
-  const choosable = mode === 'picker' && (view.available || view.cloud) && onSelect;
-  const isSimple = mode === 'studio-read';
+  const choosable = isPicker && (view.available || view.cloud) && onSelect;
   const key = (
     <span className="block font-mono text-caption break-all text-fg-subtle">
       {view.key}
@@ -185,21 +205,20 @@ function ModelCard({
       <span className="flex items-start justify-between gap-2">
         <span className="min-w-0">
           <span className="block type-title-sm wrap-anywhere" dir="auto">
-            {view.name}
+            {name}
           </span>
-          {!isSimple && !(view.cloud && mode === 'picker') && key}
+          {isPicker && !view.cloud && key}
         </span>
         {selected && <Check size={18} aria-label={s('model.selected')} className="shrink-0 text-accent" />}
       </span>
-      <ModelBadges view={view} compact={isSimple} />
+      <ModelBadges view={view} compact={!isPicker} />
       {view.cloud && <SellerPrices view={view} />}
-      {mode === 'admin' && facts}
       {reasons && (
         <span className="text-caption text-fg-muted" data-testid="studio-model-reason">
           {reasons}
         </span>
       )}
-      {isSimple && (
+      {!isPicker && (
         <details className="group/more" data-testid="studio-model-more">
           <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 text-label-md text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden">
             {t('nav.more')}
@@ -223,7 +242,7 @@ function ModelCard({
     selected ? 'border-accent bg-surface-2' : 'border-line bg-surface-1',
     !view.available && !view.cloud && 'opacity-70',
   );
-  if (mode === 'picker') {
+  if (isPicker) {
     return (
       <button
         type="button"
@@ -231,7 +250,7 @@ function ModelCard({
         disabled={!choosable}
         aria-pressed={selected}
         // The name of a cloud model is its whole card: which seller it is and what it costs belong to the choice.
-        aria-label={view.cloud ? undefined : `${view.name} ${view.key}${reasons ? ` · ${reasons}` : ''}`}
+        aria-label={view.cloud ? undefined : `${name} ${view.key}${reasons ? ` · ${reasons}` : ''}`}
         onClick={() => choosable && onSelect?.(view)}
         data-testid="studio-model-option"
       >
@@ -282,7 +301,10 @@ export function ModelCatalog({
       return true;
     });
   }, [views, search, filters]);
-  const groups = groupModels(shown);
+  const groups = groupModels(shown).map(({ group, items }) => {
+    const names = items.map(({ name }) => name);
+    return { group, items, names: group === 'notInstalled' ? shortNames(names) : names };
+  });
   const recommended = views.find((view) => view.recommended && !isMock(view));
 
   const toggle = (filter: Filter) =>
@@ -304,7 +326,7 @@ export function ModelCatalog({
     <EmptyState variant="no-results" title={s('model.empty')} body={s('model.emptyBody')} compact />
   ) : (
     <div className="grid grid-cols-1 gap-5">
-      {groups.map(({ group, items }) => (
+      {groups.map(({ group, items, names }) => (
         <section
           key={group}
           aria-labelledby={`studio-group-${group}`}
@@ -316,10 +338,11 @@ export function ModelCatalog({
           <div
             className={clsx('grid grid-cols-1 gap-2', mode !== 'picker' && 'sm:grid-cols-2 xl:grid-cols-3')}
           >
-            {items.map((view) => (
+            {items.map((view, index) => (
               <ModelCard
                 key={view.modelId}
                 view={view}
+                name={names[index]!}
                 mode={mode}
                 selected={view.modelId === selectedId}
                 {...(onSelect ? { onSelect } : {})}

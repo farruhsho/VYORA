@@ -8,7 +8,7 @@ import type {
   ProductType,
 } from '@platform/contracts';
 import { ClientPlatformSchema, ProductTypeSchema } from '@platform/contracts/dist/generated/enums';
-import { useQuery } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { Pencil, Plus, Route, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Environment } from '@/components/shell/StaffShell';
@@ -24,9 +24,11 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
 import { api, keys } from '@/features/economy/api';
-import { Failure, StatusBadge, useOwnerChange } from '@/features/economy/parts';
+import { Failure, MoreDetails, StatusBadge, useOwnerChange } from '@/features/economy/parts';
 import { useEconomyText } from '@/features/economy/useEconomyText';
+import { methodNames } from '@/features/store/PaymentOptions';
 import { useI18n } from '@/i18n/provider';
 import { fieldLabel } from './values';
 
@@ -35,11 +37,26 @@ import { fieldLabel } from './values';
  * not offered in production, where the API refuses it (BR-806).
  */
 export function PaymentProviders({ environment }: { environment: Environment }) {
-  const e = useEconomyText();
-  const query = useQuery({
+  const { query, dialog } = useConfirmedQuery({
     queryKey: keys.paymentProviders,
     queryFn: ({ signal }) => api.admin.listPaymentProviders(undefined, { signal }),
   });
+  return (
+    <>
+      <ProviderCards environment={environment} query={query} />
+      {dialog}
+    </>
+  );
+}
+
+function ProviderCards({
+  environment,
+  query,
+}: {
+  environment: Environment;
+  query: UseQueryResult<AdminPaymentProviderList>;
+}) {
+  const e = useEconomyText();
   const data = query.data;
   if (query.isError && !data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (!data) {
@@ -77,10 +94,12 @@ function ProviderCard({
   production: boolean;
 }) {
   const e = useEconomyText();
-  const { format } = useI18n();
+  const { t, format } = useI18n();
   const [open, setOpen] = useState<'edit' | 'routes' | null>(null);
   const routes = list.routes.filter((route) => route.providerId === provider.id);
   const built = hasAdapter(provider, list);
+  // The note of the registry is written for developers, so a provider we know has words of ours.
+  const note = `providerNote_${provider.key}`;
   return (
     <li
       className="rounded-card border border-(--vy-card-border) bg-(--vy-card-bg) p-(--vy-card-padding)"
@@ -94,7 +113,6 @@ function ProviderCard({
             <StatusBadge status={provider.status} />
             <Badge label={e(`store_${provider.store}`)} />
           </div>
-          <p className="type-mono-md text-caption text-fg-subtle">{provider.key}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" iconStart={Pencil} label={e('edit')} onClick={() => setOpen('edit')} />
@@ -116,38 +134,46 @@ function ProviderCard({
           />
         </div>
       )}
-      {provider.notes && <p className="mt-2 max-w-reading text-body-sm text-fg-muted">{provider.notes}</p>}
-      <dl className="mt-3 grid gap-x-6 gap-y-1 text-body-sm sm:grid-cols-[minmax(10rem,auto)_1fr]">
-        <dt className="text-fg-muted">{e('methods')}</dt>
-        <dd>{provider.methods.length > 0 ? provider.methods.join(', ') : e('none')}</dd>
-        <dt className="text-fg-muted">{e('currencies')}</dt>
-        <dd>{provider.currencies.length > 0 ? provider.currencies.join(', ') : e('none')}</dd>
-        <dt className="text-fg-muted">{e('fee')}</dt>
-        <dd className="tabular-nums">
-          {provider.feeBps === null ? e('notSet') : format.percent(provider.feeBps / 10_000, 2)}
-        </dd>
-        <dt className="text-fg-muted">{e('routes')}</dt>
-        <dd>
-          {routes.length === 0
-            ? e('noRoutes')
-            : routes
-                .map((route) =>
-                  e('routeLine', {
-                    country: route.countryCode ?? e('everyCountryShort'),
-                    platform: e(`platform_${route.platform}`),
-                    product: e(`product_${route.productType}`),
-                    state: route.isEnabled ? e('on') : e('off'),
-                  }),
-                )
-                .join('; ')}
-        </dd>
-        {provider.lastError && (
-          <>
-            <dt className="text-fg-muted">{e('lastError')}</dt>
-            <dd className="text-danger">{provider.lastError}</dd>
-          </>
-        )}
-      </dl>
+      {(e.has(note) || provider.notes) && (
+        <p className="mt-2 max-w-reading text-body-sm text-fg-muted">
+          {e.has(note) ? e(note) : provider.notes}
+        </p>
+      )}
+      {provider.lastError && (
+        <p className="mt-2 text-body-sm text-danger">
+          {e('lastError')}: {provider.lastError}
+        </p>
+      )}
+      <div className="mt-3">
+        <MoreDetails>
+          <dl className="grid gap-x-6 gap-y-1 text-body-sm sm:grid-cols-[minmax(10rem,auto)_1fr]">
+            <dt className="text-fg-muted">{e('methods')}</dt>
+            <dd>{methodNames(t, provider.methods) || e('none')}</dd>
+            <dt className="text-fg-muted">{e('currencies')}</dt>
+            <dd>{provider.currencies.join(', ') || e('none')}</dd>
+            <dt className="text-fg-muted">{e('fee')}</dt>
+            <dd className="tabular-nums">
+              {provider.feeBps === null ? e('notSet') : format.percent(provider.feeBps / 10_000, 2)}
+            </dd>
+            <dt className="text-fg-muted">{e('routes')}</dt>
+            <dd>
+              {routes.length === 0
+                ? e('noRoutes')
+                : routes
+                    .map((route) =>
+                      e('routeLine', {
+                        country: route.countryCode ?? e('everyCountryShort'),
+                        platform: e(`platform_${route.platform}`),
+                        product: e(`product_${route.productType}`),
+                        state: route.isEnabled ? e('on') : e('off'),
+                      }),
+                    )
+                    .join('; ')}
+            </dd>
+          </dl>
+          <p className="type-mono-md mt-2 text-caption text-fg-subtle">{provider.key}</p>
+        </MoreDetails>
+      </div>
       {open === 'edit' && (
         <EditProvider provider={provider} list={list} production={production} onClose={() => setOpen(null)} />
       )}

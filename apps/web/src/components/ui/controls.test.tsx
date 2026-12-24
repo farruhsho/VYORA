@@ -195,6 +195,20 @@ describe('DataTable', () => {
     empty: { title: 'Nothing yet', body: 'Rows appear here.' },
   };
 
+  it('leaves the facts of a wide screen out on a laptop, head and cells', () => {
+    renderApp(
+      <DataTable
+        {...props}
+        rows={ROWS}
+        columns={[...props.columns, { id: 'extra', header: 'Extra', wide: true, cell: () => 'more' }]}
+      />,
+    );
+    const hidden = [screen.getByRole('columnheader', { name: 'Extra' })];
+    hidden.push(...screen.getAllByRole('cell', { name: 'more' }));
+    expect(hidden).toHaveLength(ROWS.length + 1);
+    for (const cell of hidden) expect(cell).toHaveClass('max-xl:hidden');
+  });
+
   it('sorts through its header and says the direction', () => {
     const onSortChange = vi.fn();
     renderApp(<DataTable {...props} rows={ROWS} sort="-name" onSortChange={onSortChange} />);

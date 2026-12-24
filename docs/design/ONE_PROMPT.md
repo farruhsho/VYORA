@@ -171,15 +171,23 @@ It is needed only on the board. One clip is already one file. Takes of the sandb
 
 | State | Russian | English | Buttons |
 |---|---|---|---|
-| takes missing | Снято 14 из 16 | 14 of 16 filmed | «Склеить что есть» / Join what there is |
-| all there | Всё снято | Everything is filmed | «Собрать серию» / Join the episode; under it «Бесплатно · около 2 минут» / Free · about 2 minutes (calculated) |
-| waiting, running | В очереди · Собираю серию · 40 % | In the queue · Joining · 40 % | «Отменить» / Cancel |
-| ready | player with sound, length | the same | «Скачать» / Download, «Сделать видео серии» / Use as the episode video |
-| other takes chosen since | Вы выбрали другие дубли | You chose other takes | «Собрать заново» / Join again |
-| shots skipped | Без кадров 2.3 и 4.1 | Without shots 2.3 and 4.1 | «Открыть кадр 2.3» / Open shot 2.3 |
-| failed | the text of the error code | the same | «Повторить» / Try again |
+| takes missing | Снято 14 из 16 | 14 of 16 shot | «Собрать что есть» / Join what there is |
+| all there | Всё снято | Everything is shot | «Собрать серию» / Join the episode; under it «Бесплатно · около 2 минут» / Free · about 2 minutes (calculated from the shots that have a take) |
+| waiting, running | В очереди · Собираем серию · 40 % | In the queue · Joining the episode · 40 % | «Отменить» / Cancel |
+| ready | player with sound, length | the same | «Смотреть фильм», «Скачать» / Download, «Сделать видео серии» / Use as the episode video, which is the yellow one once the film was watched |
+| ready, in 480p | Снято в 480p. Для зрителей нужно 720p | Shot at 480p. Viewers need 720p | «Снять в 720p: 3 шота · ≈ 0,75 $» / Shoot in 720p: 3 shots · ≈ $0.75, yellow once the film was watched. It opens the first small shot with 720p chosen; after its take was chosen the way leads to the next one. The price is a sum for reading: each shot is paid in its own dialog |
+| ready in 720p, some shots smaller | Шот 1.1 снят в 480p | Shot 1.1 is in 480p | the same button, never yellow |
+| other takes chosen since | Вы выбрали другие дубли | You have chosen other takes | «Собрать заново» / Join again |
+| shots filmed since | Есть новые шоты | There are new shots | «Собрать заново» / Join again |
+| anything else that changes the film: a shot deleted, another order | Доска с тех пор изменилась | The board has changed since | «Собрать заново» / Join again |
+| cancelled, while an older film is there | Прежний фильм · 1:12 | Earlier film · 1:12 | «Смотреть фильм» with «Скачать» for that film; «Это видео серии» stays while it is true |
+| failed, while an older film is there | the text of the state | the same | the button of the state, and «Смотреть фильм» with «Скачать» for the older film |
+| shots skipped that still have no take | Без шотов 2.3 и 4.1 | Without shots 2.3 and 4.1 | «Открыть шот 2.3» / Open shot 2.3 |
+| failed | the text of the error code | the same | «Повторить» / Try again; when one shot is the cause, «Открыть шот 2.3» is the main button |
 
-Error codes with texts: `join.md` section 10. English: `DISK_FULL` "Not enough disk space. Free 1 GB", `MEMORY_LOW` "Not enough memory. Close other programs", `TAKE_NOT_READABLE` "Shot 2.3 does not open. Film it again", `TAKE_BLACK` "Shot 2.3 is black. Film it again", others "Could not join. Try again". Everything else stands under «Подробнее».
+A film counts as changed only when joining again would give another film: empty shots that were added since are named as missing, and nothing more. «Это видео серии» stands there as long as it is true, also under a changed board.
+
+Error codes with texts: `join.md` section 10. English: `DISK_FULL` "The disk is almost full. Free 1 GB", `MEMORY_LOW` "Not enough memory. Close other programs", `TAKE_NOT_READABLE` "Shot 2.3 does not open. Shoot it again", `TAKE_BLACK` "Shot 2.3 is black. Shoot it again", others "It did not work. Try again". Everything else stands under «Подробнее».
 
 **Contract** (`packages/contracts/src/studio.ts`, additive): `timelineVersion` becomes optional, `RenderJobSchema` gets `film` (nullable), both exactly as in `join.md` section 4. Correct the comment that calls PREVIEW a low-resolution file. `route-plan.ts` needs no change: only `streamRender` and `getRenderLog` stand in it.
 
@@ -193,7 +201,7 @@ Error codes with texts: `join.md` section 10. English: `DISK_FULL` "Not enough d
 - **Old films:** only the newest per episode stays, plus any film that is a source of an episode video. Never call `MediaAssetsService.remove` for such a source: it marks the video as failed. A film that was removed and is wanted again needs a new `targetId` (`join.md` section 4), otherwise `enqueue` answers with the old row and no file.
 - **File names:** the film is «Завтра тебя хоронят, серия 1.mp4». A single clip has no `originalFilename`, so `files.service.ts` would name the download by a bare id without an ending. Use `dastovia-<last 8 of the id>.<ending by mimeType>`; the first 8 are a time and equal for clips of the same minute.
 
-**On to the episode:** «Сделать видео серии» → `media.setEpisodeSource` (needs `content.edit`), only when `film.canBeEpisodeVideo` (whole, with sound, at least 720 wide). Takes he has not chosen are asked about first: «Взять показанные дубли?» → «Взять» (Use the takes shown? → Use), then `studio.selectTake` for each; it refuses a shot whose scene was changed, and then the card names that shot and stops. When the film cannot be used, one line says why: «Снято в 480p. Для зрителей нужно 720p» / "Filmed in 480p. Viewers need 720p". It ends there: publishing stays closed by `production-check.ts` (`PRODUCTION_NOT_CHECKED`) and needs captions. The card promises no more.
+**On to the episode:** «Сделать видео серии» → `media.setEpisodeSource` (needs `content.edit`), only when `film.canBeEpisodeVideo` (whole, with sound, at least 720 wide). Takes he has not chosen are asked about first: «Взять показанные дубли?» → «Взять» (Use the takes of this film? → Use them), then `studio.selectTake` for each; it refuses a shot whose scene was changed, and then the card names that shot and stops. When the film cannot be used, one line says why: «Снято в 480p. Для зрителей нужно 720p» / "Shot at 480p. Viewers need 720p". Then the yellow button is «К публикации» / Go to publishing: the page of the episode in the admin, for people who may open it and only until the episode is out. The card itself publishes nothing: that stays closed by `production-check.ts` (`PRODUCTION_NOT_CHECKED`) and needs captions.
 
 ## 5. Actors in a prompt with several shots
 - `cloudPromptOf` stays `[actor lines, text]`. The lines of `actorPrompt()` remain the first paragraph, unchanged, because `splitActorLines` reads them back from there. The composed text follows after an empty line.

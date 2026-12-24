@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { Composer, type ComposerApply } from '@/features/video-studio/Composer';
 import type { DraftStore } from '@/features/video-studio/draft';
 import type { ComposerValues, FrameRef } from '@/features/video-studio/logic';
-import { Stage } from '@/features/video-studio/Stage';
+import { Stage, type StageNext } from '@/features/video-studio/Stage';
 import {
   TakesGrid,
   useJobDetails,
@@ -22,8 +22,10 @@ import {
 import { autoModel } from '@/features/video-studio/autoModel';
 import { useModelViews } from '@/features/video-studio/hooks';
 import { lastModelOf } from '@/features/video-studio/remembered';
+import { Button } from '@/components/ui/Button';
 import { Tabs } from '@/components/ui/Tabs';
 import { useSession } from '@/lib/session/provider';
+import { PHONE, useMediaQuery } from '@/lib/utils/useMediaQuery';
 import { useScreensI18n } from './messages';
 
 export type WorkspaceContext =
@@ -74,6 +76,8 @@ export function ShotWorkspace({
   draft,
   onBusy,
   start = 'composer',
+  next = null,
+  locked = false,
 }: {
   context: WorkspaceContext;
   page?: boolean;
@@ -82,9 +86,14 @@ export function ShotWorkspace({
   onBusy?: (busy: boolean) => void;
   /** The pane that a phone shows first. */
   start?: WorkspacePane;
+  /** Where the work goes on once a take of the shot is chosen. */
+  next?: StageNext | null;
+  /** Nothing can be shot now. The screen around it says why. */
+  locked?: boolean;
 }) {
   const { x } = useScreensI18n();
   const { me } = useSession();
+  const isPhone = useMediaQuery(PHONE);
   const [pane, setPane] = useState<WorkspacePane>(start);
   const shotLabel = context.kind === 'shot' ? `${context.shot.sceneNumber}.${context.shot.shotNumber}` : '';
   const source = sourceOf(context, shotLabel);
@@ -110,7 +119,7 @@ export function ShotWorkspace({
   const show = (next: WorkspacePane) => {
     if (!page || next === pane) return;
     setPane(next);
-    if (window.matchMedia?.('(max-width: 839.98px)').matches) window.scrollTo({ top: 0 });
+    if (isPhone) window.scrollTo({ top: 0 });
   };
   const reuse = (values: Partial<ComposerValues>) => {
     setApply((now) => ({ nonce: (now?.nonce ?? 0) + 1, values }));
@@ -154,6 +163,7 @@ export function ShotWorkspace({
         <Composer
           key={context.kind === 'shot' ? context.shot.id : context.projectId}
           context={context}
+          locked={locked}
           {...(apply ? { apply } : {})}
           {...(draft ? { draft } : {})}
           {...(onBusy ? { onBusy } : {})}
@@ -171,13 +181,29 @@ export function ShotWorkspace({
           takes={finished}
           currentModelKey={currentModelKey}
           onReuse={reuse}
+          next={next}
+          locked={locked}
         />
       </section>
       <section aria-label={x('workspace.takes')} className={paneClass('takes', beside)}>
+        {/* A picture alone does not say that it opens. */}
+        {page && take && (
+          <div className="mb-3 md:hidden">
+            <Button
+              variant={locked ? 'secondary' : 'primary'}
+              fullWidth
+              label={x('workspace.watch')}
+              onClick={() => show('stage')}
+              testId="studio-watch"
+            />
+          </div>
+        )}
         <TakesGrid
           source={source}
           activeResultId={take?.result?.id ?? null}
           etaPerTakeSec={etaPerTake}
+          locked={locked}
+          isNewestShown={chosenId === null && (!page || !isPhone || pane === 'stage')}
           onOpen={(opened) => {
             setChosenId(opened.job.id);
             // The result comes a moment after the status.

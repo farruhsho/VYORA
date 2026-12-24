@@ -291,3 +291,10 @@ The founder opened the studio and the panel for the first time and found them co
 - **Also:** an opened shot of an old script version says so; a shot starts HappyWan with the length of the script; «Модель изменилась» follows the automatic model; gate codes are gone from the messages; 22 unused texts are removed.
 - **Checks:** contracts 87 of 87; web: the full suite in three parts, 1091 of 1093, and the 2 others (`src/lib/analytics/landing.test.ts`, not touched, a wait of one second for a lazy import on the loaded laptop) pass alone; typecheck of all three and eslint clean; `check-routes --wave 2` ok; the application builds with the new module (`compile()` of `AppModule`, no database).
 - **Not done:** the database specs of the actors, a look in a browser, a real take with actors. Nothing was sent to a seller and nothing was paid.
+
+### 2026-12-24, night: walk of the simple studio, the film of an episode, one prompt
+
+- **Walk as the founder** (copy of the site, faked seller): Word file, actors, shoot, choice, next shot. Ten serious findings; nine gone, the tenth (actors ticked by themselves) got a new cause in the repair and is in work. Repaired in 46503b9: the password form after a pause of 15 minutes, a changed line that did not reach the paid shot, doubled shots after an edit, the missing download.
+- **Film of an episode** (434ec3d, D-047): job `EPISODE_ASSEMBLY`, two reviewers, 20 of 22 findings real and fixed. Real ffmpeg on synthetic clips: 330 of 330 frames, -16 LUFS within 1, a cancel leaves no file. Never run with a real HappyWan file (K-054).
+- **One prompt** (60d53a7): `one-prompt.ts`, `one-prompt-schema.ts`, `minors.ts`, 236 tests in contracts. Measured by a judge on 20 prompts of a third author: 3 right and sure, 16 unsure, 1 sure and wrong at the first run; 130 more: 64 sure, 11 of them wrong. The rules cannot know the story, a text model would be needed for that; so the cards are shown before the payment and an unsure text goes out whole.
+- **Not on the stand** until the wrong actors and the lost shots are repaired. Nothing was sent to a seller and nothing was paid.

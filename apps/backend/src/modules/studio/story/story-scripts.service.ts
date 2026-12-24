@@ -215,6 +215,7 @@ export class StoryScriptsService {
       },
       checks: await this.checks(project, content, row.runtimeEstimateSec),
       continuityCheckedAt: null,
+      removedFromBoard: row.removedFromBoard,
       gate: this.views.gate(
         'G1_SCRIPT',
         row.status === 'DRAFT'

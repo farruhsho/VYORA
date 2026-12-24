@@ -73,7 +73,7 @@ function useOutline() {
   return { x, format: (value: number) => number.format(value) };
 }
 
-/** Scrolls in its own box, so the button under it stays on the screen. */
+/** Scrolls in its own box, so a long script does not push the rest of the screen away. */
 export function ScriptOutline({ scenes }: { scenes: readonly ScriptScenePlan[] }) {
   const { x } = useOutline();
   return (
@@ -82,11 +82,11 @@ export function ScriptOutline({ scenes }: { scenes: readonly ScriptScenePlan[] }
       aria-label={x('outline.label')}
       // A box that scrolls has to be reachable with the keyboard.
       tabIndex={0}
-      className="grid max-h-72 content-start gap-3 overflow-y-auto rounded-card border border-line-subtle p-2 text-start focus-visible:outline-2 focus-visible:outline-focus"
+      className="grid max-h-72 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto rounded-card border border-line-subtle p-2 text-start focus-visible:outline-2 focus-visible:outline-focus"
       data-testid="script-outline"
     >
       {scenes.map((scene) => (
-        <section key={scene.sceneNumber} className="grid gap-0.5">
+        <section key={scene.sceneNumber} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
           <h3 className="px-2 text-label-md text-fg-muted" dir="auto">
             {scene.sceneNumber}. {scene.heading}
             {scene.shots.length === 0 && ` · ${x('outline.noShots')}`}

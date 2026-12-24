@@ -3,6 +3,7 @@ import type {
   MediaAudioTrack,
   MediaSubtitleTrack,
   MediaVideoAsset,
+  RenderFilm,
   RenderJob as RenderJobContract,
 } from '@platform/contracts';
 import type {
@@ -77,9 +78,17 @@ export const subtitleTrackView = (track: SubtitleTrack): MediaSubtitleTrack => (
   cueCount: track.cueCount,
 });
 
+/** What `renderJobView` needs next to the row. */
+export const WITH_RENDER_TITLES = {
+  project: { select: { title: true } },
+  episode: { select: { episodeNumber: true } },
+} as const satisfies Prisma.RenderJobInclude;
+
+/** `film` is what `studio` knows about a joined episode. Every other kind of work has none. */
 export const renderJobView = (
   job: RenderJob & { project: { title: string } | null; episode: { episodeNumber: number } | null },
   requestedBy: { id: string; displayName: string } | null,
+  film: RenderFilm | null = null,
 ): RenderJobContract => {
   const { quality } = job.params as { quality?: RenderJobContract['quality'] };
   return {
@@ -95,6 +104,7 @@ export const renderJobView = (
     videoAssetId: job.videoAssetId,
     localizationJobId: job.localizationJobId,
     outputs: (job.outputs ?? []) as unknown as RenderOutput[],
+    film: job.kind === 'EPISODE_ASSEMBLY' ? film : null,
     progressPct: job.progressPct,
     attempts: job.attempts,
     maxAttempts: job.maxAttempts,

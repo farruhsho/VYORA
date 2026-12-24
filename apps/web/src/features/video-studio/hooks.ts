@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { useSession } from '@/lib/session/provider';
 import { api, keys } from './api';
 import { gpuStateOf, modelView, type AiProviderTest, type GpuState } from './logic';
+import { lastTestOf, rememberTest } from './remembered';
 
 /** The model options of a task: eligibility and reasons (`ai.listModelOptions`). Shared with the composer's cache. */
 export function useModelOptions(taskType: AiTaskType, projectId?: string, enabled = true) {
@@ -77,10 +78,17 @@ export function useLocalProvider() {
   };
 }
 
+/** ComfyUI answers, or somebody has to do something first: nothing that changes by itself in a moment. */
+const SETTLED: ReadonlySet<GpuState> = new Set<GpuState>(['ready', 'unconfigured', 'missingFiles']);
+const isSettled = (test: AiProviderTest | undefined): boolean => SETTLED.has(gpuStateOf(test));
+
 /**
- * The free connection test of the local provider, cached 30 s (spec 5). Only people with `ai.registry.edit` may run it;
- * for everybody else the state comes from the model options: a local model that the runtime cannot serve means ComfyUI
- * is down.
+ * The free connection test of the local provider. The server writes every test down and refuses more than a few in a minute,
+ * so one answer is shared by all forms and tabs for five minutes, also after a reload. It is asked anew when the answer was
+ * a failure, when the address or a key was changed, and by the button.
+ *
+ * Only people with `ai.registry.edit` may run it; for everybody else the state comes from the model options: a local model
+ * that the runtime cannot serve means ComfyUI is down.
  */
 export function useGpuStatus(): {
   state: GpuState;
@@ -92,15 +100,27 @@ export function useGpuStatus(): {
   const { can } = useSession();
   const { local } = useLocalProvider();
   const mayTest = can('ai.registry.edit') && local !== null;
+  const connection = local
+    ? JSON.stringify([local.id, local.status, local.baseUrl, local.activeKeyCount])
+    : '';
   const test = useQuery({
-    queryKey: keys.providerTest(local?.id ?? ''),
-    queryFn: ({ signal }) =>
-      api.ai.testProvider({ params: { providerId: local!.id }, body: {} }, { signal, timeoutMs: 300_000 }),
+    queryKey: keys.providerTest(connection),
+    // Without the signal of the query: a form that is closed early must not throw the answer away for the next one.
+    queryFn: async () => {
+      const answer = await api.ai.testProvider(
+        { params: { providerId: local!.id }, body: {} },
+        { timeoutMs: 300_000 },
+      );
+      rememberTest(connection, answer);
+      return answer;
+    },
     enabled: mayTest,
-    // Without an address on the server the answer stays the same until somebody sets one and presses the button.
-    staleTime: ({ state }) => (gpuStateOf(state.data) === 'unconfigured' ? Infinity : 30_000),
-    // Re-test while mounted, so the chip and the Generate button follow ComfyUI starting or stopping.
-    refetchInterval: ({ state }) => (gpuStateOf(state.data) === 'unconfigured' ? false : 30_000),
+    initialData: () => lastTestOf(connection)?.test,
+    initialDataUpdatedAt: () => lastTestOf(connection)?.at,
+    staleTime: ({ state }) => (isSettled(state.data) ? 5 * 60_000 : 20_000),
+    // The chip and the button follow ComfyUI starting or stopping. Without an address on the server nothing starts by itself.
+    refetchInterval: ({ state }) =>
+      gpuStateOf(state.data) === 'unconfigured' ? false : isSettled(state.data) ? 5 * 60_000 : 60_000,
     refetchOnWindowFocus: false,
     retry: false,
   });

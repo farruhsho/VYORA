@@ -76,7 +76,7 @@ All three scores are 1-10.
 ### Inside a project
 - `/studio/p/[projectId]` is the «Сериал» page:
   - an episode grid with a progress bar (shots with a selected take / all shots);
-  - buttons «Новый эпизод» (createEpisodes) and «Сценарий» (a script textarea: saveScriptDraft → createScriptVersion → G1 decide).
+  - buttons «Пустая серия» (createEpisodes) and «Сценарий» (a script textarea: saveScriptDraft → createScriptVersion → G1 decide).
 - `/studio/p/[projectId]/episodes/[episodeId]` is the **«Съёмочная доска»**, the heart of the studio.
   - `?shot=<id>` opens the shot panel (deep-linkable).
   - A project sub-nav sits in the header: a Series › Episode switcher plus tabs. Only «Доска» exists in the MVP; tabs that are not built are hidden, never shown disabled.
@@ -220,7 +220,7 @@ Errors (server rejects with INVALID_INPUT): width or height not a multiple of 32
 ```
 
 **Shot card** (about 140 px wide, 9:16)
-- Thumbnail priority: the selected take (plays on hover), then the newest take, then the keyframe, then «Нет ключевого кадра».
+- Thumbnail priority: the selected take (plays on hover), then the newest take, then the keyframe, then the words of the shot, then «Опишите, что происходит».
 - Header: `1.2 · 2,5 с · camera chip`.
 - A ⚠ badge appears when the prompt has lint warnings.
 - Status chip: Черновик / Готов к съёмке / В очереди №n / Съёмка 1:12 из ~1:40 / Дублей: n / Выбран дубль n / Одобрен ✓ / Устарел / Ошибка / Статус неизвестен / Платная модель · нет разрешения.
@@ -240,7 +240,7 @@ Errors (server rejects with INVALID_INPUT): width or height not a multiple of 32
 - «+ Сцена» opens a dialog: title, description, location text.
 
 **States**
-- Empty episode: «В эпизоде пока нет сцен» + «Добавить сцену».
+- Empty episode: «Сцен пока нет» + «Добавить сцену».
 - No approved script version: Banner «Сначала утвердите сценарий (G1)» with a link to the project page.
 - ComfyUI down: warning Banner «Локальная GPU не подключена: запустите ComfyUI (COMFYUI_URL)».
 - GPU lock held by someone else: info Banner «GPU занята: {owner}. Задания ждут в очереди».
@@ -463,7 +463,7 @@ One model, two sellers. The person picks the seller by picking the row in the mo
   2. `submit` with the signed token: the price is counted again and must be the same (GONE otherwise). In one transaction: the price and one second to spare are reserved on `PLATFORM_DAILY` and `PLATFORM_MONTHLY` (conditional UPDATE, so two requests cannot both take the last money), the job is created with its price, and the audit log gets `ai.paid_job.start`. The spare second (`METER_MARGIN_MS`) is there because the seller bills the seconds of the finished file: 5.04 for a take of 5.
      A confirmation starts one paid action. Its hash is stored in `staff_operations` in the same transaction; a second use with another idempotency key gets GONE. A repeat with the same key gets the first answer, also for a manual retry (`ai.retryJob`), whatever became of the take since.
   3. `ai.dispatch` looks once more: generation is switched on, the confirmation is younger than 2 hours, the price is still in force, the reservation is there, and the owner has not lowered a limit below what is spent and reserved (`LIMIT_LOWERED`). It then prepares the pictures and looks again directly before the request, also for a cancellation (`beforeSend`). Then it sends the take once.
-  4. `ai.poll` asks every 5 to 30 seconds for up to 24 hours; `ai.import` fetches the file at once and tries again for 23 hours if the line breaks. The signed address is never stored.
+  4. `ai.poll` asks every 5 to 30 seconds for up to 24 hours; `ai.import` fetches the file at once and tries again for 23 hours when the line breaks or this computer has no memory or disk space for the checks: after 30 seconds, 1, 2, 4 and then every 5 minutes. The take says what it waits for. The signed address is never stored.
   5. The seconds the seller reports replace the reservation (cost line `METERED`), and the rest goes back. A take that costs more than was held for it is logged, and its card names both amounts.
 - **Failures:**
 
@@ -475,7 +475,7 @@ One model, two sellers. The person picks the seller by picking the row in the mo
 | No answer after sending | Never | Booked in full (`ANSWER_LOST`) |
 | The task is unknown after 15 minutes, or older than 24 hours | No | Booked in full (`TASK_EXPIRED`) |
 | Stopped before the request left: price changed, confirmation too old, limit lowered, generation switched off, cancelled | No | Given back |
-| The file is on a foreign host | The file is asked for every 5 minutes for 23 hours, never from that host unless a release adds it (K-043) | The seconds that were made |
+| The file is on a foreign host | The file is asked for again for 23 hours, at most every 5 minutes, never from that host unless a release adds it (K-043) | The seconds that were made |
 | Cancelled before it ran / too late | - | Given back / the take still arrives and is paid |
 
 - **Connection test:** asks for a task that does not exist. A wrong key is told from a right one, and nothing is generated.

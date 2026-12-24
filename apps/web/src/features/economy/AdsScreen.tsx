@@ -13,7 +13,6 @@ import type {
 } from '@platform/contracts';
 import { adProofLevel } from '@platform/contracts/dist/admin';
 import { AdFormatSchema, AdRuleTypeSchema } from '@platform/contracts/dist/generated/enums';
-import { useQuery } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, type Environment } from '@/components/shell/StaffShell';
@@ -28,6 +27,7 @@ import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { useConfirmedQuery, waitsForPassword } from '@/features/account/useConfirmedQuery';
 import { FlagList } from '@/features/settings/platform/Flags';
 import { SettingsList, managedHere } from '@/features/settings/platform/SettingsList';
 import { useI18n } from '@/i18n/provider';
@@ -87,7 +87,7 @@ const networkLabel = (e: EconomyText, provider: Pick<AdminAdProvider, 'network' 
 export function AdsScreen({ environment }: { environment: Environment }) {
   const e = useEconomyText();
   const { can } = useSession();
-  const query = useQuery({
+  const { query, dialog } = useConfirmedQuery({
     queryKey: keys.ads,
     queryFn: ({ signal }) => api.admin.getAdConfig(undefined, { signal }),
   });
@@ -106,7 +106,8 @@ export function AdsScreen({ environment }: { environment: Environment }) {
           <GoogleAdsCard config={config} environment={environment} />
         )}
         <DailyUnlockLimit />
-        {can('platform.flags.edit') && (
+        {/* One press on «Continue» above loads the switches too, so they do not ask a second time. */}
+        {can('platform.flags.edit') && !waitsForPassword(query) && (
           <Section id="ads-stop" title={e('adsStopTitle')} body={e('adsStopBody')} bodyVisible>
             <FlagList killSwitches only={['ads', 'rewarded_unlocks']} />
           </Section>
@@ -133,6 +134,7 @@ export function AdsScreen({ environment }: { environment: Environment }) {
           </div>
         </MoreDetails>
       </div>
+      {dialog}
     </>
   );
 }
@@ -672,7 +674,7 @@ function NewPlacementDialog({ providers, onClose }: { providers: AdminAdProvider
   );
 }
 
-/** A placement is a kill switch of its own: stopping it needs its key typed out. */
+/** A placement is a kill switch of its own: one confirmation, and nothing to type in a hurry. */
 function TogglePlacement({ placement, onClose }: { placement: AdminAdPlacement; onClose: () => void }) {
   const e = useEconomyText();
   const { mutation, dialog, failure } = useOwnerChange({
@@ -702,7 +704,6 @@ function TogglePlacement({ placement, onClose }: { placement: AdminAdPlacement; 
         }
         body={placement.enabled ? e('placementStopBody') : e('placementStartBody')}
         confirmLabel={placement.enabled ? e('stopNow') : e('turnOn')}
-        typeToConfirm={placement.enabled ? placement.key : undefined}
       >
         <Failure error={failure} />
       </ConfirmDialog>

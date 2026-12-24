@@ -25,6 +25,8 @@ export interface ActorPrompt {
   references: ActorReference[];
   /** One English paragraph for the start of the prompt. Empty when no picture goes along. */
   lines: string;
+  /** Names of the actors whom at least one picture of the take shows. */
+  shown: string[];
   /** Names of the actors with a picture for which there was no room. */
   leftOut: string[];
 }
@@ -69,14 +71,15 @@ export function actorPrompt(
   let last = present.length;
   const references: ActorReference[] = [];
   const sentences: string[] = [];
+  const shown: string[] = [];
   const leftOut: string[] = [];
   for (const actor of actors) {
     const name = plain(actor.name);
-    const shown = [
+    const pictures = [
       { picture: faceOf(actor), shows: 'face' },
       { picture: bodyOf(actor), shows: 'full body and costume' },
     ];
-    for (const { picture, shows } of shown) {
+    for (const { picture, shows } of pictures) {
       if (!picture) continue;
       const { id: assetId, thumbnailUrl } = picture.asset;
       if (!numbers.has(assetId)) {
@@ -88,11 +91,13 @@ export function actorPrompt(
         references.push({ assetId, thumbnailUrl, name, kind: picture.kind });
       }
       sentences.push(`Image ${numbers.get(assetId)} is ${name}, ${shows}.`);
+      if (!shown.includes(name)) shown.push(name);
     }
   }
   return {
     references,
     lines: sentences.length > 0 ? [...sentences, SAME_PEOPLE].join(' ') : '',
+    shown,
     leftOut,
   };
 }

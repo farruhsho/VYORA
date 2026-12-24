@@ -112,7 +112,7 @@ export function withSource(
   return { source, actors: [], firstFrame: { assetId, thumbnailUrl, name }, pictures: [] };
 }
 
-const NO_ACTORS: ActorPrompt = { references: [], lines: '', leftOut: [] };
+const NO_ACTORS: ActorPrompt = { references: [], lines: '', shown: [], leftOut: [] };
 /** What the chosen actors add to the take: their photos behind the pictures of the person, and the lines about them. */
 export const actorPartOf = (values: Pick<CloudValues, 'source' | 'pictures' | 'actors'>): ActorPrompt =>
   values.source === 'pictures' ? actorPrompt(values.actors, values.pictures) : NO_ACTORS;
@@ -169,11 +169,16 @@ export function cloudValuesOf(settings: GenerationSettings): Partial<CloudValues
   };
 }
 
+/** A rule of the model, or of a text that was written for another one. */
+export interface CloudFinding extends Omit<HappyWanFinding, 'ruleId'> {
+  ruleId: HappyWanFinding['ruleId'] | 'cloud-negative-words';
+}
+
 export function cloudProblems(
   values: CloudTake & { prompt: string; negativePrompt: string },
-): HappyWanFinding[] {
+): CloudFinding[] {
   const settings = cloudSettingsOf(values);
-  return happyWanProblems({
+  const problems = happyWanProblems({
     prompt: cloudPromptOf(values),
     negativePrompt: values.negativePrompt,
     resolution: settings.resolution,
@@ -184,6 +189,17 @@ export function cloudProblems(
     lastFrame: values.source === 'frames' && values.lastFrame !== null,
     referenceImages: values.source === 'pictures' ? cloudReferencesOf(values).length : 0,
   });
+  // Pasted from another generator: here everything in the text is a wish.
+  return /\bnegative prompt\b/i.test(values.prompt)
+    ? [
+        {
+          ruleId: 'cloud-negative-words',
+          severity: 'warn',
+          messageKey: 'studio.lint.cloud-negative-words',
+        },
+        ...problems,
+      ]
+    : problems;
 }
 
 /** The API reference names English and Chinese only, so a prompt with Cyrillic letters gets a hint. */
@@ -212,6 +228,10 @@ const hasEnded = (rate: SellerRate, now: number): boolean =>
 /** One output second at `now`, tax included. The next price takes over by itself when the current one ends. */
 export const perSecondAt = (rate: SellerRate, now = Date.now()): number | null =>
   hasEnded(rate, now) ? rate.nextPerSecondMicrosUsd : rate.perSecondMicrosUsd;
+
+/** `480p` is smaller than `720p`. */
+export const isSmaller = (one: HappyWanResolution, other: HappyWanResolution): boolean =>
+  parseInt(one, 10) < parseInt(other, 10);
 
 /** What the takes cost by the price list, tax included. Null while no price is known. */
 export function listPriceOf(
@@ -266,7 +286,7 @@ export interface CloudBlockerInput {
   reasons: readonly StudioKey[];
   unlockedCast: readonly string[];
   promptEmpty: boolean;
-  problems: readonly HappyWanFinding[];
+  problems: readonly CloudFinding[];
   /** Blockers of the estimate, or the error code of the last call. */
   server: readonly { code: string; message: string | null }[];
   budgets: AiEstimate['budgets'];
@@ -328,23 +348,32 @@ function limitFull({ budgets, usd }: CloudBlockerInput): CloudBlocker {
 /** What the person can do about a failed take: change it, or open the screen of the key or the limits. */
 export type CloudFix = 'edit' | 'keys' | 'limits';
 
-/** Codes of a video that was made and paid for, and whose file we could not fetch. */
-const FILE_CODES: ReadonlySet<string> = new Set(['FOREIGN_HOST', 'IMPORT_FAILED', 'UPLOAD_REJECTED']);
+/** Codes of a video that is made and paid for, and whose file is still on its way to us. */
+const FILE_WAITS = {
+  FOREIGN_HOST: 'job.cloud.wait.host',
+  IMPORT_FAILED: 'job.cloud.wait.download',
+  NO_MEMORY: 'job.cloud.wait.memory',
+  NO_DISK_SPACE: 'job.cloud.wait.disk',
+  NOT_STORED: 'job.cloud.wait.storage',
+} as const satisfies Record<string, StudioKey>;
 
-/** The seller has finished and the server keeps trying to fetch the file: nothing is left to cancel. */
-export const isFileWaiting = (job: Pick<AiJobSummary, 'status' | 'errorCode' | 'modelKey'>): boolean =>
-  isCloudJob(job) && job.status === 'RUNNING' && FILE_CODES.has(job.errorCode ?? '');
+/** Why the file of a finished take is not here yet. The server keeps trying to bring it in: nothing is left to cancel. */
+export function fileWaitOf(job: Pick<AiJobSummary, 'status' | 'errorCode' | 'modelKey'>): StudioKey | null {
+  if (!isCloudJob(job) || job.status !== 'RUNNING') return null;
+  return FILE_WAITS[job.errorCode as keyof typeof FILE_WAITS] ?? null;
+}
 
 /**
- * The server explains in Russian why a paid take failed or is late, with the reason of the seller and what happened to the
- * money. Null for other languages and other jobs: they show the text of the code.
+ * The server explains in Russian why a paid take failed, with the reason of the seller and what happened to the money, and at
+ * which unknown address its file lies. Null for other languages and other jobs: they show the text of the code.
  */
 export function serverTextOf(
   job: Pick<AiJobSummary, 'status' | 'errorCode' | 'errorMessage' | 'modelKey'>,
   language: string,
 ): string | null {
   if (!isCloudJob(job) || language !== 'ru') return null;
-  return job.status === 'FAILED_NEEDS_REVIEW' || isFileWaiting(job) ? job.errorMessage || null : null;
+  const isUnknownHost = fileWaitOf(job) === FILE_WAITS.FOREIGN_HOST;
+  return job.status === 'FAILED_NEEDS_REVIEW' || isUnknownHost ? job.errorMessage || null : null;
 }
 
 /** Code of a running take: the seller was asked to stop and answered that it had already begun. */
@@ -404,7 +433,9 @@ export function cloudFailureOf(job: Pick<AiJobSummary, 'errorClass' | 'errorCode
   }
 }
 
-/** The money of one take in words: held back, spent, counted in full after a lost answer, or nothing. */
+const CENT = 10_000;
+
+/** The money of one take in words: its price while it is made, then spent, counted in full after a lost answer, or nothing. */
 export function moneyOf(
   job: Pick<AiJobSummary, 'status' | 'reservedMicrosUsd' | 'actualCostMicrosUsd' | 'estimateMicrosUsd'>,
 ): { key: StudioKey; micros: number; confirmed?: number } | null {
@@ -416,8 +447,9 @@ export function moneyOf(
     case 'REJECTED_SAFETY':
     case 'CANCELLED':
       if (spent === 0) return { key: 'job.cloud.notCharged', micros: 0 };
-      // The seller bills the seconds of the finished video, and an earlier try may have been billed too.
-      if (job.status === 'SUCCEEDED' && spent > confirmed) {
+      // The seller bills the seconds of the finished video, and an earlier try may have been billed too. A part of a cent is
+      // no news.
+      if (job.status === 'SUCCEEDED' && spent - confirmed >= CENT) {
         return { key: 'job.cloud.spentOver', micros: spent, confirmed };
       }
       // Without a video the seller may or may not have charged it, so the text only says what counts in the limit.
@@ -426,8 +458,9 @@ export function moneyOf(
         micros: spent,
       };
     default: {
-      const held = job.reservedMicrosUsd || job.estimateMicrosUsd || 0;
-      return held > 0 ? { key: 'job.cloud.held', micros: held } : null;
+      // The limit holds back one second more than that, in case the video is longer. The person agreed to this price.
+      const price = job.estimateMicrosUsd || job.reservedMicrosUsd || 0;
+      return price > 0 ? { key: 'job.cloud.price', micros: price } : null;
     }
   }
 }

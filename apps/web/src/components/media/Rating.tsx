@@ -43,7 +43,7 @@ export function RatingMark({ rating, shown = true }: { rating: ContentRating; sh
       data-testid="app-rating-mark"
       data-shown={shown || undefined}
       className={clsx(
-        'pointer-events-none absolute end-3 top-[calc(env(safe-area-inset-top,0px)+5.5rem)] grid h-[16.5cqh] w-[30.5cqw] place-items-center rounded-frame',
+        'pointer-events-none absolute end-3 top-[calc(env(safe-area-inset-top,0px)+5.5rem)] grid h-[16.5cqh] w-[30.5cqw] place-items-center rounded-frame low:top-[calc(env(safe-area-inset-top,0px)+3.75rem)]',
         'border-[1.5px] border-current text-[min(13cqw,7.5cqh)] leading-none font-semibold text-media-fg tabular-nums',
         'drop-shadow-[0_0_2px_rgb(0_0_0/0.45)] transition-opacity duration-(--vy-duration-slow) motion-reduce:transition-none',
         shown ? 'opacity-65' : 'opacity-0',

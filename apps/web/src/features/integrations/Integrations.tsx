@@ -2,7 +2,7 @@
 
 import type { AdminIntegration, AdminIntegrationTest, AdminReasonCode } from '@platform/contracts';
 import { integrationPermission } from '@platform/contracts/dist/admin';
-import { useQuery } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { KeyRound, PlugZap, Unplug } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
@@ -16,6 +16,7 @@ import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
 import { api, keys } from '@/features/economy/api';
 import { Failure, MoreDetails, reasonOptions, StatusBadge, useOwnerChange } from '@/features/economy/parts';
 import type { EconomyText } from '@/features/economy/text';
@@ -52,23 +53,40 @@ export function integrationName(e: EconomyText, key: string): string {
 const guideOf = (key: string, field: string): FieldGuide | undefined =>
   isVideoSeller(key) ? SELLER_GUIDE[key][field] : undefined;
 
+interface IntegrationsProps {
+  only?: (key: string) => boolean;
+  /** These come first, in this order; the rest keeps the order of the API. */
+  order?: readonly string[];
+}
+
+/** The list of all services: every part of the page reads the same one, so one password fills them all. */
+export function useIntegrations() {
+  return useConfirmedQuery({
+    queryKey: keys.integrations,
+    queryFn: ({ signal }) => api.admin.listIntegrations(undefined, { signal }),
+  });
+}
+
 /**
  * Credentials of the outside services. Values are write-only: the page shows whether each field is set and a masked
  * hint, never the value. A saved credential is tested at once, and the result stays beside it.
  */
-export function Integrations({
+export function Integrations(props: IntegrationsProps) {
+  const { query, dialog } = useIntegrations();
+  return (
+    <>
+      <IntegrationCards {...props} query={query} />
+      {dialog}
+    </>
+  );
+}
+
+function IntegrationCards({
   only,
   order = [],
-}: {
-  only?: (key: string) => boolean;
-  /** These come first, in this order; the rest keeps the order of the API. */
-  order?: readonly string[];
-}) {
+  query,
+}: IntegrationsProps & { query: UseQueryResult<{ items: AdminIntegration[] }> }) {
   const e = useEconomyText();
-  const query = useQuery({
-    queryKey: keys.integrations,
-    queryFn: ({ signal }) => api.admin.listIntegrations(undefined, { signal }),
-  });
   const place = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
   const items = query.data?.items
     .filter((item) => !only || only(item.key))

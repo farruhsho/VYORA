@@ -15,10 +15,27 @@ import { HelpTip } from '@/components/ui/HelpTip';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { sessionDraft } from '@/features/video-studio/draft';
 import { QueueDrawer } from '@/features/video-studio/QueueDrawer';
+import { rememberQuality } from '@/features/video-studio/remembered';
+import type { StageNext } from '@/features/video-studio/Stage';
 import { useSession } from '@/lib/session/provider';
-import { useEpisodes, useProject, useSandboxProject, useScene, useShot } from './hooks';
+import { VIEWER_QUALITY, nextSmallShot } from './film';
+import {
+  useEpisodes,
+  useFilmCounts,
+  useProject,
+  useSandboxProject,
+  useScene,
+  useScenes,
+  useScript,
+  useShot,
+  useShots,
+} from './hooks';
+import { approvedScript, boardStep, filmOf, needsChoice, nextFilmShot, scriptBoardPlan } from './logic';
 import { useScreensI18n } from './messages';
+import { lockOf } from './ScriptApproval';
+import { LockBanner } from './ShotPanel';
 import { ShotWorkspace, type WorkspaceContext, type WorkspacePane } from './ShotWorkspace';
+import { useFilmJob } from './useFilm';
 
 function Loading({ label }: { label: string }) {
   return (
@@ -30,14 +47,14 @@ function Loading({ label }: { label: string }) {
   );
 }
 
-/** The title with what the clip is for, and the takes that are being made. */
-function TopStrip({ help, children }: { help?: string; children?: React.ReactNode }) {
+/** The title, «Снять клип» or the shot that is open, with what it is for, and the takes that are being made. */
+function TopStrip({ title, help, children }: { title?: string; help?: string; children?: React.ReactNode }) {
   const { s } = useScreensI18n();
   return (
     <header className="flex items-start gap-3">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className="type-title-lg" data-testid="generate-title">
-          {s('clip.title')}
+          {title ?? s('clip.title')}
         </h1>
         {help && <HelpTip about={s('clip.title')}>{help}</HelpTip>}
         {children}
@@ -80,19 +97,76 @@ function SandboxGenerator() {
   );
 }
 
+/** Where a phone goes on once the take of this shot is chosen: the next shot, then the film, both by the rule of the board. */
+function useAfterChoice(shotId: string, projectId: string, episodeId: string): StageNext {
+  const { x } = useScreensI18n();
+  const { can, me } = useSession();
+  const board = `/studio/p/${projectId}/episodes/${episodeId}`;
+  const script = useScript(episodeId, Boolean(episodeId)).data;
+  const scenes = useScenes(episodeId).data?.items;
+  const shots = useShots(episodeId).data?.items;
+  const { counts } = useFilmCounts(episodeId);
+  const { data: job } = useFilmJob(episodeId, Boolean(episodeId));
+  const back = { label: x('board.next.board'), href: board };
+  if (!script || !scenes || !shots || !counts) return back;
+  const film = filmOf(scenes, shots);
+  const approved = approvedScript(script);
+  const step = boardStep({
+    isScriptWaiting: lockOf(script) !== null,
+    plan: approved ? scriptBoardPlan(approved, scenes, shots) : [],
+    film,
+    counts,
+    mayEdit: can('studio.project.edit'),
+    mayGenerate: can('studio.generate'),
+  });
+  if (step?.kind === 'script' || step?.kind === 'create') return back;
+  // The list can still have this shot as it was before the choice.
+  const others = film.shots.filter(({ id }) => id !== shotId);
+  const next = nextFilmShot(film.scenes, others);
+  if (next)
+    return {
+      label: x('board.next.go', { n: `${next.sceneNumber}.${next.shotNumber}` }),
+      href: `/studio/generate?shot=${next.id}${needsChoice(next) ? '&show=takes' : ''}`,
+    };
+  if (step?.kind !== 'film') return back;
+  const small = can('studio.generate')
+    ? nextSmallShot(
+        job,
+        film.shots,
+        film.shots.find(({ id }) => id === shotId),
+      )
+    : null;
+  return small
+    ? {
+        label: x('board.next.go', { n: `${small.sceneNumber}.${small.shotNumber}` }),
+        href: `/studio/generate?shot=${small.id}`,
+        onClick: () => rememberQuality(me?.id, projectId, VIEWER_QUALITY),
+      }
+    : { label: x('film.go'), href: board };
+}
+
 function ShotGenerator({ shotId, start }: { shotId: string; start: WorkspacePane }) {
   const { s, x } = useScreensI18n();
+  const { can } = useSession();
   const shot = useShot(shotId);
   const scene = useScene(shot.data?.sceneId);
-  const project = useProject(scene.data?.projectId ?? '');
-  const episodes = useEpisodes(scene.data?.projectId ?? '', Boolean(scene.data));
-  const episodeNumber =
-    episodes.data?.items.find((entry) => entry.id === scene.data?.episodeId)?.episodeNumber ?? null;
-  const failed = shot.error ?? scene.error;
+  const [projectId, episodeId] = [scene.data?.projectId ?? '', scene.data?.episodeId ?? ''];
+  const board = `/studio/p/${projectId}/episodes/${episodeId}`;
+  const project = useProject(projectId);
+  const episodes = useEpisodes(projectId, Boolean(scene.data));
+  const episodeNumber = episodes.data?.items.find((entry) => entry.id === episodeId)?.episodeNumber ?? null;
+  const next = useAfterChoice(shotId, projectId, episodeId);
+  const script = useScript(episodeId, Boolean(episodeId));
+  const lock = lockOf(script.data);
   // A shot from the memory of the page may be older than the last save: the form waits for the answer of the server.
-  const ready = shot.data && shot.isFetchedAfterMount && scene.data;
+  // It waits for the script too: nobody pays for words that were changed meanwhile.
+  const broken = shot.isError ? shot : [scene, script].find((query) => query.isLoadingError);
+  const ready = shot.data && shot.isFetchedAfterMount && scene.data && script.data;
+  let wayOut: StageNext = { label: x('board.next.board'), href: board };
+  if (lock?.way === 'check') wayOut = { label: x('script.toCheck'), href: board };
+  else if (can('studio.project.edit')) wayOut = { label: x('approval.open'), href: `${board}?script=1` };
   let body: React.ReactNode;
-  if (failed) body = <ErrorState error={failed} onRetry={() => void shot.refetch()} />;
+  if (broken) body = <ErrorState error={broken.error} onRetry={() => void broken.refetch()} />;
   else if (!ready) body = <Loading label={x('panel.loading')} />;
   else {
     const context: WorkspaceContext = {
@@ -102,23 +176,33 @@ function ShotGenerator({ shotId, start }: { shotId: string; start: WorkspacePane
       shot: shot.data!,
       cast: scene.data!.characters,
     };
-    body = <ShotWorkspace page context={context} start={start} />;
+    body = (
+      <>
+        {lock && <LockBanner lock={{ title: x(lock.title), action: wayOut }} />}
+        <ShotWorkspace page context={context} start={start} next={next} locked={lock !== null} />
+      </>
+    );
   }
   return (
     <>
-      <TopStrip>
+      <TopStrip
+        {...(ready
+          ? { title: x('panel.title', { n: `${shot.data!.sceneNumber}.${shot.data!.shotNumber}` }) }
+          : {})}
+      >
         {ready && (
+          // A long name of the series is cut, never the episode behind it.
           <Link
-            href={`/studio/p/${scene.data!.projectId}/episodes/${scene.data!.episodeId}?shot=${shotId}`}
-            className="truncate text-label-md text-link hover:underline"
+            href={board}
+            className="flex min-w-0 max-w-full gap-1 text-label-md text-link hover:underline"
             data-testid="generate-context"
-            dir="auto"
           >
-            {x('generate.contextShot', {
-              series: project.data?.title ?? x('board.series'),
-              episode: episodeNumber ?? '…',
-              shot: `${shot.data!.sceneNumber}.${shot.data!.shotNumber}`,
-            })}
+            <span className="min-w-0 truncate" dir="auto">
+              {project.data?.title ?? x('board.series')}
+            </span>
+            <span className="shrink-0">
+              {x('generate.contextEpisode', { episode: episodeNumber ?? '…' })}
+            </span>
           </Link>
         )}
         <Link href="/studio/generate" className="text-label-md text-link hover:underline">
@@ -134,7 +218,7 @@ export function GeneratePage() {
   const params = useSearchParams();
   const shotId = params.get('shot');
   // The board of a phone leads here also to choose a take.
-  const start = params.get('show') === 'takes' ? 'takes' : 'composer';
+  const start = params.get('show') === 'takes' ? 'stage' : 'composer';
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="generate-page">
       {shotId ? <ShotGenerator key={shotId} shotId={shotId} start={start} /> : <SandboxGenerator />}

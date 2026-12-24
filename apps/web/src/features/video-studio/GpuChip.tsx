@@ -60,6 +60,8 @@ export function ProviderStrip() {
   /** Nobody gave the server the address of ComfyUI: a sentence says it, not the chip and the words of the test. */
   const awaiting = local?.status === 'AWAITING_CONFIGURATION' && gpu.state !== 'ready';
   const others = providers.filter((provider) => provider.id !== local?.id && !provider.isMock);
+  const connected = others.filter(({ activeKeyCount }) => activeKeyCount > 0);
+  const waiting = others.filter(({ activeKeyCount }) => activeKeyCount === 0);
   return (
     <section
       aria-label={s('provider.title')}
@@ -68,14 +70,18 @@ export function ProviderStrip() {
     >
       {local && (
         <div className="flex flex-wrap items-center gap-3">
-          <span className="type-title-sm">{local.displayName}</span>
-          {!awaiting && <GpuChip />}
+          {!awaiting && (
+            <>
+              <span className="type-title-sm">{local.displayName}</span>
+              <GpuChip />
+            </>
+          )}
           {gpu.test?.ok && gpu.test.latencyMs !== null && (
             <span className="text-caption text-fg-muted">
               {s('provider.connected', { ms: format.number(gpu.test.latencyMs) })}
             </span>
           )}
-          {awaiting && <span className="text-caption text-fg-muted">{s('provider.awaitingUrl')}</span>}
+          {awaiting && <span className="text-body-sm text-fg-muted">{s('provider.awaitingUrl')}</span>}
           {can('ai.registry.edit') && gpu.recheck && (
             <Button
               size="sm"
@@ -96,18 +102,20 @@ export function ProviderStrip() {
           )}
         </div>
       )}
-      {others.length > 0 && (
+      {connected.length > 0 && (
         <ul className="flex flex-wrap gap-2">
-          {others.map((provider) => (
+          {connected.map((provider) => (
             <li key={provider.id} className="flex items-center gap-1.5">
               <span className="text-label-md">{provider.displayName}</span>
-              <Badge
-                variant={STATUS_VARIANT[provider.status] ?? 'neutral'}
-                label={provider.activeKeyCount > 0 ? s('provider.keySet') : s('provider.keyNotSet')}
-              />
+              <Badge variant={STATUS_VARIANT[provider.status] ?? 'neutral'} label={s('provider.keySet')} />
             </li>
           ))}
         </ul>
+      )}
+      {waiting.length > 0 && (
+        <p className="text-caption text-fg-muted">
+          {s('provider.keyNotSet', { names: waiting.map(({ displayName }) => displayName).join(', ') })}
+        </p>
       )}
     </section>
   );

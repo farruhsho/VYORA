@@ -4,6 +4,26 @@
 /* `media:` applies inside a surface that lies over video, whatever the theme of the page is. */
 @custom-variant media (&:where([data-surface='media'], [data-surface='media'] *));
 
+/*
+ * The vertical player has two layouts: a frame inside of the page, and the whole window of a phone. A phone held
+ * sideways is wide but low, so the height decides as well. `low:` is what a low window changes in the second layout.
+ */
+@custom-variant player-frame {
+  @media (width >= 52.5rem) and (height >= 30rem) {
+    @slot;
+  }
+}
+@custom-variant player-full {
+  @media (width < 52.5rem), (height < 30rem) {
+    @slot;
+  }
+}
+@custom-variant low {
+  @media (height < 30rem) {
+    @slot;
+  }
+}
+
 @theme {
   --animate-sheet-up: app-sheet-up var(--vy-duration-moderate) var(--ease-enter) both;
   --animate-sheet-side: app-sheet-side var(--vy-duration-moderate) var(--ease-enter) both;
@@ -245,7 +265,7 @@
  * Text over a film on a phone, as small as a feed of short videos sets it (founder, 2026-12-20): the type scale steps
  * down inside of the player, its bars and its sheets. Nothing goes under 12 px, and the targets keep their 44 px.
  */
-@media (width < 52.5rem) {
+@media (width < 52.5rem), (height < 30rem) {
   /* Outside of a layer and with the scope in front: the tokens set the scale again on each [data-theme] and [lang]. */
   .media-compact,
   .media-compact [data-theme],

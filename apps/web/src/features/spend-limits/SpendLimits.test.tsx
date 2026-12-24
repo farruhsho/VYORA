@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { apiError, json, stubApi, type Call } from '../../../test/network';
 import { person, renderAs } from '@/features/account/testing';
-import { limitFrom, limitText } from './limits';
+import { limitFrom, limitParts, limitText } from './limits';
 import { SpendLimits } from './SpendLimits';
 
 const owner = () =>
@@ -65,12 +65,31 @@ describe('SpendLimits', () => {
     renderAs(owner(), <SpendLimits />, 'ru');
     const day = await screen.findByTestId('app-limit-PLATFORM_DAILY');
     expect(within(day).getByTestId('app-limit-spent')).toHaveTextContent('Потрачено1,25 $');
-    expect(within(day).getByTestId('app-limit-reserved')).toHaveTextContent('Отложено0,125 $');
-    expect(within(day).getByTestId('app-limit-left')).toHaveTextContent('Осталось3,625 $');
+    expect(within(day).getByTestId('app-limit-reserved')).toHaveTextContent('Отложено0,13 $');
+    expect(within(day).getByTestId('app-limit-left')).toHaveTextContent('Осталось3,62 $');
     // A limit that was lowered below what is spent leaves nothing, not a negative amount.
     const month = screen.getByTestId('app-limit-PLATFORM_MONTHLY');
     expect(within(month).getByTestId('app-limit-left')).toHaveTextContent('Осталось0,00 $');
     expect(screen.queryByTestId('app-limits-closed')).toBeNull();
+  });
+
+  it.each([
+    [{ limitMicrosUsd: 60_000_000, spentMicrosUsd: 16_463_000, reservedMicrosUsd: 0 }, [16.47, 0, 43.53]],
+    [
+      { limitMicrosUsd: 60_000_000, spentMicrosUsd: 16_463_000, reservedMicrosUsd: 134_400 },
+      [16.47, 0.13, 43.4],
+    ],
+    [{ limitMicrosUsd: 5_000_000, spentMicrosUsd: 1_250_000, reservedMicrosUsd: 0 }, [1.25, 0, 3.75]],
+    // Less than a cent is spent: it is not hidden, and not counted twice.
+    [{ limitMicrosUsd: 5_000_000, spentMicrosUsd: 100, reservedMicrosUsd: 100 }, [0.01, 0, 4.99]],
+  ])('adds up in cents to the limit: %j', (budget, shown) => {
+    const { spent, reserved, left } = limitParts(budget);
+    expect([spent, reserved, left].map((micros) => micros / 1_000_000)).toEqual(shown);
+    expect(spent + reserved + left).toBe(budget.limitMicrosUsd);
+    // What is left is never shown higher than it is.
+    expect(left).toBeLessThanOrEqual(
+      budget.limitMicrosUsd - budget.spentMicrosUsd - budget.reservedMicrosUsd,
+    );
   });
 
   it('saves an amount with a comma, its version and a note for the audit log (ru)', async () => {

@@ -16,7 +16,7 @@ import {
   type FrameMeasure,
 } from '../ffmpeg/frame-choice';
 import { MediaTools, localInput } from '../ffmpeg/media-tools';
-import { MediaAssetsService, type StoredPicture } from '../media-assets.service';
+import { MediaAssetsService, type StoredFile } from '../media-assets.service';
 import { EPISODE_DIRECTORY, type EpisodeDirectoryPort } from '../media.types';
 import { inWorkDirectory } from '../work-directory';
 import { fetchSource } from './source-file';
@@ -76,12 +76,7 @@ export class EpisodePictures {
    * Stores a frame of `file`, the master of this cut. Nobody sees it before `set`. Null when the episode has a picture,
    * or when no frame is good enough.
    */
-  async take(
-    video: Cut,
-    file: string,
-    directory: string,
-    signal: AbortSignal,
-  ): Promise<StoredPicture | null> {
+  async take(video: Cut, file: string, directory: string, signal: AbortSignal): Promise<StoredFile | null> {
     if (!video.durationMs || !(await this.isMissing(this.prisma, video))) return null;
     const { startMs, endMs, rate } = windowOf(video.durationMs);
     const options = { signal, timeoutMs: FRAME_TIMEOUT_MS };
@@ -123,12 +118,12 @@ export class EpisodePictures {
    * Gives the episode its picture. False when somebody chose one in the meantime, or another cut is current: what was
    * stored is deleted then.
    */
-  async set(tx: Tx, video: Cut, picture: StoredPicture): Promise<boolean> {
+  async set(tx: Tx, video: Cut, picture: StoredFile): Promise<boolean> {
     const { episodeId } = video;
     // Under the lock a person who chooses a picture at this moment is first or second, never overwritten.
     const episode = await this.episodes.find(episodeId, tx);
     if (!episode || !(await this.isMissing(tx, video))) {
-      this.prisma.afterCommit(tx, () => this.assets.discardPicture(picture));
+      this.prisma.afterCommit(tx, () => this.assets.discard(picture));
       return false;
     }
     const assetId = await this.assets.addDerived(tx, video.source, picture);

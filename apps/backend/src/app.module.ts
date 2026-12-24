@@ -28,6 +28,7 @@ import { AiModule } from './modules/ai/ai.module';
 import { StudioStoryModule } from './modules/studio/story/studio-story.module';
 import { StudioCharactersModule } from './modules/studio/characters/studio-characters.module';
 import { StudioShotsModule } from './modules/studio/shots/studio-shots.module';
+import { StudioTimelineModule } from './modules/studio/timeline/studio-timeline.module';
 import { UsersModule } from './modules/users/users.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
@@ -64,6 +65,7 @@ import { PrismaModule } from './prisma/prisma.module';
     StudioStoryModule,
     StudioShotsModule,
     StudioCharactersModule,
+    StudioTimelineModule,
     // Layer 5
     WalletModule,
     ModerationModule,

@@ -3,6 +3,7 @@
 import type { AdminSetting, AdminSettingChange, AdminUpdateSettingsResult } from '@platform/contracts';
 import { settingSpec, type SettingKey } from '@platform/contracts/dist/settings';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { clsx } from 'clsx';
 import { History, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -12,7 +13,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { FormField } from '@/components/ui/FormField';
-import { HelpTip } from '@/components/ui/HelpTip';
+import { BESIDE_HELP, HelpTip } from '@/components/ui/HelpTip';
 import { Input } from '@/components/ui/Input';
 import { Sheet } from '@/components/ui/Sheet';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
@@ -96,7 +97,10 @@ export function SettingsList({
   return (
     <section aria-labelledby={`${testId ?? title}-title`} data-testid={testId} className="grid gap-3">
       <header className="flex flex-wrap items-center gap-x-1">
-        <h2 id={`${testId ?? title}-title`} className="min-w-0 type-title-md">
+        <h2
+          id={`${testId ?? title}-title`}
+          className={clsx('min-w-0 type-title-md', body && !bodyVisible && BESIDE_HELP)}
+        >
           {title}
         </h2>
         {body && !bodyVisible && <HelpTip about={title}>{body}</HelpTip>}

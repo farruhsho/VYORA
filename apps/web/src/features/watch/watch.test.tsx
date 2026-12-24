@@ -229,6 +229,19 @@ describe('WatchScreen', () => {
     expect(await screen.findByTestId('app-episodes-sheet')).toBeVisible();
   });
 
+  it('fills a phone held sideways too: the bars leave, and the texts keep off each other', async () => {
+    server({ status: 'ALLOW', source: 'FREE', until: null });
+    open(1);
+    // `player-full:` is a narrow or a low window, `low:` a low one (globals.css).
+    expect(screen.getByTestId('app-watch')).toHaveClass('player-full:fixed', 'player-full:inset-0');
+    const [mark] = await screen.findAllByTestId('app-player-wordmark');
+    expect(mark!.parentElement).toHaveClass('low:hidden');
+    // Five actions stand in rows of three, so the first one is neither above the edge nor on the age mark.
+    expect(screen.getAllByTestId('app-player-rail')[0]).toHaveClass('low:w-40', 'low:flex-wrap');
+    expect(screen.getAllByTestId('app-player-caption')[0]!.className).toContain('low:max-w-[max(16rem');
+    for (const chips of screen.queryAllByTestId('app-reel-chips')) expect(chips).toHaveClass('low:hidden');
+  });
+
   describe('at the end of an episode', () => {
     function strip() {
       return stubApi(({ route }) => {

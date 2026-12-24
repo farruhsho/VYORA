@@ -2,6 +2,8 @@
   "title": "Actors",
   "help": "Create the actors first, then shoot the scenes. Photos of the face and the body help to keep the same look through the whole series.",
   "toSeries": "Back to the series",
+  "toScript": "To the script",
+  "toShooting": "To shooting",
   "toGenerator": "Back to creating videos",
   "new": "New actor",
   "empty.title": "No actors yet",

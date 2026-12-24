@@ -9,8 +9,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { SeriesPath } from '@/features/studio/SeriesPath';
-import { useProject } from '@/features/studio-board/hooks';
-import { isSandboxTitle } from '@/features/studio-board/logic';
+import { useEpisodes, useProject } from '@/features/studio-board/hooks';
+import { currentEpisode, isSandboxTitle } from '@/features/studio-board/logic';
 import { useSession } from '@/lib/session/provider';
 import { ActorDialog } from './ActorDialog';
 import { ActorFace } from './ActorFace';
@@ -55,11 +55,22 @@ export function ActorsPage({ projectId }: { projectId: string }) {
   const { can } = useSession();
   const { actors, isPending, error, refetch } = useActors(projectId);
   const project = useProject(projectId).data;
+  const episodes = useEpisodes(projectId).data?.items;
   /** Closed, a new actor, or one of the list. */
   const [open, setOpen] = useState<Actor | 'new' | null>(null);
   const mayEdit = can('studio.project.edit');
   const isSandbox = project ? isSandboxTitle(project.title) : false;
   const create = { label: a('new'), iconStart: Plus, onClick: () => setOpen('new'), testId: 'actors-new' };
+  const page = `/studio/p/${projectId}`;
+  const episode = project && episodes ? currentEpisode(project, episodes) : null;
+  /** Somebody plays in the series, so the work goes on with the script or at the board. */
+  const next =
+    actors.length > 0 && project && episodes && !isSandbox
+      ? {
+          label: a(episode?.scriptStatus === 'APPROVED' ? 'toShooting' : 'toScript'),
+          href: episode ? `${page}/episodes/${episode.id}` : `${page}?script=1`,
+        }
+      : null;
 
   return (
     <div className="grid content-start">
@@ -69,13 +80,20 @@ export function ActorsPage({ projectId }: { projectId: string }) {
           variant="link"
           iconStart={ArrowLeft}
           label={isSandbox ? a('toGenerator') : a('toSeries')}
-          href={isSandbox ? '/studio/generate' : `/studio/p/${projectId}`}
+          href={isSandbox ? '/studio/generate' : page}
         />
       </div>
       <PageHeader
         title={a('title')}
         body={a('help')}
-        actions={mayEdit && actors.length > 0 ? <Button variant="primary" {...create} /> : undefined}
+        actions={
+          actors.length > 0 ? (
+            <>
+              {mayEdit && <Button variant={next ? 'secondary' : 'primary'} {...create} />}
+              {next && <Button variant="primary" {...next} testId="actors-next" />}
+            </>
+          ) : undefined
+        }
       />
       <div className="mb-4">
         <SeriesPath projectId={projectId} current="actors" />

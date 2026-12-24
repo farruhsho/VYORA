@@ -2,7 +2,6 @@
 
 import type { AnalyticsMeta, MetricBasis } from '@platform/contracts';
 import { clsx } from 'clsx';
-import { Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Banner } from '@/components/ui/Banner';
@@ -13,7 +12,6 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { FormField } from '@/components/ui/FormField';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
-import { ReauthCancelled } from '@/features/account/useReauth';
 import { isCode } from '@/features/auth/fields';
 import { useI18n } from '@/i18n/provider';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
@@ -54,10 +52,13 @@ export function ReportFilters({
   filters,
   countries = true,
   step = false,
+  days = 7,
 }: {
   filters: ReturnType<typeof useReportFilters>;
   countries?: boolean;
   step?: boolean;
+  /** The days the server counts when no date is chosen (the default of this report's route). */
+  days?: number;
 }) {
   const f = useFinanceText();
   const { format, locale } = useI18n();
@@ -74,7 +75,7 @@ export function ReportFilters({
         ? f('filterFrom', { day: day(from) })
         : to
           ? f('filterTo', { day: day(to) })
-          : f('filterLastDays'),
+          : f('filterLastDays', { n: days }),
     ...(countries ? [query.countryCode ? countryName(query.countryCode[0]!) : f('filterAllCountries')] : []),
     ...(step && (values.step === 'WEEK' || values.step === 'MONTH') ? [f(`filterStep_${values.step}`)] : []),
     ...(query.includeTest ? [f('filterTest')] : []),
@@ -215,7 +216,7 @@ export function MoneyCard({
   );
 }
 
-/** Loading, error, refused and cancelled confirmation of a report. */
+/** Loading, error and refusal of a report. */
 export function ReportState({
   query,
   children,
@@ -234,17 +235,6 @@ export function ReportState({
     );
   }
   if (query.isError) {
-    if (query.error instanceof ReauthCancelled) {
-      return (
-        <EmptyState
-          variant="permission"
-          icon={Lock}
-          title={f('lockedTitle')}
-          body={f('lockedBody')}
-          action={{ label: f('lockedAction'), onClick: () => void query.refetch() }}
-        />
-      );
-    }
     if (isCode(query.error, 'FORBIDDEN')) {
       return <EmptyState variant="permission" title={f('noMoneyTitle')} body={f('noMoneyBody')} />;
     }

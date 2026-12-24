@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderApp } from '../../../test/render';
 import { PageHeader } from '../shell/StaffShell';
-import { HelpTip } from './HelpTip';
+import { BESIDE_HELP, HelpTip } from './HelpTip';
 
 describe('HelpTip', () => {
   it('opens the text in place and closes it again, and says so to a screen reader', () => {
@@ -33,6 +33,8 @@ describe('PageHeader', () => {
   it('keeps the explanation behind the «?»', () => {
     renderApp(<PageHeader title="Payments" body="Payments of every store." />);
     expect(screen.getByText('Payments of every store.')).not.toBeVisible();
+    // The heading leaves room for the «?», so it does not fall onto a line of its own on a narrow phone.
+    expect(screen.getByRole('heading', { name: 'Payments' })).toHaveClass(BESIDE_HELP);
     fireEvent.click(screen.getByRole('button', { name: 'Explain: Payments' }));
     expect(screen.getByText('Payments of every store.')).toBeVisible();
   });

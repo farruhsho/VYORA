@@ -19,7 +19,7 @@
  * no block for a shot, so it is stored as an ACTION block with these words.
  *
  * `scriptOfDocument` prepares a whole file or pasted text for this, and `withShotsByRule` gives a script without written
- * shots its shots, by a fixed rule and without AI.
+ * shots its shots, by a fixed rule and without AI. `withoutShotsByRule` gives back the words of the author alone.
  */
 import type { Screenplay } from './studio';
 import type { StudioFraming } from './video-studio';
@@ -397,11 +397,17 @@ function sentence(text: string, max = 1200): string {
 /** «(за кадром)», «(ЗК)», «(V.O.)» */
 const OFF_SCREEN =
   /за\s+кадром|закадр\p{L}*|off[- ]?screen|(?<![\p{L}])(?:з\.?\s?к|v\.?\s?o|o\.?\s?s)\.?(?![\p{L}])/iu;
+/** «(голос в трубке)», "(over the phone)": the speaker is at the other end. «(в трубку)» holds the phone and is in the picture. */
+const THROUGH_A_PHONE =
+  /(?<!\p{L})(?:голос\p{L}*\s+(?:(?:в|из)\s+(?:телефон|смартфон|трубк|динамик|наушник|раци)\p{L}*|по\s+(?:телефон|раци|громк)\p{L}*)|(?:в|из)\s+(?:телефон[еа]|смартфон[еа]|трубк[еи]|динамик[еа]|наушник(?:ах|ов|е|а)|рации)|по\s+громкой\s+связи|(?:voice\s+(?:on|from)|over|through|from)\s+the\s+(?:phone|speaker|receiver|radio|intercom))(?!\p{L})(?:\s+связи)?/iu;
 
 function speechLine({ who, how, words }: Speech, index: number): string {
-  const isOff = OFF_SCREEN.test(how);
+  const isRemote = THROUGH_A_PHONE.test(how);
+  const isOff = isRemote || OFF_SCREEN.test(how);
   const manner = how
+    .replace(THROUGH_A_PHONE, '')
     .replace(OFF_SCREEN, '')
+    .replace(/\s*,(?:\s*,)+/gu, ',')
     .replace(/^[\s,;(]+|[\s,;.)]+$/gu, '')
     .trim();
   const name = who || (index === 0 ? 'The person in the frame' : 'the person in the frame');
@@ -417,7 +423,7 @@ function speechLine({ who, how, words }: Speech, index: number): string {
     : who
       ? `Only ${who}'s lips move.`
       : 'All other lips stay closed.';
-  return `${index === 0 ? '' : 'Then '}${name} speaks in ${isRussian(words) ? 'Russian' : 'English'}${isOff ? ', off screen' : ''}${manner ? ` (${manner})` : ''}: "${said}" ${lips}`;
+  return `${index === 0 ? '' : 'Then '}${name} speaks in ${isRussian(words) ? 'Russian' : 'English'}${isOff ? ', off screen' : ''}${isRemote ? ', through a phone' : ''}${manner ? ` (${manner})` : ''}: "${said}" ${lips}`;
 }
 
 /** The words of the script stay in their language; only the frame around them is English. */
@@ -974,6 +980,40 @@ export function withShotsByRule(content: { scenes: readonly TextScene[] }): { sc
   };
 }
 
+/**
+ * A stored script as its author wrote it: without the shots, or only without the prompts, that `withShotsByRule` put together
+ * from his words. The editor shows this and has them made anew on saving, so a corrected line reaches its shot. What a person
+ * changed in them is his own text: it stays.
+ */
+export function withoutShotsByRule(content: Pick<Screenplay, 'scenes'>): Pick<Screenplay, 'scenes'> {
+  const each = (change: (block: Block & { type: 'ACTION' }, heading: Heading) => Block[]) => ({
+    scenes: content.scenes.map((scene) => ({
+      ...scene,
+      blocks: scene.blocks.flatMap((block) =>
+        block.type === 'ACTION' && isPromptByRule(shotOfText(block.text)?.prompt ?? '')
+          ? change(block, { ...scene.heading, locationId: null })
+          : [block],
+      ),
+    })),
+  });
+  const words = (own: Pick<Screenplay, 'scenes'>) => textFromScreenplay(own, 'ru');
+  const madeAgain = (own: Pick<Screenplay, 'scenes'>) =>
+    words(withShotsByRule(screenplayFromText(words(own), (n) => `Сцена ${n}`)));
+  const withoutShots = each(() => []);
+  const withoutPrompts = each((block, heading) => {
+    const lines = block.text.split('\n');
+    const text = lines
+      .slice(
+        0,
+        lines.findIndex((line) => PROMPT.test(line)),
+      )
+      .join('\n');
+    return [withPrompt(text, heading) === block.text ? { ...block, text } : block];
+  });
+  // Only what comes back exactly the same may be left out.
+  return [withoutShots, withoutPrompts].find((own) => madeAgain(own) === words(content)) ?? content;
+}
+
 /** What the board makes of an approved script. One without written shots gets them by rule. */
 export function boardOfScript(content: Pick<Screenplay, 'scenes'>): {
   scenes: ScriptScenePlan[];
@@ -987,6 +1027,23 @@ export function boardOfScript(content: Pick<Screenplay, 'scenes'>): {
     byRule: true,
   };
 }
+
+/** A scene of the script as `createScene` stores it. */
+export const boardSceneOf = ({ sceneNumber, heading, description, durationMs }: ScriptScenePlan) => ({
+  sceneNumber,
+  heading,
+  visualStyle: clip(description, 1000).trim() || null,
+  durationTargetMs: durationMs,
+});
+
+/** A shot of the script as `createShot` stores it. Its prompt is saved on its own. */
+export const boardShotOf = ({ label, title, description, durationMs, framing }: ScriptShot) => ({
+  durationMs,
+  description:
+    clip([[label, title].filter(Boolean).join(' · '), description].filter(Boolean).join('\n'), 2000).trim() ||
+    null,
+  framing,
+});
 
 // ---- checks ---------------------------------------------------------------------------------------------------
 

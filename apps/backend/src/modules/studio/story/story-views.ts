@@ -269,7 +269,7 @@ export class StoryViews {
           durationMs: row.durationMs,
           prompt: row.prompt,
           negativePrompt: row.negativePrompt,
-          promptState: row.prompt ? 'READY' : 'MISSING',
+          promptState: row.prompt ? 'READY' : row.isPromptRefused ? 'BLOCKED' : 'MISSING',
           settings: settings.success ? settings.data : {},
           references: await Promise.all(
             references

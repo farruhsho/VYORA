@@ -26,7 +26,7 @@ import { Dialog, ReasonDialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { FormField } from '@/components/ui/FormField';
-import { HelpTip } from '@/components/ui/HelpTip';
+import { BESIDE_HELP, HelpTip } from '@/components/ui/HelpTip';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
@@ -144,7 +144,7 @@ export function RewardPolicies() {
     <section aria-labelledby="reward-policies-title" className="grid gap-3" data-testid="app-reward-policies">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1">
-          <h2 id="reward-policies-title" className="min-w-0 type-title-md">
+          <h2 id="reward-policies-title" className={`min-w-0 type-title-md ${BESIDE_HELP}`}>
             {e('policiesTitle')}
           </h2>
           <HelpTip about={e('policiesTitle')}>{e('policiesBody')}</HelpTip>

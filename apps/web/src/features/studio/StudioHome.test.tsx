@@ -1,3 +1,5 @@
+import type { RenderJob, Script } from '@platform/contracts';
+import { screenplayFromText } from '@platform/contracts/dist/script-text';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { json, type Call } from '../../../test/network';
@@ -10,7 +12,15 @@ import {
   renderStudio,
   shot,
 } from '@/features/video-studio/testing';
-import { EPISODE_ID, episode, project, stubStudio } from '@/features/studio-board/testing';
+import {
+  EPISODE_ID,
+  episode,
+  filmJob,
+  project,
+  sceneSummary,
+  script,
+  stubStudio,
+} from '@/features/studio-board/testing';
 import { StudioHome } from './StudioHome';
 
 const PERMISSIONS = [...STUDIO_PERMISSIONS, 'studio.project.create' as const];
@@ -24,6 +34,8 @@ function world(own: (call: Call) => Response | undefined = () => undefined, proj
     if (route.startsWith(`GET /api/v1/studio/projects/${PROJECT_ID}/episodes`))
       return json(page([episode({ episodeNumber: 1 })]));
     if (route.startsWith('GET /api/v1/studio/projects')) return json(page(projects));
+    if (route.startsWith(`GET /api/v1/studio/episodes/${EPISODE_ID}/scenes`))
+      return json({ items: [sceneSummary()] });
     if (route.startsWith(`GET /api/v1/studio/episodes/${EPISODE_ID}/shots`))
       return json({ items: [shot({ id: 'a', selectedTake: taken }), shot({ id: 'b' }), shot({ id: 'c' })] });
     return undefined;
@@ -33,13 +45,15 @@ afterEach(() => window.history.pushState({}, '', '/'));
 
 describe('StudioHome', () => {
   it('starts with two cards, and every series with its progress and one button (ru)', async () => {
-    world();
+    const calls = world();
     renderStudio(<StudioHome />, { segment: 'ru', permissions: PERMISSIONS });
     expect(screen.getByRole('heading', { level: 1, name: 'Мои сериалы' })).toBeInTheDocument();
     expect(screen.getByTestId('home-clip')).toHaveAttribute('href', '/studio/generate');
     const card = await screen.findByTestId('home-project');
     expect(within(card).getByRole('heading', { name: 'Ранг: Пепел' })).toBeInTheDocument();
     expect(await within(card).findByText('Снято 1 из 3')).toBeInTheDocument();
+    // The film is asked for only at the end of the way.
+    expect(calls.some(({ route }) => route.includes('/renders?'))).toBe(false);
     expect(within(card).getByRole('link', { name: 'Продолжить: Ранг: Пепел' })).toHaveAttribute(
       'href',
       `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`,
@@ -71,7 +85,7 @@ describe('StudioHome', () => {
     );
     renderStudio(<StudioHome />, { segment: 'ru', permissions: PERMISSIONS });
     const [first, second] = await screen.findAllByTestId('home-project');
-    expect(await within(first!).findByText('Эпизод 2: снято 1 из 3')).toBeInTheDocument();
+    expect(await within(first!).findByText('Серия 2: снято 1 из 3')).toBeInTheDocument();
     expect(within(first!).getByRole('link', { name: /Продолжить/ })).toHaveAttribute(
       'href',
       `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`,
@@ -81,6 +95,52 @@ describe('StudioHome', () => {
       'href',
       `/studio/p/${other}`,
     );
+  });
+
+  describe('once every shot has a take', () => {
+    const film = (job: RenderJob | null, own: Script = script()) =>
+      world(({ route }) => {
+        if (route.startsWith(`GET /api/v1/studio/episodes/${EPISODE_ID}/shots`))
+          return json({
+            items: [shot({ id: 'a', selectedTake: taken }), shot({ id: 'b', status: 'GENERATED' })],
+          });
+        if (route === `GET /api/v1/studio/episodes/${EPISODE_ID}/script`) return json(own);
+        if (route.startsWith('GET /api/v1/studio/renders?')) return json(page(job ? [job] : []));
+        return undefined;
+      });
+    const board = `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`;
+
+    it.each([
+      ['nothing is joined yet', null, 'К фильму', board],
+      ['it is being joined', filmJob({ status: 'RUNNING', outputs: [] }), 'К фильму', board],
+      ['it is ready', filmJob(), 'Смотреть фильм', `${board}?film=1`],
+      ['other takes were chosen', filmJob({}, { isOutdated: true }), 'К фильму', board],
+      ['it failed', filmJob({ status: 'FAILED', outputs: [] }), 'К фильму', board],
+    ])('leads to the film, which the board makes: %s (ru)', async (_, job, label, href) => {
+      film(job);
+      renderStudio(<StudioHome />, { segment: 'ru', permissions: PERMISSIONS });
+      const link = await screen.findByRole('link', { name: `${label}: Ранг: Пепел` });
+      expect(link).toHaveAttribute('href', href);
+      expect(screen.queryByRole('link', { name: /Продолжить/ })).not.toBeInTheDocument();
+    });
+
+    it('goes on with the script while a changed one waits (ru)', async () => {
+      const content = screenplayFromText('ИНТ. ЗАЛ — НОЧЬ\nДругие слова.', (n) => `Сцена ${n}`);
+      const calls = film(filmJob(), script({ draft: { content } as never }));
+      renderStudio(<StudioHome />, { segment: 'ru', permissions: PERMISSIONS });
+      await waitFor(() => expect(calls.some(({ route }) => route.includes('/renders?'))).toBe(true));
+      expect(await screen.findByRole('link', { name: 'Продолжить: Ранг: Пепел' })).toHaveAttribute(
+        'href',
+        board,
+      );
+    });
+
+    it('offers nothing to join to somebody who only reads (ru)', async () => {
+      const calls = film(null);
+      renderStudio(<StudioHome />, { segment: 'ru', permissions: ['studio.project.read'] });
+      await waitFor(() => expect(calls.some(({ route }) => route.includes('/renders?'))).toBe(true));
+      expect(await screen.findByRole('link', { name: 'Продолжить: Ранг: Пепел' })).toBeInTheDocument();
+    });
   });
 
   it.each([

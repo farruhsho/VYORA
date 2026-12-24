@@ -11,7 +11,7 @@ import { api, keys } from '@/features/video-studio/api';
 import { POLL_MS, isUnfinished } from '@/features/video-studio/logic';
 import { savesOf } from '@/features/video-studio/shotSaves';
 import { useSession } from '@/lib/session/provider';
-import { sandboxTitle } from './logic';
+import { episodeCounts, filmOf, hasTake, sandboxTitle, takeCountsOf, type EpisodeCounts } from './logic';
 
 export const boardKeys = {
   all: ['video-studio', 'screens'] as const,
@@ -25,6 +25,8 @@ export const boardKeys = {
   shots: (episodeId: string) => [...keys.shotLists(), episodeId] as const,
   shot: keys.shot,
   episodeJobs: (episodeId: string) => ['video-studio', 'screens', 'episode-jobs', episodeId] as const,
+  film: (episodeId: string) => ['video-studio', 'screens', 'film', episodeId] as const,
+  episodeMedia: (episodeId: string) => ['video-studio', 'screens', 'episode-media', episodeId] as const,
   sandbox: (userId: string) => ['video-studio', 'screens', 'sandbox', userId] as const,
   gateDecisions: (artifactId: string) => ['video-studio', 'screens', 'gate-decisions', artifactId] as const,
 };
@@ -66,6 +68,7 @@ export function useScenes(episodeId: string) {
   return useQuery({
     queryKey: boardKeys.scenes(episodeId),
     queryFn: ({ signal }) => api.studio.listScenes({ params: { episodeId } }, { signal }),
+    enabled: Boolean(episodeId),
   });
 }
 
@@ -93,6 +96,25 @@ export function useShots(episodeId: string) {
 }
 
 /**
+ * The counts of the film, so «Снято 2 из 16» is the same number on every screen. Undefined while they load, or when they
+ * cannot.
+ */
+export function useFilmCounts(episodeId: string): { counts: EpisodeCounts | undefined; isPending: boolean } {
+  const scenes = useScenes(episodeId);
+  const shots = useShots(episodeId);
+  const film = scenes.data && shots.data && filmOf(scenes.data.items, shots.data.items);
+  // The status of a shot says that it has a take, except while it is being shot once more or is out of date.
+  const isUnsure = film?.shots.some(
+    (shot) => !hasTake(shot) && (shot.status === 'GENERATING' || shot.status === 'STALE'),
+  );
+  const jobs = useEpisodeJobs(episodeId, isUnsure === true).data?.items;
+  return {
+    counts: film && episodeCounts(film.scenes, film.shots, takeCountsOf(jobs ?? [])),
+    isPending: scenes.isPending || shots.isPending,
+  };
+}
+
+/**
  * One shot, always asked again when a screen opens it (`isFetchedAfterMount`): the clip form starts from it, and a take is
  * paid for by what the form shows. A save that is still on its way comes first.
  */
@@ -109,8 +131,9 @@ export function useShot(shotId: string | null | undefined) {
 }
 
 /** The generation jobs of an episode: take counts, the newest take per shot and a foreign GPU lock. */
-export function useEpisodeJobs(episodeId: string) {
+export function useEpisodeJobs(episodeId: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: boardKeys.episodeJobs(episodeId),
     queryFn: ({ signal }) =>
       api.ai.listJobs({ query: { episodeId, limit: 100, sort: '-queuedAt' } }, { signal }),

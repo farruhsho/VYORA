@@ -49,6 +49,17 @@ describe('runTwoStep', () => {
     expect(starts).toHaveLength(2);
   });
 
+  it('knows that the first call had arrived when its key is taken by then', async () => {
+    const taken = new ApiError({
+      code: 'IDEMPOTENCY_CONFLICT',
+      status: 409,
+      message: 'x',
+      routeId: 'ai.createJobs',
+    });
+    const { answer } = run([() => Promise.reject(lost()), () => Promise.reject(taken)]);
+    await expect(answer).rejects.toBeInstanceOf(AnswerLost);
+  });
+
   it('never repeats an answer that did arrive', async () => {
     const refused = new ApiError({ code: 'GONE', status: 410, message: 'x', routeId: 'ai.createJobs' });
     const { starts, answer } = run([() => Promise.reject(refused)]);

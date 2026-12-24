@@ -1,13 +1,12 @@
 import { HEADERS } from '@platform/contracts/dist/common';
-import { screenplayFromText } from '@platform/contracts/dist/script-text';
+import { scenesOfScript, screenplayFromText, withShotsByRule } from '@platform/contracts/dist/script-text';
 import type { Script } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '../../../test/network';
 import { PROJECT_ID, STUDIO_PERMISSIONS, page, renderStudio } from '@/features/video-studio/testing';
 import {
   EPISODE_ID,
-  VERSION_ID,
   episode,
   gate,
   project,
@@ -17,7 +16,16 @@ import {
 } from '@/features/studio-board/testing';
 import { ProjectPage } from './ProjectPage';
 
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => ({ push, replace: vi.fn() }),
+}));
+beforeEach(() => push.mockClear());
+
 const BASE = '/api/v1/studio';
+const BOARD = `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`;
 
 describe('ProjectPage', () => {
   it('lists episodes with their script state and creates the next episode (ru)', async () => {
@@ -38,8 +46,11 @@ describe('ProjectPage', () => {
     renderStudio(<ProjectPage projectId={PROJECT_ID} />, { segment: 'ru' });
     expect(await screen.findByRole('heading', { name: 'Ранг: Пепел' })).toBeInTheDocument();
     const first = screen.getByTestId('project-episode');
-    expect(first).toHaveTextContent('Эпизод 1');
+    expect(first).toHaveTextContent('Серия 1');
     expect(first).toHaveTextContent('Сценарий: Утверждён');
+    // One yellow button: the board of the episode in work.
+    const yellow = () => [...document.querySelectorAll('.bg-\\(--vy-button-primary-bg\\)')];
+    expect(yellow().map((one) => one.textContent)).toEqual(['Открыть доску']);
     expect(within(first).getByRole('link', { name: 'Открыть доску' })).toHaveAttribute(
       'href',
       `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`,
@@ -50,16 +61,17 @@ describe('ProjectPage', () => {
       'href',
       `/studio/p/${PROJECT_ID}/episodes/${EPISODE_ID}`,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Эпизод из сценария' }));
-    expect(await screen.findByRole('dialog', { name: 'Эпизод 2 из сценария' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Серия из сценария' }));
+    expect(await screen.findByRole('dialog', { name: 'Серия 2 из сценария' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Пустой эпизод' }));
-    expect(await screen.findByText('Эпизод 2 создан')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Пустая серия' }));
+    expect(await screen.findByText('Серия 2 создана')).toBeInTheDocument();
     const create = calls.find(({ route }) => route === `POST ${BASE}/projects/${PROJECT_ID}/episodes`)!;
     expect(create.body).toEqual({ episodes: [{ episodeNumber: 2 }] });
     expect(create.headers.get(HEADERS.idempotencyKey)).toBeTruthy();
     await waitFor(() => expect(screen.getAllByTestId('project-episode')).toHaveLength(2));
+    expect(yellow()).toHaveLength(1);
   });
 
   it('opens the import of a script from the path of the series (ru)', async () => {
@@ -70,13 +82,13 @@ describe('ProjectPage', () => {
       return undefined;
     });
     renderStudio(<ProjectPage projectId={PROJECT_ID} />, { segment: 'ru' });
-    expect(await screen.findByRole('dialog', { name: 'Эпизод 1 из сценария' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Серия 1 из сценария' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     window.history.pushState({}, '', '/');
   });
 
-  it('runs the G1 flow: save the draft, freeze the version, approve the script (ru)', async () => {
+  it('leads from the text to its check on the board: save, then «Готово, на проверку» (ru)', async () => {
     const draftEpisode = episode({
       scriptStatus: null,
       scriptVersion: null,
@@ -111,10 +123,6 @@ describe('ProjectPage', () => {
         current = { ...current, draft: null, current: version };
         return json(version, 201);
       }
-      if (route === `POST ${BASE}/gate-decisions`) {
-        current = { ...current, approvedVersion: 1, current: scriptVersion() };
-        return json({ id: 'decision' }, 201);
-      }
       return undefined;
     });
     renderStudio(<ProjectPage projectId={PROJECT_ID} />, {
@@ -127,7 +135,7 @@ describe('ProjectPage', () => {
     expect(within(sheet).getByText('Ещё не отправлен на проверку')).toBeInTheDocument();
     // One next step at a time.
     const steps = () =>
-      ['script-save', 'script-freeze', 'script-approve'].filter((id) => within(sheet).queryByTestId(id));
+      ['script-save', 'script-freeze', 'script-check'].filter((id) => within(sheet).queryByTestId(id));
     expect(steps()).toEqual(['script-save']);
 
     fireEvent.change(text, {
@@ -146,98 +154,79 @@ describe('ProjectPage', () => {
             blocks: [
               { id: 'b1', type: 'ACTION', text: 'Она подходит к краю.' },
               { id: 'b2', type: 'DIALOGUE', characterId: null, speaker: 'ЛЕНА', text: 'Не иди за мной.' },
+              // The shot by rule goes along; the field keeps showing his two lines alone.
+              { id: 'b3', type: 'ACTION', text: expect.stringContaining('"Не иди за мной."') },
             ],
+            estimatedDurationSec: 5,
           },
         ],
       },
     });
 
     await waitFor(() => expect(within(sheet).getByTestId('script-freeze')).toBeEnabled());
+    expect(text).toHaveValue('ИНТ. КРЫША — НОЧЬ\nОна подходит к краю.\nЛЕНА: Не иди за мной.');
     expect(steps()).toEqual(['script-freeze']);
     fireEvent.click(within(sheet).getByTestId('script-freeze'));
-    // Toasts queue one after another; the line above the text shows the state at once.
-    expect(await within(sheet).findByText('Сценарий: Ждёт утверждения')).toBeInTheDocument();
+    // The window closes, and the board has the one card that approves and makes the shots.
+    await waitFor(() => expect(push).toHaveBeenCalledWith(BOARD));
+    expect(screen.queryByTestId('script-sheet')).not.toBeInTheDocument();
     const freeze = calls.find(({ route }) => route.endsWith('/script/versions'))!;
     expect(freeze.body).toEqual({ revision: 1766224800000 });
     expect(freeze.headers.get(HEADERS.idempotencyKey)).toBeTruthy();
-
-    await waitFor(() => expect(within(sheet).getByTestId('script-approve')).toBeEnabled());
-    expect(steps()).toEqual(['script-approve']);
-    fireEvent.click(within(sheet).getByTestId('script-approve'));
-    await waitFor(() =>
-      expect(calls.some(({ route }) => route === `POST ${BASE}/gate-decisions`)).toBe(true),
-    );
-    expect(await within(sheet).findByText('Сценарий: Утверждён')).toBeInTheDocument();
-    const decision = calls.find(({ route }) => route === `POST ${BASE}/gate-decisions`)!;
-    expect(decision.body).toEqual({
-      gate: 'G1_SCRIPT',
-      artifactId: VERSION_ID,
-      artifactVersion: 1,
-      decision: 'APPROVED',
-    });
+    expect(calls.some(({ route }) => route.endsWith('/gate-decisions'))).toBe(false);
   });
 
-  it.each([
-    ['a producer', [], 'Попросите коллегу с правом утверждать.'],
-    ['the owner', ['platform.settings.edit' as const], 'Правило изменится для всей студии'],
-  ] as const)(
-    'explains a refused self-approval to %s, and the notes of the check (ru)',
-    async (_who, more, help) => {
-      const check = { severity: 'WARNING' as const, sceneId: null, blockId: null };
-      const pending = script({
-        approvedVersion: null,
-        current: scriptVersion({
-          status: 'IN_REVIEW',
-          gate: gate({ gate: 'G1_SCRIPT', state: 'IN_REVIEW' }),
-          checks: [
-            {
-              ...check,
-              id: 'a',
-              kind: 'UNKNOWN_CHARACTER',
-              message: '"ЛЕНА" speaks but is not a character',
-            },
-            {
-              ...check,
-              id: 'b',
-              kind: 'RUNTIME',
-              message: 'server words',
-              params: { runtimeSec: 12, targetSec: 60 },
-            },
-          ] as never,
-        }),
-      });
-      stubStudio(({ route }) => {
-        if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
-        if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`)) return json(page([episode()]));
-        if (/^GET \/api\/v1\/studio\/episodes\/.+\/shots/.test(route)) return json({ items: [] });
-        if (route === `GET ${BASE}/episodes/${EPISODE_ID}/script`) return json(pending);
-        if (route === `POST ${BASE}/gate-decisions`)
-          return json({ error: { code: 'SELF_APPROVAL_FORBIDDEN', message: 'x' } }, 403);
-        return undefined;
-      });
-      renderStudio(<ProjectPage projectId={PROJECT_ID} />, {
-        segment: 'ru',
-        permissions: [...STUDIO_PERMISSIONS, 'studio.gate.decide', ...more],
-      });
-      fireEvent.click(await screen.findByRole('button', { name: 'Сценарий' }));
-      const sheet = await screen.findByTestId('script-sheet');
-      expect(await within(sheet).findByTestId('script-text')).toHaveValue(
-        'НАТ. КРЫША — НОЧЬ\nОна подходит к краю.',
-      );
-      expect(sheet).toHaveTextContent('ЛЕНА говорит, но такого персонажа в проекте нет');
-      expect(sheet).toHaveTextContent('Сценарий займёт примерно 12 с, а цель проекта — 60 с');
-      fireEvent.click(within(sheet).getByTestId('script-approve'));
-      expect(await within(sheet).findByText('Этот сценарий писали вы')).toBeInTheDocument();
-      const advice = within(sheet).getByTestId('studio-self-approval');
-      expect(advice).toHaveTextContent(help);
-      expect(within(advice).queryAllByRole('button')).toHaveLength(more.length);
-    },
-  );
+  it('shows the notes of the check, and leads a waiting script to the board instead of approving it (ru)', async () => {
+    const check = { severity: 'WARNING' as const, sceneId: null, blockId: null };
+    const pending = script({
+      approvedVersion: null,
+      current: scriptVersion({
+        status: 'IN_REVIEW',
+        gate: gate({ gate: 'G1_SCRIPT', state: 'IN_REVIEW' }),
+        checks: [
+          {
+            ...check,
+            id: 'a',
+            kind: 'UNKNOWN_CHARACTER',
+            message: '"ЛЕНА" speaks but is not a character',
+          },
+          {
+            ...check,
+            id: 'b',
+            kind: 'RUNTIME',
+            message: 'server words',
+            params: { runtimeSec: 12, targetSec: 60 },
+          },
+        ] as never,
+      }),
+    });
+    stubStudio(({ route }) => {
+      if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
+      if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`)) return json(page([episode()]));
+      if (/^GET \/api\/v1\/studio\/episodes\/.+\/shots/.test(route)) return json({ items: [] });
+      if (route === `GET ${BASE}/episodes/${EPISODE_ID}/script`) return json(pending);
+      return undefined;
+    });
+    renderStudio(<ProjectPage projectId={PROJECT_ID} />, {
+      segment: 'ru',
+      permissions: [...STUDIO_PERMISSIONS, 'studio.gate.decide'],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Сценарий' }));
+    const sheet = await screen.findByTestId('script-sheet');
+    expect(await within(sheet).findByTestId('script-text')).toHaveValue(
+      'НАТ. КРЫША — НОЧЬ\nОна подходит к краю.',
+    );
+    expect(sheet).toHaveTextContent('ЛЕНА говорит, но такого персонажа в проекте нет');
+    expect(sheet).toHaveTextContent('Сценарий займёт примерно 12 с, а цель проекта — 60 с');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'К проверке' }));
+    expect(push).toHaveBeenCalledWith(BOARD);
+    expect(screen.queryByTestId('script-sheet')).not.toBeInTheDocument();
+  });
 
   it('takes the text of a file after a yes, and names a shot without a prompt (ru)', async () => {
     const own = script({
       current: scriptVersion({
-        content: screenplayFromText('ИНТ. ЗАЛ\nШОТ 01 · 5 с · Вход', (n) => `Сцена ${n}`),
+        content: screenplayFromText('ИНТ. ЗАЛ\nШОТ 01 · 5 с', (n) => `Сцена ${n}`),
       }),
     });
     stubStudio(({ route }) => {
@@ -261,11 +250,47 @@ describe('ProjectPage', () => {
     expect(await within(sheet).findByText(/PDF не подходит/)).toBeInTheDocument();
     choose('ИНТ. КРЫША — НОЧЬ\nОна ждёт.', 'roof.txt');
     const question = await screen.findByRole('dialog', { name: 'Заменить текст сценария?' });
-    expect(within(sheet).getByTestId('script-text')).toHaveValue('ИНТ. ЗАЛ\nШОТ 01 · 5 с · Вход');
+    expect(within(sheet).getByTestId('script-text')).toHaveValue('ИНТ. ЗАЛ\nШОТ 01 · 5 с');
     fireEvent.click(within(question).getByRole('button', { name: 'Заменить' }));
-    expect((within(sheet).getByTestId('script-text') as HTMLTextAreaElement).value).toMatch(
-      /^ИНТ\. КРЫША — НОЧЬ\nОна ждёт\.\n\nШОТ 01 · 5 с · Она ждёт\n/,
-    );
+    expect(within(sheet).getByTestId('script-text')).toHaveValue('ИНТ. КРЫША — НОЧЬ\nОна ждёт.');
+  });
+
+  it('shows every line once, and a corrected line reaches its shot (ru)', async () => {
+    const words = 'ИНТ. ЛИФТ — НОЧЬ\nДверь закрывается.\n\nДЕНИС: Вам какой?';
+    const calls = stubStudio(({ route }) => {
+      if (route === `GET ${BASE}/projects/${PROJECT_ID}`) return json(project());
+      if (route.startsWith(`GET ${BASE}/projects/${PROJECT_ID}/episodes`)) return json(page([episode()]));
+      if (/^GET \/api\/v1\/studio\/episodes\/.+\/shots/.test(route)) return json({ items: [] });
+      if (route === `GET ${BASE}/episodes/${EPISODE_ID}/script`)
+        return json(
+          script({
+            current: scriptVersion({
+              content: withShotsByRule(screenplayFromText(words, (n) => `Сцена ${n}`)) as never,
+            }),
+          }),
+        );
+      if (route.endsWith('/script/draft'))
+        return json({ revision: 5, updatedBy: null, updatedAt: null, runtimeEstimateSec: 5, checks: [] });
+      return undefined;
+    });
+    renderStudio(<ProjectPage projectId={PROJECT_ID} />, { segment: 'ru' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Сценарий' }));
+    const sheet = await screen.findByTestId('script-sheet');
+    const text = await within(sheet).findByTestId('script-text');
+    expect(text).toHaveValue(words);
+    expect(sheet).toHaveTextContent('Сценарий: Утверждён');
+
+    fireEvent.change(text, { target: { value: words.replace('Вам какой?', 'Вам на какой этаж?') } });
+    fireEvent.click(within(sheet).getByTestId('script-save'));
+    // The approved version is not what stands in the field any more.
+    expect(await within(sheet).findByText('Сценарий: Черновик')).toBeInTheDocument();
+    const { content } = calls.find(({ route }) => route.endsWith('/script/draft'))!.body as {
+      content: Parameters<typeof scenesOfScript>[0];
+    };
+    const [shot] = scenesOfScript(content)[0]!.shots;
+    expect(shot!.prompt).toContain('"Вам на какой этаж?"');
+    expect(shot!.description).toContain('ДЕНИС: Вам на какой этаж?');
+    expect(JSON.stringify(content)).not.toContain('Вам какой?');
   });
 
   it('asks before it closes a script that was changed, and keeps the text (ru)', async () => {

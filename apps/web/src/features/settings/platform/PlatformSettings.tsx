@@ -10,7 +10,8 @@ import { Testers } from '@/features/admin-legal/Testers';
 import type { EconomyKey, EconomyText } from '@/features/economy/text';
 import { Section } from '@/features/economy/parts';
 import { useEconomyText } from '@/features/economy/useEconomyText';
-import { Integrations } from '@/features/integrations/Integrations';
+import { waitsForPassword } from '@/features/account/useConfirmedQuery';
+import { Integrations, useIntegrations } from '@/features/integrations/Integrations';
 import { isVideoSeller } from '@/features/integrations/sellers';
 import { VideoSellers } from '@/features/integrations/VideoSellers';
 import { useI18n } from '@/i18n/provider';
@@ -68,6 +69,25 @@ const TABS: readonly Tab[] = [
   { id: 'payments', label: 'tabPayments', needs: 'platform.payment_provider.manage' },
   { id: 'testers', label: 'tabTesters', needs: ['testing.account.read', 'testing.account.manage'] },
 ];
+
+/** The sellers of video, then the other services. Without the password only the first list asks for it. */
+function IntegrationsTab() {
+  const e = useEconomyText();
+  const { can } = useSession();
+  const { query, dialog } = useIntegrations();
+  const hasSellers = can('ai.credential.manage');
+  return (
+    <>
+      {hasSellers && <VideoSellers />}
+      {can(OTHER_INTEGRATIONS) && !(hasSellers && waitsForPassword(query)) && (
+        <Section id="integrations" title={e('tabIntegrations')} body={e('integrationsBody')}>
+          <Integrations only={(key) => !isVideoSeller(key)} />
+        </Section>
+      )}
+      {dialog}
+    </>
+  );
+}
 
 /** A32: general settings, feature flags, kill switches, integrations, payment providers and testers. */
 export function PlatformSettings({ environment }: { environment: Environment }) {
@@ -130,16 +150,7 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
                 <FlagList killSwitches />
               </Section>
             )}
-            {current.id === 'integrations' && (
-              <>
-                {can('ai.credential.manage') && <VideoSellers />}
-                {can(OTHER_INTEGRATIONS) && (
-                  <Section id="integrations" title={e('tabIntegrations')} body={e('integrationsBody')}>
-                    <Integrations only={(key) => !isVideoSeller(key)} />
-                  </Section>
-                )}
-              </>
-            )}
+            {current.id === 'integrations' && <IntegrationsTab />}
             {current.id === 'testers' && (
               <Section id="testers" title={t('legalAdmin.testersTitle')} body={t('legalAdmin.testersBody')}>
                 <Testers />

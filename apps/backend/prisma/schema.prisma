@@ -7490,6 +7490,8 @@ model ScriptVersion {
   generationJobId         String?        @map("generation_job_id") @db.Uuid
   continuityReport        Json?          @map("continuity_report")
   changeNote              String?        @map("change_note") @db.VarChar(1000)
+  /// Scenes ("2") and shots ("2.3") of this version that a person removed from the board: it does not ask for them again.
+  removedFromBoard        String[]       @default([]) @map("removed_from_board")
   createdById             String?        @map("created_by_id") @db.Uuid
   createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -7635,6 +7637,8 @@ model Shot {
   durationMs       Int        @map("duration_ms")
   prompt           String?
   negativePrompt   String?    @map("negative_prompt")
+  /// The safety check refused the words for this shot, and nobody has saved other ones yet.
+  isPromptRefused  Boolean    @default(false) @map("is_prompt_refused")
   /// Model-agnostic generation settings (resolution, aspect, seed, audio...).
   settings         Json       @default("{}")
   status           ShotStatus @default(DRAFT)

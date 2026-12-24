@@ -74,16 +74,18 @@ describe('the actors in a prompt', () => {
   });
 
   it('says nothing without a picture', () => {
-    const none = { references: [], lines: '', leftOut: [] };
+    const none = { references: [], lines: '', shown: [], leftOut: [] };
     expect(actorPrompt([])).toEqual(none);
     expect(actorPrompt([actor({ mainReferences: [] })])).toEqual(none);
   });
 
   it('stops at the most pictures the model takes and names who did not fit', () => {
     const present = Array.from({ length: HAPPYWAN.maxReferenceImages - 1 }, (_, n) => ({ assetId: uuid(n) }));
-    const { references, lines, leftOut } = actorPrompt([lena, aren], present);
+    const { references, lines, shown, leftOut } = actorPrompt([lena, aren], present);
     expect(references).toHaveLength(1);
     expect(lines).toBe(`Image ${HAPPYWAN.maxReferenceImages} is Лена, face. ${SAME}`);
+    // Whoever has no picture in the take is not promised to anybody.
+    expect(shown).toEqual(['Лена']);
     expect(leftOut).toEqual(['Лена', 'Арен Саидов']);
   });
 });

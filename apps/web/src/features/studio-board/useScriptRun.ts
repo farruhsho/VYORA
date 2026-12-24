@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * Puts the scenes and shots of the approved script on the board, one request after another. The dialog «Сцены и шоты из
- * сценария» and the card «Проверьте сценарий» share it. Nothing is generated and nothing costs money.
+ * Puts the scenes and shots of the approved script on the board, one request after another. Nothing is generated and nothing
+ * costs money.
  */
 import { ApiError } from '@platform/contracts/dist/client';
-import type { ScriptShot } from '@platform/contracts/dist/script-text';
+import { boardSceneOf, boardShotOf, type ScriptShot } from '@platform/contracts/dist/script-text';
 import { HAPPYWAN } from '@platform/contracts/dist/video-studio';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
@@ -72,23 +72,13 @@ export function useScriptRun(episodeId: string, cloud: boolean): ScriptRun {
           (
             await api.studio.createScene({
               params: { episodeId },
-              body: {
-                sceneNumber: scene.sceneNumber,
-                heading: scene.heading,
-                ...(scene.description ? { visualStyle: scene.description.slice(0, 1000).trim() } : {}),
-                ...(scene.durationMs ? { durationTargetMs: scene.durationMs } : {}),
-              },
+              body: boardSceneOf(scene),
             })
           ).id;
         for (const { shotNumber, shot, existingId: ownId, isBlank } of shots) {
           const number = `${scene.sceneNumber}.${shotNumber}`;
           at = x('panel.title', { n: number });
-          const words = [[shot.label, shot.title].filter(Boolean).join(' · '), shot.description];
-          const body = {
-            durationMs: shot.durationMs,
-            description: words.filter(Boolean).join('\n').slice(0, 2000).trim(),
-            ...(shot.framing ? { framing: shot.framing } : {}),
-          };
+          const body = boardShotOf(shot);
           const shotId =
             ownId ?? (await api.studio.createShot({ params: { sceneId }, body: { shotNumber, ...body } })).id;
           if (isBlank) await api.studio.updateShot({ params: { shotId }, body });

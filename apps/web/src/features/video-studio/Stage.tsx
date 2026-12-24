@@ -7,7 +7,7 @@
 import type { Shot } from '@platform/contracts';
 import { REJECT_TAGS, rejectTagToInstruction, type RejectTag } from '@platform/contracts/dist/video-studio';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Columns2, Star } from 'lucide-react';
+import { ArrowRight, Columns2, Star } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -21,9 +21,11 @@ import { withoutActorLines } from '@/features/studio-actors/prompt';
 import { describeError } from '@/lib/api/errors';
 import { api, keys } from './api';
 import { cloudLabelOf, isCloudJob, moneyOf, moneyValues, sellerOf } from './cloud';
+import { DownloadButton } from './DownloadButton';
 import { clock, valuesFromJobInput, type ComposerValues } from './logic';
 import { useStudioI18n } from './messages';
 import { readReject, useRejectVersion, writeReject } from './rejects';
+import { putShot, saveInTurn } from './shotSaves';
 import { StudioPreview, SyncGroup } from './StudioPreview';
 import type { Take } from './TakesGrid';
 
@@ -38,7 +40,13 @@ export interface StageProps {
   currentModelKey?: string | null;
   /** «Повторить настройки», «Новый сид», «Тот же сид, новый промпт», «Переснять с учётом брака», «Сделать первым кадром». */
   onReuse?: (values: Partial<ComposerValues>) => void;
+  /** Where the work goes on once the take of this shot is chosen. */
+  next?: StageNext | null;
+  /** The next step stands above, for example a script that waits: then nothing here is yellow and nothing leads on. */
+  locked?: boolean;
 }
+
+export type StageNext = { label: string } & ({ href: string } | { onClick: () => void });
 
 function RejectDialog({ resultId, onClose }: { resultId: string; onClose: () => void }) {
   const { s, sKey } = useStudioI18n();
@@ -92,7 +100,15 @@ function RejectDialog({ resultId, onClose }: { resultId: string; onClose: () => 
   );
 }
 
-export function Stage({ context, take, takes = [], currentModelKey, onReuse }: StageProps) {
+export function Stage({
+  context,
+  take,
+  takes = [],
+  currentModelKey,
+  onReuse,
+  next,
+  locked = false,
+}: StageProps) {
   const { s, t, format } = useStudioI18n();
   const toast = useToast();
   const client = useQueryClient();
@@ -135,9 +151,14 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
   );
   const other = otherTakes.find((entry) => entry.result!.id === otherId) ?? otherTakes[0] ?? null;
 
+  /** The form can be out of sight, so the answer to the press is said. */
+  const fillForm = (values: Partial<ComposerValues>) => {
+    onReuse?.(values);
+    toast.show({ variant: 'success', message: s('actions.reused') });
+  };
   const reuse = (change: Partial<ComposerValues>) => {
     const base = valuesFromJobInput(input, take.job.taskType, take.job.selectedModelId);
-    onReuse?.({ ...base, ...change });
+    fillForm({ ...base, ...change });
   };
 
   const select = async () => {
@@ -160,20 +181,25 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
     const frame = { assetId: asset.id, thumbnailUrl: asset.thumbnailUrl, name: asset.originalFilename };
     if (shot) {
       try {
-        await api.studio.setShotPrompt({
-          params: { shotId: shot.id },
-          body: {
-            // A video that starts with a frame takes no other pictures, so the lines about the actors go as well.
-            prompt: withoutActorLines(shot.prompt?.trim() || prompt || '') || '-',
-            negativePrompt: shot.negativePrompt,
-            settings: shot.settings,
-            references: [
-              ...shot.references
-                .filter(({ kind }) => kind === 'LAST_FRAME' || kind === 'VOICE_SAMPLE')
-                .map((ref) => ({ assetId: ref.asset.id, kind: ref.kind })),
-              { assetId: asset.id, kind: 'FIRST_FRAME' as const },
-            ],
-          },
+        // Behind the saves of the clip form, and from the words that they left: otherwise it brings old ones back.
+        await saveInTurn(shot.id, async () => {
+          const now = client.getQueryData<Shot>(keys.shot(shot.id)) ?? shot;
+          const saved = await api.studio.setShotPrompt({
+            params: { shotId: now.id },
+            body: {
+              // A video that starts with a frame takes no other pictures, so the lines about the actors go as well.
+              prompt: withoutActorLines(now.prompt?.trim() || prompt || '') || '-',
+              negativePrompt: now.negativePrompt,
+              settings: now.settings,
+              references: [
+                ...now.references
+                  .filter(({ kind }) => kind === 'LAST_FRAME' || kind === 'VOICE_SAMPLE')
+                  .map((ref) => ({ assetId: ref.asset.id, kind: ref.kind })),
+                { assetId: asset.id, kind: 'FIRST_FRAME' as const },
+              ],
+            },
+          });
+          putShot(client, saved);
         });
         void client.invalidateQueries({ queryKey: keys.all });
       } catch (error) {
@@ -214,7 +240,7 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
         {/* The choice stands above the picture: below the player it would be under the edge of a laptop screen. */}
         {shot && isVideo && !result.isSelected && (
           <Button
-            variant="primary"
+            variant={locked ? 'secondary' : 'primary'}
             size="sm"
             iconStart={Star}
             label={s('actions.select')}
@@ -223,6 +249,10 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
             onClick={() => (shot.selectedTake === null ? void select() : setConfirmSelect(true))}
           />
         )}
+        {shot && result.isSelected && next && !locked && (
+          <Button variant="primary" iconEnd={ArrowRight} {...next} testId="studio-next" />
+        )}
+        {asset && <DownloadButton assetId={asset.id} />}
         {isVideo && (
           <Button
             size="sm"
@@ -313,7 +343,7 @@ export function Stage({ context, take, takes = [], currentModelKey, onReuse }: S
               onClick={() => {
                 const base = valuesFromJobInput(input, take.job.taskType, take.job.selectedModelId);
                 const { prompt: _ignored, ...rest } = base;
-                onReuse?.({ ...rest, seed: result.seed ?? '' });
+                fillForm({ ...rest, seed: result.seed ?? '' });
               }}
               disabled={!onReuse || !job.data}
             />

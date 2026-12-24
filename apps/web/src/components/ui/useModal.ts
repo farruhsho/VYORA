@@ -28,8 +28,9 @@ export function useModal({
     (initialFocus?.current ?? dialog.querySelector<HTMLElement>('[data-initial-focus]'))?.focus();
     return () => {
       dialog.close();
-      // The browser does this too, but not when the trigger was removed and rendered again meanwhile.
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+      // The browser does this too, but not when the trigger was removed and rendered again meanwhile. Like the browser, it
+      // leaves the page where it is: the button that closed the window may just have taken it to the next step.
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
   }, [open, initialFocus]);
 

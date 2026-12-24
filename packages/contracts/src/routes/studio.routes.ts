@@ -1074,13 +1074,15 @@ export const studioRoutes = defineRoutes('studio', {
     method: 'POST',
     path: '/studio/episodes/:episodeId/renders',
     auth: GENERATE,
-    description: 'Render a preview, the final cut, a package or a social export',
+    description:
+      'Join the takes of an episode into one film. Free. Equal takes give the same film once. Packages and social exports follow later',
     params: idParams('episodeId'),
     body: CreateRenderRequestSchema,
     response: RenderJobSchema,
     status: 202,
     idempotent: true,
     rateLimit: 'generation',
+    audited: true,
     errors: ['GATE_NOT_PASSED', 'INVALID_STATE', 'VERSION_CONFLICT'],
   },
   listRenders: {
@@ -1129,13 +1131,14 @@ export const studioRoutes = defineRoutes('studio', {
   retryRender: {
     method: 'POST',
     path: '/studio/renders/:renderId/retry',
-    auth: { permission: ['studio.generate', 'ai.queue.manage'] },
-    description: 'Run a failed render again as a new job',
+    auth: GENERATE,
+    description: 'Join a failed or cancelled film again, from the same takes and in the same job',
     params: idParams('renderId'),
     response: RenderJobSchema,
     status: 202,
     idempotent: true,
     rateLimit: 'generation',
+    audited: true,
     errors: ['INVALID_STATE'],
   },
 

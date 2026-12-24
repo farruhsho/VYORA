@@ -13,6 +13,7 @@ import {
   FIX_KEYS,
   FIX_LIMITS,
   cloudLabelOf,
+  fileWaitOf,
   lateCancelOf,
   moneyOf,
   moneyValues,
@@ -137,8 +138,8 @@ export function TakeCard({
     (job.modelKey ?? '').split(/[./@]/).filter(Boolean).slice(-1)[0] ??
     job.modelKey ??
     '';
-  const late = lateCancelOf(job);
-  const explained = serverTextOf(job, locale.code) ?? (late ? s(late) : null);
+  const note = fileWaitOf(job) ?? lateCancelOf(job);
+  const explained = serverTextOf(job, locale.code) ?? (note ? s(note) : null);
   const statusText = s(state.key, state.values);
   const money = seller ? moneyOf(job) : null;
   const Icon = state.tone in ICON ? ICON[state.tone as keyof typeof ICON] : null;

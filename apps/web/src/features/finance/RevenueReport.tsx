@@ -1,7 +1,7 @@
 'use client';
 
 import type { AnalyticsGranularity, FinanceRevenueReport } from '@platform/contracts';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PageHeader } from '@/components/shell/StaffShell';
 import { Badge } from '@/components/ui/Badge';
@@ -9,7 +9,7 @@ import { Banner } from '@/components/ui/Banner';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { FormField } from '@/components/ui/FormField';
 import { Select } from '@/components/ui/Select';
-import { useReauth } from '@/features/account/useReauth';
+import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
 import { useI18n } from '@/i18n/provider';
 import { api, financeKeys } from './api';
 import {
@@ -41,14 +41,11 @@ export function RevenueReport() {
   const granularity = (
     ['WEEK', 'MONTH'].includes(filters.values.step) ? filters.values.step : 'DAY'
   ) as AnalyticsGranularity;
-  const { confirmed, dialog } = useReauth();
-  const report = useQuery({
+  const { query: report, dialog } = useConfirmedQuery({
     queryKey: [...financeKeys.revenue, filters.query, granularity],
-    queryFn: ({ signal }) =>
-      confirmed(() => api.finance.getRevenue({ query: { ...filters.query, granularity } }, { signal })),
+    queryFn: ({ signal }) => api.finance.getRevenue({ query: { ...filters.query, granularity } }, { signal }),
     placeholderData: keepPreviousData,
     retry: false,
-    refetchOnWindowFocus: false,
   });
   return (
     <>
@@ -194,15 +191,12 @@ function RevenueBody({ data }: { data: FinanceRevenueReport }) {
 function Breakdown({ query }: { query: ReturnType<typeof useReportFilters>['query'] }) {
   const f = useFinanceText();
   const { format } = useI18n();
-  const { confirmed, dialog } = useReauth();
   const [dimension, setDimension] = useState<(typeof DIMENSIONS)[number]>('CURRENCY');
-  const breakdown = useQuery({
+  const { query: breakdown, dialog } = useConfirmedQuery({
     queryKey: [...financeKeys.breakdown, query, dimension],
-    queryFn: ({ signal }) =>
-      confirmed(() => api.finance.getRevenueBreakdown({ query: { ...query, dimension } }, { signal })),
+    queryFn: ({ signal }) => api.finance.getRevenueBreakdown({ query: { ...query, dimension } }, { signal }),
     placeholderData: keepPreviousData,
     retry: false,
-    refetchOnWindowFocus: false,
   });
   const rows = breakdown.data?.kind === 'SALES' ? breakdown.data.rows : undefined;
   type Row = NonNullable<typeof rows>[number];

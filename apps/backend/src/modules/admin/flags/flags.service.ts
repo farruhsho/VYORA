@@ -78,12 +78,19 @@ export class FlagsService {
           updatedById: actor.userId,
         },
       });
+      const wasEnabled = before?.enabled ?? spec.enabled;
       this.audit.record(tx, {
-        action: 'platform.flags.update',
+        // The lines of the log show no values, so the action itself says which way a switch went.
+        action:
+          wasEnabled === updated.enabled
+            ? 'platform.flags.update'
+            : updated.enabled
+              ? 'platform.flags.turn_on'
+              : 'platform.flags.turn_off',
         entityType: 'feature_flag',
         entityId: key,
         before: {
-          enabled: before?.enabled ?? spec.enabled,
+          enabled: wasEnabled,
           rules: (before?.rules ?? null) as Prisma.InputJsonValue,
         },
         after: { enabled: updated.enabled, rules: (updated.rules ?? null) as Prisma.InputJsonValue },

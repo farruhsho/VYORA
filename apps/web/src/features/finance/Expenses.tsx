@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/Input';
 import { CursorPager } from '@/components/ui/Pagination';
 import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
-import { useReauth } from '@/features/account/useReauth';
+import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
 import { isCode } from '@/features/auth/fields';
 import { minorFrom } from '@/features/economy/money';
 import { useI18n } from '@/i18n/provider';
@@ -76,30 +76,26 @@ export function Expenses() {
 
 function ExpenseReport() {
   const filters = useReportFilters();
-  const { confirmed, dialog } = useReauth();
-  const report = useQuery({
+  const { query: report, dialog } = useConfirmedQuery({
     queryKey: [...financeKeys.expenseReport, filters.query],
     queryFn: ({ signal }) =>
-      confirmed(() =>
-        api.finance.getExpenses(
-          {
-            query: {
-              from: filters.query.from,
-              to: filters.query.to,
-              timeZone: filters.query.timeZone,
-              includeTest: filters.query.includeTest,
-            },
+      api.finance.getExpenses(
+        {
+          query: {
+            from: filters.query.from,
+            to: filters.query.to,
+            timeZone: filters.query.timeZone,
+            includeTest: filters.query.includeTest,
           },
-          { signal },
-        ),
+        },
+        { signal },
       ),
     placeholderData: keepPreviousData,
     retry: false,
-    refetchOnWindowFocus: false,
   });
   return (
     <>
-      <ReportFilters filters={filters} countries={false} />
+      <ReportFilters filters={filters} countries={false} days={30} />
       <ReportState query={report}>{report.data && <ReportBody data={report.data} />}</ReportState>
       {dialog}
     </>

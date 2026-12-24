@@ -1,5 +1,6 @@
 import type { AdminAuditRecord } from '@platform/contracts';
 import type { BadgeVariant } from '@/components/ui/Badge';
+import { flagLabel } from '@/features/economy/flagLabel';
 import type { EconomyText } from '@/features/economy/text';
 import type { MessageKey } from '@/i18n/messages';
 import type { Translator } from '@/i18n/translator';
@@ -45,6 +46,30 @@ export function actionLabel(t: Translate, action: string): string {
   return t.has(group) ? `${t(group as MessageKey)}: ${action}` : action;
 }
 
+const SWITCH = 'feature_flag';
+
+/**
+ * What was done, in one line. A switch is named in it by the words of its page, because «Stopped» alone says nothing:
+ * «Stopped: New AI generation jobs».
+ */
+export function recordLabel(
+  t: Translate,
+  e: EconomyText,
+  { action, entityType, entityId }: Pick<AdminAuditRecord, 'action' | 'entityType' | 'entityId'>,
+): string {
+  const label = actionLabel(t, action);
+  return entityType === SWITCH && entityId ? `${label}: ${flagLabel(e, entityId)}` : label;
+}
+
+/** `Episode 01a294a2`. The name of a switch is in `recordLabel`, and its key in the record. */
+export const objectLabel = (
+  t: Translate,
+  { entityType, entityId }: Pick<AdminAuditRecord, 'entityType' | 'entityId'>,
+): string =>
+  entityId && entityType !== SWITCH
+    ? `${entityLabel(t, entityType)} ${shortId(entityId)}`
+    : entityLabel(t, entityType);
+
 /** The areas the filter offers, in the order of the menu. Each matches the actions whose key starts with it. */
 export const ACTION_GROUPS = [
   'users',
@@ -54,14 +79,21 @@ export const ACTION_GROUPS = [
   'content',
   'media',
   'studio',
+  'ai',
   'localization',
   'rights',
   'playback',
   'ads',
   'billing',
   'wallet',
+  'finance',
+  'moderation',
+  'support',
+  'security',
+  'legal',
   'platform',
   'integrations',
+  'system',
   'approvals',
   'testing',
   'audit',
@@ -91,8 +123,7 @@ export function entityLabel(t: Translate, type: string): string {
 }
 
 /** The first eight characters of a UUID: enough to tell records apart on screen. Other ids stay whole. */
-export const shortId = (id: string): string =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? id.slice(0, 8) : id;
+export const shortId = (id: string): string => (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? id.slice(0, 8) : id);
 
 /** Most records need no reason: their cell stays empty instead of saying "None" on every row. */
 export const hasReason = ({ reasonCode, reasonText }: Pick<AdminAuditRecord, 'reasonCode' | 'reasonText'>) =>
@@ -105,6 +136,7 @@ export const hasReason = ({ reasonCode, reasonText }: Pick<AdminAuditRecord, 're
  */
 export const ENTITY_TYPES = [
   'user',
+  'guest_session',
   'data_request',
   'route',
   'series',
@@ -116,9 +148,23 @@ export const ENTITY_TYPES = [
   'video_asset',
   'subtitle_track',
   'audio_track',
+  'language',
+  'character',
+  'character_reference',
+  'script_version',
+  'scene',
+  'shot',
+  'generation_job',
+  'render_job',
+  'ai_budget',
+  'ai_provider',
   'gate_approval',
   'rights_checklist',
   'copyright_record',
+  'copyright_notice',
+  'moderation_case',
+  'support_ticket',
+  'risk_flag',
   'platform_setting',
   'feature_flag',
   'integration',
@@ -137,8 +183,16 @@ export const ENTITY_TYPES = [
   'coin_wallet',
   'coin_transaction',
   'entitlement',
+  'expense_record',
+  'finance_report',
+  'fx_rate',
+  'tax_rate',
+  'reconciliation_run',
+  'reconciliation_item',
   'approval',
   'tester',
   'legal_document',
+  'webhook_event',
+  'dead_letter_job',
   'audit_chain',
 ] as const;

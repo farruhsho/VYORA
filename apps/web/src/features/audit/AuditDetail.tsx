@@ -12,7 +12,7 @@ import { api } from '@/features/economy/api';
 import { useEconomyText } from '@/features/economy/useEconomyText';
 import { useI18n } from '@/i18n/provider';
 import { copyText } from '@/lib/clipboard';
-import { RESULT, actionLabel, entityLabel, reasonLine, roleLabel } from './labels';
+import { RESULT, entityLabel, reasonLine, recordLabel, roleLabel } from './labels';
 
 const shown = (value: unknown): string => (value === undefined ? '' : JSON.stringify(value));
 
@@ -65,7 +65,7 @@ export function AuditDetail({ id, onClose }: { id: string | null; onClose: () =>
       open
       onClose={onClose}
       variant="side"
-      title={record ? actionLabel(t, record.action) : e('auditRecord')}
+      title={record ? recordLabel(t, e, record) : e('auditRecord')}
       testId="app-audit-detail"
     >
       {query.isError && !record ? (

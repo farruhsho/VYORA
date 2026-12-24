@@ -2,13 +2,14 @@
 
 /**
  * «Сериал» at /studio/p/[projectId] (spec 2): the three steps of a series, the episode grid with a progress bar (shots with
- * a chosen take of all shots), «Эпизод из сценария» and each episode's «Сценарий» (draft → version → approval at gate G1).
+ * a chosen take of all shots), «Серия из сценария» and each episode's «Сценарий» (draft → version; the board checks it).
  * `?script=1` opens the import of a script.
  */
 import type { StudioEpisode } from '@platform/contracts';
 import { newIdempotencyKey } from '@platform/contracts/dist/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileText, Plus } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -18,7 +19,8 @@ import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { PageHeader } from '@/components/shell/StaffShell';
 import { api } from '@/features/video-studio/api';
-import { boardKeys, useEpisodes, useProject, useShots } from '@/features/studio-board/hooks';
+import { boardKeys, useEpisodes, useFilmCounts, useProject } from '@/features/studio-board/hooks';
+import { currentEpisode } from '@/features/studio-board/logic';
 import { useScreensI18n } from '@/features/studio-board/messages';
 import { useUrlParam } from '@/features/studio-board/useUrlParam';
 import { describeError } from '@/lib/api/errors';
@@ -30,16 +32,19 @@ import { SeriesPath } from './SeriesPath';
 function EpisodeCard({
   projectId,
   episode,
+  isNext,
   onScript,
 }: {
   projectId: string;
   episode: StudioEpisode;
+  /** The episode in work: its board is the next step of this page. */
+  isNext: boolean;
   onScript: () => void;
 }) {
   const { x } = useScreensI18n();
-  const shots = useShots(episode.id);
-  const items = shots.data?.items ?? [];
-  const done = items.filter((shot) => shot.selectedTake !== null).length;
+  const { counts } = useFilmCounts(episode.id);
+  const total = counts?.shots ?? 0;
+  const done = counts?.selected ?? 0;
   const title = episode.title ?? x('project.episodeTitle', { n: episode.episodeNumber });
   return (
     <article
@@ -56,24 +61,19 @@ function EpisodeCard({
           label={`${x('project.script')}: ${x(episode.scriptStatus ? `project.scriptStatus.${episode.scriptStatus}` : 'project.scriptStatus.none')}`}
         />
       </span>
-      {items.length > 0 ? (
+      {total > 0 ? (
         <div className="grid gap-1">
           <div
             role="progressbar"
             aria-valuemin={0}
-            aria-valuemax={items.length}
+            aria-valuemax={total}
             aria-valuenow={done}
-            aria-label={x('project.progress', { done, total: items.length })}
+            aria-label={x('project.progress', { done, total })}
             className="h-2 overflow-hidden rounded-full bg-surface-3"
           >
-            <div
-              className="h-full bg-success"
-              style={{ width: `${Math.round((done / items.length) * 100)}%` }}
-            />
+            <div className="h-full bg-success" style={{ width: `${Math.round((done / total) * 100)}%` }} />
           </div>
-          <span className="text-caption text-fg-muted">
-            {x('project.progress', { done, total: items.length })}
-          </span>
+          <span className="text-caption text-fg-muted">{x('project.progress', { done, total })}</span>
         </div>
       ) : (
         <span className="text-caption text-fg-muted">{x('project.progressNone')}</span>
@@ -88,7 +88,7 @@ function EpisodeCard({
         />
         <Button
           size="sm"
-          variant="primary"
+          variant={isNext ? 'primary' : 'secondary'}
           label={x('project.openBoard')}
           href={`/studio/p/${projectId}/episodes/${episode.id}`}
         />
@@ -102,6 +102,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const { can } = useSession();
   const toast = useToast();
   const client = useQueryClient();
+  const router = useRouter();
   const project = useProject(projectId);
   const episodes = useEpisodes(projectId);
   const [scriptOf, setScriptOf] = useState<StudioEpisode | null>(null);
@@ -142,6 +143,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     );
   }
 
+  const inWork = currentEpisode(project.data, items);
   const actions = mayEdit && (
     <>
       <Button
@@ -155,7 +157,6 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       {/* An empty page has this button in its middle. */}
       {items.length > 0 && (
         <Button
-          variant="primary"
           iconStart={FileText}
           label={x('project.fromScript')}
           onClick={() => setImporting('1')}
@@ -192,12 +193,22 @@ export function ProjectPage({ projectId }: { projectId: string }) {
               key={episode.id}
               projectId={projectId}
               episode={episode}
+              isNext={episode.id === inWork?.id}
               onScript={() => setScriptOf(episode)}
             />
           ))}
         </div>
       )}
-      {scriptOf && <ScriptEditor episode={scriptOf} onClose={() => setScriptOf(null)} />}
+      {scriptOf && (
+        <ScriptEditor
+          episode={scriptOf}
+          onClose={() => setScriptOf(null)}
+          onCheck={() => {
+            setScriptOf(null);
+            router.push(`/studio/p/${projectId}/episodes/${scriptOf.id}`);
+          }}
+        />
+      )}
       {importing && mayEdit && (
         <SeriesFromScript
           series={{ id: projectId, nextEpisodeNumber: nextNumber }}

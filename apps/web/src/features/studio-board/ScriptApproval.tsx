@@ -3,50 +3,75 @@
 /**
  * The first step of a board (docs/design/SIMPLE_UI.md, «Board»): one card «Проверьте сценарий» with one button. A press
  * approves the script at gate G1, by the person who presses, and then makes its scenes and shots. The two are separate
- * requests, so after a broken connection the same button goes on where it stopped. Nothing is generated and nothing costs
- * money.
+ * requests, so after a broken connection the same button goes on where it stopped. The yellow button «Создать шоты из
+ * сценария» of the board does the second half alone (`fill`). Nothing is generated and nothing costs money.
  */
 import type { SceneSummary, Script, ScriptVersion } from '@platform/contracts';
 import { ApiError, newIdempotencyKey } from '@platform/contracts/dist/client';
-import { boardOfScript, isPromptByRule } from '@platform/contracts/dist/script-text';
+import {
+  boardOfScript,
+  isPromptByRule,
+  textFromScreenplay,
+  withoutShotsByRule,
+} from '@platform/contracts/dist/script-text';
 import { useQueryClient } from '@tanstack/react-query';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/features/video-studio/api';
 import { describeError, isTransient } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
-import { ScriptRunState } from './BoardDialogs';
 import { boardKeys } from './hooks';
-import { isOfOldScript, scriptBoardPlan } from './logic';
-import { useScreensI18n } from './messages';
+import { approvedScript, isOfOldScript, scriptBoardPlan, withRemoved } from './logic';
+import { useScreensI18n, type ScreensKey } from './messages';
 import { ScriptOutline, useFoundText } from './ScriptOutline';
 import { SelfApprovalHelp } from './SelfApprovalHelp';
 import { useScriptRun, type ScriptRun } from './useScriptRun';
 
 /**
- * What the card asks for. `check`: a version waits for approval. `finish` and `write`: there is none, with or without words
- * in the draft. Null: the approved script is the newest, or only a draft goes on behind it.
+ * What the card asks for. `check`: the newest words wait for approval. `finish` and `write`: they do not, with or without
+ * words in the draft. `changed`: there are newer words than the approved ones, so nobody is led to pay for the old ones.
+ * Null: the approved script is the newest. Words saved after «Готово, на проверку» count too: nobody approves the older ones.
  */
-export function approvalNeed(script: Script | undefined): 'check' | 'finish' | 'write' | null {
+export function approvalNeed(script: Script | undefined): 'check' | 'finish' | 'changed' | 'write' | null {
   if (!script) return null;
-  if (script.current?.status === 'IN_REVIEW') return 'check';
-  if (script.approvedVersion !== null) return null;
-  return script.draft || script.current ? 'finish' : 'write';
+  const { current, draft, approvedVersion } = script;
+  const isNewest = current !== null && (!draft || wordsOf(draft.content) === wordsOf(current.content));
+  if (isNewest && current.status === 'IN_REVIEW') return 'check';
+  if (approvedVersion === null) return draft || current ? 'finish' : 'write';
+  return isNewest && approvedScript(script) ? null : 'changed';
+}
+
+const wordsOf = (content: ScriptVersion['content']): string =>
+  textFromScreenplay(withoutShotsByRule(content), 'ru');
+
+/** Why nobody can shoot now, in the words of the card, and what helps: the check on the board, or the text of the script. */
+export function lockOf(script: Script | undefined): { title: ScreensKey; way: 'check' | 'text' } | null {
+  const need = approvalNeed(script);
+  if (need === null) return null;
+  const way = need === 'check' ? 'check' : 'text';
+  if (script?.approvedVersion !== null) return { title: 'approval.edited', way };
+  return { title: need === 'check' ? 'approval.title' : 'approval.write', way };
 }
 
 export interface ScriptApprovalState {
   /** Null: nothing to ask, and nothing went wrong. */
-  need: 'check' | 'finish' | 'write' | 'continue' | null;
+  need: ReturnType<typeof approvalNeed> | 'continue';
   version: ScriptVersion | null;
   busy: boolean;
   /** It is not known yet which settings the shots start with. */
   waiting: boolean;
   error: unknown;
   run: ScriptRun;
+  /** Numbers of the shots of the last run whose words the platform refused. */
   refused: readonly string[];
-  press: () => Promise<void>;
+  /** Approves the version of the card and makes its board. */
+  press: () => void;
+  /** Makes what the board lacks of the script that is approved already. */
+  fill: () => void;
+  /** The same with what a person removed from the board. */
+  bringBack: () => void;
   /** Takes the last message away. */
   dismiss: () => void;
 }
@@ -74,12 +99,15 @@ export function useScriptApproval({
   const key = useRef<{ versionId: string; key: string } | null>(null);
   /** The version of the last press. The card keeps it until the board of that version is made. */
   const [pressed, setPressed] = useState<ScriptVersion | null>(null);
+  /** The last press also brings back what a person removed, and so does «Продолжить» after it. */
+  const bringsBack = useRef(false);
   const [approvedId, setApprovedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [refused, setRefused] = useState<readonly string[]>([]);
 
   const current = script?.current ?? null;
+  const approved = approvedScript(script);
   const isPressedApproved = pressed !== null && pressed.id === approvedId;
   const isOpen =
     pressed !== null &&
@@ -97,8 +125,14 @@ export function useScriptApproval({
   };
 
   const fillBoard = async (target: ScriptVersion) => {
-    // What is on the board now, not what was there when the page was opened.
-    const [scenes, shots] = await Promise.all([
+    // What is on the board now, not what was there when the page was opened. With the approval the server also takes over
+    // which shots a person had removed before.
+    const [{ current: fresh }, scenes, shots] = await Promise.all([
+      client.fetchQuery({
+        queryKey: boardKeys.script(episodeId),
+        queryFn: ({ signal }) => api.studio.getScript({ params: { episodeId } }, { signal }),
+        staleTime: 0,
+      }),
       client.fetchQuery({
         queryKey: boardKeys.scenes(episodeId),
         queryFn: ({ signal }) => api.studio.listScenes({ params: { episodeId } }, { signal }),
@@ -110,7 +144,12 @@ export function useScriptApproval({
         staleTime: 0,
       }),
     ]);
-    const steps = scriptBoardPlan(target, scenes.items, shots.items);
+    const version = fresh?.id === target.id ? fresh : target;
+    const steps = scriptBoardPlan(
+      bringsBack.current ? withRemoved(version) : version,
+      scenes.items,
+      shots.items,
+    );
     if (steps.length === 0) {
       toast.show({ variant: 'success', message: x('script.approved') });
       return;
@@ -120,15 +159,16 @@ export function useScriptApproval({
     if (result.ok) toast.show({ variant: 'success', message: x('scene.scriptDone', { n: result.made }) });
   };
 
-  const press = async () => {
-    const target = version;
+  const work = async (target: ScriptVersion | null, isApproved: boolean, isBack = false) => {
     if (!target || waiting || running.current) return;
     running.current = true;
+    bringsBack.current = isBack;
     setBusy(true);
     setPressed(target);
+    if (isApproved) setApprovedId(target.id);
     clear();
     try {
-      if (approvedId !== target.id) {
+      if (!isApproved) {
         if (key.current?.versionId !== target.id)
           key.current = { versionId: target.id, key: newIdempotencyKey() };
         await api.studio.decideGate({
@@ -155,11 +195,47 @@ export function useScriptApproval({
     }
   };
 
-  return { need, version, busy, waiting, error, run, refused, press, dismiss: clear };
+  return {
+    need,
+    version,
+    busy,
+    waiting,
+    error,
+    run,
+    refused,
+    press: () => void work(version, version?.id === approvedId, isOpen && bringsBack.current),
+    fill: () => void work(approved, true),
+    bringBack: () => void work(approved, true, true),
+    dismiss: clear,
+  };
 }
 
 const isChanged = (caught: unknown): boolean =>
   caught instanceof ApiError && (caught.code === 'VERSION_CONFLICT' || caught.code === 'APPROVAL_VOID');
+
+/** How far the board of a script is, and what went wrong. */
+function RunState({ run, refused }: { run: ScriptRun; refused: readonly string[] }) {
+  const { x } = useScreensI18n();
+  return (
+    <>
+      {run.busy && run.total > 0 && (
+        <p className="text-body-sm text-fg-muted" role="status">
+          {x('scene.scriptProgress', { done: run.done, total: run.total })}
+        </p>
+      )}
+      {!run.busy && run.error && (
+        <Banner variant="danger" title={x('scene.scriptStopped')} body={run.error} />
+      )}
+      {!run.busy && refused.length > 0 && (
+        <Banner
+          variant="warning"
+          title={x('scene.scriptRefusedTitle', { list: refused.join(', '), n: refused.length })}
+          body={x('scene.scriptRefusedBody')}
+        />
+      )}
+    </>
+  );
+}
 
 export function ScriptApprovalCard({
   approval,
@@ -180,74 +256,70 @@ export function ScriptApprovalCard({
   const mayDecide = can('studio.gate.decide');
   const mayEdit = can('studio.project.edit');
   const isSelf = error instanceof ApiError && error.code === 'SELF_APPROVAL_FORBIDDEN';
-  const isStopped = need === 'continue' && !busy;
   const isNew = scenes.some(({ scriptVersionId }) => scriptVersionId !== version?.id);
 
-  let title = x(isNew ? 'approval.titleNew' : 'approval.title');
-  if (need === 'write') title = x('approval.write');
-  if (need === 'finish') title = x('approval.unfinished');
+  const TITLE: Record<typeof need, ScreensKey> = {
+    write: 'approval.write',
+    finish: 'approval.unfinished',
+    changed: 'approval.edited',
+    check: isNew ? 'approval.titleNew' : 'approval.title',
+    continue: 'script.approved',
+  };
 
-  const primary =
-    need === 'write' || need === 'finish'
-      ? mayEdit && (
-          <Button
-            variant="primary"
-            label={x('approval.open')}
-            onClick={onOpenScript}
-            testId="approval-open"
-          />
-        )
-      : isStopped && refused.length > 0 && run.error === null
-        ? mayEdit && <Button variant="primary" label={x('approval.understood')} onClick={approval.dismiss} />
-        : mayDecide && (
-            <Button
-              variant="primary"
-              label={x(
-                isStopped ? 'approval.continue' : mayEdit ? 'approval.confirm' : 'approval.approveOnly',
-              )}
-              loading={busy}
-              disabled={approval.waiting}
-              onClick={() => void approval.press()}
-              testId="approval-confirm"
-            />
-          );
+  let primary: ReactNode;
+  if (need === 'check')
+    primary = mayDecide && (
+      <Button
+        variant="primary"
+        label={x(mayEdit ? 'approval.confirm' : 'approval.approveOnly')}
+        loading={busy}
+        disabled={approval.waiting}
+        onClick={approval.press}
+        testId="approval-confirm"
+      />
+    );
+  else if (need !== 'continue')
+    // There is no version to check: the way goes to the text.
+    primary = mayEdit && (
+      <Button variant="primary" label={x('approval.open')} onClick={onOpenScript} testId="approval-open" />
+    );
+  else if (!busy && refused.length > 0 && run.error === null)
+    primary = <Button variant="primary" label={x('approval.understood')} onClick={approval.dismiss} />;
+  else
+    primary = (
+      <Button
+        variant="primary"
+        label={x(busy ? 'board.next.create' : 'approval.continue')}
+        loading={busy}
+        onClick={approval.press}
+        testId="approval-continue"
+      />
+    );
 
   return (
     <section
       aria-labelledby="script-approval-title"
-      className="mx-auto grid w-full max-w-2xl gap-4 rounded-card border border-line-subtle bg-surface-1 p-4 sm:p-6"
+      className="mx-auto grid w-full max-w-2xl grid-cols-[minmax(0,1fr)] gap-4 rounded-card border border-line-subtle bg-surface-1 p-4 sm:p-6"
       data-testid="script-approval"
+      data-next-step
     >
       <div className="grid gap-1">
         <h2 id="script-approval-title" className="type-title-lg">
-          {title}
+          {x(TITLE[need])}
         </h2>
-        {need === 'write' || need === 'finish' ? (
-          <p className="text-body-md text-fg-muted">
-            {x(
-              !mayEdit
-                ? 'approval.waiting'
-                : need === 'write'
-                  ? 'approval.writeBody'
-                  : 'approval.unfinishedBody',
-            )}
-          </p>
-        ) : (
-          <p className="text-body-md text-fg-muted">{found(board)}</p>
-        )}
+        <p className="text-body-md text-fg-muted">
+          {need === 'check' || need === 'continue'
+            ? found(board)
+            : x(
+                !mayEdit
+                  ? 'approval.waiting'
+                  : need === 'write'
+                    ? 'approval.writeBody'
+                    : 'approval.unfinishedBody',
+              )}
+        </p>
       </div>
-      {(need === 'check' || need === 'continue') && (
-        <>
-          {board.some(({ shots }) => shots.some(({ prompt }) => isPromptByRule(prompt))) && (
-            <p className="text-body-sm text-fg-muted">{x('import.byRule')}</p>
-          )}
-          <ScriptOutline scenes={board} />
-          {scenes.some((scene) => !isOfOldScript(scene) && scene.scriptVersionId !== version?.id) && (
-            <Banner variant="warning" live={false} body={x('approval.old')} />
-          )}
-        </>
-      )}
-      <ScriptRunState run={run} refused={refused} />
+      <RunState run={run} refused={refused} />
       {!busy && error !== null && (
         <Banner
           variant="danger"
@@ -273,6 +345,18 @@ export function ScriptApprovalCard({
           <span className="text-caption text-fg-muted">{x('approval.free')}</span>
         )}
       </div>
+      {/* Below the button: a long script must not push it out of sight. */}
+      {need === 'check' && (
+        <>
+          {scenes.some((scene) => !isOfOldScript(scene) && scene.scriptVersionId !== version?.id) && (
+            <p className="text-caption text-fg-muted">{x('approval.old')}</p>
+          )}
+          {board.some(({ shots }) => shots.some(({ prompt }) => isPromptByRule(prompt))) && (
+            <p className="text-body-sm text-fg-muted">{x('import.byRule')}</p>
+          )}
+          <ScriptOutline scenes={board} />
+        </>
+      )}
     </section>
   );
 }

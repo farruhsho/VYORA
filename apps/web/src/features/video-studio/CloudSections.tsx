@@ -47,7 +47,7 @@ export function CloudChips({ values, onChange }: CloudSectionProps) {
         onChange={(resolution) => onChange({ resolution: resolution as HappyWanResolution })}
         options={HAPPYWAN.resolutions.map((resolution) => ({
           value: resolution,
-          label: resolution,
+          label: s(`cloud.resolution.${resolution}`),
           testId: `studio-resolution-${resolution}`,
         }))}
       />

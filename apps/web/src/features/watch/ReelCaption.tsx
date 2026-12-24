@@ -87,7 +87,10 @@ export function ReelChips({ topRank, badges = [], access, genre }: ReelFacts) {
     chips.push({ key: 'genre', tone: 'genre', label: genre.name, href: path(routes.genre(genre.slug)) });
   if (chips.length === 0) return null;
   return (
-    <ul className="mb-1.5 flex min-w-0 flex-wrap gap-1.5 [text-shadow:none]" data-testid="app-reel-chips">
+    <ul
+      className="mb-1.5 flex min-w-0 flex-wrap gap-1.5 [text-shadow:none] low:hidden"
+      data-testid="app-reel-chips"
+    >
       {chips.slice(0, 3).map(({ key, icon: Icon, tone, label, href }) => (
         <li key={key} className="flex min-w-0">
           {href ? (
@@ -127,7 +130,7 @@ export interface ReelCaptionProps {
 /**
  * The text at the bottom start of a vertical video, laid out as in a feed of short videos: the face and the name of the
  * series with "Follow", one line about the episode, and "more" that opens the description, the tags and the links. Its
- * width ends before the action column; the player places it there.
+ * width ends before the action column; the player places it there. A phone held sideways leaves out the chips.
  */
 export function ReelCaption({
   poster,

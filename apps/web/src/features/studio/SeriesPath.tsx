@@ -10,7 +10,7 @@ import { clsx } from 'clsx';
 import Link from 'next/link';
 import type { StudioEpisode } from '@platform/contracts';
 import { useActors } from '@/features/studio-actors/useActors';
-import { useEpisodes, useProject, useShots } from '@/features/studio-board/hooks';
+import { useEpisodes, useFilmCounts, useProject } from '@/features/studio-board/hooks';
 import { currentEpisode, isSandboxTitle } from '@/features/studio-board/logic';
 import { useScreensI18n } from '@/features/studio-board/messages';
 
@@ -39,13 +39,12 @@ export function SeriesPath({ projectId, episode: opened, current }: SeriesPathPr
   const episodes = useEpisodes(projectId).data?.items;
   const { data: actors } = useActors(projectId);
   const episode = opened ?? (project && episodes ? currentEpisode(project, episodes) : null);
-  const shots = useShots(episode?.id ?? '').data?.items;
+  const { counts } = useFilmCounts(episode?.id ?? '');
   // The generator keeps its frames in a project of its own, which is no series.
   if (!project || isSandboxTitle(project.title)) return null;
 
   const page = `/studio/p/${projectId}`;
   const board = episode && `${page}/episodes/${episode.id}`;
-  const taken = shots?.filter((shot) => shot.selectedTake !== null).length;
   /** On the page of one episode everybody knows which one it is. */
   const ofEpisode = (note: string) =>
     !opened && episode && (episodes?.length ?? 0) > 1
@@ -78,12 +77,12 @@ export function SeriesPath({ projectId, episode: opened, current }: SeriesPathPr
     {
       id: 'shoot',
       href: board,
-      note: shots?.length
-        ? ofEpisode(x('home.shot', { done: taken ?? 0, total: shots.length }))
-        : shots || (episodes && !episode)
+      note: counts?.shots
+        ? ofEpisode(x('home.shot', { done: counts.takes, total: counts.shots }))
+        : counts || (episodes && !episode)
           ? x('project.progressNone')
           : null,
-      isDone: Boolean(shots?.length) && taken === shots?.length,
+      isDone: Boolean(counts?.shots) && counts?.takes === counts?.shots,
     },
   ];
 

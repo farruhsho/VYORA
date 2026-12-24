@@ -16,7 +16,21 @@ import { useEconomyText } from '@/features/economy/useEconomyText';
 import type { MessageKey } from '@/i18n/messages';
 import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
-import { api, episodeCode, Fact, keys, StateBadge, Thumb, useLabel, useLanguageName } from './parts';
+import {
+  api,
+  episodeCode,
+  Fact,
+  keys,
+  StateBadge,
+  Thumb,
+  useLabel,
+  useLanguageName,
+  wholeSeconds,
+} from './parts';
+
+/** The video is still being prepared: the page looks again by itself, so the next step appears without a reload. */
+const lookAgain = (...states: (AdminEpisodeDetail['processing'] | undefined)[]) =>
+  states.some((state) => state === 'PENDING' || state === 'PROCESSING') && 5000;
 
 /** A06 detail: metadata, encode, quality checks, audio and subtitle tracks, files and publication of one episode. */
 export function EpisodeDetail({ episodeId }: { episodeId: string }) {
@@ -25,12 +39,14 @@ export function EpisodeDetail({ episodeId }: { episodeId: string }) {
   const query = useQuery({
     queryKey: keys.episodeOne(episodeId),
     queryFn: ({ signal }) => api.admin.getEpisode({ params: { episodeId } }, { signal }),
+    refetchInterval: ({ state }) => lookAgain(state.data?.processing),
   });
   const canSeeMedia = can(['content.preview', 'content.edit', 'studio.project.read']);
   const media = useQuery({
     queryKey: [...keys.episodeOne(episodeId), 'media'],
     queryFn: ({ signal }) => api.media.getEpisodeMedia({ params: { episodeId } }, { signal }),
     enabled: canSeeMedia,
+    refetchInterval: ({ state }) => lookAgain(...(state.data?.videoAssets ?? []).map(({ status }) => status)),
   });
   const back = (
     <Button variant="link" iconStart={ArrowLeft} label={t('content.backToEpisodes')} href="/admin/episodes" />
@@ -61,7 +77,7 @@ export function EpisodeDetail({ episodeId }: { episodeId: string }) {
         bodyVisible
         actions={<Actions episode={episode} />}
       />
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <StateBadge group="episodeStatus" value={episode.status} />
         {episode.processing && <StateBadge group="processing" value={episode.processing} />}
         <Button
@@ -116,7 +132,13 @@ function Actions({ episode }: { episode: AdminEpisodeDetail }) {
   return (
     <>
       {canSubmit && (
-        <Button iconStart={Send} label={t('content.submitToQueue')} onClick={() => setAsking('submit')} />
+        <Button
+          // The next step of a finished episode; without a ready video the check would refuse it.
+          variant={episode.status === 'DRAFT' && episode.processing === 'READY' ? 'primary' : 'secondary'}
+          iconStart={Send}
+          label={t('content.submitToQueue')}
+          onClick={() => setAsking('submit')}
+        />
       )}
       {inQueue && can('content.publish') && (
         <Button
@@ -171,7 +193,7 @@ function Details({ episode }: { episode: AdminEpisodeDetail }) {
         <Thumb url={episode.poster?.url} alt="" size="lg" />
         <dl className="grid min-w-0 flex-1 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Fact label={t('content.duration')}>
-            {episode.durationMs ? format.duration(episode.durationMs) : null}
+            {episode.durationMs ? format.duration(wholeSeconds(episode.durationMs)) : null}
           </Fact>
           <Fact label={t('content.originalLanguage')}>{language(episode.originalLanguageCode)}</Fact>
           <Fact label={t('content.rating')}>
@@ -308,7 +330,7 @@ function Media({ media }: { media: MediaEpisode }) {
                 <p className="text-caption text-fg-muted">
                   {[
                     asset.width && asset.height && `${asset.width}×${asset.height}`,
-                    asset.durationMs && format.duration(asset.durationMs),
+                    asset.durationMs && format.duration(wholeSeconds(asset.durationMs)),
                     asset.renditions.length > 0 &&
                       t('content.renditions', {
                         list: asset.renditions.map((r) => `${r.height}p ${r.bitrateKbps} kbps`).join(', '),

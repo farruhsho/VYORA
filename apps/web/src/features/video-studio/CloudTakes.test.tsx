@@ -52,12 +52,12 @@ function grid(
 }
 
 describe('takes of a paid seller', () => {
-  it('says who works on it and what is on hold, never ComfyUI or the GPU (ru)', async () => {
-    grid(paid({ status: 'SUBMITTING', reservedMicrosUsd: 125_000 }));
+  it('says who works on it and what it costs, never ComfyUI or the GPU (ru)', async () => {
+    grid(paid({ status: 'SUBMITTING', reservedMicrosUsd: 150_000 }));
     const card = await screen.findByTestId('studio-take-card');
     expect(card).toHaveTextContent('Отправляем продавцу');
     expect(card).toHaveTextContent('HappyWan · fal.ai');
-    expect(within(card).getByTestId('studio-take-money')).toHaveTextContent('Отложено 0,125 $');
+    expect(within(card).getByTestId('studio-take-money')).toHaveTextContent('Цена 0,125 $');
     expect(card).not.toHaveTextContent('ComfyUI');
   });
 

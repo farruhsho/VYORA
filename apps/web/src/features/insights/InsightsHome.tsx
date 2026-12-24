@@ -9,8 +9,8 @@ import { browserTimeZone, localDay, type ReportQuery, shiftDay } from './filters
 import { useInsightsText } from './text';
 
 /**
- * The viewer block of A01: open problems and the people and watching cards of the last 7 days. Under the owner's money
- * block it is a section; for staff without the money block it is the whole page.
+ * The viewer block of A01: the people and watching cards of the last 7 days. Under the owner's money block it is a
+ * section; for staff without the money block it is the whole page, with the open problems the owner reads at the top.
  */
 export function InsightsHome({ standalone }: { standalone: boolean }) {
   const r = useInsightsText();
@@ -19,7 +19,13 @@ export function InsightsHome({ standalone }: { standalone: boolean }) {
     return { from: shiftDay(today, -6), to: today, timeZone: browserTimeZone(), includeTest: false };
   }, []);
   const link = (
-    <Button variant="secondary" size="sm" label={r('openReports')} iconEnd={ArrowRight} href="/admin/reports" />
+    <Button
+      variant="secondary"
+      size="sm"
+      label={r('openReports')}
+      iconEnd={ArrowRight}
+      href="/admin/reports"
+    />
   );
   return (
     <section aria-labelledby={standalone ? undefined : 'insights-home'} className="grid gap-6">
@@ -33,7 +39,7 @@ export function InsightsHome({ standalone }: { standalone: boolean }) {
           {link}
         </div>
       )}
-      <Alerts />
+      {standalone && <Alerts />}
       <Dashboard query={query} />
     </section>
   );

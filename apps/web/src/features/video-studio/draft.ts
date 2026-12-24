@@ -14,7 +14,7 @@ import {
 } from '@platform/contracts/dist/video-studio';
 import type { CastActor } from '@/features/studio-actors/prompt';
 import { TAB_DRAFTS } from '@/lib/utils/storage';
-import { MAX_PICTURES } from './cloud';
+import { MAX_PICTURES, isSmaller, type HappyWanResolution } from './cloud';
 import { EMPTY_VALUES, withoutFilmWords, type ComposerValues, type FrameRef } from './logic';
 
 /** The model of each mode, so switching to Кадр and back does not lose the choice. */
@@ -53,6 +53,13 @@ export function memoryDrafts(): (key: string) => DraftStore {
     }
     return store;
   };
+}
+
+/** A kept form must not bring the smaller quality back when a button has named a larger one. */
+export function raiseQuality(store: DraftStore, resolution: HappyWanResolution): void {
+  const kept = store.read();
+  if (kept && isSmaller(kept.values.resolution, resolution))
+    store.write({ ...kept, values: { ...kept.values, resolution } });
 }
 
 function storage(): Storage | null {

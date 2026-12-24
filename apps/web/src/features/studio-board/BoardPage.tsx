@@ -3,17 +3,28 @@
 /**
  * «Съёмочная доска» (spec 4), the heart of the studio: the three steps of a series, scenes as rows of 9:16 shot cards,
  * filters as a to-do list, the storyboard strip, the shot panel (`?shot=` deep link), the script (`?script=1`) and the
- * banners for ComfyUI and a busy GPU. Until the script is approved there is one card instead, «Проверьте сценарий», and then
- * one line with the next step, «Снять шот 1.1». Nothing here starts a paid job: every start goes through the two-step rule,
- * and above $0 nothing starts. With HappyWan every take is bought in its own shot, so the buttons of the board lead there.
+ * banners for ComfyUI and a busy GPU. One yellow button at a time says what comes next (`boardStep`): the card «Проверьте
+ * сценарий», «Создать шоты из сценария» while scenes or shots of it are missing, «Снять шот 1.1», and at the end the film.
+ * As long as nobody knows whether the script waits, there is no board: nobody is led to pay for words that were changed.
+ * Nothing here starts a paid job: every start goes through the two-step rule, and above $0 nothing starts. With HappyWan
+ * every take is bought in its own shot, so the buttons of the board lead there.
  */
 import type { AiJobSummary, AiResult, SceneSummary, Shot } from '@platform/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Clapperboard, FileText, Plus, Sparkles } from 'lucide-react';
+import { ChevronDown, Clapperboard, FileText, Plus, Sparkles, Undo2, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
@@ -29,24 +40,23 @@ import { SeriesPath } from '@/features/studio/SeriesPath';
 import { useActors } from '@/features/studio-actors/useActors';
 import { api } from '@/features/video-studio/api';
 import { GpuChip } from '@/features/video-studio/GpuChip';
-import { memoryDrafts } from '@/features/video-studio/draft';
+import { roundPrice } from '@/features/video-studio/Composer';
+import { memoryDrafts, raiseQuality } from '@/features/video-studio/draft';
 import { useGpuStatus, useModelViews } from '@/features/video-studio/hooks';
 import { AUTO_SHOT_MS, isMock, offersCloud, queuePositions } from '@/features/video-studio/logic';
 import { QueueDrawer } from '@/features/video-studio/QueueDrawer';
 import { useQueueJobs } from '@/features/video-studio/QueueTable';
+import { lastModelOf, rememberQuality } from '@/features/video-studio/remembered';
+import type { StageNext } from '@/features/video-studio/Stage';
 import { runTwoStep, type RunAnswer } from '@/features/video-studio/spend';
 import { spendErrorText } from '@/features/video-studio/spendError';
 import { useJobDetails } from '@/features/video-studio/TakesGrid';
 import { useNow } from '@/features/video-studio/TakeCard';
 import { describeError } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
-import {
-  AutoShotsDialog,
-  KeepStaleDialog,
-  SceneDialog,
-  ScriptBoardDialog,
-  ShootSceneDialog,
-} from './BoardDialogs';
+import { AutoShotsDialog, KeepStaleDialog, SceneDialog, ShootSceneDialog } from './BoardDialogs';
+import { VIEWER_QUALITY, nextSmallShot, smallShotsOf, viewerPriceOf } from './film';
+import { FilmCard, FilmDialogs } from './FilmCard';
 import {
   boardKeys,
   useEpisodeJobs,
@@ -61,12 +71,17 @@ import {
   BOARD_FILTERS,
   approvedScript,
   autoShotsPlan,
+  boardStep,
   episodeCounts,
+  filmOf,
   gpuLockOwner,
+  hasTake,
   isOfOldScript,
+  isShotOfScript,
   matchesFilter,
   needsChoice,
   newestTakeJobs,
+  nextFilmShot,
   nextSceneNumber,
   nextShotNumber,
   nextShotOf,
@@ -74,16 +89,20 @@ import {
   scriptBoardPlan,
   seconds,
   shotChipOf,
+  shotCountOf,
   shotLint,
-  shotWords,
+  shotTitle,
   takeCountsOf,
+  withRemoved,
   type BoardFilter,
+  type ScriptBoardStep,
 } from './logic';
 import { useScreensI18n } from './messages';
-import { ScriptApprovalCard, useScriptApproval } from './ScriptApproval';
+import { ScriptApprovalCard, lockOf, useScriptApproval } from './ScriptApproval';
 import { ShotCard, type ShotCardAction } from './ShotCard';
 import { ShotPanel, type ShotPanelTab } from './ShotPanel';
 import { StoryboardStrip } from './StoryboardStrip';
+import { useFilm } from './useFilm';
 import { useUrlParam } from './useUrlParam';
 import { WideOnly } from './WideOnly';
 
@@ -91,16 +110,22 @@ type DialogState =
   | { kind: 'addScene' }
   | { kind: 'editScene'; scene: SceneSummary }
   | { kind: 'autoShots' }
-  | { kind: 'script' }
   | { kind: 'shoot'; scene: SceneSummary }
   | { kind: 'keep'; scene: SceneSummary }
   | { kind: 'deleteShot'; shot: Shot }
-  | { kind: 'deleteScene'; scene: SceneSummary }
+  | { kind: 'deleteOld' }
   | null;
 
 /** The scenes that can be shot first; those of an older script version stand at the end. */
 const byOrder = (a: SceneSummary, b: SceneSummary) =>
   Number(isOfOldScript(a)) - Number(isOfOldScript(b)) || a.sceneNumber - b.sceneNumber;
+
+/** The first button of the next step. The board stands in the page twice, and only one of the two can be seen. */
+function focusNextStep(page: HTMLElement) {
+  const steps = [...page.querySelectorAll<HTMLElement>('[data-next-step]')];
+  const buttons = steps.flatMap((step) => [...step.querySelectorAll<HTMLElement>('a, button:enabled')]);
+  buttons.find((button) => button.checkVisibility?.() ?? true)?.focus({ preventScroll: true });
+}
 
 /** What a beginner does not need, behind one press. */
 function More({ children }: { children: ReactNode }) {
@@ -130,18 +155,33 @@ function More({ children }: { children: ReactNode }) {
 /** The one thing to do now, above the scenes. */
 function NextStep({
   label,
-  actorsHref,
+  icon = Clapperboard,
+  hint,
+  isWaiting = false,
+  actorsHref = null,
   ...target
 }: {
   label: string;
-  /** While the series has nobody who plays in it. */
-  actorsHref: string | null;
+  icon?: LucideIcon;
+  /** What the press costs, beside it. */
+  hint?: string;
+  /** Something that the press needs is still loading. */
+  isWaiting?: boolean;
+  /** While the series has nobody who plays in it: that comes before the first shot. */
+  actorsHref?: string | null;
 } & ({ onClick: () => void } | { href: string })) {
   const { x } = useScreensI18n();
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="board-next">
-      <Button variant="primary" iconStart={Clapperboard} label={label} {...target} />
-      {actorsHref && <Button variant="secondary" label={x('board.next.actors')} href={actorsHref} />}
+      {actorsHref && <Button variant="primary" label={x('board.next.actors')} href={actorsHref} />}
+      <Button
+        variant={actorsHref ? 'secondary' : 'primary'}
+        iconStart={icon}
+        label={label}
+        disabled={isWaiting}
+        {...target}
+      />
+      {hint && <span className="text-caption text-fg-muted">{hint}</span>}
     </div>
   );
 }
@@ -151,18 +191,21 @@ function NarrowShots({
   scenes,
   shots,
   statusOf,
+  hasFilm,
 }: {
   scenes: readonly SceneSummary[];
   shots: readonly Shot[];
   statusOf: (shot: Shot) => string;
+  /** The film can be watched here, so nobody is sent to a larger screen. */
+  hasFilm: boolean;
 }) {
   const { x } = useScreensI18n();
   const { can } = useSession();
   const row = 'flex min-h-11 items-center gap-3 rounded-control px-2 py-1 text-body-sm';
   return (
-    <div className="grid gap-4" data-testid="board-narrow-shots">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4" data-testid="board-narrow-shots">
       {scenes.map((scene) => (
-        <section key={scene.id} className="grid gap-1">
+        <section key={scene.id} className="grid grid-cols-[minmax(0,1fr)] gap-1">
           <h3 className="px-2 text-label-md text-fg-muted" dir="auto">
             {[x('scene.title', { n: scene.sceneNumber }), scene.heading].filter(Boolean).join(' · ')}
           </h3>
@@ -173,9 +216,7 @@ function NarrowShots({
                 const words = (
                   <>
                     <span className="min-w-0 flex-1 truncate" dir="auto">
-                      {[x('panel.title', { n: `${shot.sceneNumber}.${shot.shotNumber}` }), shotWords(shot)]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {shotTitle(x('panel.title', { n: `${shot.sceneNumber}.${shot.shotNumber}` }), shot)}
                     </span>
                     <span className="shrink-0 text-caption text-fg-muted">{statusOf(shot)}</span>
                   </>
@@ -195,14 +236,14 @@ function NarrowShots({
           </ul>
         </section>
       ))}
-      <p className="px-2 text-caption text-fg-muted">{x('wide.body')}</p>
+      {!hasFilm && <p className="px-2 text-caption text-fg-muted">{x('wide.body')}</p>}
     </div>
   );
 }
 
 export function BoardPage({ projectId, episodeId }: { projectId: string; episodeId: string }) {
-  const { x, s, t, locale, story } = useScreensI18n();
-  const { can } = useSession();
+  const { x, s, t, locale, format, story } = useScreensI18n();
+  const { can, me } = useSession();
   const toast = useToast();
   const client = useQueryClient();
   const router = useRouter();
@@ -227,11 +268,18 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
   const [shotId, setShotId] = useUrlParam('shot');
   const [startTab, setStartTab] = useState<ShotPanelTab>('shoot');
   const [scriptOpen, setScriptOpen] = useUrlParam('script');
+  const [watching, setWatching] = useUrlParam('film');
   const [expanded, setExpanded] = useState(false);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [busyShot, setBusyShot] = useState<string | null>(null);
-  const [deletingScene, setDeletingScene] = useState(false);
+  const [deletingOld, setDeletingOld] = useState(false);
   const cards = useRef(new Map<string, HTMLButtonElement>());
+  const page = useRef<HTMLDivElement>(null);
+  /** How often a window over the board has led back to its next step. */
+  const [returns, setReturns] = useState(0);
+  useEffect(() => {
+    if (returns > 0 && page.current) focusNextStep(page.current);
+  }, [returns]);
   const [draftOf] = useState(memoryDrafts);
 
   const scenes = useMemo(() => [...(scenesQuery.data?.items ?? [])].sort(byOrder), [scenesQuery.data]);
@@ -257,32 +305,43 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
   });
   const now = useNow(shots.some((shot) => shot.activeJob?.status === 'RUNNING'));
 
-  const openShot = shots.find((shot) => shot.id === shotId) ?? null;
+  /** With its form and its price, so the script has to be known first. */
+  const openShot = (script.data && shots.find((shot) => shot.id === shotId)) ?? null;
   const openScene = useScene(openShot?.sceneId);
   const episode = episodes.data?.items.find((entry) => entry.id === episodeId) ?? null;
-  const g1Approved = script.data ? script.data.approvedVersion !== null : true;
+  const g1Approved = script.data !== undefined && script.data.approvedVersion !== null;
   const g1Gate =
     script.data?.current?.gate ?? episode?.gates.find((gate) => gate.gate === 'G1_SCRIPT') ?? null;
-  /** Scenes and shots of the approved script that are not on the board yet. */
-  const scriptPlan = useMemo(() => {
-    const version = approvedScript(script.data);
-    return version && scenesQuery.data && shotsQuery.data ? scriptBoardPlan(version, scenes, shots) : [];
-  }, [script.data, scenesQuery.data, shotsQuery.data, scenes, shots]);
-  const lockOwner = gpuLockOwner(queue.data?.items ?? jobs);
-  // Scenes of an older version are not a part of the film any more, so they count only while there is nothing newer.
-  const live = scenes.filter((scene) => !isOfOldScript(scene));
-  const film = live.length > 0 ? live : scenes;
-  const filmShots = shots.filter((shot) => film.some((scene) => scene.id === shot.sceneId));
-  const counts = episodeCounts(film, filmShots, takeCounts);
-  const oldSceneIds = new Set(scenes.filter(isOfOldScript).map((scene) => scene.id));
+  const mayEdit = can('studio.project.edit');
+  const mayGenerate = can('studio.generate');
   const approval = useScriptApproval({
     episodeId,
     script: script.data,
     cloud: paidOffered,
     waiting: models.loading,
   });
-  const mayEdit = can('studio.project.edit');
-  const mayGenerate = can('studio.generate');
+  const approved = approvedScript(script.data);
+  /** Scenes and shots of the approved script that are not on the board yet: without and with those that a person removed. */
+  const [scriptPlan, wholePlan] = useMemo(
+    () =>
+      approved && scenesQuery.data && shotsQuery.data
+        ? [approved, withRemoved(approved)].map((version) => scriptBoardPlan(version, scenes, shots))
+        : [[], []],
+    [approved, scenesQuery.data, shotsQuery.data, scenes, shots],
+  ) as [ScriptBoardStep[], ScriptBoardStep[]];
+  const lockOwner = gpuLockOwner(queue.data?.items ?? jobs);
+  const film = filmOf(scenes, shots);
+  const counts = episodeCounts(film.scenes, film.shots, takeCounts);
+  const oldScenes = scenes.filter(isOfOldScript);
+  const oldSceneIds = new Set(oldScenes.map((scene) => scene.id));
+  const joined = useFilm({
+    episodeId,
+    shots: film.shots,
+    jobs: jobsQuery.data?.items,
+    enabled: counts.takes > 0,
+    isAllTaken: counts.shots > 0 && counts.takes === counts.shots,
+    isWatching: watching !== null,
+  });
   const sceneGate = new Map(scenes.map((scene) => [scene.id, scene.gate.state]));
 
   const refresh = () => void client.invalidateQueries({ queryKey: boardKeys.all });
@@ -290,6 +349,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
   // ---- the next step -------------------------------------------------------------------------------
 
   const waits = (shot: Shot) => needsChoice(shot, takeCounts.get(shot.id));
+  const isTaken = (shot: Shot) => hasTake(shot, takeCounts.get(shot.id));
   const numberOf = (shot: Shot) => `${shot.sceneNumber}.${shot.shotNumber}`;
   const open = (shot: Shot, tab: ShotPanelTab = 'shoot') => {
     setStartTab(tab);
@@ -299,11 +359,61 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
   const stepLabel = (shot: Shot) =>
     x(waits(shot) ? 'board.next.choose' : 'board.next.shoot', { n: numberOf(shot) });
   const openStep = (shot: Shot) => open(shot, waits(shot) ? 'takes' : 'shoot');
-  const nextShot =
-    mayGenerate && g1Approved && approval.need === null && !(mayEdit && scriptPlan.length > 0)
-      ? nextShotOf(filmShots.filter((shot) => !oldSceneIds.has(shot.sceneId)))
-      : null;
-  const actorsHref = mayEdit && actors?.length === 0 ? `/studio/p/${projectId}/actors` : null;
+  const step = boardStep({
+    isScriptWaiting: approval.need !== null,
+    plan: scriptPlan,
+    film,
+    counts,
+    mayEdit,
+    mayGenerate,
+  });
+  const isShooting = mayGenerate && g1Approved && step?.kind !== 'script' && step?.kind !== 'create';
+  const nextShot = isShooting ? nextFilmShot(scenes, shots) : null;
+  /** The next step of the board stands at its top. The focus goes there too, once the window over the board is gone. */
+  const toNextStep = () => {
+    window.scrollTo({ top: 0 });
+    setReturns((n) => n + 1);
+  };
+  const leaveShot = () => {
+    setExpanded(false);
+    setShotId(null);
+    toNextStep();
+  };
+  /** The form of the shot has to open with the quality that the button has named. */
+  const chooseViewerQuality = (shot: Shot) => {
+    rememberQuality(me?.id, projectId, VIEWER_QUALITY);
+    raiseQuality(draftOf(shot.id), VIEWER_QUALITY);
+  };
+  const nextSmall = isShooting ? nextSmallShot(joined.job, film.shots, openShot) : null;
+  const shootLarge = (shot: Shot) => {
+    chooseViewerQuality(shot);
+    open(shot);
+  };
+  let afterChoice: StageNext = {
+    label: x(step?.kind === 'film' ? 'film.go' : 'board.next.board'),
+    onClick: leaveShot,
+  };
+  if (nextShot && nextShot.id !== openShot?.id)
+    afterChoice = {
+      label: x('board.next.go', { n: numberOf(nextShot) }),
+      onClick: () => openStep(nextShot),
+    };
+  else if (nextSmall)
+    afterChoice = {
+      label: x('board.next.go', { n: numberOf(nextSmall) }),
+      onClick: () => shootLarge(nextSmall),
+    };
+  const scriptLock = lockOf(script.data);
+  let wayOut: StageNext = { label: x('board.next.board'), onClick: leaveShot };
+  if (scriptLock?.way === 'check') wayOut = { label: x('script.toCheck'), onClick: leaveShot };
+  else if (mayEdit)
+    wayOut = {
+      label: x('approval.open'),
+      // One address: the shot closes and the script opens.
+      href: `/studio/p/${projectId}/episodes/${episodeId}?script=1`,
+      onClick: () => setExpanded(false),
+    };
+  const lock = scriptLock && { title: x(scriptLock.title), action: wayOut };
 
   // ---- shot actions --------------------------------------------------------------------------------
 
@@ -341,9 +451,77 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
     }
   };
 
+  // ---- what stands above the scenes, for a computer and for a phone ----------------------------------
+
+  const phonePage = (shot: Shot) => `/studio/generate?shot=${shot.id}${waits(shot) ? '&show=takes' : ''}`;
+  const small = isShooting ? smallShotsOf(film.shots) : [];
+  const smallPrice = viewerPriceOf(models.views, small, lastModelOf(me?.id, 'VIDEO'));
+  const reshootOf = (isPhone: boolean) => {
+    const [first] = small;
+    if (!first || smallPrice === null) return null;
+    return {
+      label: x('film.reshoot', {
+        p: parseInt(VIEWER_QUALITY, 10),
+        n: small.length,
+        price: roundPrice(smallPrice, format),
+      }),
+      target: isPhone
+        ? { href: `/studio/generate?shot=${first.id}`, onClick: () => chooseViewerQuality(first) }
+        : { onClick: () => shootLarge(first) },
+    };
+  };
+  const topOf = (isPhone: boolean) => (
+    <div className="grid gap-3 empty:hidden" data-next-step>
+      {step?.kind === 'shots' && (
+        <NextStep
+          label={x('board.next.shots')}
+          icon={Sparkles}
+          hint={x('approval.free')}
+          onClick={() => setDialog({ kind: 'autoShots' })}
+        />
+      )}
+      {step?.kind === 'create' && (
+        <NextStep
+          label={x('board.next.create')}
+          icon={FileText}
+          hint={x('approval.free')}
+          isWaiting={approval.waiting}
+          onClick={approval.fill}
+        />
+      )}
+      {step?.kind === 'shot' && (
+        <NextStep
+          label={stepLabel(step.shot)}
+          actorsHref={
+            mayEdit && actors?.length === 0 && !waits(step.shot) ? `/studio/p/${projectId}/actors` : null
+          }
+          {...(isPhone ? { href: phonePage(step.shot) } : { onClick: () => openStep(step.shot) })}
+        />
+      )}
+      {counts.takes > 0 && (
+        <FilmCard
+          film={joined}
+          shots={film.shots}
+          isTaken={isTaken}
+          removed={approved?.removedFromBoard ?? []}
+          isMain={step?.kind === 'film'}
+          publication={episode?.status === 'PUBLISHED' ? null : `/admin/episodes/${episodeId}`}
+          onWatch={() => setWatching('1')}
+          targetOf={(shot) => {
+            // The yellow button leads there already.
+            if (step?.kind === 'shot' && step.shot.id === shot.id) return null;
+            if (!isPhone) return { onClick: () => openStep(shot) };
+            return mayGenerate ? { href: phonePage(shot) } : null;
+          }}
+          reshoot={reshootOf(isPhone)}
+        />
+      )}
+    </div>
+  );
+
   /** Behind the shots that the script still has for this scene, so none of them finds its number taken. */
   const ownNumber = (sceneId: string): { shotNumber?: number } => {
-    const shotNumber = nextShotNumber(sceneId, shots, scriptPlan);
+    const shotNumber = nextShotNumber(sceneId, shots, wholePlan);
     return shotNumber === null ? {} : { shotNumber };
   };
 
@@ -390,6 +568,8 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
       toast.show({ message: x('shot.deleted') });
       if (shotId === shot.id) setShotId(null);
       setDialog(null);
+      // First that it was removed on purpose, then that it is gone: else the board would offer it anew for a moment.
+      await client.invalidateQueries({ queryKey: boardKeys.script(episodeId) });
       refresh();
     } catch (error) {
       toast.show({ variant: 'error', message: describeError(t, error).message });
@@ -398,18 +578,20 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
     }
   };
 
-  const removeScene = async (scene: SceneSummary) => {
-    setDeletingScene(true);
+  const removeOldScenes = async () => {
+    setDeletingOld(true);
     try {
-      await api.studio.deleteScene({ params: { sceneId: scene.id } });
-      toast.show({ message: x('scene.deleted', { n: scene.sceneNumber }) });
-      if (openShot?.sceneId === scene.id) setShotId(null);
+      for (const scene of oldScenes) {
+        await api.studio.deleteScene({ params: { sceneId: scene.id } });
+        if (openShot?.sceneId === scene.id) setShotId(null);
+      }
+      toast.show({ message: x('scene.oldDeleted') });
       setDialog(null);
-      refresh();
     } catch (error) {
       toast.show({ variant: 'error', message: describeError(t, error).message });
     } finally {
-      setDeletingScene(false);
+      setDeletingOld(false);
+      refresh();
     }
   };
 
@@ -432,7 +614,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
             id: 'shootTwo' as const,
             label: x('shot.shootTwo'),
             onSelect: () => void shootTwo(shot),
-            disabled: busyShot === shot.id || !g1Approved || oldSceneIds.has(shot.sceneId),
+            disabled: busyShot === shot.id || lock !== null || oldSceneIds.has(shot.sceneId),
           },
         ]
       : []),
@@ -455,7 +637,9 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
 
   // ---- keyboard: Enter opens (native button), arrows move between the visible cards --------------------
 
-  const visible = shots.filter((shot) => matchesFilter(shot, filter, takeCounts.get(shot.id) ?? 0));
+  const filtered = (id: BoardFilter) =>
+    film.shots.filter((shot) => matchesFilter(shot, id, takeCounts.get(shot.id) ?? 0));
+  const visible = filter === 'all' ? shots : filtered(filter);
   const onKeyNav = (shot: Shot) => (event: KeyboardEvent<HTMLElement>) => {
     const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
     const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
@@ -472,8 +656,8 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
 
   // ---- loading and errors ---------------------------------------------------------------------------
 
-  const primary = [scenesQuery, shotsQuery];
-  const failed = primary.find((query) => query.isError);
+  const primary = [scenesQuery, shotsQuery, script];
+  const failed = primary.find((query) => query.isLoadingError);
 
   const header = (
     <header className="flex flex-wrap items-center gap-3">
@@ -518,8 +702,9 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
     </header>
   );
 
+  /** About the computer with the free models, so a phone does not show them. */
   const banners = (
-    <div className="grid gap-2">
+    <div className="hidden gap-2 min-[840px]:grid">
       {!paidOffered && (gpu.state === 'down' || gpu.state === 'unconfigured') && (
         <Banner
           variant="warning"
@@ -536,19 +721,20 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
       position: shot.activeJob ? (positions.get(shot.activeJob.id) ?? null) : null,
       takeCount: takeCounts.get(shot.id) ?? 0,
       sceneGate: sceneGate.get(shot.sceneId) ?? null,
+      isOld: oldSceneIds.has(shot.sceneId),
       now,
     });
 
   const sceneRow = (scene: SceneSummary) => {
     const all = shots.filter((shot) => shot.sceneId === scene.id);
-    const shown = all.filter((shot) => matchesFilter(shot, filter, takeCounts.get(shot.id) ?? 0));
+    const shown = visible.filter((shot) => shot.sceneId === scene.id);
     if (filter !== 'all' && shown.length === 0) return null;
     const length = sceneLength(scene, all);
     const stale = scene.status === 'STALE';
     const old = oldSceneIds.has(scene.id);
     // The first of these buttons stands above the scenes already.
-    const step = nextShotOf(all);
-    const again = all.find((shot) => shot.status === 'STALE') ?? step ?? all[0];
+    const own = nextShotOf(all);
+    const again = all.find((shot) => shot.status === 'STALE') ?? own ?? all[0];
     return (
       <section
         key={scene.id}
@@ -592,31 +778,20 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
                 size="sm"
                 variant="secondary"
                 label={x('scene.shoot')}
-                disabled={!g1Approved || old}
+                disabled={lock !== null || old}
                 onClick={() => setDialog({ kind: 'shoot', scene })}
               />
             )}
-            {mayGenerate && byShot && step && g1Approved && !old && !stale && step.id !== nextShot?.id && (
-              <Button size="sm" variant="secondary" label={stepLabel(step)} onClick={() => openStep(step)} />
-            )}
+            {isShooting &&
+              byShot &&
+              own &&
+              !old &&
+              !stale &&
+              !(step?.kind === 'shot' && step.shot.id === own.id) && (
+                <Button size="sm" variant="secondary" label={stepLabel(own)} onClick={() => openStep(own)} />
+              )}
           </span>
         </header>
-        {old && (
-          <Banner
-            variant="warning"
-            title={x('scene.oldTitle')}
-            body={[x('scene.oldBody'), ...(scriptPlan.length > 0 ? [x('scene.oldNew')] : [])].join(' ')}
-            live={false}
-            {...(mayEdit
-              ? {
-                  action: {
-                    label: x('scene.delete'),
-                    onClick: () => setDialog({ kind: 'deleteScene', scene }),
-                  },
-                }
-              : {})}
-          />
-        )}
         {stale && (
           <Banner
             variant="warning"
@@ -640,7 +815,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
               label={x('scene.keep')}
               onClick={() => setDialog({ kind: 'keep', scene })}
             />
-            {mayGenerate && !old && (!byShot || again) && (
+            {mayGenerate && !old && lock === null && (!byShot || again) && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -684,68 +859,69 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
     );
   };
 
-  const loading = scenesQuery.isPending || shotsQuery.isPending;
+  const loading = primary.some((query) => query.isPending);
   const isWorking = expanded && openShot !== null;
+  /** Without scenes there is one card in the middle, the same on every screen. */
+  const hasScenes = scenes.length > 0 && !loading && !failed;
   /** One card instead of an empty board; a board with scenes stays under it. */
   const hasBoard = approval.need === null || scenes.length > 0 || isWorking;
 
   const tools = (
-    <div className="grid gap-2">
-      {mayEdit && scriptPlan.length > 0 && !approval.busy && (
-        <Button
-          size="sm"
-          variant="primary"
-          iconStart={FileText}
-          label={x('board.fromScript')}
-          onClick={() => setDialog({ kind: 'script' })}
-          testId="board-from-script"
-        />
+    <More>
+      {mayEdit && (
+        <>
+          <Button
+            size="sm"
+            variant="secondary"
+            iconStart={Plus}
+            label={x('board.addScene')}
+            disabled={!g1Approved}
+            onClick={() => setDialog({ kind: 'addScene' })}
+            testId="board-add-scene"
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            iconStart={Sparkles}
+            label={x('board.autoShots')}
+            disabled={autoShotsPlan(scenes).length === 0}
+            onClick={() => setDialog({ kind: 'autoShots' })}
+            testId="board-auto-shots-button"
+          />
+          {shotCountOf(wholePlan) > shotCountOf(scriptPlan) && (
+            <Button
+              size="sm"
+              variant="secondary"
+              iconStart={Undo2}
+              label={x('board.bringBack')}
+              disabled={approval.waiting || approval.busy}
+              onClick={approval.bringBack}
+              testId="board-bring-back"
+            />
+          )}
+        </>
       )}
-      <More>
-        {mayEdit && (
-          <>
-            <Button
-              size="sm"
-              variant="secondary"
-              iconStart={Plus}
-              label={x('board.addScene')}
-              disabled={!g1Approved}
-              onClick={() => setDialog({ kind: 'addScene' })}
-              testId="board-add-scene"
-            />
-            <Button
-              size="sm"
-              variant="secondary"
-              iconStart={Sparkles}
-              label={x('board.autoShots')}
-              disabled={autoShotsPlan(scenes).length === 0}
-              onClick={() => setDialog({ kind: 'autoShots' })}
-              testId="board-auto-shots-button"
-            />
-          </>
-        )}
-        <dl
-          aria-label={x('board.stepper')}
-          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-2 text-caption"
-          data-testid="board-counts"
-        >
-          {[
-            [x('board.step.scenes'), String(counts.scenes)],
-            ...(['keys', 'takes', 'selected'] as const)
-              .filter((id) => !(byShot && id === 'keys'))
-              .map((id) => [
-                x(`board.step.${id}`),
-                x('board.step.count', { done: counts[id], total: counts.shots }),
-              ]),
-          ].map(([label, value]) => (
-            <Fragment key={label}>
-              <dt className="text-fg-muted">{label}</dt>
-              <dd className="tabular-nums">{value}</dd>
-            </Fragment>
-          ))}
-        </dl>
-      </More>
-    </div>
+      <dl
+        aria-label={x('board.stepper')}
+        className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-2 text-caption"
+        data-testid="board-counts"
+      >
+        {[
+          [x('board.step.scenes'), String(counts.scenes)],
+          ...(['keys', 'takes', 'selected'] as const)
+            .filter((id) => !(byShot && id === 'keys'))
+            .map((id) => [
+              x(`board.step.${id}`),
+              x('board.step.count', { done: counts[id], total: counts.shots }),
+            ]),
+        ].map(([label, value]) => (
+          <Fragment key={label}>
+            <dt className="text-fg-muted">{label}</dt>
+            <dd className="tabular-nums">{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </More>
   );
 
   let board: ReactNode;
@@ -760,6 +936,8 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
         episodeId={episodeId}
         g1={g1Gate}
         expanded
+        next={afterChoice}
+        lock={lock}
         onExpand={setExpanded}
         onClose={() => {
           setExpanded(false);
@@ -788,12 +966,16 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
         variant="first-use"
         level={2}
         title={x('board.emptyTitle')}
-        body={x(scriptPlan.length > 0 ? 'board.emptyFromScript' : 'board.emptyBody')}
+        body={x(step?.kind === 'create' ? 'board.emptyFromScript' : 'board.emptyBody')}
         {...(mayEdit && g1Approved
           ? {
               action:
-                scriptPlan.length > 0
-                  ? { label: x('board.fromScript'), onClick: () => setDialog({ kind: 'script' }) }
+                step?.kind === 'create'
+                  ? {
+                      label: x('board.next.create'),
+                      onClick: approval.fill,
+                      disabled: approval.waiting,
+                    }
                   : { label: x('board.emptyAction'), onClick: () => setDialog({ kind: 'addScene' }) },
             }
           : {})}
@@ -808,11 +990,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
               <Chip
                 key={id}
                 label={x(`board.filter.${id}`)}
-                count={
-                  id === 'all'
-                    ? shots.length
-                    : shots.filter((shot) => matchesFilter(shot, id, takeCounts.get(shot.id) ?? 0)).length
-                }
+                count={filtered(id).length}
                 selected={filter === id}
                 onClick={() => setFilter(id)}
               />
@@ -821,14 +999,20 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
           {tools}
         </aside>
         <div className="grid min-w-0 content-start gap-3" aria-label={x('board.scenes')} role="region">
-          {nextShot && (
-            <NextStep
-              label={stepLabel(nextShot)}
-              onClick={() => openStep(nextShot)}
-              actorsHref={actorsHref}
+          {topOf(false)}
+          {scenes.filter((scene) => !oldSceneIds.has(scene.id)).map(sceneRow)}
+          {oldScenes.length > 0 && filter === 'all' && (
+            <Banner
+              variant="info"
+              title={x('scene.oldTitle')}
+              body={x('scene.oldBody')}
+              live={false}
+              {...(mayEdit
+                ? { action: { label: x('scene.oldDelete'), onClick: () => setDialog({ kind: 'deleteOld' }) } }
+                : {})}
             />
           )}
-          {scenes.map(sceneRow)}
+          {oldScenes.map(sceneRow)}
           {filter !== 'all' && visible.length === 0 && (
             <p className="text-body-sm text-fg-muted">{x('board.filterEmpty')}</p>
           )}
@@ -839,7 +1023,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="board-page">
+      <div ref={page} className="flex min-h-0 flex-1 flex-col gap-4" data-testid="board-page">
         {header}
         {/* An opened shot needs the height for its picture. */}
         {!isWorking && (
@@ -848,39 +1032,32 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
             <ScriptApprovalCard approval={approval} scenes={scenes} onOpenScript={() => setScriptOpen('1')} />
           </>
         )}
-        {hasBoard && (
+        {hasBoard && banners}
+        {hasBoard && !hasScenes && !isWorking && board}
+        {hasBoard && (hasScenes || isWorking) && (
           <WideOnly
             narrow={
-              film.length > 0 && (
-                <div className="grid gap-4">
-                  {nextShot && (
-                    <NextStep
-                      label={stepLabel(nextShot)}
-                      href={`/studio/generate?shot=${nextShot.id}${waits(nextShot) ? '&show=takes' : ''}`}
-                      actorsHref={actorsHref}
-                    />
-                  )}
-                  <NarrowShots
-                    scenes={film}
-                    shots={filmShots}
-                    statusOf={(shot) => {
-                      const chip = chipOf(shot);
-                      return x(chip.key, chip.values);
-                    }}
-                  />
-                </div>
-              )
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+                {topOf(true)}
+                <NarrowShots
+                  scenes={film.scenes}
+                  shots={film.shots}
+                  statusOf={(shot) => {
+                    const chip = chipOf(shot);
+                    return x(chip.key, chip.values);
+                  }}
+                  hasFilm={joined.file !== null}
+                />
+              </div>
             }
           >
             <div className="flex min-h-0 flex-1 flex-col gap-4">
-              {banners}
               {board}
-              {!expanded && scenes.length > 0 && !loading && !failed && (
+              {!isWorking && (
                 <StoryboardStrip
-                  scenes={film}
-                  shots={filmShots}
+                  scenes={film.scenes}
+                  shots={film.shots}
                   takeCounts={takeCounts}
-                  primary={nextShot === null}
                   onOpenShot={(id) => {
                     setStartTab('shoot');
                     setShotId(id);
@@ -891,6 +1068,8 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
           </WideOnly>
         )}
       </div>
+
+      <FilmDialogs film={joined} isWatching={watching !== null} onClose={() => setWatching(null)} />
 
       {openShot && !expanded && (
         <ShotPanel
@@ -903,6 +1082,8 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
           g1={g1Gate}
           expanded={false}
           start={startTab}
+          next={afterChoice}
+          lock={lock}
           onExpand={(next) => {
             setStartTab('shoot');
             setExpanded(next);
@@ -914,7 +1095,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
       {dialog?.kind === 'addScene' && (
         <SceneDialog
           episodeId={episodeId}
-          nextNumber={nextSceneNumber(scenes, scriptPlan)}
+          nextNumber={nextSceneNumber(scenes, wholePlan)}
           onClose={() => setDialog(null)}
         />
       )}
@@ -926,16 +1107,15 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.kind === 'script' && (
-        <ScriptBoardDialog
-          episodeId={episodeId}
-          plan={scriptPlan}
-          cloud={paidOffered}
-          onClose={() => setDialog(null)}
-        />
-      )}
       {scriptOpen && episode && !approval.busy && (
-        <ScriptEditor episode={episode} onClose={() => setScriptOpen(null)} />
+        <ScriptEditor
+          episode={episode}
+          onClose={() => setScriptOpen(null)}
+          onCheck={() => {
+            setScriptOpen(null);
+            toNextStep();
+          }}
+        />
       )}
       {dialog?.kind === 'autoShots' && <AutoShotsDialog scenes={scenes} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shoot' && (
@@ -955,20 +1135,24 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
             ? x('shot.deleteTitle', { n: `${dialog.shot.sceneNumber}.${dialog.shot.shotNumber}` })
             : ''
         }
-        body={x('shot.deleteBody')}
+        body={x(
+          dialog?.kind === 'deleteShot' && approved && isShotOfScript(approved, scenes, dialog.shot)
+            ? 'shot.deleteBodyScript'
+            : 'shot.deleteBody',
+        )}
         confirmLabel={x('shot.delete')}
         danger
         loading={dialog?.kind === 'deleteShot' && busyShot === dialog.shot.id}
       />
       <ConfirmDialog
-        open={dialog?.kind === 'deleteScene'}
+        open={dialog?.kind === 'deleteOld'}
         onClose={() => setDialog(null)}
-        onConfirm={() => dialog?.kind === 'deleteScene' && void removeScene(dialog.scene)}
-        title={dialog?.kind === 'deleteScene' ? x('scene.deleteTitle', { n: dialog.scene.sceneNumber }) : ''}
-        body={x('scene.deleteBody')}
-        confirmLabel={x('scene.delete')}
+        onConfirm={() => void removeOldScenes()}
+        title={x('scene.oldDeleteTitle', { n: oldScenes.length })}
+        body={x('scene.oldDeleteBody')}
+        confirmLabel={x('scene.oldDelete')}
         danger
-        loading={deletingScene}
+        loading={deletingOld}
       />
     </>
   );
