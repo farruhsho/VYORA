@@ -282,6 +282,49 @@ describe('Composer with HappyWan', () => {
     expect(draft.read()!.values.resolution).toBe('720p');
   });
 
+  it('takes the total of the server only for exactly the request that it was asked for (ru)', async () => {
+    api(({ route, body }) => {
+      if (route !== 'POST /api/v1/ai/estimates') return undefined;
+      const { durationSec } = (body as { items: { input: { settings: { durationSec: number } } }[] })
+        .items[0]!.input.settings;
+      return durationSec === 5
+        ? json(paidEstimate({ totalMicrosUsd: 900_000 }))
+        : apiError('SERVICE_UNAVAILABLE', 503);
+    });
+    renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
+    await waitFor(() => expect(generate()).toHaveTextContent('≈ 0,13 $'));
+    write('A woman turns.');
+    await waitFor(() => expect(generate()).toHaveTextContent('≈ 0,90 $'), { timeout: 3000 });
+    fireEvent.click(screen.getByRole('radio', { name: '10 с' }));
+    expect(generate()).toHaveTextContent('≈ 0,25 $');
+  });
+
+  it('keeps what stopped a take in sight while he types, and forgets it with the text (ru)', async () => {
+    const calls = api(({ route }) =>
+      route === 'POST /api/v1/ai/estimates'
+        ? json(
+            paidEstimate({
+              estimateToken: null,
+              blockers: [{ code: 'BUDGET_NOT_SET', message: 'server text', itemIndex: null }],
+            }),
+          )
+        : undefined,
+    );
+    renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
+    await waitFor(() => expect(generate()).toHaveTextContent('≈'));
+    write('A woman turns.');
+    const reason = () => screen.getByTestId('studio-generate-blockers');
+    await waitFor(() => expect(reason()).toHaveTextContent('Лимит расходов не задан'), { timeout: 3000 });
+    write('A woman turns away.');
+    expect(reason()).toHaveTextContent('Лимит расходов не задан');
+    await waitFor(() => expect(calls.filter(({ route }) => route.endsWith('/estimates'))).toHaveLength(2), {
+      timeout: 3000,
+    });
+    expect(reason()).toHaveTextContent('Лимит расходов не задан');
+    write('');
+    await waitFor(() => expect(reason()).not.toHaveTextContent('Лимит расходов не задан'), { timeout: 3000 });
+  });
+
   it('asks with the price of the server and sends exactly what was confirmed (ru)', async () => {
     const calls = api(({ route, body }) => {
       if (route !== 'POST /api/v1/ai/jobs') return undefined;
@@ -304,7 +347,9 @@ describe('Composer with HappyWan', () => {
     const dialog = await screen.findByTestId('studio-cost-dialog');
     expect(dialog).toHaveTextContent('Создать за 0,125 $?');
     // In sight: the price, that it cannot be taken back, and what is left. The rest opens with a press.
-    expect(within(dialog).getByText('После начала съёмки отменить нельзя.')).toBeVisible();
+    await waitFor(() =>
+      expect(within(dialog).getByText('После начала съёмки отменить нельзя.')).toBeVisible(),
+    );
     expect(within(dialog).getByText(/^Останется в лимите:/)).toBeVisible();
     const details = within(dialog).getByTestId('studio-cost-details');
     expect(within(details).getByText('fal.ai')).not.toBeVisible();
@@ -452,7 +497,8 @@ describe('Composer with HappyWan', () => {
     api();
     renderStudio(<Composer context={sandbox} />, { segment: 'ru' });
     await waitFor(() => expect(generate()).toBeInTheDocument());
-    write('She turns.\n\nNegative prompt: cartoon, plastic skin');
+    // Over 4,000 characters nothing in the text is changed, so he has to take them out himself.
+    write(`${'She turns. '.repeat(400)}\n\nNegative prompt: cartoon, plastic skin`);
     await choose();
     expect(screen.getByTestId('studio-lint')).toHaveTextContent(
       'Уберите «Negative prompt»: модель прочтёт эти слова как пожелание',
@@ -482,7 +528,7 @@ describe('Composer with HappyWan', () => {
     await waitFor(() => expect(generate()).toBeInTheDocument());
     await choose();
     openMore();
-    fireEvent.click(screen.getByRole('tab', { name: 'Frame' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Picture' }));
     await waitFor(() => expect(screen.queryByTestId('studio-cloud-pictures')).toBeNull());
     fireEvent.click(screen.getByRole('tab', { name: 'Video' }));
     expect(await screen.findByTestId('studio-cloud-pictures')).toBeInTheDocument();

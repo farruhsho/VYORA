@@ -5,7 +5,7 @@
  * bar. «Брак…» keeps its reason in this tab only («не сохраняется на сервере»), because `ai.rateResult` is not built yet.
  */
 import type { Shot } from '@platform/contracts';
-import { REJECT_TAGS, rejectTagToInstruction, type RejectTag } from '@platform/contracts/dist/video-studio';
+import { REJECT_TAGS, type RejectTag } from '@platform/contracts/dist/video-studio';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Columns2, Star } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -342,7 +342,7 @@ export function Stage({
               label={s('actions.sameSeed')}
               onClick={() => {
                 const base = valuesFromJobInput(input, take.job.taskType, take.job.selectedModelId);
-                const { prompt: _ignored, ...rest } = base;
+                const { prompt: _prompt, clip: _clip, ...rest } = base;
                 fillForm({ ...rest, seed: result.seed ?? '' });
               }}
               disabled={!onReuse || !job.data}
@@ -357,7 +357,7 @@ export function Stage({
           <Button
             size="sm"
             label={s('actions.reshoot')}
-            onClick={() => reuse({ instruction: rejectTagToInstruction(reject.tags) })}
+            onClick={() => reuse({ rejects: reject.tags })}
             disabled={!onReuse || !job.data}
           />
         )}

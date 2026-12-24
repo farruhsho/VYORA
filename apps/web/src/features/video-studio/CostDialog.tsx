@@ -5,7 +5,7 @@
  * holds. Every number comes from the estimate that the server signed; the browser adds nothing up.
  */
 import type { AiEstimate, AiJobSummary } from '@platform/contracts';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { LIMITS, isCloudJob } from './cloud';
 import { isUnfinished } from './logic';
@@ -20,6 +20,8 @@ export interface CostAsk {
   actors?: readonly string[];
   /** Names of heroes whom the text names and nobody has chosen. */
   unchosen?: readonly string[];
+  /** The shots of the clip, when the studio divided his text. */
+  shots?: ReactNode;
 }
 
 /** `ask(...)` opens the question and resolves true when the person accepts the price. Render `dialog` on the screen. */
@@ -159,6 +161,7 @@ function CostDialog({ ask, onAnswer }: { ask: CostAsk; onAnswer: (ok: boolean) =
       }}
     >
       <div className="grid gap-4">
+        {ask.shots}
         <div className="grid gap-1 empty:hidden">
           <Rows rows={cast} />
           {ask.unchosen && ask.unchosen.length > 0 && (

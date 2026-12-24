@@ -100,7 +100,7 @@ describe('a paid start', () => {
     const api = server();
     open();
     await ready();
-    // The price on the button is asked anew only 0.8 s after the last letter.
+    // The price on the button is asked anew only 0.6 s after the last letter.
     write('Лена ждёт у двери.');
     fireEvent.click(generate());
     await accept();
@@ -235,7 +235,7 @@ describe('who is in the picture', () => {
     fireEvent.click(generate());
     expect(await question()).toHaveTextContent('АктёрыЛена');
     expect(screen.getByTestId('studio-cost-unchosen')).toHaveTextContent(line);
-    fireEvent.click(within(await question()).getByRole('button', { name: 'Отмена' }));
+    fireEvent.click(await within(await question()).findByRole('button', { name: 'Отмена' }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Лена' }));
     expect(screen.getByTestId('studio-actors-unchosen')).toHaveTextContent(

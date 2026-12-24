@@ -8,12 +8,14 @@ import type { ReferenceKind } from '@platform/contracts';
 import {
   HAPPYWAN,
   RECIPE,
+  REJECT_TAGS,
   isHappyWanAspectRatio,
   isHappyWanResolution,
   type StudioMode,
 } from '@platform/contracts/dist/video-studio';
 import type { CastActor } from '@/features/studio-actors/prompt';
 import { TAB_DRAFTS } from '@/lib/utils/storage';
+import type { KeptClip } from './clipPlan';
 import { MAX_PICTURES, isSmaller, type HappyWanResolution } from './cloud';
 import { EMPTY_VALUES, withoutFilmWords, type ComposerValues, type FrameRef } from './logic';
 
@@ -92,7 +94,7 @@ export function sessionDraft(userId: string, projectId: string): DraftStore {
       }
     },
     write: ({ values, chosen, base }) => {
-      const { firstFrame, lastFrame, refs, pictures, actors } = values;
+      const { firstFrame, lastFrame, refs, pictures, actors, clip } = values;
       try {
         storage()?.setItem(
           key,
@@ -104,6 +106,7 @@ export function sessionDraft(userId: string, projectId: string): DraftStore {
               refs: refs.map(withoutLink),
               pictures: pictures.map(withoutLink),
               actors: actors.map(withoutLinks),
+              clip: clip && { text: clip.text, how: clip.how, plan: clip.plan },
             },
             chosen,
             base,
@@ -155,6 +158,14 @@ function castActor(value: unknown): CastActor[] {
   ];
 }
 
+/** The plan itself is checked against its text when the rules are there. */
+function keptClip(value: unknown): KeptClip | null {
+  const { text: of, how, plan } = record(value);
+  return typeof of === 'string' && (how === 'shots' || how === 'story' || how === 'single')
+    ? { text: of, how, plan: plan ?? null }
+    : null;
+}
+
 function parseDraft(raw: unknown): ComposerDraft | null {
   const draft = record(raw);
   if (typeof draft.values !== 'object' || draft.values === null) return null;
@@ -180,7 +191,8 @@ function parseDraft(raw: unknown): ComposerDraft | null {
       firstFrame: frame(from.firstFrame),
       lastFrame: frame(from.lastFrame),
       refs: frames(from.refs).slice(0, RECIPE.maxRefs),
-      instruction: textOrNull(from.instruction),
+      rejects: REJECT_TAGS.flatMap(({ id }) => (list(from.rejects).includes(id) ? [id] : [])),
+      clip: keptClip(from.clip),
       seconds: whole(from.seconds, HAPPYWAN.durationSec.min, HAPPYWAN.durationSec.max, EMPTY_VALUES.seconds),
       resolution: isHappyWanResolution(from.resolution) ? from.resolution : EMPTY_VALUES.resolution,
       ratio: isHappyWanAspectRatio(from.ratio) ? from.ratio : EMPTY_VALUES.ratio,

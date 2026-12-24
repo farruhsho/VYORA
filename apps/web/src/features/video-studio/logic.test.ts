@@ -17,8 +17,8 @@ import {
   modelName,
   modelView,
   offersCloud,
-  promptOf,
   queuePositions,
+  recipePromptOf,
   referencesOf,
   settingsOf,
   valuesFromJobInput,
@@ -282,7 +282,7 @@ describe('composer requests', () => {
     });
   });
 
-  it('frames are FIRST_FRAME/LAST_FRAME refs in video mode and image refs in Кадр mode', () => {
+  it('frames are FIRST_FRAME/LAST_FRAME refs in video mode and image refs in picture mode', () => {
     const frame = { assetId: 'a1', thumbnailUrl: null, name: null };
     expect(referencesOf({ ...EMPTY_VALUES, firstFrame: frame })).toEqual([
       { assetId: 'a1', kind: 'FIRST_FRAME' },
@@ -312,18 +312,18 @@ describe('composer requests', () => {
       takes: 3,
       sizeId: 'draft',
       seed: '9',
+      rejects: [],
+      clip: null,
     });
   });
 
-  it('adds the film words for the free model only, once, and hides them in the form', () => {
+  it('adds the film words for the free model once, and hides them in the form', () => {
     const full = `She turns. ${PROMPT_SUFFIX}`;
     const form = (prompt: string, filmWords: boolean) => ({ ...EMPTY_VALUES, prompt, filmWords });
-    expect(promptOf(form(' She turns. ', true), false)).toBe(full);
+    expect(recipePromptOf(form(' She turns. ', true))).toBe(full);
     // Pasted in or kept from an earlier form.
-    expect(promptOf(form(full, true), false)).toBe(full);
-    expect(promptOf(form('She turns.', false), false)).toBe('She turns.');
-    // HappyWan gets exactly what the form shows.
-    expect(promptOf(form('She turns.', true), true)).toBe('She turns.');
+    expect(recipePromptOf(form(full, true))).toBe(full);
+    expect(recipePromptOf(form('She turns.', false))).toBe('She turns.');
     expect(withoutFilmWords(full)).toBe('She turns.');
     expect(withoutFilmWords(PROMPT_SUFFIX)).toBe('');
     expect(withoutFilmWords('She turns. ')).toBe('She turns. ');

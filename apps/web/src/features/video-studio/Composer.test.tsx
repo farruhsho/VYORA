@@ -60,13 +60,13 @@ describe('Composer', () => {
     const more = screen.getByRole('button', { name: 'Ещё настройки' });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Готовые приёмы')).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Кадр' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Картинка' })).toBeNull();
 
     fireEvent.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById(more.getAttribute('aria-controls')!)).toBeVisible();
     expect(screen.getByText('Готовые приёмы')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Кадр' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Картинка' })).toBeInTheDocument();
     unmount();
 
     const again = renderStudio(ui, { segment: 'ru' });
@@ -313,7 +313,7 @@ describe('Composer', () => {
     await waitFor(() => expect(generate()).toBeEnabled());
     fireEvent.click(generate());
     const dialog = await screen.findByTestId('studio-cost-dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByTestId('studio-cost-dialog')).toBeNull());
     expect(calls.filter(({ route }) => route === 'POST /api/v1/ai/jobs')).toHaveLength(1);
   });

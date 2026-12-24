@@ -22,7 +22,7 @@ import { AiDispatchHandler } from '../../src/modules/ai/handlers/dispatch.handle
 import { Clips } from '../../src/modules/media/clips.fixture-spec';
 import { MediaToolError, MediaTools } from '../../src/modules/media/ffmpeg/media-tools';
 import { pictureObject } from '../../src/modules/media/upload/intake.service';
-import { TestApp, type SignedIn } from '../harness';
+import { TestApp, filmInput, type SignedIn } from '../harness';
 
 const { ai, admin } = routes;
 const AI_QUEUES = ['ai.dispatch', 'ai.poll', 'ai.import', 'ai.reconcile', 'events.handle'] as const;
@@ -133,6 +133,24 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
       return path.endsWith('/status')
         ? { json: { status: 'COMPLETED' } }
         : { json: { video: { url: address() }, duration: seconds } };
+    };
+  };
+
+  const alibabaWorks = (seconds = 5): SellerAnswering => {
+    const task = randomUUID();
+    return ({ method, host }) => {
+      if (host.startsWith('dashscope-result')) return { body: video };
+      if (method === 'POST') return { json: { output: { task_id: task, task_status: 'PENDING' } } };
+      return {
+        json: {
+          output: {
+            task_id: task,
+            task_status: 'SUCCEEDED',
+            video_url: 'https://dashscope-result-sgp.oss-ap-southeast-1.aliyuncs.com/a.mp4?Expires=1',
+          },
+          usage: { duration: seconds, output_video_duration: seconds },
+        },
+      };
     };
   };
 
@@ -439,26 +457,33 @@ describe('Paid HappyWan takes (fake sellers, embedded Postgres)', () => {
   });
 
   it('makes a take at Alibaba with the VAT in the reservation and in the bill', async () => {
-    const task = randomUUID();
-    sellers.answer = ({ method, host }) => {
-      if (host.startsWith('dashscope-result')) return { body: video };
-      if (method === 'POST') return { json: { output: { task_id: task, task_status: 'PENDING' } } };
-      return {
-        json: {
-          output: {
-            task_id: task,
-            task_status: 'SUCCEEDED',
-            video_url: 'https://dashscope-result-sgp.oss-ap-southeast-1.aliyuncs.com/a.mp4?Expires=1',
-          },
-          usage: { duration: 5, output_video_duration: 5 },
-        },
-      };
-    };
+    sellers.answer = alibabaWorks();
     const jobId = await start([item('At the other seller', { modelId: models[ALIBABA_HAPPYWAN_KEY]! })]);
     expect((await money(jobId)).reserved).toBe(336_000);
     expect(await settle()).toEqual([]);
     expect(await money(jobId)).toMatchObject({ status: 'SUCCEEDED', platform: spent(280_000) });
     expect(sellers.submissions()).toHaveLength(1);
+  });
+
+  it('[D-047] sends both sellers the clip of one prompt, and neither his own text nor the cards', async () => {
+    const { prompt, settings } = filmInput();
+    for (const [key, answer] of [
+      [FAL_HAPPYWAN_KEY, falWorks(settings.durationSec)],
+      [ALIBABA_HAPPYWAN_KEY, alibabaWorks(settings.durationSec)],
+    ] as const) {
+      sellers.reset();
+      sellers.answer = answer;
+      const jobId = await start([item(prompt, { modelId: models[key]! }, settings)]);
+      expect(await settle()).toEqual([]);
+      expect((await money(jobId)).status).toBe('SUCCEEDED');
+      const [sent, ...more] = sellers.submissions();
+      expect(more).toEqual([]);
+      const words = JSON.stringify(sent!.json);
+      expect(words).toContain(JSON.stringify(prompt));
+      expect(words).not.toMatch(/onePrompt|Alex Morgan|madeBy/);
+      const job = await boss.client.call(ai.getJob, { params: { jobId } });
+      expect(job.input).toMatchObject({ settings: { onePrompt: settings.onePrompt } });
+    }
   });
 
   it('stops at the limit', async () => {

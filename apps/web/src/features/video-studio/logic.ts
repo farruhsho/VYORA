@@ -4,6 +4,7 @@
  */
 import type {
   AiEstimate,
+  AiJobInput,
   AiJobSummary,
   AiModel,
   AiModelOptionSchema,
@@ -18,20 +19,22 @@ import {
   HAPPYWAN,
   PROMPT_SUFFIX,
   RECIPE,
+  REJECT_TAGS,
   durationFromFrames,
   framesFromDuration,
   recipeErrors,
   stripPresetMarkers,
   type LintFinding,
+  type RejectTag,
   type StudioMode,
 } from '@platform/contracts/dist/video-studio';
 import { splitActorLines, withoutActorLines } from '@/features/studio-actors/prompt';
+import { keptClipOf, type Clip, type KeptClip } from './clipPlan';
 import {
   CLOUD_DEFAULTS,
   SELLER_NAME,
   cloudFailureOf,
   cloudNameOf,
-  cloudPromptOf,
   cloudReferencesOf,
   cloudSettingsOf,
   cloudValuesOf,
@@ -466,12 +469,23 @@ export function withoutFilmWords(prompt: string): string {
   return text.endsWith(PROMPT_SUFFIX) ? text.slice(0, -PROMPT_SUFFIX.length).trimEnd() : prompt;
 }
 
+const RESHOOT_WORDS = REJECT_TAGS.flatMap(({ id, instruction, instructionWithCuts }) =>
+  [instruction, instructionWithCuts].filter(Boolean).map((words) => ({ id, end: ` ${words}` })),
+);
 /**
- * The prompt that is sent. The free model was measured with `PROMPT_SUFFIX` at the end, so it always gets it unless the
- * person switched it off; HappyWan gets the lines about the actors and then the words of the form.
+ * The words of a reshoot stand at the end of what was sent. Taken off and read back, so a repeat has them again and a second
+ * reshoot does not add the first one.
  */
-export function promptOf(values: ComposerValues, cloud: boolean): string {
-  if (cloud) return cloudPromptOf(values);
+function splitReshoot(sent: string): Pick<ComposerValues, 'prompt' | 'rejects'> {
+  const text = sent.trimEnd();
+  const last = RESHOOT_WORDS.find(({ end }) => text.endsWith(end));
+  if (!last) return { prompt: sent, rejects: [] };
+  const { prompt, rejects } = splitReshoot(text.slice(0, -last.end.length));
+  return { prompt, rejects: [...rejects, last.id] };
+}
+
+/** The free model was measured with `PROMPT_SUFFIX` at the end, so it gets it unless the person switched it off. */
+export function recipePromptOf(values: Pick<ComposerValues, 'prompt' | 'filmWords'>): string {
   const text = values.prompt.trim();
   if (!values.filmWords) return text;
   return `${withoutFilmWords(text)} ${PROMPT_SUFFIX}`.trim();
@@ -506,10 +520,15 @@ export interface ComposerValues extends CloudValues {
   seed: string;
   firstFrame: FrameRef | null;
   lastFrame: FrameRef | null;
-  /** Кадр mode only, at most `RECIPE.maxRefs`. */
+  /** picture mode only, at most `RECIPE.maxRefs`. */
   refs: FrameRef[];
-  /** Positive reshoot text from the reject tags (spec 3.2). Sent as `instruction`. */
-  instruction: string | null;
+  /** What was wrong with the take that is made again (spec 3.2). The request turns it into words. */
+  rejects: readonly RejectTag[];
+  /**
+   * The shots that the studio made of `prompt`, which stays what he typed. Null: not divided yet, or nothing to divide.
+   * `clipRequest` keeps it in step with the text.
+   */
+  clip: Clip | KeptClip | null;
 }
 
 export const EMPTY_VALUES: ComposerValues = {
@@ -525,7 +544,8 @@ export const EMPTY_VALUES: ComposerValues = {
   firstFrame: null,
   lastFrame: null,
   refs: [],
-  instruction: null,
+  rejects: [],
+  clip: null,
   ...CLOUD_DEFAULTS,
 };
 
@@ -558,7 +578,7 @@ export function settingsOf(values: ComposerValues, cloud = false): GenerationSet
   return { ...base, durationSec: option?.durationSec ?? durationFromFrames(values.frames), fps: RECIPE.fps };
 }
 
-/** References of the job: the frames in video mode, the image refs in Кадр mode, frames or pictures for HappyWan. */
+/** References of the job: the frames in video mode, the image refs in picture mode, frames or pictures for HappyWan. */
 export function referencesOf(
   values: ComposerValues,
   cloud = false,
@@ -582,6 +602,18 @@ export function composerErrors(values: ComposerValues): LintFinding[] {
   });
 }
 
+/** What he typed and the shots of it, from the words that were sent without the lines about the actors. */
+export function typedOf(sent: string, settings: GenerationSettings): Pick<ComposerValues, 'prompt' | 'clip'> {
+  const clip = keptClipOf(settings);
+  return { prompt: clip?.text ?? withoutFilmWords(sent), clip };
+}
+
+/** The same for a line in a list: his own words, not the text that the studio made of them. */
+export function typedWordsOf(input: Record<string, unknown>): string {
+  const { prompt, settings } = input as Pick<AiJobInput, 'prompt' | 'settings'>;
+  return ownText(keptClipOf(settings ?? {})?.text ?? prompt ?? '');
+}
+
 /** Composer values from the input of an earlier job, for «Повторить настройки» (spec 3.2). */
 export function valuesFromJobInput(
   input: Record<string, unknown>,
@@ -594,9 +626,11 @@ export function valuesFromJobInput(
     ? framesFromDuration(settings.durationSec, settings.fps ?? RECIPE.fps)
     : null;
   const draft = RECIPE.sizes.find((size) => size.id === 'draft')!;
-  const prompt = typeof input.prompt === 'string' ? input.prompt : null;
+  const { prompt, rejects } =
+    typeof input.prompt === 'string' ? splitReshoot(input.prompt) : { prompt: null, rejects: [] };
   const texts = {
-    ...(prompt === null ? {} : { prompt: withoutFilmWords(prompt) }),
+    ...(prompt === null ? {} : { prompt: withoutFilmWords(prompt), clip: null }),
+    rejects,
     negativePrompt: typeof input.negativePrompt === 'string' ? input.negativePrompt : '',
   };
   const cloud = mode === 'VIDEO' ? cloudValuesOf(settings) : null;
@@ -608,7 +642,7 @@ export function valuesFromJobInput(
       mode,
       modelId,
       ...texts,
-      ...(prompt === null ? {} : { prompt: withoutFilmWords(words) }),
+      ...(prompt === null ? {} : typedOf(words, settings)),
       ...cloud,
       ...pictures,
       takes: 1,

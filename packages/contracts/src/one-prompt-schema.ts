@@ -105,6 +105,7 @@ export const ClipPlanSchema = z
     changed: z.array(z.strictObject({ from: words(), to: words(), why: ClipNoteSchema })).max(maxItems),
     lost: list(maxItems),
     removed: list(maxShots * 4),
+    cast: z.array(z.strictObject({ actor: text(1, 120), name: text(1, 120).nullable() })).max(60),
   })
   .refine(({ shots }) => new Set(shots.map(({ id }) => id)).size === shots.length, {
     path: ['shots'],

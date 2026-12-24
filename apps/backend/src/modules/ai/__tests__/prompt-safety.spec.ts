@@ -70,6 +70,54 @@ describe('PromptSafetyService', () => {
     }
   });
 
+  it('knows an adult and a span of years from a child', async () => {
+    const subject = service();
+    for (const prompt of [
+      'a sixteenyear old at the window',
+      'Девушка, которой нет восемнадцати',
+      'He walks his son to school',
+    ]) {
+      await expect(subject.check(prompt)).resolves.toEqual({ ok: false, rule: 'MINORS' });
+    }
+    for (const prompt of [
+      'Она замужем за Артёмом семь лет.',
+      'Он сидел в тюрьме десять лет.',
+      'У него стаж 10 лет.',
+      'Вся магия города десять лет была украдена.',
+    ]) {
+      await expect(subject.check(prompt)).resolves.toEqual({ ok: true });
+    }
+  });
+
+  it('judges each text alone, so an adult in one does not excuse a child in another', async () => {
+    const subject = service();
+    const blocked = { ok: false, rule: 'MINORS' };
+    await expect(subject.check('A boy runs', 'a 25-year-old man')).resolves.toEqual(blocked);
+    await expect(subject.check('A 25-year-old man runs', 'a boy')).resolves.toEqual(blocked);
+    await expect(subject.check(null, undefined, '  ')).resolves.toEqual({ ok: true });
+  });
+
+  it('looks for a child, and only for that, in the whole text a clip was made of', async () => {
+    const subject = service();
+    const verdictOf = (text: string, prompt = 'A black sedan in the rain') =>
+      subject.checkInput({ prompt, settings: { onePrompt: { text, how: 'shots', plan: null } } });
+    const minors = { ok: false, rule: 'MINORS' };
+    await expect(verdictOf('A black sedan in the rain. A boy waves from the pavement.')).resolves.toEqual(
+      minors,
+    );
+    await expect(verdictOf('Чёрный седан под дождём. Девочка машет с тротуара.')).resolves.toEqual(minors);
+    await expect(verdictOf('Elon Musk drives a black sedan in the rain.')).resolves.toEqual({ ok: true });
+    // What is sent meets every rule, whatever text it says it was made of.
+    await expect(verdictOf('A black sedan.', 'A boy in a black sedan')).resolves.toEqual(minors);
+    await expect(verdictOf('A black sedan.', 'Elon Musk in a black sedan')).resolves.toEqual({
+      ok: false,
+      rule: 'REAL_PERSON',
+    });
+    await expect(subject.checkInput({ prompt: 'A black sedan', text: 'Мальчик поёт' })).resolves.toEqual(
+      minors,
+    );
+  });
+
   it('blocks the shipped real-name list with no database rows', async () => {
     const subject = service();
     for (const prompt of [

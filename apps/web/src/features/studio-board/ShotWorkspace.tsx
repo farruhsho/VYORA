@@ -78,6 +78,7 @@ export function ShotWorkspace({
   start = 'composer',
   next = null,
   locked = false,
+  onScript,
 }: {
   context: WorkspaceContext;
   page?: boolean;
@@ -90,6 +91,8 @@ export function ShotWorkspace({
   next?: StageNext | null;
   /** Nothing can be shot now. The screen around it says why. */
   locked?: boolean;
+  /** «Снять сериал по сценарию», with the text of the form. */
+  onScript?: (text: string) => void;
 }) {
   const { x } = useScreensI18n();
   const { me } = useSession();
@@ -167,6 +170,7 @@ export function ShotWorkspace({
           {...(apply ? { apply } : {})}
           {...(draft ? { draft } : {})}
           {...(onBusy ? { onBusy } : {})}
+          {...(onScript ? { onScript } : {})}
           imageTakes={imageTakes}
           onSubmitted={(result) => {
             if (result.etaSec && result.jobs.length > 0) setEtaPerTake(result.etaSec / result.jobs.length);

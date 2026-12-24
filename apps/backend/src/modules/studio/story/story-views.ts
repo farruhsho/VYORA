@@ -1,14 +1,13 @@
-import {
-  GenerationSettingsSchema,
-  type AiJobSummary,
-  type AiResult,
-  type AiStaffRef,
-  type GateApproval,
-  type GateStatus,
-  type MediaAssetSummary,
-  type ProductionGate,
-  type Shot,
-  type ShotTake,
+import type {
+  AiJobSummary,
+  AiResult,
+  AiStaffRef,
+  GateApproval,
+  GateStatus,
+  MediaAssetSummary,
+  ProductionGate,
+  Shot,
+  ShotTake,
 } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
 import type {
@@ -27,6 +26,7 @@ import { iso } from '../../../kernel/util/time';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { pictureObject } from '../../media/upload/intake.service';
 import { readReport } from '../../media/upload/validation';
+import { settingsOf } from '../shots/shot-rules';
 
 const THUMBNAIL_TTL_SECONDS = 3600;
 
@@ -257,7 +257,6 @@ export class StoryViews {
           (job) =>
             job.shotId === row.id && (UNFINISHED_JOB_STATUSES as readonly string[]).includes(job.status),
         );
-        const settings = GenerationSettingsSchema.safeParse(row.settings);
         return {
           id: row.id,
           sceneId: scene.id,
@@ -270,7 +269,7 @@ export class StoryViews {
           prompt: row.prompt,
           negativePrompt: row.negativePrompt,
           promptState: row.prompt ? 'READY' : row.isPromptRefused ? 'BLOCKED' : 'MISSING',
-          settings: settings.success ? settings.data : {},
+          settings: settingsOf(row.settings),
           references: await Promise.all(
             references
               .filter(({ shotId }) => shotId === row.id)

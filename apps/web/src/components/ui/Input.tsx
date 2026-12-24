@@ -16,6 +16,8 @@ export interface InputProps {
   /** `code` is one field for a one-time code, so that pasting and autofill work. */
   type?: 'text' | 'email' | 'password' | 'number' | 'search' | 'code' | 'url';
   multiline?: boolean;
+  /** A long text takes four lines and scrolls: always, or as soon as nobody writes in the field. */
+  short?: 'always' | 'unfocused';
   placeholder?: string;
   /** Always set it for sign-in fields. Password managers and paste are never blocked. */
   autoComplete?: HTMLInputAutoCompleteAttribute;
@@ -57,6 +59,7 @@ export function Input({
   name,
   type = 'text',
   multiline,
+  short,
   placeholder,
   autoComplete,
   inputMode,
@@ -100,7 +103,13 @@ export function Input({
         <textarea
           {...shared}
           rows={3}
-          className={clsx(CONTROL, 'field-sizing-content max-h-64 min-h-18 resize-none')}
+          className={clsx(
+            CONTROL,
+            'field-sizing-content min-h-18 resize-none',
+            short === 'always' ? 'max-h-28' : 'max-h-64',
+            // It waits for the end of the press that took the focus away: what is pressed must not move from under the finger.
+            short === 'unfocused' && 'transition-[max-height] delay-300 duration-0 not-focus:max-h-28',
+          )}
           onChange={(event) => onChange(event.target.value)}
         />
       </div>
