@@ -1,10 +1,10 @@
 # DASTOVIA — Next steps (exact, in order)
 
-_Last updated: 2026-12-24, 05:00 (branch `feature/studio-happywan`: film of an episode, one prompt)._
+_Last updated: 2026-12-24, 14:10 (branch `feature/studio-happywan`: one prompt is on the stand)._
 
-**First (night of 2026-12-24), branch `feature/studio-happywan`:**
-a) The working tree of `C:\project\dastovia-studio` holds the card «Фильм», the rule who is in the picture of a shot, the second attempt for a paid take (K-053) and small repairs of the panel. When its checks are green: commit without `docs/series/the-last-message` and `docs/series/render-script.mjs` (another session), push, merge into the local branch `stand/studio` of `C:\project\dastovia-local`, build contracts, API and web there (`touch .dev/restart-api`, `touch .dev/rebuild-web`). No migration.
-b) Branch `feature/one-prompt-form` (worktree `C:\project\dastovia-oneprompt`) holds the clip form for one prompt. Its first commit is only a snapshot of the working tree of a): bring over what comes AFTER it (`git rebase --onto feature/studio-happywan <snapshot> feature/one-prompt-form`), never the snapshot. Its `node_modules` is made of links to `dastovia-studio`: remove the links with `rmdir`, never with a recursive delete. Then a walk in the browser with a faked seller and a real join.
+**First (2026-12-24), branch `feature/studio-happywan`:**
+a) ~~Film of an episode~~ and b) ~~the form for one prompt~~: done, pushed (711e8b2) and on the stand. `docs/series/the-last-message` and `docs/series/render-script.mjs` in this working tree belong to another session: never commit them.
+b) Clean up when nobody needs it: worktree `C:\project\dastovia-oneprompt` (its `node_modules` is made of links to `dastovia-studio`: remove the links with `rmdir`, never delete recursively) and branch `backup/one-prompt-4201123`.
 c) Then, from `docs/research/studio-gap-2026-12-24/GAP.md`: who plays whom in the whole series, subtitles from the script, «Нарисовать лица»; «Снять серию» and voices need a yes of the founder because they cost money.
 d) The first real take of the founder: look at colour and sound (K-054), compare the price, add an unknown file host to `RESULT_HOSTS` within 23 hours (K-043).
 
