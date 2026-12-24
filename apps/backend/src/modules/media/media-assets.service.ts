@@ -77,6 +77,8 @@ export interface DerivedFile {
   width?: number;
   height?: number;
   facts?: StoredFacts;
+  /** What a person finds in his downloads. */
+  filename?: string;
 }
 
 /** A file in storage that has no row yet: its small pictures are named after its id. */
@@ -334,6 +336,17 @@ export class MediaAssetsService {
     return this.storeChecked({ ...video, kind: 'VIDEO', isBackground: true }, signal, announce);
   }
 
+  /**
+   * Stores a subtitle file that our pipeline wrote, after the checks an uploaded one passes. `directory` is empty except
+   * for the file. Give the result to `addDerived`, which makes the row, or to `discard`.
+   */
+  storeSubtitles(
+    subtitles: { file: string; directory: string; mimeType: 'application/x-subrip' },
+    signal: AbortSignal,
+  ): Promise<StoredFile> {
+    return this.storeChecked({ ...subtitles, kind: 'SUBTITLE' }, signal);
+  }
+
   private async storeChecked(
     input: Omit<FileToInspect, 'isUpload'>,
     signal: AbortSignal,
@@ -393,6 +406,7 @@ export class MediaAssetsService {
       projectId: source.projectId,
       isTest: source.isTest,
       rightsType: rights?.rightsType ?? 'UNKNOWN',
+      ...(file.filename === undefined ? {} : { originalFilename: file.filename }),
     });
     if (rights && rights.rightsType !== 'UNKNOWN') {
       const { rightsType, licensor, licenseRef, territories, startsAt, endsAt, documentAssetId } = rights;

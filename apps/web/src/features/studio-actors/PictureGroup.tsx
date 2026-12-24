@@ -1,65 +1,38 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Images, Sparkles } from 'lucide-react';
-import { useId, useState } from 'react';
+import { Images } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dropzone } from '@/components/ui/Dropzone';
 import { Spinner } from '@/components/ui/Spinner';
-import { api } from '@/features/video-studio/api';
 import { FrameThumb, PictureCheck } from '@/features/video-studio/FrameSlot';
-import { useModelViews } from '@/features/video-studio/hooks';
-import { isMock, isUnfinished, POLL_MS, type FrameRef } from '@/features/video-studio/logic';
+import { isUnfinished, type FrameRef } from '@/features/video-studio/logic';
 import type { SlotUpload } from '@/features/video-studio/pictureUploads';
 import { useJobDetails } from '@/features/video-studio/TakesGrid';
 import { IMAGE_MAX_BYTES, IMAGE_TYPES } from '@/features/video-studio/upload';
-import { useSession } from '@/lib/session/provider';
-import { actorKeys } from './api';
+import { framesQuery } from './drawing';
 import { useActorsI18n } from './messages';
 
 /** Finished frames that are offered for an actor: the newest ones. */
 const TAKES_SHOWN = 12;
-/** Failed and running jobs stand between them. */
-const JOBS_READ = 40;
 
 /**
- * The finished frames of the series, read only when somebody asks for them, and the way to a new one. Frames of the sandbox
- * are not here: the server gives an actor only pictures of his own series, so a new frame is made inside the series too.
+ * The finished frames of the series, read only when somebody asks for them. Frames of the sandbox are not here: the server
+ * gives an actor only pictures of his own series.
  */
 function Takes({
   projectId,
   used,
-  makeLabel,
-  onMake,
   onPick,
 }: {
   projectId: string;
   used: ReadonlySet<string>;
-  makeLabel: string;
-  onMake: () => void;
   onPick: (frame: FrameRef) => void;
 }) {
   const { a } = useActorsI18n();
-  const { can } = useSession();
-  const models = useModelViews('IMAGE_GENERATION', projectId);
-  const canMake = can('studio.generate') && models.views.some((view) => view.available && !isMock(view));
-  const jobs = useQuery({
-    queryKey: actorKeys.takes(projectId),
-    queryFn: ({ signal }) =>
-      api.ai.listJobs(
-        {
-          query: {
-            projectId,
-            taskType: ['IMAGE_GENERATION', 'CHARACTER_SHEET'],
-            limit: JOBS_READ,
-          },
-        },
-        { signal },
-      ),
-    refetchInterval: (query) =>
-      query.state.data?.items.some(({ status }) => isUnfinished(status)) ? POLL_MS : false,
-  });
+  const jobs = useQuery(framesQuery(projectId));
   const all = jobs.data?.items ?? [];
   const details = useJobDetails(
     all
@@ -67,8 +40,7 @@ function Takes({
       .slice(0, TAKES_SHOWN)
       .map(({ id }) => id),
   );
-  if (jobs.isPending || models.loading || details.some(({ isPending }) => isPending))
-    return <Spinner size={20} />;
+  if (jobs.isPending || details.some(({ isPending }) => isPending)) return <Spinner size={20} />;
   const frames = details.flatMap(({ data }) =>
     (data?.results ?? []).flatMap(({ asset }): FrameRef[] =>
       asset?.kind === 'IMAGE' && asset.status === 'READY' && !used.has(asset.id)
@@ -94,15 +66,8 @@ function Takes({
         </div>
       )}
       <p role="status" className="text-body-sm text-fg-muted empty:hidden">
-        {isMaking
-          ? a('photos.making')
-          : frames.length === 0
-            ? a(canMake ? 'photos.noTakes' : 'photos.noMaker')
-            : ''}
+        {isMaking ? a('photos.making') : frames.length === 0 ? a('photos.noTakes') : ''}
       </p>
-      {canMake && (
-        <Button size="sm" variant="secondary" iconStart={Sparkles} label={makeLabel} onClick={onMake} />
-      )}
     </div>
   );
 }
@@ -116,8 +81,8 @@ export function PictureGroup({
   main,
   used,
   upload,
-  makeLabel,
-  onMake,
+  drawn,
+  note,
   onAdd,
   onMain,
   onRemove,
@@ -132,9 +97,10 @@ export function PictureGroup({
   /** Pictures that this actor has already, in both groups. */
   used: ReadonlySet<string>;
   upload: SlotUpload;
-  /** «Создать лицо»: opens the form that makes a new frame. */
-  makeLabel: string;
-  onMake: () => void;
+  /** The pictures that are drawn here (DrawPanel). First, so a tap on one of them does not move the others. */
+  drawn: ReactNode;
+  /** One line about the photos of the group. */
+  note: ReactNode;
   onAdd: (frame: FrameRef) => void;
   onMain: (assetId: string) => void;
   onRemove: (assetId: string) => void;
@@ -148,6 +114,8 @@ export function PictureGroup({
   return (
     <fieldset className="grid gap-3" disabled={disabled} data-testid={testId}>
       <legend className="mb-2 text-title-sm">{title}</legend>
+      {note}
+      {drawn}
       {(pictures.length > 0 || upload.checking.length > 0) && (
         <ul className="flex flex-wrap gap-3">
           {pictures.map((picture, index) => (
@@ -213,8 +181,6 @@ export function PictureGroup({
             <Takes
               projectId={projectId}
               used={used}
-              makeLabel={makeLabel}
-              onMake={onMake}
               onPick={(frame) => {
                 onAdd(frame);
                 setPicking(false);

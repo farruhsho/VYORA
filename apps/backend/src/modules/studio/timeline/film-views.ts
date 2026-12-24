@@ -6,7 +6,7 @@ import { MIN_SOURCE_WIDTH } from '../../media/episode-media.service';
 import { WITH_RENDER_TITLES, renderJobView } from '../../media/media-views';
 import type { RenderOutput } from '../../media/media.types';
 import { StoryViews } from '../story/story-views';
-import { filmHash, filmParamsOf, planFilm, type FilmPlan } from './film-plan';
+import { filmHash, filmParamsOf, planFilm, type FilmParams, type FilmPlan } from './film-plan';
 import { FilmPlans } from './film-plans.service';
 
 type Db = Tx | PrismaService;
@@ -62,6 +62,15 @@ export async function existingFiles(db: Db, assetIds: readonly string[]): Promis
   return new Set(rows.map(({ id }) => id));
 }
 
+/** Whole, with sound, and as large as viewers get it. */
+export const fitsEpisode = ({
+  width,
+  skipped,
+  missing,
+  report,
+}: Pick<FilmParams, 'width' | 'skipped' | 'missing' | 'report'>): boolean =>
+  skipped.length === 0 && missing.length === 0 && width >= MIN_SOURCE_WIDTH && report?.hasSound === true;
+
 /** `now` is what the episode would be joined from today. */
 function filmView(job: JobRow, hasFile: boolean, now: FilmPlan | null): RenderFilm | null {
   const film = filmParamsOf(job.params);
@@ -81,12 +90,7 @@ function filmView(job: JobRow, hasFile: boolean, now: FilmPlan | null): RenderFi
     height,
     durationMs: report ? Math.round((report.frames * 1000) / film.fps) : null,
     canBeEpisodeVideo:
-      job.status === 'SUCCEEDED' &&
-      hasFile &&
-      skipped.length === 0 &&
-      missing.length === 0 &&
-      width >= MIN_SOURCE_WIDTH &&
-      report?.hasSound === true,
+      job.status === 'SUCCEEDED' && hasFile && fitsEpisode({ width, skipped, missing, report }),
     isOutdated: !isSame,
     notes: report?.notes ?? [],
   };

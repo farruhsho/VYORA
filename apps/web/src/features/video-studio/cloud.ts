@@ -304,6 +304,7 @@ const BLOCKED: Readonly<Record<string, StudioKey>> = {
   MINORS: 'generate.blocked.minors',
   REAL_PERSON: 'generate.blocked.realPerson',
   PROTECTED_WORK: 'generate.blocked.protected',
+  NUDITY: 'generate.blocked.nudity',
 };
 /** What stands in the text and must not: said with the word itself, so that he can change it. */
 export function blockedWordOf({ found }: Pick<ServerReason, 'found'>): CloudBlocker | null {

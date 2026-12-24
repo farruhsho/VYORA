@@ -3,13 +3,11 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EPISODE_ID, episode, project } from '@/features/studio-board/testing';
 import {
-  KLEIN_ID,
   PICTURE_ID,
   PROJECT_ID,
   job,
   jobDetail,
   modelOptions,
-  option,
   page,
   picture,
   renderStudio,
@@ -327,11 +325,14 @@ describe('ActorsPage', () => {
     const face = await screen.findByTestId('actor-face');
     const open = within(face).getByRole('button', { name: 'Из кадров' });
     expect(open).toHaveAttribute('aria-expanded', 'false');
-    expect(calls.some(({ route }) => route.includes('/ai/jobs'))).toBe(false);
+    // The pictures drawn for this actor are read at once (DrawFaces.test.tsx), those of the whole series are not.
+    const ofSeries = () =>
+      calls.filter(({ route }) => route.includes('/ai/jobs?') && !route.includes('characterId='));
+    expect(ofSeries()).toEqual([]);
     fireEvent.click(open);
     expect(open).toHaveAttribute('aria-expanded', 'true');
-    await waitFor(() => expect(calls.some(({ route }) => route.includes('/ai/jobs'))).toBe(true));
-    const { route } = calls.find(({ route: one }) => one.includes('/ai/jobs'))!;
+    await waitFor(() => expect(ofSeries()).toHaveLength(1));
+    const { route } = ofSeries()[0]!;
     expect(route).toContain(`projectId=${PROJECT_ID}`);
     expect(route).toContain('IMAGE_GENERATION');
   });
@@ -396,48 +397,6 @@ describe('ActorsPage', () => {
     expect(await screen.findByText('Готово: Лена')).toBeInTheDocument();
     expect(writes(calls).some(({ route }) => route.startsWith('DELETE '))).toBe(false);
     expect(writes(calls).some(({ route }) => route.startsWith('POST '))).toBe(false);
-  });
-
-  it('says where a face comes from: a frame made here, or any other program (ru)', async () => {
-    let models = [
-      option({
-        modelId: KLEIN_ID,
-        key: 'local-oss.klein@4b',
-        modelFamily: 'FLUX.2 klein',
-        isRecommended: true,
-      }),
-    ];
-    const server: Server = {
-      actors: [actor()],
-      references: [],
-      special: ({ route }) => {
-        if (route.startsWith('GET /api/v1/ai/models')) return json(modelOptions(models));
-        if (route.startsWith('GET /api/v1/ai/jobs')) return json(page([]));
-        return undefined;
-      },
-    };
-    const calls = api(server);
-    const first = show();
-    const openFrames = async () => {
-      fireEvent.click(await screen.findByRole('button', { name: /Лена/ }));
-      const face = await screen.findByTestId('actor-face');
-      fireEvent.click(within(face).getByRole('button', { name: 'Из кадров' }));
-      return face;
-    };
-    const face = await openFrames();
-    fireEvent.click(await within(face).findByRole('button', { name: 'Создать лицо' }));
-    const maker = await screen.findByTestId('actor-frame-maker');
-    // The look is the text already, and nothing starts by itself.
-    expect((within(maker).getByTestId('studio-prompt') as HTMLTextAreaElement).value).toContain(LOOK);
-    expect(within(maker).getByTestId('studio-generate')).toBeInTheDocument();
-    expect(calls.some(({ route }) => route === 'POST /api/v1/ai/jobs')).toBe(false);
-    first.unmount();
-
-    models = [];
-    show();
-    const again = await openFrames();
-    expect(await within(again).findByText(/Кадры здесь сделать пока нечем/)).toBeInTheDocument();
-    expect(within(again).queryByRole('button', { name: 'Создать лицо' })).toBeNull();
   });
 
   it('deletes after a question, and says why an actor of a scene stays', async () => {

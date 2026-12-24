@@ -5,6 +5,7 @@ import { aiRoutes } from './ai.routes';
 import { analyticsRoutes } from './analytics.routes';
 import { authRoutes } from './auth.routes';
 import { brandingRoutes } from './branding.routes';
+import { captionsRoutes } from './captions.routes';
 import { catalogRoutes } from './catalog.routes';
 import { charactersRoutes } from './characters.routes';
 import { engagementRoutes } from './engagement.routes';
@@ -35,6 +36,7 @@ export interface ApiRoutes {
   readonly monetization: typeof monetizationRoutes;
   readonly notifications: typeof notificationsRoutes;
   readonly studio: typeof studioRoutes;
+  readonly captions: typeof captionsRoutes;
   readonly characters: typeof charactersRoutes;
   readonly ai: typeof aiRoutes;
   readonly localization: typeof localizationRoutes;
@@ -61,6 +63,7 @@ export const routes: ApiRoutes = {
   monetization: monetizationRoutes,
   notifications: notificationsRoutes,
   studio: studioRoutes,
+  captions: captionsRoutes,
   characters: charactersRoutes,
   ai: aiRoutes,
   localization: localizationRoutes,
@@ -91,6 +94,7 @@ export * from './wallet.routes';
 export * from './monetization.routes';
 export * from './notifications.routes';
 export * from './studio.routes';
+export * from './captions.routes';
 export * from './characters.routes';
 export * from './ai.routes';
 export * from './localization.routes';

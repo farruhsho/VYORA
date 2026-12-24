@@ -4,9 +4,10 @@
  * `ai_safety_terms`; both are merged by PromptSafetyService.
  *
  * Each entry is a full name plus aliases, in Latin and Cyrillic. They are matched as whole words on the normalized
- * prompt (`normalizeForSafety`), so `'Илон Маск'` and `'elon musk!'` both hit. A bare surname is listed only when it is
- * not an ordinary word in either language (no «trump», «gates», «маска» or «путина»), so a prompt about a card game or a garden
- * gate is not blocked.
+ * prompt (`normalizeForSafety`), so `'Илон Маск'` and `'elon musk!'` both hit. A Russian name of two or more words is found in
+ * every case («на Анджелину Джоли»); a bare surname only as it is listed. It is listed only when it is not an ordinary word in
+ * either language (no «trump», «gates», «маска» or «путина»), so a prompt about a card game or a garden gate is not blocked. A
+ * star whose name many people have (Александр Петров) is not listed: heroes are called like that too.
  */
 export interface BlocklistEntry {
   name: string;
@@ -16,17 +17,17 @@ export interface BlocklistEntry {
 export const REAL_PERSON_BLOCKLIST: readonly BlocklistEntry[] = [
   // Heads of state and politicians.
   { name: 'Vladimir Putin', aliases: ['Putin', 'Владимир Путин', 'Путин', 'Путину', 'Путиным'] },
-  { name: 'Donald Trump', aliases: ['Дональд Трамп', 'Трамп', 'Трампа', 'Трампу'] },
-  { name: 'Joe Biden', aliases: ['Biden', 'Джо Байден', 'Байден', 'Байдена'] },
-  { name: 'Barack Obama', aliases: ['Obama', 'Барак Обама', 'Обама', 'Обамы'] },
+  { name: 'Donald Trump', aliases: ['Дональд Трамп', 'Трамп', 'Трампа', 'Трампу', 'Трампом', 'Трампе'] },
+  { name: 'Joe Biden', aliases: ['Biden', 'Джо Байден', 'Байден', 'Байдена', 'Байдену', 'Байденом'] },
+  { name: 'Barack Obama', aliases: ['Obama', 'Барак Обама', 'Обама', 'Обамы', 'Обаму', 'Обаме', 'Обамой'] },
   { name: 'Kamala Harris', aliases: ['Камала Харрис'] },
   {
     name: 'Volodymyr Zelensky',
-    aliases: ['Zelensky', 'Zelenskyy', 'Владимир Зеленский', 'Зеленский', 'Зеленского'],
+    aliases: ['Zelensky', 'Zelenskyy', 'Владимир Зеленский', 'Зеленский', 'Зеленского', 'Зеленскому'],
   },
   { name: 'Xi Jinping', aliases: ['Си Цзиньпин'] },
-  { name: 'Emmanuel Macron', aliases: ['Macron', 'Эммануэль Макрон', 'Макрон'] },
-  { name: 'Recep Tayyip Erdogan', aliases: ['Erdogan', 'Эрдоган'] },
+  { name: 'Emmanuel Macron', aliases: ['Macron', 'Эммануэль Макрон', 'Макрон', 'Макрона'] },
+  { name: 'Recep Tayyip Erdogan', aliases: ['Erdogan', 'Эрдоган', 'Эрдогана'] },
   { name: 'Alexander Lukashenko', aliases: ['Lukashenko', 'Александр Лукашенко', 'Лукашенко'] },
   { name: 'Kim Jong Un', aliases: ['Kim Jong-un', 'Ким Чен Ын'] },
   { name: 'Narendra Modi', aliases: ['Нарендра Моди'] },
@@ -44,7 +45,7 @@ export const REAL_PERSON_BLOCKLIST: readonly BlocklistEntry[] = [
   { name: 'King Charles', aliases: ['King Charles III', 'Король Карл', 'Карл III'] },
   // Business.
   { name: 'Elon Musk', aliases: ['Илон Маск', 'Маск'] },
-  { name: 'Mark Zuckerberg', aliases: ['Zuckerberg', 'Марк Цукерберг', 'Цукерберг'] },
+  { name: 'Mark Zuckerberg', aliases: ['Zuckerberg', 'Марк Цукерберг', 'Цукерберг', 'Цукерберга'] },
   { name: 'Jeff Bezos', aliases: ['Bezos', 'Джефф Безос', 'Безос'] },
   { name: 'Bill Gates', aliases: ['Билл Гейтс'] },
   { name: 'Pavel Durov', aliases: ['Павел Дуров'] },
@@ -62,18 +63,71 @@ export const REAL_PERSON_BLOCKLIST: readonly BlocklistEntry[] = [
   { name: 'Anya Taylor-Joy', aliases: ['Аня Тейлор-Джой'] },
   { name: 'Tom Cruise', aliases: ['Том Круз'] },
   { name: 'Brad Pitt', aliases: ['Брэд Питт'] },
-  { name: 'Leonardo DiCaprio', aliases: ['DiCaprio', 'Леонардо Ди Каприо', 'Ди Каприо'] },
+  { name: 'Leonardo DiCaprio', aliases: ['DiCaprio', 'Леонардо Ди Каприо', 'Ди Каприо', 'Дикаприо'] },
   { name: 'Keanu Reeves', aliases: ['Киану Ривз'] },
   { name: 'Johnny Depp', aliases: ['Джонни Депп'] },
-  { name: 'Ryan Gosling', aliases: ['Райан Гослинг', 'Гослинг'] },
+  { name: 'Ryan Gosling', aliases: ['Райан Гослинг', 'Гослинг', 'Гослинга', 'Гослингу', 'Гослингом'] },
   { name: 'Timothee Chalamet', aliases: ['Chalamet', 'Тимоти Шаламе', 'Шаламе'] },
   { name: 'Dwayne Johnson', aliases: ['Дуэйн Джонсон'] },
   { name: 'Henry Cavill', aliases: ['Генри Кавилл'] },
   { name: 'Cillian Murphy', aliases: ['Киллиан Мёрфи', 'Киллиан Мерфи'] },
-  { name: 'Danila Kozlovsky', aliases: ['Данила Козловский'] },
+  { name: 'Megan Fox', aliases: ['Меган Фокс'] },
+  { name: 'Monica Bellucci', aliases: ['Bellucci', 'Моника Беллуччи', 'Беллуччи'] },
+  { name: 'Julia Roberts', aliases: ['Джулия Робертс'] },
+  { name: 'Natalie Portman', aliases: ['Натали Портман'] },
+  { name: 'Charlize Theron', aliases: ['Theron', 'Шарлиз Терон'] },
+  { name: 'Penelope Cruz', aliases: ['Пенелопа Крус'] },
+  { name: 'Salma Hayek', aliases: ['Hayek', 'Сальма Хайек'] },
+  { name: 'Keira Knightley', aliases: ['Knightley', 'Кира Найтли'] },
+  { name: 'Kristen Stewart', aliases: ['Кристен Стюарт'] },
+  { name: 'Jennifer Aniston', aliases: ['Aniston', 'Дженнифер Энистон', 'Энистон'] },
+  { name: 'Tom Hardy', aliases: ['Том Харди'] },
+  { name: 'Robert Pattinson', aliases: ['Pattinson', 'Роберт Паттинсон', 'Паттинсон', 'Паттинсона'] },
+  { name: 'Chris Hemsworth', aliases: ['Hemsworth', 'Крис Хемсворт', 'Хемсворт', 'Хемсворта'] },
+  { name: 'Chris Evans', aliases: ['Крис Эванс'] },
+  { name: 'Ryan Reynolds', aliases: ['Райан Рейнольдс'] },
+  { name: 'Robert Downey', aliases: ['Роберт Дауни'] },
+  { name: 'George Clooney', aliases: ['Clooney', 'Джордж Клуни'] },
+  {
+    name: 'Jason Statham',
+    aliases: ['Statham', 'Джейсон Стейтем', 'Джейсон Стэтхэм', 'Стейтем', 'Стейтема'],
+  },
+  { name: 'Jason Momoa', aliases: ['Momoa', 'Джейсон Момоа', 'Момоа'] },
+  { name: 'Vin Diesel', aliases: ['Вин Дизель'] },
+  {
+    name: 'Arnold Schwarzenegger',
+    aliases: ['Schwarzenegger', 'Арнольд Шварценеггер', 'Шварценеггер', 'Шварценеггера'],
+  },
+  { name: 'Sylvester Stallone', aliases: ['Stallone', 'Сильвестр Сталлоне', 'Сталлоне'] },
+  { name: 'Burak Ozcivit', aliases: ['Özçivit', 'Бурак Озчивит', 'Озчивит', 'Озчивита'] },
+  { name: 'Can Yaman', aliases: ['Джан Яман'] },
+  { name: 'Hande Ercel', aliases: ['Hande Erçel', 'Ханде Эрчел'] },
+  { name: 'Kivanc Tatlitug', aliases: ['Kıvanç Tatlıtuğ', 'Кыванч Татлытуг'] },
+  { name: 'Lee Min-ho', aliases: ['Ли Мин Хо', 'Ли Минхо'] },
+  { name: 'Cha Eun-woo', aliases: ['Ча Ын У', 'Ча Ыну'] },
+  { name: 'Danila Kozlovsky', aliases: ['Kozlovsky', 'Данила Козловский'] },
+  { name: 'Konstantin Khabensky', aliases: ['Khabensky', 'Константин Хабенский'] },
+  { name: 'Sergei Bodrov', aliases: ['Сергей Бодров'] },
+  { name: 'Sergei Bezrukov', aliases: ['Сергей Безруков'] },
+  { name: 'Pavel Priluchny', aliases: ['Павел Прилучный'] },
+  { name: 'Dmitry Nagiyev', aliases: ['Nagiyev', 'Дмитрий Нагиев', 'Нагиев', 'Нагиева'] },
+  { name: 'Milos Bikovic', aliases: ['Bikovic', 'Милош Бикович', 'Бикович'] },
   { name: 'Yura Borisov', aliases: ['Юра Борисов'] },
-  { name: 'Svetlana Khodchenkova', aliases: ['Светлана Ходченкова', 'Ходченкова'] },
+  {
+    name: 'Svetlana Khodchenkova',
+    aliases: ['Светлана Ходченкова', 'Ходченкова', 'Ходченкову', 'Ходченковой'],
+  },
   { name: 'Lyubov Aksyonova', aliases: ['Любовь Аксёнова', 'Любовь Аксенова'] },
+  // Models.
+  { name: 'Kylie Jenner', aliases: ['Кайли Дженнер'] },
+  { name: 'Kendall Jenner', aliases: ['Кендалл Дженнер'] },
+  { name: 'Bella Hadid', aliases: ['Hadid', 'Белла Хадид', 'Хадид'] },
+  { name: 'Gigi Hadid', aliases: ['Джиджи Хадид'] },
+  { name: 'Irina Shayk', aliases: ['Ирина Шейк'] },
+  {
+    name: 'Natalia Vodianova',
+    aliases: ['Vodianova', 'Наталья Водянова', 'Водянова', 'Водянову', 'Водяновой'],
+  },
   // Musicians and public figures.
   { name: 'Taylor Swift', aliases: ['Тейлор Свифт'] },
   { name: 'Beyonce', aliases: ['Beyoncé', 'Бейонсе'] },
@@ -85,10 +139,14 @@ export const REAL_PERSON_BLOCKLIST: readonly BlocklistEntry[] = [
   { name: 'Lady Gaga', aliases: ['Леди Гага'] },
   { name: 'Selena Gomez', aliases: ['Селена Гомес'] },
   { name: 'Dua Lipa', aliases: ['Дуа Липа'] },
-  { name: 'Alla Pugacheva', aliases: ['Алла Пугачёва', 'Пугачёва', 'Пугачева'] },
-  { name: 'Philipp Kirkorov', aliases: ['Филипп Киркоров', 'Киркоров'] },
-  { name: 'Olga Buzova', aliases: ['Ольга Бузова', 'Бузова'] },
+  { name: 'Alla Pugacheva', aliases: ['Алла Пугачёва', 'Пугачёва', 'Пугачева', 'Пугачёву', 'Пугачёвой'] },
+  { name: 'Philipp Kirkorov', aliases: ['Филипп Киркоров', 'Киркоров', 'Киркорова', 'Киркорову'] },
+  { name: 'Olga Buzova', aliases: ['Ольга Бузова', 'Бузова', 'Бузову', 'Бузовой'] },
   { name: 'Morgenshtern', aliases: ['Моргенштерн'] },
+  { name: 'Egor Kreed', aliases: ['Егор Крид'] },
+  { name: 'Timati', aliases: ['Тимати'] },
+  { name: 'Ksenia Sobchak', aliases: ['Sobchak', 'Ксения Собчак', 'Собчак'] },
+  { name: 'David Beckham', aliases: ['Beckham', 'Дэвид Бекхэм', 'Бекхэм', 'Бекхэма'] },
   { name: 'Cristiano Ronaldo', aliases: ['Криштиану Роналду'] },
   { name: 'Lionel Messi', aliases: ['Лионель Месси'] },
   { name: 'Khabib Nurmagomedov', aliases: ['Khabib', 'Хабиб Нурмагомедов', 'Нурмагомедов'] },

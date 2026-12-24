@@ -719,7 +719,8 @@ Producers publish in their own transaction. A payload carries ids and facts the 
 | `settlement.imported` | finance | `settlementId, providerKey` | notifications (owner, finance) |
 | `entitlement.changed` | access | `userId, entitlementId, from, to` | notifications, analytics |
 | `upload.ready`, `upload.rejected` | media | `assetId, reason` | studio, notifications |
-| `render.finished` | media | `renderJobId, status, stageRunId, localizationJobId` | studio-core (resume), localization |
+| `render.finished` | media | `renderJobId, status, stageRunId, localizationJobId` | studio-core (resume), localization, studio (subtitles of a film) |
+| `video.returned` | media | `videoAssetId` | studio (subtitles of a film) |
 | `ai.job.finished` | ai | `generationJobId, status, stageRunId, localizationJobId` | studio-core, localization, characters, quality, branding |
 | `gate.decided`, `artifact.stale` | studio-core | `gate, artifact, decision` | studio (interface updates), notifications |
 | `identity.locked` | characters | `characterId, identityVersionId` | studio |

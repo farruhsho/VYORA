@@ -1131,9 +1131,10 @@ The chosen takes, voices, music and effects become one finished episode in 9:16,
 export class StemsService { ofEpisode(episodeId: string): Promise<{ dialogue: string | null; music: string | null; effects: string | null; mixHash: string | null }> } // asset ids, used by localization
 ```
 
-**Routes (17)**
+**Routes (19)**
 
 - `studio` (14): getAudio, updateAudio, generateAudioLines, mixAudio, getTimeline, saveTimeline, assembleTimeline, createRender, listRenders, getRender, cancelRender, retryRender, getPublication, submitPublication
+- `captions` (2): getEpisodeCaptions, saveEpisodeCaptions
 - `quality` (3): startQc, listQcReports, getQcReport
 
 **Decisions**

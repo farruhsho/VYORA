@@ -21,6 +21,7 @@
  * `scriptOfDocument` prepares a whole file or pasted text for this, and `withShotsByRule` gives a script without written
  * shots its shots, by a fixed rule and without AI. `withoutShotsByRule` gives back the words of the author alone.
  */
+import { isReply } from './captions';
 import type { Screenplay } from './studio';
 import type { StudioFraming } from './video-studio';
 
@@ -124,6 +125,27 @@ function labelOf(line: string): Label | null {
   const [, name = '', text = ''] = /^(\p{L}[\p{L} ]{1,24}?)\s*:\s*(.*)$/u.exec(line) ?? [];
   const key = LABEL_KEYS.get(name.toLowerCase());
   return key ? { key, name, text } : null;
+}
+
+/** «Реплика (Инга): …», «Реплика Инги: …», «Реплика 1: …», «Реплика за кадром: …» */
+const LINE_LABEL =
+  /^(реплик[аи]|речь|line|dialogue|speech)(?:\s*№?\s*\d{1,3}[.)]?)?(?:[\s,—–-]+([^\s:()«»"“”„][^:()«»"“”„.!?…]{0,39}))?\s*(?:\(([^()]{1,80})\))?\s*:\s*(.*)$/iu;
+/** «(шёпотом)», «(За кадром)»: how somebody speaks, and not who. */
+const isManner = (text: string): boolean =>
+  /^\p{Ll}/u.test(text) ||
+  /^(?:за|из|в|по|голос|ш[её]потом|тихо|громко|off|over|voice)(?!\p{L})/iu.test(text);
+
+/** The same as «Реплика: Инга: …», for the lines of a shot or a card. */
+function lineLabelOf(line: string): Label | null {
+  const [, name, whose = '', aside = '', words = ''] = LINE_LABEL.exec(line) ?? [];
+  const isOff = /^(?:за\s+кадром|off)(?!\p{L})/iu.test(whose);
+  // «Речь о деньгах: …» is action.
+  if (name === undefined || (whose !== '' && !isOff && !/^\p{Lu}/u.test(whose))) return null;
+  const isWho = aside !== '' && !isManner(aside);
+  // «Реплика Инги» gives no name that a prompt could use.
+  const manner = [isOff && whose.trim(), !isWho && aside].filter(Boolean).join(', ');
+  const text = [manner && `(${manner})`, isWho && `${aside}:`, words].filter(Boolean).join(' ');
+  return { key: 'line', name, text };
 }
 
 type Field = Label | { key: null; name: ''; text: string };
@@ -282,7 +304,8 @@ function cardAt(lines: readonly string[], at: number, inPrompt = false): Card | 
       break;
     const prompt = card.prompt.length === 0 ? CARD_PROMPT.exec(line) : null;
     // Behind a blank line only a named field belongs to the card.
-    const label = labelOf(line) ?? (gap ? null : spokenField(line, isRussian(card.word)));
+    const label =
+      labelOf(line) ?? lineLabelOf(line) ?? (gap ? null : spokenField(line, isRussian(card.word)));
     if (prompt) {
       promptOpen = true;
       if (prompt[1]) card.prompt.push(prompt[1]);
@@ -474,13 +497,15 @@ const unquoted = (text: string): string => {
 
 /** «ТИМУР (громко): «Вытащите меня»», as it stands in the field «Реплика». */
 function speechOf(text: string): Speech | null {
-  const own = text.split(/\s+·\s+EN\s*:/u, 1)[0]!.trim();
+  const [, before = '', own = ''] = /^(?:\(([^()]{1,120})\)\s*)?(.*)$/su.exec(
+    text.split(/\s+·\s+EN\s*:/u, 1)[0]!.trim(),
+  )!;
   if (SILENT.test(own)) return null;
   const [, who = '', aside = '', how = '', words = own] =
     /^(\p{Lu}[\p{L}\d '’-]{0,59}?)\s*(?:,\s*([^():«"“]{1,60}?))?\s*(\([^()]{1,120}\))?\s*:\s*(.+)$/su.exec(
       own,
     ) ?? [];
-  return { who, how: [aside, how].filter(Boolean).join(', '), words: unquoted(words) };
+  return { who, how: [before, aside, how].filter(Boolean).join(', '), words: unquoted(words) };
 }
 
 /** What a prompt needs, from the fields of a card or the described lines of a shot. */
@@ -908,20 +933,62 @@ function beatsOf({ blocks }: Pick<TextScene, 'blocks'>): Beat[] {
   return beats.filter(({ action, speech }) => action || speech);
 }
 
+/** The described lines of a shot as fields. */
+function fieldsOf(lines: readonly string[], ru: boolean): Field[] {
+  const fields: Field[] = [];
+  for (const line of lines) {
+    const own = labelOf(line) ?? lineLabelOf(line) ?? spokenField(line, ru);
+    const last = fields.at(-1);
+    if (!own && last && waitsForWords(last)) last.text += ` ${line}`;
+    else fields.push(own ?? { key: null, name: '', text: line });
+  }
+  return fields;
+}
+
+/**
+ * What the description of a shot has behind «Реплика:», and its lines «КАЙ: …», in their order and as they are written: with
+ * names and directions. `speechesOf` of captions.ts takes the words out of them. Below a line the talk goes on until the
+ * next label: «Глеб: «Это я.»» and «— Это я.» are lines there, although a name in small letters is none elsewhere.
+ */
+export function spokenFieldsOf(description: string): string[] {
+  const lines = description
+    .split('\n')
+    .map((line) => line.trim())
+    // «— Это я.» is spoken, «- Звук: плеск» is a label.
+    .map((line) => (labelOf(unmark(line)) ? unmark(line) : line))
+    .filter((line) => line !== '' && !PROMPT.test(line) && !shotLine(line) && !readHeading(line));
+  const spoken: string[] = [];
+  let isTalk = false as boolean;
+  /** The line before this one was spoken. */
+  let isNext = false as boolean;
+  for (const { key, text } of fieldsOf(lines, true)) {
+    const last = spoken.at(-1) ?? '';
+    const isBelow = key === null && isTalk;
+    const isLine = key === 'line' || (isBelow && !isOpenLine(last) && isReply(text));
+    const isSame = isBelow && !isLine && (isOpenLine(last) || goesOn(text, last, isNext));
+    if (isLine) spoken.push(text);
+    else if (isSame) spoken.push(`${spoken.pop()!} ${text}`.trim());
+    isNext = isLine || isSame;
+    if (key !== null) isTalk = isLine;
+  }
+  return spoken;
+}
+
+/** «Реплика:» or «Инга:» with the words in the next line, or a quote that goes on there. */
+const isOpenLine = (line: string): boolean =>
+  /^$|:$/u.test(line) || (line.match(/«/gu)?.length ?? 0) > (line.match(/»/gu)?.length ?? 0);
+/** Another quote or a direction of the same speaker, or the rest of his sentence. */
+const goesOn = (line: string, last: string, isNext: boolean): boolean =>
+  /^[«"“„([]|^(?:после\s+)?пауз[аы](?!\p{L})[^«"“„]*[«"“„]/iu.test(line) ||
+  (isNext && /^\p{Ll}/u.test(line) && !/[.!?…»"”)\]]$/u.test(last));
+
 /** A shot without a prompt that says what happens gets its prompt from these words. */
 function withPrompt(text: string, heading: Heading): string {
   const shot = shotOfText(text);
   if (!shot || shot.prompt) return text;
   const lines = text.split('\n').filter((line) => !PROMPT.test(line));
   const ru = isRussian(lines[0]!);
-  const fields: Field[] = [];
-  for (const line of lines.slice(1)) {
-    const own = labelOf(line) ?? spokenField(line, ru);
-    const last = fields.at(-1);
-    if (!own && last && waitsForWords(last)) last.text += ` ${line}`;
-    else fields.push(own ?? { key: null, name: '', text: line });
-  }
-  const parts = partsOf(fields, heading);
+  const parts = partsOf(fieldsOf(lines.slice(1), ru), heading);
   const isSilent = parts.speeches.length === 0;
   const action = parts.action || (isSilent ? shot.title : '');
   if (!action && isSilent) return text;
@@ -1096,7 +1163,11 @@ export function scriptRemarks(content: Pick<Screenplay, 'scenes'>): ScriptRemark
       for (const line of lines)
         if ((!shotLine(line) && NEARLY_SHOT.test(line)) || (!shot && PROMPT.test(line)))
           out.push({ kind: 'LOST_MARK', what: clip(line, 80) });
-      if (block.type === 'ACTION') (shot ? shot.description : block.text).split('\n').forEach(maybeSpoken);
+      if (block.type === 'ACTION')
+        (shot ? shot.description : block.text)
+          .split('\n')
+          .filter((line) => !shot || !lineLabelOf(line))
+          .forEach(maybeSpoken);
       if (!shot) return;
       if (!shot.prompt) {
         out.push({ kind: 'NO_PROMPT', what: shot.label });

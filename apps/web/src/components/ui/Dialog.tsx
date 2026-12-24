@@ -68,7 +68,8 @@ export function Dialog({
             </h2>
             {dismissible && <IconButton icon={X} size="sm" label={t('common.close')} onClick={onClose} />}
           </header>
-          <div className="overflow-y-auto px-6 pt-2 pb-6">
+          {/* `relative`: a text for screen readers low in the content would make the whole window longer, and it would scroll too. */}
+          <div className="relative overflow-y-auto px-6 pt-2 pb-6">
             {description && (
               <div id={`${id}-text`} className="text-body-md text-fg-muted">
                 {description}
