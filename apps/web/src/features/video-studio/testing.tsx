@@ -14,6 +14,7 @@ import type {
 import { fireEvent, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { person, renderAs } from '@/features/account/testing';
+import corpus from '../../../../../packages/contracts/test/one-prompt.corpus.json';
 import { json } from '../../../test/network';
 import type { AiModelOption } from './logic';
 
@@ -43,6 +44,16 @@ export function renderStudio(
 ) {
   return renderAs(person({ roles: ['producer'], permissions }), ui, segment);
 }
+
+/** The prompt of the founder: a man in a black sedan in the night rain. Three shots, the first one of the studio. */
+export const HIS_PROMPT = corpus.prompts.find(({ id }) => id === 'p01')!.prompt;
+/** Two shots of which the rules are sure, 4 and 3 seconds. */
+export const BRIDGE = 'Anna stands on a bridge at night. She throws a ring into the river. She walks away.';
+/** The same with a view from outside that the studio adds: 3, 4 and 3 seconds. */
+export const CAR =
+  'Night. Anna sits in a car in the rain. She reads a message on her phone. She starts to cry.';
+/** Three shots of which the rules are not sure, 10 seconds. */
+export const DOORS = 'Anna opens the door. She sees the empty room. She drops the keys.';
 
 /** Opens «Ещё настройки» of the clip form. */
 export const openMore = () => fireEvent.click(screen.getByTestId('studio-more'));

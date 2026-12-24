@@ -56,7 +56,7 @@ export interface PictureRef {
   assetId: string;
   thumbnailUrl: string | null;
   name: string | null;
-  /** Kept from the shot, so a face stays a face. A new picture is a STYLE reference, like in Кадр mode. */
+  /** Kept from the shot, so a face stays a face. A new picture is a STYLE reference, like in picture mode. */
   kind: ReferenceKind;
 }
 
@@ -117,10 +117,11 @@ const NO_ACTORS: ActorPrompt = { references: [], lines: '', shown: [], leftOut: 
 export const actorPartOf = (values: Pick<CloudValues, 'source' | 'pictures' | 'actors'>): ActorPrompt =>
   values.source === 'pictures' ? actorPrompt(values.actors, values.pictures) : NO_ACTORS;
 
-/** Exactly the words of the form, because they are paid for, behind the lines that say who is on which picture. */
-export const cloudPromptOf = (
-  values: Pick<CloudValues, 'source' | 'pictures' | 'actors'> & { prompt: string },
-): string => [actorPartOf(values).lines, values.prompt.trim()].filter(Boolean).join('\n\n');
+/** The words that the model gets, behind the lines that say who is on which picture. */
+export const withActorLines = (
+  words: string,
+  values: Pick<CloudValues, 'source' | 'pictures' | 'actors'>,
+): string => [actorPartOf(values).lines, words].filter(Boolean).join('\n\n');
 
 /** The planned length of a shot in whole seconds, as HappyWan takes it. */
 export function cloudSecondsOf(durationMs: number): number {
@@ -174,23 +175,30 @@ export interface CloudFinding extends Omit<HappyWanFinding, 'ruleId'> {
   ruleId: HappyWanFinding['ruleId'] | 'cloud-negative-words';
 }
 
+/** `take`: the request as it is sent. `negativePrompt`: the field of the free model, which HappyWan does not have. */
 export function cloudProblems(
-  values: CloudTake & { prompt: string; negativePrompt: string },
+  take: {
+    prompt: string;
+    settings: GenerationSettings;
+    references: readonly { kind: ReferenceKind }[];
+  },
+  negativePrompt: string,
 ): CloudFinding[] {
-  const settings = cloudSettingsOf(values);
+  const { prompt, settings, references } = take;
+  const has = (frame: ReferenceKind) => references.some(({ kind }) => kind === frame);
   const problems = happyWanProblems({
-    prompt: cloudPromptOf(values),
-    negativePrompt: values.negativePrompt,
+    prompt,
+    negativePrompt,
     resolution: settings.resolution,
     durationSec: settings.durationSec,
     aspectRatio: settings.aspectRatio,
     fps: settings.fps,
-    firstFrame: values.source === 'frames' && values.firstFrame !== null,
-    lastFrame: values.source === 'frames' && values.lastFrame !== null,
-    referenceImages: values.source === 'pictures' ? cloudReferencesOf(values).length : 0,
+    firstFrame: has('FIRST_FRAME'),
+    lastFrame: has('LAST_FRAME'),
+    referenceImages: references.filter(({ kind }) => kind !== 'FIRST_FRAME' && kind !== 'LAST_FRAME').length,
   });
   // Pasted from another generator: here everything in the text is a wish.
-  return /\bnegative prompt\b/i.test(values.prompt)
+  return /\bnegative prompt\b/i.test(prompt)
     ? [
         {
           ruleId: 'cloud-negative-words',

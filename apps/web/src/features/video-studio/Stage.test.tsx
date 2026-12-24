@@ -155,7 +155,7 @@ describe('Stage', () => {
     play.mockRestore();
   });
 
-  it('keeps a reject only in this tab and turns it into a positive reshoot instruction', async () => {
+  it('keeps a reject only in this tab and gives it to the form for the reshoot', async () => {
     const current = take();
     stub(current);
     const onReuse = vi.fn();
@@ -174,7 +174,7 @@ describe('Stage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Переснять с учётом брака' }));
     expect(onReuse).toHaveBeenCalledWith(
       expect.objectContaining({
-        instruction: 'Her cheeks stay clean and dry; clear tears only brim on the lower lids.',
+        rejects: ['tears'],
         frames: 73,
         seed: '2',
       }),

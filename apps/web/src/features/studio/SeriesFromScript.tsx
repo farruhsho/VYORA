@@ -62,15 +62,17 @@ export interface SeriesFromScriptProps {
   series?: ExistingSeries;
   /** «Пустой проект без сценария» */
   onEmptyProject?: () => void;
+  /** A text that he has pasted somewhere else already. */
+  text?: string;
 }
 
-export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFromScriptProps) {
+export function SeriesFromScript({ onClose, series, onEmptyProject, text = '' }: SeriesFromScriptProps) {
   const { x, t } = useScreensI18n();
   const router = useRouter();
   const toast = useToast();
   const found = useFoundText();
   const { create, busy, isTitleFixed } = useSeriesFromScript(series);
-  const [raw, setRaw] = useState('');
+  const [raw, setRaw] = useState(text);
   /** The words of the chosen file: what differs from them the person typed, and only that can be lost. */
   const [fileText, setFileText] = useState('');
   const [isLeaving, setLeaving] = useState(false);
@@ -81,7 +83,7 @@ export function SeriesFromScript({ onClose, series, onEmptyProject }: SeriesFrom
   const [ownTitle, setOwnTitle] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Nothing of the text is on the server before the button is pressed.
-  const { close, question } = useCloseQuestion(raw.trim() !== '', onClose);
+  const { close, question } = useCloseQuestion(raw.trim() !== '' && raw !== text, onClose);
 
   // A long script is read again with every letter that is typed, so the typing goes first.
   const settled = useDeferredValue(raw);

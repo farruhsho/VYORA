@@ -347,6 +347,32 @@ test('rejectTagToInstruction gives positive English text, in order, without repe
   assert.equal(REJECT_TAGS.length, 9);
 });
 
+test('rejectTagToInstruction for a clip with cuts is true for each shot, also for a view without people', () => {
+  assert.equal(
+    rejectTagToInstruction(['newPerson'], { hasCuts: true }),
+    'Each person stays the same after every cut, with the same face, hair and clothes wherever they are seen.',
+  );
+  assert.equal(
+    rejectTagToInstruction(['newPerson'], { hasCuts: false }),
+    rejectTagToInstruction(['newPerson']),
+  );
+  assert.equal(rejectTagToInstruction(['other', 'unknown'], { hasCuts: true }), '');
+  for (const { id } of REJECT_TAGS.filter(({ id }) => id !== 'other')) {
+    const text = rejectTagToInstruction([id], { hasCuts: true });
+    assert.ok(text.endsWith('.'), `${id} has a sentence of its own for cuts`);
+    assert.deepEqual(ids({ prompt: text }), [], `${id} instruction must not trip the lint`);
+    assert.ok(!/\b(no|not|never|don't|without)\b/i.test(text), `${id} is positive`);
+    // One take from its first to its last frame, or one woman who is always in the picture, is what cuts do not have.
+    assert.ok(!/\b(first|last|whole shot|the shot|her|his|she|he)\b/i.test(text), `${id} speaks of one take`);
+  }
+  const all = rejectTagToInstruction(
+    [...REJECT_TAGS, ...REJECT_TAGS].map(({ id }) => id),
+    { hasCuts: true },
+  );
+  assert.equal(all.split('. ').length, REJECT_TAGS.length - 1, 'one sentence for each tag, no repeats');
+  assert.ok(all.length < 1_000, 'it is added to a prompt that already has its length');
+});
+
 test('HappyWan takes whole seconds from 2 to 45 and a named resolution, and nothing is rounded for the user', () => {
   const ok = { resolution: '720p', durationSec: 5, aspectRatio: '9:16', fps: 24 };
   const ids = (ask: Parameters<typeof happyWanProblems>[0]) => happyWanProblems(ask).map((f) => f.ruleId);

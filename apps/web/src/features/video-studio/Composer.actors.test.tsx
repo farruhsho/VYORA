@@ -106,7 +106,7 @@ describe('the actors of a take', () => {
     const sent = screen.getByTestId('studio-actors-sent');
     expect(within(sent).getAllByRole('listitem')).toHaveLength(2);
     expect(sent).toHaveTextContent('Image 2 · Лена');
-    expect(screen.getByText(LENA)).toBeInTheDocument();
+    expect(screen.getByTestId('studio-sent')).toHaveTextContent(`${LENA} She turns to the window.`);
 
     fireEvent.click(await face('Лена'));
     await waitFor(() => expect(priced(calls)?.references).toEqual([]), { timeout: 3000 });
@@ -157,7 +157,7 @@ describe('the actors of a take', () => {
       fireEvent.click(generate());
       expect(await screen.findByRole('dialog')).toHaveTextContent(text);
     };
-    const named = shot({ prompt: 'She turns.', description: '01 · Окно\nЛену зовёт голос за дверью.' });
+    const named = shot({ prompt: 'She turns.', description: '01 · Окно\nЛена стоит у окна.' });
     const first = open(named);
     await waitFor(async () => expect(await face('Лена')).toHaveAttribute('aria-pressed', 'true'));
     expect(await face('Арен')).toHaveAttribute('aria-pressed', 'false');

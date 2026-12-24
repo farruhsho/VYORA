@@ -171,7 +171,7 @@ export const EN: WordLists = {
       'before after until once unless although though because if whether whenever wherever since instead',
     wish: 'should must will would could might may wants want wanted hopes about_to going_to supposed please let need needs make add show create generate avoid try',
     me: "i me my mine we us our you your yours i’m i'm we’re we're",
-    adj: 'old young small big large huge tiny little long short dark black white red blue green yellow grey gray brown golden silver pink purple orange beige navy crimson emerald velvet silk linen leather wool woolen wooden stone glass metal steel iron marble cold warm hot soft hard wet dry empty full quiet silent loud slow fast quick sudden heavy light bright dim broken abandoned ancient modern new luxury luxurious expensive cheap rich poor beautiful ugly handsome strange mysterious lonely tired sad happy angry scared nervous calm serious cruel gentle kind evil dead alive open closed locked hidden secret narrow wide deep shallow high low thin thick sharp round square crowded busy deserted dusty dirty clean fresh frozen icy snowy rainy foggy misty stormy windy sunny cloudy private public last first second third final next other another same whole single double twin crumpled torn folded sealed handwritten anonymous unknown familiar foreign local cozy elegant stylish fancy vintage antique rusty shiny matte transparent bloody bloodied wounded injured pregnant drunk sleepy sleeping crying smiling screaming burning moving ringing glowing flickering giant massive gigantic middle-aged elderly bearded tall slim masked hooded armed armored royal military medical urban rural european american japanese italian french russian chinese victorian gothic medieval futuristic starry moonlit candlelit neon foldable electric unmarked cream',
+    adj: 'old young small big large huge tiny little long short dark black white red blue green yellow grey gray brown golden silver pink purple orange beige navy crimson emerald velvet silk linen leather wool woolen wooden stone glass metal steel iron marble cold warm hot soft hard wet dry empty full quiet silent loud slow fast quick sudden heavy light bright dim broken abandoned ancient modern new luxury luxurious expensive cheap rich poor beautiful ugly handsome strange mysterious lonely tired sad happy angry scared nervous calm serious cruel gentle kind evil dead alive open closed locked hidden secret narrow wide deep shallow high low thin thick sharp round square crowded busy deserted dusty dirty clean fresh frozen icy snowy rainy foggy misty stormy windy sunny cloudy private public last first second third final next other another same whole single double twin crumpled torn folded sealed handwritten anonymous unknown familiar foreign local cozy elegant stylish fancy vintage antique rusty shiny matte transparent bloody bloodied wounded injured pregnant drunk sleepy sleeping crying smiling screaming burning moving ringing glowing flickering giant massive gigantic middle-aged elderly bearded tall slim masked hooded armed armored royal military medical urban rural european american japanese italian french russian chinese german british english spanish korean turkish arab african asian mexican brazilian greek swiss dutch swedish polish ukrainian kazakh kyrgyz uzbek georgian indian bald blonde brunette redhead scarred tattooed freckled muscular chubby skinny pale tanned wrinkled victorian gothic medieval futuristic starry moonlit candlelit neon foldable electric unmarked cream',
     adverb:
       'slowly quickly suddenly quietly softly gently carefully finally then now just still again also even only already almost nearly never always often together alone away back up down out in off on over through around forward backward backwards inside outside nearby everywhere here there too very really quite deeply loudly silently nervously calmly coldly angrily sadly happily firmly tightly abruptly immediately instantly gradually briefly barely hardly simply seductively confidently hesitantly desperately elegantly furiously eagerly secretly casually anxiously thoughtfully passionately both soon once twice upstairs downstairs outdoors indoors past aside apart home not later first right left straight closer far farther further faster slower',
     then: 'then suddenly next finally after_that a_moment_later afterwards',
@@ -284,43 +284,60 @@ export const NAMES = {
   ruMale:
     'александр алексей алекс андрей антон арсен арсений артем артур азамат айбек адам бакыт богдан борис вадим валентин валерий василий виктор виталий влад владимир владислав вячеслав геннадий георгий глеб григорий давид даниил данил данияр денис дмитрий евгений егор иван игорь кирилл кай константин лев леон леонид макс максим мирон марат марк матвей мирлан михаил николай нурлан олег павел петр ринат роберт роман руслан рустам самат семен сергей станислав степан тимур тимофей улан федор филипп эдуард эмиль эрик юрий ян ярослав джон джек томас даниэль лукас марко адильбек азат айдар айдос акмаль алишер алмаз альберт анатолий анвар аркадий арслан асан асхат ахмед баир бахтияр бек бекзат бектур болат бронислав булат вениамин витя герман гоша гриша демид демьян джамал дильшод ерлан ермек ефим жан жак заур захар земфир игнат ильдар ильяс имран иннокентий иосиф ислам камиль карим касым клим кузьма кубат кубаныч лаврентий леонард майкл мансур мартин медет мурат мухаммед назар нариман нурбек нурсултан олжас платон прохор равиль радик рамиль рашид ренат родион ростислав савелий сардор святослав севастьян семён серик султан талгат тахир темирлан тигран тихон том умар урмат фархад фёдор феликс фома хасан чингиз шамиль эмир эрлан эрнест юлиан юсуф ник майк джеймс дэвид питер сэм бен генри стас яков',
   ruFemale:
-    'аида айгерим айгуль алина алиса алла анастасия ангелина анжела анна валентина валерия варвара вера вероника виктория галина дарья диана дина ева евгения екатерина елена елизавета жанна зарина зейнеп зоя изабелла инна ирина камила карина катя кира кристина ксения лариса лейла лена лера лилия любовь людмила марина мария маша милана надежда наргиза настя наталья наташа ника нина нора нелли оксана ольга оля полина раиса регина рита сабина светлана соня софия софья таня тамара татьяна ульяна эвелина элина элиза элла эмма юлия юля яна ярослава мия аделина азиза айжан айнура айпери аксинья альбина амина амира анеля антонина ариадна арина асель ася бермет бегимай белла василиса венера виолетта влада галя гузель гульмира гульнара дана дарина джамиля дилара дильназ динара евдокия жазгуль жамиля жаннат жибек зара зарема зульфия злата зухра инга иванна илона индира каролина катерина клара клавдия лаура лея лидия лика лина лола луиза люба люся ляйсан майя малика марианна марьям медина мээрим мелисса мила милена мира мирослава мэри нонна нурия нургуль нэнси олеся перизат рената розалия роксана рузанна салима самира саида салтанат сауле снежана стелла стефания сьюзан таисия тома фатима фаина феруза хадиджа шахзода эллина эльвира эльмира эмилия эрика эсмира юлиана джейн кейт сара лили люси аня даша ира вика надя лида лиза ксюша варя алена рая тоня валя зина клава люда жылдыз',
+    'аида аиша айша айгерим айгуль алина алиса алла анастасия ангелина анжела анна валентина валерия варвара вера вероника виктория галина дарья диана дина ева евгения екатерина елена елизавета жанна зарина зейнеп зоя изабелла инна ирина камила карина катя кира кристина ксения лариса лейла лена лера лилия любовь людмила марина мария маша милана надежда наргиза настя наталья наташа ника нина нора нелли оксана ольга оля полина раиса регина рита сабина светлана соня софия софья таня тамара татьяна ульяна эвелина элина элиза элла эмма юлия юля яна ярослава мия аделина азиза айжан айнура айпери аксинья альбина амина амира анеля антонина ариадна арина асель ася бермет бегимай белла василиса венера виолетта влада галя гузель гульмира гульнара дана дарина джамиля дилара дильназ динара евдокия жазгуль жамиля жаннат жибек зара зарема зульфия злата зухра инга иванна илона индира каролина катерина клара клавдия лаура лея лидия лика лина лола луиза люба люся ляйсан майя малика марианна марьям медина мээрим мелисса мила милена мира мирослава мэри нонна нурия нургуль нэнси олеся перизат рената розалия роксана рузанна салима самира саида салтанат сауле снежана стелла стефания сьюзан таисия тома фатима фаина феруза хадиджа шахзода эллина эльвира эльмира эмилия эрика эсмира юлиана джейн кейт сара лили люси аня даша ира вика надя лида лиза ксюша варя алена рая тоня валя зина клава люда жылдыз',
   /** Russian names in -а and -я that are men. */
   maleInA:
     'никита илья саша женя миша дима леша паша ваня коля толя юра слава лева гриша петя костя боря гена вова сережа андрюша кузьма фома савва лука данила алеша влада рома валера федя степа вася леня жора сева тема',
 } as const;
 
-/** What a negative prompt becomes. The short lines are the ones the maker of the model documents as working. */
+/**
+ * What a negative prompt becomes. The short lines are the ones the maker of the model documents as working. These rules are
+ * for faults of a generator only: what he does not want to see ("hands", "rain") is no fault and becomes a line of its own.
+ */
 export const NEGATIVE: readonly { is: string; keep?: string; never?: string }[] = [
   {
     is: 'cartoon|anime|cgi|3d|render|illustration|drawing|painting|мульт|аним[еэ]|рисов|рендер|3д',
     keep: 'live-action footage of real people',
   },
   {
-    is: 'plastic|waxy|airbrushed|smooth skin|doll|пластик|воск|кукол|гладк\\p{L}* кож',
+    is: 'plastic(?: (?:skin|face|look|texture))?$|waxy|airbrushed|smooth skin|doll(?!ar)|пластик\\p{L}*(?: кож\\p{L}*)?$|воск|кукол|гладк\\p{L}* кож',
     keep: 'natural skin with visible pores',
   },
   {
-    is: 'hand|finger|limb|anatomy|deform|рук|пальц|конечност|анатоми|деформ|уродлив',
+    is: '(?:distort|warp|deform|ugly|asymmetr|poorly drawn|disfigur|искаж|уродлив|крив)\\p{L}* (?:\\p{L}+ )?(?:face|eye|лиц|глаз)',
+    keep: 'natural faces',
+  },
+  {
+    is: '(?:distort|warp|extra|missing|fused|mutat|malform|bad|ugly|wrong|poorly|too many|more|six|лишн|крив|лома|искаж|плох|уродлив)\\p{L}* (?:\\p{L}+ )?(?:hand|finger|limb|arm|leg|рук|пальц|конечност|ног)|anatomy|deform|disfigur|mutat|malform|анатоми|деформ|уродлив|мутаци',
     keep: 'natural hands',
   },
   {
-    is: 'morph|inconsistent|changing (?:face|character)|different face|face change|меня\\p{L}* лиц|лиц\\p{L}* меня|разн\\p{L}* лиц|плыв',
+    is: 'morph|inconsistent|(?:changing|cloned|different) (?:face|character)|face change|меня\\p{L}* лиц|лиц\\p{L}* меня|разн\\p{L}* лиц|плыв',
     keep: 'the same face in every shot',
   },
-  { is: 'hairstyle|hair change|причёск|прическ', keep: 'the same hairstyle in every shot' },
-  { is: 'outfit|clothes change|costume|одежд|костюм', keep: 'the same clothes in every shot' },
   {
-    is: 'extra people|crowd|strangers|лишн\\p{L}* люд|посторонн|прохож',
+    is: '(?:chang|different|меня|разн|смен)\\p{L}* (?:hair|прич[её]ск)|(?:hair\\p{L}*|прич[её]ск\\p{L}*) (?:chang|меня)',
+    keep: 'the same hairstyle in every shot',
+  },
+  {
+    is: '(?:chang|different|меня|разн|смен)\\p{L}* (?:outfit|cloth|costume|одежд|костюм)|(?:outfit|cloth|costume|одежд|костюм)\\p{L}* (?:chang|меня)',
+    keep: 'the same clothes in every shot',
+  },
+  {
+    is: '(?:extra|duplicated?|second|лишн\\p{L}*) (?:people|persons?|characters?|passengers?|guests?|люд|персонаж|человек|пассажир|гост)|strangers|посторонн|прохож',
     keep: 'only the people named here are in the frame',
   },
   {
-    is: 'text|caption|subtitle|letters|текст|субтитр|надпис|букв',
+    is: '(?<!con)text(?!ure)|caption|subtitle|letters|текст(?!ур)|субтитр|надпис|букв',
     never: 'No on-screen text, no subtitles',
   },
   { is: 'watermark|logo|водян|логотип|вотермарк', never: 'No watermarks, no logos' },
   { is: 'music|soundtrack|музык', never: 'No music' },
   { is: 'slow motion|замедлен', never: 'No slow motion' },
+  {
+    is: 'blur|out of focus|(?:low|worst|bad|poor)\\p{L}* (?:quality|res)|lowres|pixelat|jpeg|artifact|размыт|нерезк|(?:низк|плох)\\p{L}* (?:качеств|разрешен)|пиксел|артефакт',
+    keep: 'a sharp, clean picture',
+  },
 ];
 
 /**

@@ -8,7 +8,7 @@
  */
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { HelpTip } from '@/components/ui/HelpTip';
@@ -33,6 +33,11 @@ import { useScreensI18n } from './messages';
 import { lockOf } from './ScriptApproval';
 import { LockBanner } from './ShotPanel';
 import { ShotWorkspace, type WorkspaceContext, type WorkspacePane } from './ShotWorkspace';
+
+/** Most clips are no script, so the reader of Word files comes with the press. */
+const SeriesFromScript = lazy(async () => ({
+  default: (await import('@/features/studio/SeriesFromScript')).SeriesFromScript,
+}));
 
 function Loading({ label }: { label: string }) {
   return (
@@ -63,8 +68,10 @@ function TopStrip({ help, children }: { help?: string; children?: React.ReactNod
 
 function SandboxGenerator() {
   const { s } = useScreensI18n();
-  const { me } = useSession();
+  const { me, can } = useSession();
   const sandbox = useSandboxProject();
+  const [script, setScript] = useState<string | null>(null);
+  const mayMakeSeries = can('studio.project.create') && can('studio.project.edit');
   const [userId, projectId] = [me?.id, sandbox.data?.id];
   // Nothing of the sandbox is saved on the server before a take starts, so a reload would lose it.
   const draft = useMemo(
@@ -84,12 +91,18 @@ function SandboxGenerator() {
         page
         context={{ kind: 'sandbox', projectId: sandbox.data.id }}
         {...(draft ? { draft } : {})}
+        {...(mayMakeSeries ? { onScript: setScript } : {})}
       />
     );
   return (
     <>
       <TopStrip help={s('clip.help')} />
       {body}
+      {script !== null && (
+        <Suspense fallback={null}>
+          <SeriesFromScript text={script} onClose={() => setScript(null)} />
+        </Suspense>
+      )}
     </>
   );
 }

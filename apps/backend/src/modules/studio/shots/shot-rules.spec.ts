@@ -1,4 +1,5 @@
 import { PRESETS, applyPreset, findPreset } from '@platform/contracts/dist/video-studio';
+import { filmInput } from '../../../../test/harness/one-prompt';
 import { AppError } from '../../../common/errors/app-error';
 import {
   DEFAULT_SHOT_SETTINGS,
@@ -6,6 +7,7 @@ import {
   gateNotPassed,
   requirePrompt,
   sceneTakesOf,
+  settingsAfterPrompt,
   settingsOf,
   shotItem,
   shotsToShoot,
@@ -38,6 +40,33 @@ describe('shot rules', () => {
     });
     expect(settingsOf({ resolution: '480x832', unknown: 1, fps: 1000 })).toEqual({ resolution: '480x832' });
     expect(settingsOf(null)).toEqual({});
+  });
+
+  it('drops a stored prompt that no longer fits, and nothing else', () => {
+    const { settings } = filmInput();
+    const { onePrompt, ...others } = settings;
+    expect(settingsOf(settings)).toEqual(settings);
+    for (const broken of [
+      { ...onePrompt, text: '' },
+      { ...onePrompt, how: 'scenes' },
+      { ...onePrompt, extra: true },
+      { ...onePrompt, plan: { ...onePrompt.plan, v: 2 } },
+      { ...onePrompt, plan: { ...onePrompt.plan, shots: [] } },
+      'a text',
+      null,
+    ]) {
+      expect(settingsOf({ ...others, onePrompt: broken })).toEqual(others);
+    }
+  });
+
+  it('keeps the whole text of a clip only as long as its prompt is the stored one', () => {
+    const { prompt, settings } = filmInput();
+    const { onePrompt: _text, ...others } = settings;
+    const stored = { prompt, settings };
+    expect(settingsAfterPrompt(stored, { prompt })).toEqual(settings);
+    expect(settingsAfterPrompt(stored, { prompt: 'Another shot.' })).toEqual(others);
+    expect(settingsAfterPrompt(stored, { prompt, settings: { fps: 24 } })).toEqual({ fps: 24 });
+    expect(settingsAfterPrompt({ prompt: null, settings: null }, { prompt, settings })).toEqual(settings);
   });
 
   it('makes a key image only when the settings ask for the key size', () => {

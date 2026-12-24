@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useSession } from '@/lib/session/provider';
 import { api, keys } from './api';
+import { loadClipTools, type ClipTools } from './clipPlan';
 import { gpuStateOf, modelView, type AiProviderTest, type GpuState } from './logic';
 import { lastTestOf, rememberTest } from './remembered';
 
@@ -75,6 +76,36 @@ export function useLocalProvider() {
     providers: items,
     local: items.find((provider) => provider.adapterKey === 'comfyui') ?? null,
     query: providers,
+  };
+}
+
+export interface ClipToolsState {
+  /** Null until they are there. */
+  tools: ClipTools | null;
+  /** A form waits as long as this is true, so that nothing is sold without its cards. */
+  isLoading: boolean;
+  /** Tries again after a failure: no network, or a page that is older than the last build. */
+  retry: (() => void) | null;
+}
+/** The rules that divide a text into shots, once a text needs them. */
+export function useClipTools(isNeeded: boolean): ClipToolsState {
+  const { data, isError, isFetching, isPending, refetch } = useQuery({
+    // Outside of `keys.all`: code does not get old.
+    queryKey: ['studio-clip-tools'],
+    queryFn: loadClipTools,
+    enabled: isNeeded,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    networkMode: 'always',
+    structuralSharing: false,
+    // A lost connection for a moment. The general rule of the site repeats only what our API answers.
+    retry: 2,
+    retryDelay: 1_000,
+  });
+  return {
+    tools: isNeeded ? (data ?? null) : null,
+    isLoading: isNeeded && (isPending || (isError && isFetching)),
+    retry: isNeeded && isError && !isFetching ? () => void refetch() : null,
   };
 }
 

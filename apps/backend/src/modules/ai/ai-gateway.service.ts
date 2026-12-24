@@ -661,7 +661,7 @@ export class AiGatewayService {
           { path: `body.items.${itemIndex}.input.prompt`, code: 'custom', message: 'A prompt is required' },
         ]);
       }
-      const verdict = await this.safety.check(prompt, item.input.negativePrompt, item.input.text);
+      const verdict = await this.safety.checkInput(item.input);
       if (!verdict.ok) {
         block(
           'PROMPT_BLOCKED',

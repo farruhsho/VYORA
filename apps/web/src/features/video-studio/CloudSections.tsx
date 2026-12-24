@@ -24,23 +24,28 @@ export interface CloudSectionProps {
   onChange: ComposerChange;
 }
 
+/** `hasLength`: he chooses the length. Without it the sum of the cards is the length. */
+export type LengthProps = CloudSectionProps & { hasLength: boolean };
+
 /** Length and quality. The price of them stands on the button. */
-export function CloudChips({ values, onChange }: CloudSectionProps) {
+export function CloudChips({ values, onChange, hasLength }: LengthProps) {
   const { s } = useStudioI18n();
   // A length that was set by the second keeps its own chip, so the row always shows what will be shot.
   const seconds = [...new Set([...QUICK_SECONDS, values.seconds])].sort((a, b) => a - b);
   return (
     <>
-      <ChoiceChips
-        legend={s('cloud.seconds')}
-        value={String(values.seconds)}
-        onChange={(value) => onChange({ seconds: Number(value) })}
-        options={seconds.map((n) => ({
-          value: String(n),
-          label: s('cloud.secondsShort', { n }),
-          testId: `studio-seconds-${n}`,
-        }))}
-      />
+      {hasLength && (
+        <ChoiceChips
+          legend={s('cloud.seconds')}
+          value={String(values.seconds)}
+          onChange={(value) => onChange({ seconds: Number(value) })}
+          options={seconds.map((n) => ({
+            value: String(n),
+            label: s('cloud.secondsShort', { n }),
+            testId: `studio-seconds-${n}`,
+          }))}
+        />
+      )}
       <ChoiceChips
         legend={s('cloud.resolution')}
         value={values.resolution}
@@ -66,35 +71,37 @@ export function CyrillicNote() {
 }
 
 /** Length by the second, format and sound. */
-export function CloudParams({ values, onChange }: CloudSectionProps) {
+export function CloudParams({ values, onChange, hasLength }: LengthProps) {
   const { s } = useStudioI18n();
   const id = useId();
   const { min, max } = HAPPYWAN.durationSec;
   const length = s('cloud.secondsValue', { n: values.seconds });
   return (
     <>
-      <div className="grid gap-1">
-        <div className="flex items-baseline justify-between gap-3">
-          <label htmlFor={id} className="type-title-sm">
-            {s('cloud.secondsExact')}
-          </label>
-          <span className="text-label-md tabular-nums" aria-hidden data-testid="studio-seconds-value">
-            {length}
-          </span>
+      {hasLength && (
+        <div className="grid gap-1">
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor={id} className="type-title-sm">
+              {s('cloud.secondsExact')}
+            </label>
+            <span className="text-label-md tabular-nums" aria-hidden data-testid="studio-seconds-value">
+              {length}
+            </span>
+          </div>
+          <input
+            id={id}
+            type="range"
+            min={min}
+            max={max}
+            step={1}
+            value={values.seconds}
+            onChange={(event) => onChange({ seconds: Number(event.target.value) })}
+            aria-valuetext={length}
+            className="h-11 w-full cursor-pointer accent-accent"
+            data-testid="studio-seconds"
+          />
         </div>
-        <input
-          id={id}
-          type="range"
-          min={min}
-          max={max}
-          step={1}
-          value={values.seconds}
-          onChange={(event) => onChange({ seconds: Number(event.target.value) })}
-          aria-valuetext={length}
-          className="h-11 w-full cursor-pointer accent-accent"
-          data-testid="studio-seconds"
-        />
-      </div>
+      )}
 
       {usesFrames(values) ? (
         <p className="text-caption text-fg-muted" data-testid="studio-ratio-from-frame">

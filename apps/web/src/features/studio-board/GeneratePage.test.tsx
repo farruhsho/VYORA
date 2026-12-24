@@ -105,6 +105,26 @@ describe('GeneratePage', () => {
     );
   });
 
+  it('opens the import of a series with the script that was pasted for a clip (ru)', async () => {
+    stubStudio(({ route }) => {
+      if (route.startsWith('GET /api/v1/studio/projects?'))
+        return json(page([project({ id: SANDBOX_ID, title: SANDBOX_TITLE, publishable: false })]));
+      if (route.startsWith('GET /api/v1/ai/models')) return json(modelOptions([falOption()]));
+      return undefined;
+    });
+    renderStudio(<GeneratePage />, { segment: 'ru', permissions: [...CREATE, 'studio.project.edit'] });
+    const pasted = 'ИНТ. КУХНЯ — НОЧЬ\n\nВера стоит у окна.\n\nИНТ. КОРИДОР — НОЧЬ\n\nВера открывает дверь.';
+    fireEvent.change(await screen.findByTestId('studio-prompt'), { target: { value: pasted } });
+    fireEvent.click(await screen.findByTestId('studio-clip-script', {}, { timeout: 5000 }));
+    const dialog = within(await screen.findByTestId('import-dialog', {}, { timeout: 5000 }));
+    expect(dialog.getByTestId('import-text')).toHaveValue(pasted);
+    expect(dialog.getByTestId('import-found')).toHaveTextContent('2 сцены');
+    // The text is still in the form, so nothing has to be asked.
+    fireEvent.click(await dialog.findByRole('button', { name: 'Отмена' }));
+    await waitFor(() => expect(screen.queryByTestId('import-dialog')).toBeNull());
+    expect(screen.getByTestId('studio-prompt')).toHaveValue(pasted);
+  }, 15_000);
+
   it('works on a phone: the three parts are tabs, and only one of them is shown (ru)', async () => {
     stubStudio(({ route }) =>
       route.startsWith('GET /api/v1/studio/projects?')
