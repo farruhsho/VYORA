@@ -78,9 +78,10 @@ const SCRIPT_ROUTE = `GET /api/v1/studio/episodes/${EPISODE_ID}/script`;
 /** The approved script, and newer words that nobody has approved. */
 const changedScript = () =>
   script({
-    draft: scriptVersion({
-      version: 2,
-      status: 'DRAFT',
+    draft: {
+      revision: 1,
+      updatedBy: null,
+      updatedAt: NOW,
       content: {
         scenes: [
           {
@@ -90,7 +91,7 @@ const changedScript = () =>
           },
         ],
       },
-    }),
+    },
   });
 
 function show(
