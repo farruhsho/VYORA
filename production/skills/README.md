@@ -19,7 +19,7 @@ Anyone can follow them. That includes Qwen4-Max, a local Qwen model, Claude, or 
 | `{N}` | episode number without zero, e.g. `1` |
 | `{T}` | `{LAB}/tools-series` (measured scripts of the recipe) |
 | `{PYC}` | `{LAB}/comfyui/.venv/Scripts/python.exe` (ComfyUI client scripts and the video model: stills, `shoot14b.py`, `decode14b.py`, `retime.py`, ACE-Step) |
-| `{PYL}` | `{LAB}/repos/lipsync-env/.venv/Scripts/python.exe` (LatentSync, OpenCV, MediaPipe: `lips.sh`, `lips_compose.py`, `iris.py`, `up_esr.py`, the edit script of e01 v2, `stt.py`, `judge.py`, `clipqc.py`, `repair.py`, `sheet.py`, `syncnet_score.py`) |
+| `{PYL}` | `{LAB}/repos/montage-env/Scripts/python.exe` with `PYTHONUTF8=1` (numpy, scipy, soundfile, OpenCV, MediaPipe, Pillow; **no torch**): the edit script of e01 v2 and other scripts that need no torch. The former `{LAB}/repos/lipsync-env` and the LatentSync weights were **deleted on 2026-12-26** at the founder's request. Until they are installed again, there is no free lip sync (`talk.sh`, `lips.sh`), and every script that imports torch (`syncnet_score.py`, `stt.py`, `up_esr.py`) has no interpreter here. HappyWan films speech with moving lips itself |
 | `{PYT}` | `{LAB}/repos/qwen3-tts/.venv/Scripts/python.exe` (Qwen3-TTS, and every audio script that imports librosa: `measure.py`, `qc.py`, `words.py`, `finish_voice.py`, `mixer.py`, `musicqc.py`) |
 | `{STATE}` | env `DASTOVIA_PRODUCTION_STATE`, default `{LAB}/state` (journal.jsonl lives here) |
 | GPU lock | env `DASTOVIA_GPU_LOCK`, default `{LAB}/GPU_LOCK.txt` |

@@ -314,3 +314,10 @@ The founder opened the studio and the panel for the first time and found them co
 - **Internet broke from about 16:45 to 18:50;** four agents of the first run were lost, nothing of the code. The work went on from the working tree.
 - **Not done:** drawing with the real model (4.1 GB of memory, 2.7 GB of disk free); publishing an episode with subtitles; the subtitle switch of the viewer's player.
 - **Tests:** contracts 387; web 1724 in 135 files; backend ai, studio, media 390, test/ai and test/studio-films 115; the other backend suites 1272 before the last repairs. tsc and eslint clean.
+
+## 2026-12-26: disk clean-up on the founder's laptop
+
+- **Deleted at his request** (lab, not in git, cannot be restored): in `episodes/rang-pepel/e01` the folders `finished`, `selects`, `selects_en`, `lips`, `cuts/work` and almost all of `clips`, `keys`, `work` (2.6 GB); `repos/lipsync-env`, `models-series/latentsync`, `models-series/sd-vae-ft-mse` (5.7 GB net).
+- **Kept:** the finished films of the first version (`final`, `cuts/cut3.mp4`, `cuts/cut3_clean.mp4`, the 720p cuts), its sound, script and tests, the inputs of the benchmark, and all of `e01_v2`. Three old clips that `e01_v2` names were copied to `e01_v2/cut/from_e01` first.
+- **Editing goes on** with `repos/montage-env` (no torch). Free lip sync and SyncNet need a new installation.
+- **Seen on the laptop:** Google Drive hung: its drives G: and H: never answer, and it held 4.7 GB of memory. Every program that asks all drives for their free space waits forever: PowerShell does not even start (Asus Armoury Crate had left more than 50 waiting PowerShell processes), nor do `df` and `dp.py hardware` end. Use Bash and Python with drive C: only until Google Drive is restarted. The page file grew to 16.4 GB.

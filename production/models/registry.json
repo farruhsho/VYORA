@@ -1754,7 +1754,7 @@
         "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
       ],
       "lastVerified": "2026-12-17",
-      "notes": "Run through tools-series/talk.sh (mouth composited back into the sharp original). Near-frontal faces only tested."
+      "notes": "Weights and the program (repos/lipsync-env) deleted from the lab on 2026-12-26 at the founder's request, to free the disk: awaiting files. Download again from the listed sources to use it; the fp32 checkpoint has to be converted to fp16 again. Run through tools-series/talk.sh (mouth composited back into the sharp original). Near-frontal faces only tested."
     },
     {
       "key": "local-oss.whisper@large-v3-turbo-hf",

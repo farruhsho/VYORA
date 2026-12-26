@@ -96,6 +96,8 @@ python -I production/benchmarks/2026-12-film/tools/run_local.py contracts.json r
 
 and tools/metrics.py with `--no-sync` on any existing clip (it uses the lipsync-env interpreter for judge.py on the CPU).
 
+**Since 2026-12-26 lipsync-env and the LatentSync weights are deleted from the lab** (founder's request, disk space). Before a run that needs lip sync or SyncNet, install them again. For OpenCV and MediaPipe alone, set `DASTOVIA_QC_PYTHON` to `C:/project/vyora-lab/repos/montage-env/Scripts/python.exe` (it has no torch). The inputs of the benchmark in `rang-pepel/e01` (`clips/s01a_k2_w2`, `keys/s01a_s2.*`, `keys/s11a_s3.json`, `work/{keys,wanjob}.py`, `work/w1.log`) were kept.
+
 **Waits for the GPU** (C:/project/vyora-lab/GPU_LOCK.txt is held by the e01 shoot): every stage of A; the Wan, lip-sync and metrics stages of B; C+LS and D+LS; SyncNet inside the dialogue metrics. tools/run_local.py refuses to start while the lock names another owner (set DASTOVIA_GPU_LOCK_OWNER to the owner written in the lock when the benchmark holds it), and never overwrites an output. talk.sh needs ComfyUI stopped to free the VRAM (lip-sync tasks carry stopComfyUiFirst); the operator stops it between the Wan stage and the lip-sync stage, the tools never stop a process. About 28 to 30 minutes of GPU time for A, plus about 25 minutes for B's Wan stage and lip syncs (cost.md section 6).
 
 **Waits for a key and a grant** (the founder's decision): B's keyframes, C, D, P1, P2.
