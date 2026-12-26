@@ -1,7 +1,7 @@
 'use client';
 
 import type { AdminStaffMember, PermissionName } from '@platform/contracts';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Banner } from '@/components/ui/Banner';
@@ -12,6 +12,7 @@ import { CursorPager } from '@/components/ui/Pagination';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { Select } from '@/components/ui/Select';
 import { Sheet } from '@/components/ui/Sheet';
+import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
 import { roleLabel } from '@/features/audit/labels';
 import { useI18n } from '@/i18n/provider';
 import type { MessageKey } from '@/i18n/messages';
@@ -50,9 +51,9 @@ export function StaffList() {
   const { t, format } = useI18n();
   const { values, set } = useUrlFilters(FILTERS);
   const pages = useCursorPages(JSON.stringify(values));
-  const matrix = useRoleMatrix();
+  const { query: matrix, dialog: rolesQuestion } = useRoleMatrix();
   const q = values.q.trim();
-  const query = useQuery({
+  const { query, dialog: staffQuestion } = useConfirmedQuery({
     queryKey: [...STAFF_KEY, values, pages.cursor],
     queryFn: ({ signal }) =>
       peopleApi.admin.listStaff(
@@ -88,7 +89,11 @@ export function StaffList() {
   const roleBadges = (row: Member) => (
     <span className="flex flex-wrap gap-1">
       {row.roles.map((item) => (
-        <Badge key={item.key} variant={item.key === 'owner' ? 'info' : 'neutral'} label={role(item.key, item.name)} />
+        <Badge
+          key={item.key}
+          variant={item.key === 'owner' ? 'info' : 'neutral'}
+          label={role(item.key, item.name)}
+        />
       ))}
     </span>
   );
@@ -138,7 +143,8 @@ export function StaffList() {
       )}
       {roleBadges(row)}
       <span className="text-caption text-fg-muted">
-        {t('staffRoles.colLastLogin')}: {lastLogin(row)} · {t('staffRoles.sessions', { n: row.activeSessions })}
+        {t('staffRoles.colLastLogin')}: {lastLogin(row)} ·{' '}
+        {t('staffRoles.sessions', { n: row.activeSessions })}
       </span>
     </span>
   );
@@ -160,7 +166,10 @@ export function StaffList() {
             onChange={(next) => set({ role: next })}
             options={[
               { value: '', label: t('staffRoles.anyRole') },
-              ...(matrix.data?.roles ?? []).map((item) => ({ value: item.key, label: role(item.key, item.name) })),
+              ...(matrix.data?.roles ?? []).map((item) => ({
+                value: item.key,
+                label: role(item.key, item.name),
+              })),
             ]}
             testId="app-staff-role"
           />
@@ -197,7 +206,9 @@ export function StaffList() {
           title: t(filtered ? 'staffRoles.emptyFilteredTitle' : 'staffRoles.emptyTitle'),
           body: t(filtered ? 'staffRoles.emptyFilteredBody' : 'staffRoles.emptyBody'),
           variant: filtered ? 'no-results' : 'cleared',
-          action: filtered ? { label: t('staff.clearFilters'), variant: 'secondary', onClick: clear } : undefined,
+          action: filtered
+            ? { label: t('staff.clearFilters'), variant: 'secondary', onClick: clear }
+            : undefined,
         }}
         footer={
           <CursorPager
@@ -211,6 +222,8 @@ export function StaffList() {
         }
       />
       {open && <MemberDetail member={open} onClose={() => setOpenId(null)} role={role} />}
+      {staffQuestion}
+      {rolesQuestion}
     </>
   );
 }
@@ -252,7 +265,8 @@ function MemberDetail({
                   <span className="text-label-lg">{role(item.key, item.name)}</span>
                   <span className="text-caption text-fg-muted">
                     {t('staffRoles.roleSince', { date: format.date(item.grantedAt, 'date') })}
-                    {item.expiresAt && ` · ${t('staffRoles.roleUntil', { date: format.date(item.expiresAt, 'date') })}`}
+                    {item.expiresAt &&
+                      ` · ${t('staffRoles.roleUntil', { date: format.date(item.expiresAt, 'date') })}`}
                     {' · '}
                     {item.grantedBy
                       ? t('staffRoles.grantedBy', { name: item.grantedBy.displayName })

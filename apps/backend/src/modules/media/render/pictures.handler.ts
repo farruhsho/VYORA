@@ -9,12 +9,7 @@ import { StorageService } from '../../../kernel/storage/storage.service';
 import { MINUTE, SECOND } from '../../../kernel/util/time';
 import { MediaToolError, MediaTools, localInput } from '../ffmpeg/media-tools';
 import { contentTypeOf } from '../gate/media-gate';
-import {
-  MediaAssetsService,
-  ROLES_OF_CUT,
-  type DerivedFile,
-  type StoredPicture,
-} from '../media-assets.service';
+import { MediaAssetsService, ROLES_OF_CUT, type DerivedFile, type StoredFile } from '../media-assets.service';
 import { RenderHandlers, type RenderHandler, type RenderResult, type RenderWork } from '../media.types';
 import { vttTime } from '../upload/subtitles';
 import { FileRejected } from '../upload/validation';
@@ -136,7 +131,7 @@ export class ThumbnailsHandler implements RenderHandler, OnModuleInit {
     file: string,
     directory: string,
     signal: AbortSignal,
-  ): Promise<StoredPicture | null> {
+  ): Promise<StoredFile | null> {
     try {
       return await this.pictures.take(video, file, directory, signal);
     } catch (error) {

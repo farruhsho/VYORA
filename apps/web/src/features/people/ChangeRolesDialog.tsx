@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Banner } from '@/components/ui/Banner';
 import { Checkbox } from '@/components/ui/Choice';
 import { Dialog } from '@/components/ui/Dialog';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -34,11 +35,14 @@ export function rolesRequest(
 
 export function ChangeRolesDialog({ member, onClose }: { member: AdminStaffMember; onClose: () => void }) {
   const { t, format } = useI18n();
-  const matrix = useRoleMatrix();
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(member.roles.map(({ key }) => key)));
+  const { query: matrix, dialog } = useRoleMatrix();
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(
+    () => new Set(member.roles.map(({ key }) => key)),
+  );
   const [reason, setReason] = useState('');
   const change = useOwnerChange({
-    run: (body: AdminSetUserRolesRequest) => peopleApi.admin.setUserRoles({ params: { userId: member.id }, body }),
+    run: (body: AdminSetUserRolesRequest) =>
+      peopleApi.admin.setUserRoles({ params: { userId: member.id }, body }),
     invalidate: STAFF_KEY,
     also: ROLES_KEY,
     done: (result) => t(result.outcome === 'EXECUTED' ? 'staffRoles.rolesDone' : 'staffRoles.rolesPending'),
@@ -77,10 +81,10 @@ export function ChangeRolesDialog({ member, onClose }: { member: AdminStaffMembe
         testId="app-staff-roles-dialog"
       >
         <div className="grid gap-4">
-          {matrix.isPending ? (
+          {matrix.isError && !matrix.data ? (
+            <ErrorState error={matrix.error} compact onRetry={() => void matrix.refetch()} />
+          ) : !matrix.data ? (
             <Skeleton className="h-40" />
-          ) : matrix.isError ? (
-            <Failure error={matrix.error} />
           ) : (
             <fieldset className="grid gap-2">
               <legend className="sr-only">{t('staffRoles.detailRoles')}</legend>
@@ -118,6 +122,7 @@ export function ChangeRolesDialog({ member, onClose }: { member: AdminStaffMembe
         </div>
       </Dialog>
       {change.dialog}
+      {dialog}
     </>
   );
 }

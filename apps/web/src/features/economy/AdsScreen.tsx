@@ -13,7 +13,6 @@ import type {
 } from '@platform/contracts';
 import { adProofLevel } from '@platform/contracts/dist/admin';
 import { AdFormatSchema, AdRuleTypeSchema } from '@platform/contracts/dist/generated/enums';
-import { useQuery } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, type Environment } from '@/components/shell/StaffShell';
@@ -28,12 +27,14 @@ import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
+import { useConfirmedQuery, waitsForPassword } from '@/features/account/useConfirmedQuery';
 import { FlagList } from '@/features/settings/platform/Flags';
 import { SettingsList, managedHere } from '@/features/settings/platform/SettingsList';
 import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
 import { api, keys } from './api';
-import { Failure, Section, StatusBadge, useOwnerChange } from './parts';
+import { GoogleAdsCard } from './GoogleAdsCard';
+import { Failure, MoreDetails, Section, StatusBadge, useOwnerChange } from './parts';
 import { servingRule, useRewardPolicies } from './RewardPolicies';
 import type { EconomyText } from './text';
 import { useEconomyText } from './useEconomyText';
@@ -79,11 +80,14 @@ const configText = (e: EconomyText, prefix: 'providerConfig_' | 'providerConfigH
 const networkLabel = (e: EconomyText, provider: Pick<AdminAdProvider, 'network' | 'platform'>) =>
   e('networkOn', { network: e(`network_${provider.network}`), platform: e(`platform_${provider.platform}`) });
 
-/** A20: ad networks per platform with their proof, placements, caps per country, consent and the stop switch. */
+/**
+ * A20 (docs/design/SIMPLE_UI.md, "Ads"): first whether ads of Google run and the button that moves it on, then the daily
+ * limit and the stop switch. Networks, placements, caps per country, consent and settings open with one press.
+ */
 export function AdsScreen({ environment }: { environment: Environment }) {
   const e = useEconomyText();
   const { can } = useSession();
-  const query = useQuery({
+  const { query, dialog } = useConfirmedQuery({
     queryKey: keys.ads,
     queryFn: ({ signal }) => api.admin.getAdConfig(undefined, { signal }),
   });
@@ -92,38 +96,45 @@ export function AdsScreen({ environment }: { environment: Environment }) {
     <>
       <PageHeader title={e('adsTitle')} body={e('adsBody')} />
       <div className="grid grid-cols-1 gap-10">
-        <DailyUnlockLimit />
-        {can('platform.flags.edit') && (
-          <Section id="ads-stop" title={e('adsStopTitle')} body={e('adsStopBody')}>
-            <FlagList killSwitches only={['ads', 'rewarded_unlocks']} />
-          </Section>
-        )}
         {query.isError && !config ? (
           <ErrorState error={query.error} onRetry={() => void query.refetch()} />
         ) : !config ? (
           <LoadingRegion className="grid gap-2">
-            <Skeleton shape="row" />
-            <Skeleton shape="row" />
-            <Skeleton shape="row" />
+            <Skeleton shape="stat" />
           </LoadingRegion>
         ) : (
-          <>
-            <Providers providers={config.providers} production={environment === 'PRODUCTION'} />
-            <Placements placements={config.placements} providers={config.providers} />
-            <Rules rules={config.rules.filter(isWiredRule)} />
-            <Consent consent={config.consent} />
-          </>
+          <GoogleAdsCard config={config} environment={environment} />
         )}
-        <SettingsList
-          testId="app-ad-settings"
-          title={e('adSettingsTitle')}
-          include={(key) =>
-            (key === 'guest.rewarded_unlocks_enabled' ||
-              (key.startsWith('ads.') && !key.startsWith('ads.coin_rewards.') && !managedHere(key))) &&
-            !UNWIRED_SETTINGS.includes(key)
-          }
-        />
+        <DailyUnlockLimit />
+        {/* One press on «Continue» above loads the switches too, so they do not ask a second time. */}
+        {can('platform.flags.edit') && !waitsForPassword(query) && (
+          <Section id="ads-stop" title={e('adsStopTitle')} body={e('adsStopBody')} bodyVisible>
+            <FlagList killSwitches only={['ads', 'rewarded_unlocks']} />
+          </Section>
+        )}
+        <MoreDetails label={e('adsMore')} testId="app-ads-more">
+          <div className="grid grid-cols-1 gap-10">
+            {config && (
+              <>
+                <Providers providers={config.providers} production={environment === 'PRODUCTION'} />
+                <Placements placements={config.placements} providers={config.providers} />
+                <Rules rules={config.rules.filter(isWiredRule)} />
+                <Consent consent={config.consent} />
+              </>
+            )}
+            <SettingsList
+              testId="app-ad-settings"
+              title={e('adSettingsTitle')}
+              include={(key) =>
+                (key === 'guest.rewarded_unlocks_enabled' ||
+                  (key.startsWith('ads.') && !key.startsWith('ads.coin_rewards.') && !managedHere(key))) &&
+                !UNWIRED_SETTINGS.includes(key)
+              }
+            />
+          </div>
+        </MoreDetails>
       </div>
+      {dialog}
     </>
   );
 }
@@ -156,8 +167,8 @@ function DailyUnlockLimit() {
           {rule && !rule.isEnabled
             ? e('adsDailyLimitOff')
             : rule?.dailyLimit === undefined || rule.dailyLimit === null
-            ? e('adsDailyLimitNone')
-            : e('adsDailyLimitValue', { n: rule.dailyLimit })}
+              ? e('adsDailyLimitNone')
+              : e('adsDailyLimitValue', { n: rule.dailyLimit })}
         </p>
       )}
     </Section>
@@ -418,7 +429,12 @@ function Placements({
       body={e('placementsBody')}
       action={
         networks.length > 0 && (
-          <Button variant="secondary" iconStart={Plus} label={e('addPlacement')} onClick={() => setAdding(true)} />
+          <Button
+            variant="secondary"
+            iconStart={Plus}
+            label={e('addPlacement')}
+            onClick={() => setAdding(true)}
+          />
         )
       }
     >
@@ -549,7 +565,9 @@ function NewPlacementDialog({ providers, onClose }: { providers: AdminAdProvider
   const { t } = useI18n();
   const platforms = [...new Set(providers.map((provider) => provider.platform))];
   const [platform, setPlatform] = useState<ClientPlatform>(platforms[0]!);
-  const networks = providers.filter((provider) => provider.platform === platform).map(({ network }) => network);
+  const networks = providers
+    .filter((provider) => provider.platform === platform)
+    .map(({ network }) => network);
   const [network, setNetwork] = useState<AdNetwork>(networks[0]!);
   const [formatValue, setFormat] = useState<AdFormat>('REWARDED');
   const [key, setKey] = useState('episode_unlock');
@@ -656,7 +674,7 @@ function NewPlacementDialog({ providers, onClose }: { providers: AdminAdProvider
   );
 }
 
-/** A placement is a kill switch of its own: stopping it needs its key typed out. */
+/** A placement is a kill switch of its own: one confirmation, and nothing to type in a hurry. */
 function TogglePlacement({ placement, onClose }: { placement: AdminAdPlacement; onClose: () => void }) {
   const e = useEconomyText();
   const { mutation, dialog, failure } = useOwnerChange({
@@ -686,7 +704,6 @@ function TogglePlacement({ placement, onClose }: { placement: AdminAdPlacement; 
         }
         body={placement.enabled ? e('placementStopBody') : e('placementStartBody')}
         confirmLabel={placement.enabled ? e('stopNow') : e('turnOn')}
-        typeToConfirm={placement.enabled ? placement.key : undefined}
       >
         <Failure error={failure} />
       </ConfirmDialog>
@@ -842,9 +859,9 @@ function RuleDialog({ rule, onClose }: { rule: AdminAdRule | undefined; onClose:
                   options={AdRuleTypeSchema.options
                     .filter((option: AdRuleType) => WIRED_RULES.includes(option))
                     .map((option: AdRuleType) => ({
-                    value: option,
-                    label: ruleLabel(e, option),
-                  }))}
+                      value: option,
+                      label: ruleLabel(e, option),
+                    }))}
                 />
               </FormField>
               <FormField label={e('country')} error={checked && !countryOk ? e('countryError') : undefined}>

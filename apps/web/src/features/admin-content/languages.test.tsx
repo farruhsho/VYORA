@@ -68,8 +68,6 @@ describe('languages (A08)', () => {
     expect(table).toHaveTextContent('Русский');
     expect(table).toHaveTextContent('оригинал: 3 · озвучка: 2 · субтитры: 2');
     expect(table).toHaveTextContent('24');
-    // The founder decides on new languages; the screen says so.
-    expect(screen.getByText(/решает основатель/)).toBeInTheDocument();
     // The phone gets a card per language with the same facts.
     expect(screen.getAllByTestId('app-language-card')).toHaveLength(3);
   });

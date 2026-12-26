@@ -94,7 +94,7 @@ export class AlertsService {
         kind: 'PROVIDER_CIRCUIT_OPEN',
         severity: 'P1',
         permissions: ['system.health.read'],
-        // The page of the AI models is not built yet; the system health page is where this permission works today.
+        // Not /admin/ai/models: that page asks for ai.registry.read, which not everybody with this permission has.
         path: '/admin/system/health',
         message: (count) => `${count} AI models are switched off after repeated failures`,
         read: () =>

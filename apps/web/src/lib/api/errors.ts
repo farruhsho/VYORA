@@ -3,6 +3,11 @@ import type { Translator } from '@/i18n/translator';
 
 export { ApiError };
 
+/** The person closed the question for the password. Nothing happened, so it is not a failure. */
+export class ReauthCancelled extends Error {
+  override readonly name = 'ReauthCancelled';
+}
+
 export interface ErrorText {
   message: string;
   /** "Reference 9f2c…": what support needs to find the request in the logs. */

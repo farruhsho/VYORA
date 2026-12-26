@@ -137,6 +137,19 @@ describe('AccountSettings', () => {
     start(() => undefined);
     expect(await screen.findByRole('switch', { name: 'News about new series' })).not.toBeChecked();
   });
+  it('leaves no draft of the studio in this tab after signing out everywhere', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    localStorage.setItem('video-studio.draft.u.p1', '{"values":{"prompt":"A secret plot."}}');
+    const calls = start(() => undefined);
+    press('Sign out everywhere');
+    const dialog = await screen.findByRole('dialog', { name: 'Sign out on all devices?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out everywhere' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(bodies(calls, '/auth/logout-all')).toEqual([{ keepCurrent: false }]);
+    expect(localStorage.getItem('video-studio.draft.u.p1')).toBeNull();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('DeleteAccount', () => {

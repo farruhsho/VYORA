@@ -1,10 +1,7 @@
 'use client';
 
 import type { AdminDataRequest, AdminResolveDataRequestRequest } from '@platform/contracts';
-import {
-  DataRequestStatusSchema,
-  DataRequestTypeSchema,
-} from '@platform/contracts/dist/generated/enums';
+import { DataRequestStatusSchema, DataRequestTypeSchema } from '@platform/contracts/dist/generated/enums';
 import { adminRoutes } from '@platform/contracts/dist/routes/admin.routes';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
@@ -164,7 +161,7 @@ export function PrivacyRequests() {
 
   return (
     <>
-      <PageHeader title={t('staff.privacyTitle')} body={t('staff.privacyBody')} />
+      <PageHeader title={t('staff.privacyTitle')} body={t('staff.privacyBody')} bodyVisible />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="w-full sm:w-64">
           <Select
@@ -191,7 +188,11 @@ export function PrivacyRequests() {
           />
         </div>
         {filtered && (
-          <Button variant="ghost" label={t('staff.clearFilters')} onClick={() => set({ type: '', status: '' })} />
+          <Button
+            variant="ghost"
+            label={t('staff.clearFilters')}
+            onClick={() => set({ type: '', status: '' })}
+          />
         )}
       </div>
       <DataTable
@@ -305,7 +306,9 @@ function RequestDetail({
           <dt className="text-fg-muted">{t('staff.privacyPerson')}</dt>
           <dd>
             <bdi>{person(request)}</bdi>
-            {request.user.isTestAccount && <span className="text-fg-muted">{` (${t('staff.privacyTestAccount')})`}</span>}
+            {request.user.isTestAccount && (
+              <span className="text-fg-muted">{` (${t('staff.privacyTestAccount')})`}</span>
+            )}
           </dd>
           <dt className="text-fg-muted">{t('staff.privacyPersonId')}</dt>
           <dd className="type-mono-md break-all">{request.user.id}</dd>

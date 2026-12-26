@@ -917,6 +917,8 @@ export function VerticalVideoPlayer({
       {onScreen && (
         // The bottom of the frame, as in a feed of short videos: the text at the start and the action column at the end
         // stand side by side, so the text never runs under the column; the controls and the hairline of time below both.
+        // In a low window (a phone held sideways) the film stands in the middle: the text keeps to the free side of it, the
+        // actions stand in rows of three on the other, below the age mark, and the subtitles stay under the film.
         // `--app-player-inset-bottom`: a screen whose frame already ends above the tab bar and the home indicator sets 0.
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col pb-[var(--app-player-inset-bottom,env(safe-area-inset-bottom,0px))]">
           <div className="flex items-end gap-2 ps-[max(0.75rem,env(safe-area-inset-left,0px))] pe-[max(0.25rem,env(safe-area-inset-right,0px))]">
@@ -926,7 +928,7 @@ export function VerticalVideoPlayer({
               )}
               {cue.length > 0 && (
                 <div
-                  className="mb-3 text-center"
+                  className="mb-3 text-center low:ps-40 low:*:mx-auto low:*:max-w-[66cqw]"
                   lang={subtitles?.languageCode}
                   dir="auto"
                   data-testid="app-player-cue"
@@ -952,7 +954,14 @@ export function VerticalVideoPlayer({
                 </button>
               )}
               {caption && (
-                <div className={clsx(fading, (quiet || bare) && HIDDEN)} data-testid="app-player-caption">
+                <div
+                  className={clsx(
+                    'low:max-w-[max(16rem,calc(50cqw-28.125cqh-1.5rem))]',
+                    fading,
+                    (quiet || bare) && HIDDEN,
+                  )}
+                  data-testid="app-player-caption"
+                >
                   {caption}
                 </div>
               )}
@@ -960,7 +969,7 @@ export function VerticalVideoPlayer({
             {rail && (
               <div
                 className={clsx(
-                  'flex w-14 shrink-0 flex-col items-center gap-2 pb-1',
+                  'flex w-14 shrink-0 flex-col items-center gap-2 pb-1 low:w-40 low:flex-row low:flex-wrap low:items-start low:justify-end low:gap-1',
                   fading,
                   (quiet || bare) && HIDDEN,
                 )}

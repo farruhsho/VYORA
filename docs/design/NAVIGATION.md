@@ -472,7 +472,7 @@ Moderators, finance and localization reviewers have no Studio nav except: `local
 - **Detail drawer pattern**: list rows open a 480px right drawer (`?drawer={id}`, shareable); "Open full page" for deep work.
 - **Four-eyes**: actions above BR-853 thresholds don't execute; they create an approval request (A33) and show "Sent for approval to another admin". Self-approval is blocked (BR-854).
 - **Reason capture**: every override opens a dialog requiring `reason_code` + `reason_text ≥ 10 chars` (BR-852) before the confirm button enables.
-- **Destructive confirmation**: type-to-confirm (the entity name) for remove content, revoke key, delete role, kill switches.
+- **Destructive confirmation**: type-to-confirm (the entity name) for remove content, revoke key, delete role. Stopping a kill switch is for an emergency: one press with a ready reason, then G-REAUTH.
 
 ---
 

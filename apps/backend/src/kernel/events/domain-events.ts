@@ -37,6 +37,8 @@ export interface DomainEvents {
     stageRunId: string | null;
     localizationJobId: string | null;
   };
+  /** A video that was packaged before is the one of its episode again. No `render.finished` comes for it. */
+  'video.returned': { videoAssetId: string };
   'ai.job.finished': {
     generationJobId: string;
     status: string;

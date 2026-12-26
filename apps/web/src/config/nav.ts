@@ -60,6 +60,7 @@ import {
   UsersRound,
   Wallet,
   type LucideIcon,
+  Wand2,
 } from 'lucide-react';
 import type { SourceMessages } from '@/i18n/messages';
 
@@ -111,6 +112,13 @@ export const STUDIO_NAV: readonly NavGroup[] = [
         ready: true,
       },
       {
+        href: '/studio/generate',
+        label: 'nav.generator',
+        icon: Wand2,
+        permission: ['studio.generate'],
+        ready: true,
+      },
+      {
         href: '/studio/new',
         label: 'nav.newSeries',
         icon: Plus,
@@ -128,8 +136,15 @@ export const STUDIO_NAV: readonly NavGroup[] = [
         href: '/studio/queue',
         label: 'nav.queue',
         icon: ListVideo,
-        permission: ['ai.queue.manage'],
-        ready: false,
+        permission: ['studio.generate', 'ai.queue.manage'],
+        ready: true,
+      },
+      {
+        href: '/studio/models',
+        label: 'nav.models',
+        icon: Boxes,
+        permission: ['studio.generate', 'ai.registry.read'],
+        ready: true,
       },
       {
         href: '/studio/history',
@@ -189,12 +204,18 @@ export const ADMIN_NAV: readonly NavGroup[] = [
     items: [
       // The owner's money block, or the viewer block for staff who read the viewer reports (admin/page.tsx).
       admin('', 'nav.dashboard', LayoutDashboard, ['finance.report.read', 'analytics.platform.read'], true),
-      admin('/approvals', 'nav.approvals', ClipboardCheck, [
-        'ai.spend.approve',
-        'finance.refund.manage',
-        'marketing.campaign.approve',
-        'brand.corporate.approve',
-      ], true),
+      admin(
+        '/approvals',
+        'nav.approvals',
+        ClipboardCheck,
+        [
+          'ai.spend.approve',
+          'finance.refund.manage',
+          'marketing.campaign.approve',
+          'brand.corporate.approve',
+        ],
+        true,
+      ),
     ],
   },
   {
@@ -241,9 +262,10 @@ export const ADMIN_NAV: readonly NavGroup[] = [
     label: 'nav.groupAi',
     items: [
       admin('/ai/providers', 'nav.aiProviders', Network, ['ai.registry.read']),
-      admin('/ai/models', 'nav.aiModels', Bot, ['ai.registry.read']),
+      admin('/ai/models', 'nav.aiModels', Bot, ['ai.registry.read'], true),
       admin('/ai/keys', 'nav.aiKeys', KeyRound, ['ai.credential.manage']),
-      admin('/ai/settings', 'nav.aiSettings', SlidersHorizontal, ['ai.registry.read', 'ai.budget.read']),
+      // The owner's limits on paid generation; the other parts of A12 are not built.
+      admin('/ai/settings', 'nav.aiSettings', SlidersHorizontal, ['ai.budget.edit'], true),
       admin('/ai/prompts', 'nav.aiPrompts', MessageSquareText, ['ai.prompt.read']),
       admin('/ai/jobs', 'nav.aiJobs', Cpu, ['ai.queue.manage']),
       admin('/ai/benchmarks', 'nav.aiBenchmarks', Gauge, ['ai.benchmark.read']),
@@ -369,6 +391,36 @@ export const ADMIN_NAV: readonly NavGroup[] = [
       admin('/system/health', 'nav.systemHealth', Activity, ['system.health.read'], true),
     ],
   },
+];
+
+/**
+ * Screens of the studio that the admin menu offers too, so the owner reaches his series in one tap. They are not part of
+ * ADMIN_NAV: their address belongs to the menu of the studio.
+ */
+export const ADMIN_SHORTCUTS: readonly NavItem[] = [
+  {
+    href: '/studio',
+    label: 'nav.projects',
+    icon: Clapperboard,
+    permission: ['studio.project.read'],
+    ready: true,
+  },
+  {
+    href: '/studio/generate',
+    label: 'nav.generator',
+    icon: Wand2,
+    permission: ['studio.generate'],
+    ready: true,
+  },
+];
+
+/**
+ * The menu of the admin: the overview and the studio shortcuts on top, always in sight, then the groups, which open with
+ * a press (SIMPLE_UI, Admin).
+ */
+export const ADMIN_MENU: readonly NavGroup[] = [
+  { items: [...ADMIN_NAV[0]!.items, ...ADMIN_SHORTCUTS] },
+  ...ADMIN_NAV.slice(1),
 ];
 
 /** Items of the groups this person may open. Empty groups disappear. */

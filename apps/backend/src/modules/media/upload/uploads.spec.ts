@@ -1,5 +1,6 @@
 import { UPLOAD_MAX_BYTES, routes, type UploadKind } from '@platform/contracts';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import type { SignedIn } from '../../../../test/harness';
@@ -7,9 +8,10 @@ import { AppConfig } from '../../../config/app-config.service';
 import type { Env } from '../../../config/env';
 import { StorageService } from '../../../kernel/storage/storage.service';
 import { HOUR, MINUTE } from '../../../kernel/util/time';
-import { Clips, captions } from '../clips.fixture-spec';
+import { Clips, captions, ffmpeg } from '../clips.fixture-spec';
 import { MediaAssetsService } from '../media-assets.service';
 import { MediaTestApp, fetchBytes, sha256, type UploadOptions } from '../media.fixture-spec';
+import { pictureObject } from './intake.service';
 import { MalwareScanner } from './malware-scanner';
 
 const { media } = routes;
@@ -232,6 +234,17 @@ describe('uploads', () => {
       }
     });
 
+    it('a video whose sound ends long before its picture', async () => {
+      const whole = await clips.save(await clips.video({ seconds: 4 }), 'mp4');
+      const file = await clips.save(Buffer.alloc(0), 'mp4');
+      await ffmpeg(
+        ...['-v', 'error', '-i', whole, '-t', '1', '-i', whole],
+        ...['-map', '0:v', '-map', '1:a', '-c', 'copy', file],
+      );
+      const { reasonOf } = await reject('VIDEO', await readFile(file));
+      await expect(eventOf(reasonOf)).resolves.toBe('INCOMPLETE');
+    });
+
     it('a wide video', async () => {
       const wide = await clips.video({ seconds: 1, width: 1280, height: 720 });
       const { check, message, reasonOf } = await reject('VIDEO', wide);
@@ -330,6 +343,14 @@ describe('uploads', () => {
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toBe('image/webp');
       expect(response.headers.get('cache-control')).toContain('immutable');
+    });
+
+    it('leave out the one whose file is gone, and still show the others', async () => {
+      const lost = await test.upload(creator.client, 'IMAGE', await clips.picture());
+      const kept = await test.upload(creator.client, 'IMAGE', await clips.picture());
+      await test.app.get(StorageService).delete(pictureObject('private', lost.id, 720));
+      const images = await test.app.get(MediaAssetsService).images([lost.id, kept.id]);
+      expect([...images.keys()]).toEqual([kept.id]);
     });
 
     it('carry the place of the face once somebody marked it', async () => {

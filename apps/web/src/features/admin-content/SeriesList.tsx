@@ -60,7 +60,12 @@ export function SeriesList() {
         </span>
       ),
     },
-    { id: 'type', header: t('content.type'), cell: (row) => label('contentType', row.contentType) },
+    {
+      id: 'type',
+      header: t('content.type'),
+      wide: true,
+      cell: (row) => label('contentType', row.contentType),
+    },
     {
       id: 'status',
       header: t('content.status'),
@@ -88,8 +93,13 @@ export function SeriesList() {
       header: t('content.languages'),
       cell: (row) => <LanguageList codes={row.languages} />,
     },
-    { id: 'rating', header: t('content.rating'), cell: (row) => label('rating', row.rating) },
-    { id: 'access', header: t('content.accessTier'), cell: (row) => label('accessTier', row.accessTier) },
+    { id: 'rating', header: t('content.rating'), wide: true, cell: (row) => label('rating', row.rating) },
+    {
+      id: 'access',
+      header: t('content.accessTier'),
+      wide: true,
+      cell: (row) => label('accessTier', row.accessTier),
+    },
     {
       id: 'updated',
       header: t('content.updated'),

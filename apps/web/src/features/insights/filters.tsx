@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/Choice';
 import { FormField } from '@/components/ui/FormField';
 import { Select } from '@/components/ui/Select';
 import { DateField } from '@/features/finance/DateField';
+import { FilterLine } from '@/features/finance/FilterLine';
 import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
@@ -63,12 +64,22 @@ export function useReportQuery() {
 
 export function ReportFilters({ filters }: { filters: ReturnType<typeof useReportQuery> }) {
   const r = useInsightsText();
+  const { format } = useI18n();
   const { me } = useSession();
   const { values, set, query } = filters;
   const mayTest = hasPermission(me?.permissions ?? [], 'analytics.test_data.read');
   const period = values.period || '7';
+  const day = (value: string) => format.date(`${value}T12:00:00Z`, 'date', 'UTC');
+  const chosen = [
+    period === '30' || period === '90'
+      ? r(`period${period}`)
+      : period === 'custom'
+        ? `${day(query.from)} – ${day(query.to)}`
+        : r('period7'),
+    ...(query.includeTest ? [r('filterTest')] : []),
+  ];
   return (
-    <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <FilterLine chosen={chosen}>
       <FormField label={r('period')}>
         <Select
           value={period}
@@ -102,7 +113,7 @@ export function ReportFilters({ filters }: { filters: ReturnType<typeof useRepor
           />
         </div>
       )}
-    </div>
+    </FilterLine>
   );
 }
 

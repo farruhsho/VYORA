@@ -54,10 +54,21 @@ const detail: AdminUserDetail = {
   mergedGuestSessions: [],
   premium: { isActive: true, state: 'ACTIVE', accessUntil: '2027-01-01T00:00:00.000Z' },
   wallet: null,
-  counts: { activeSessions: 2, unlocks: 7, reportsAgainst: 1, activeStrikes: 0, openTickets: 3, openRiskFlags: 0 },
+  counts: {
+    activeSessions: 2,
+    unlocks: 7,
+    reportsAgainst: 1,
+    activeStrikes: 0,
+    openTickets: 3,
+    openRiskFlags: 0,
+  },
 };
 const moderator = () =>
-  person({ id: '0192f0c1-0000-7000-8000-0000000000ff', roles: ['moderator'], permissions: ['users.read', 'users.suspend'] });
+  person({
+    id: '0192f0c1-0000-7000-8000-0000000000ff',
+    roles: ['moderator'],
+    permissions: ['users.read', 'users.suspend'],
+  });
 
 describe('UserList', () => {
   beforeEach(() => {
@@ -94,8 +105,14 @@ describe('UserList', () => {
     const box = screen.getByRole('searchbox');
     fireEvent.change(box, { target: { value: 'person@example.com' } });
     fireEvent.submit(box.closest('form')!);
-    await waitFor(() => expect(calls.some(({ route }) => decodeURIComponent(route).includes('q=person@example.com'))).toBe(true));
-    expect(replace.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('person'))).toEqual([]);
+    await waitFor(() =>
+      expect(calls.some(({ route }) => decodeURIComponent(route).includes('q=person@example.com'))).toBe(
+        true,
+      ),
+    );
+    expect(replace.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('person'))).toEqual(
+      [],
+    );
     // A name still goes into the address, so the list can be shared.
     fireEvent.change(box, { target: { value: 'Aigerim' } });
     fireEvent.submit(box.closest('form')!);
@@ -270,7 +287,7 @@ describe('guests', () => {
     renderAs(moderator(), <GuestLookup />);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'not an id' } });
     fireEvent.click(screen.getByTestId('app-people-guest-open'));
-    expect(screen.getByText('This is not a valid id.')).toBeInTheDocument();
+    expect(screen.getByText('This number is not complete. Copy all of it.')).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: guest.id } });
     fireEvent.click(screen.getByTestId('app-people-guest-open'));

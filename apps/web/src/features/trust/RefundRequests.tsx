@@ -1,7 +1,11 @@
 'use client';
 
-import type { AdminReasonCode, FinanceDeclineRefundRequest, FinanceRefundRequestItem } from '@platform/contracts';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type {
+  AdminReasonCode,
+  FinanceDeclineRefundRequest,
+  FinanceRefundRequestItem,
+} from '@platform/contracts';
+import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PageHeader } from '@/components/shell/StaffShell';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
@@ -13,6 +17,7 @@ import { Input } from '@/components/ui/Input';
 import { CursorPager } from '@/components/ui/Pagination';
 import { Select } from '@/components/ui/Select';
 import { Sheet } from '@/components/ui/Sheet';
+import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
 import { Failure, reasonOptions, useOwnerChange } from '@/features/economy/parts';
 import { useEconomyText } from '@/features/economy/useEconomyText';
 import { RefundDialog } from '@/features/finance/PaymentsScreen';
@@ -36,13 +41,16 @@ export function RefundRequests() {
   const e = useEconomyText();
   const pages = useCursorPages('refund-requests');
   const [open, setOpen] = useState<Item | null>(null);
-  const query = useQuery({
+  const { query, dialog } = useConfirmedQuery({
     queryKey: [...trustKeys.refundRequests, pages.cursor],
     queryFn: ({ signal }) => api.finance.listRefundRequests({ query: { cursor: pages.cursor } }, { signal }),
     placeholderData: keepPreviousData,
   });
   const eligibility = (row: Item) => (
-    <Badge variant={ELIGIBILITY_TONE[row.eligibility]} label={t(`trust.eligibility_${row.eligibility}` as 'trust.eligibility_AUTOMATIC')} />
+    <Badge
+      variant={ELIGIBILITY_TONE[row.eligibility]}
+      label={t(`trust.eligibility_${row.eligibility}` as 'trust.eligibility_AUTOMATIC')}
+    />
   );
   const columns: Column<Item>[] = [
     { id: 'reference', header: t('trust.reference'), mono: true, cell: (row) => row.reference },
@@ -84,7 +92,7 @@ export function RefundRequests() {
   );
   return (
     <>
-      <PageHeader title={t('trust.refundRequestsTitle')} body={t('trust.refundRequestsBody')} />
+      <PageHeader title={t('trust.refundRequestsTitle')} body={t('trust.refundRequestsBody')} bodyVisible />
       <DataTable
         caption={t('trust.refundRequestsTitle')}
         columns={columns}
@@ -96,7 +104,11 @@ export function RefundRequests() {
         loading={query.isFetching}
         error={query.isError ? query.error : undefined}
         onRetry={() => void query.refetch()}
-        empty={{ title: t('trust.refundRequestsEmptyTitle'), body: t('trust.refundRequestsEmptyBody'), variant: 'cleared' }}
+        empty={{
+          title: t('trust.refundRequestsEmptyTitle'),
+          body: t('trust.refundRequestsEmptyBody'),
+          variant: 'cleared',
+        }}
         footer={
           <CursorPager
             page={pages.page}
@@ -108,17 +120,38 @@ export function RefundRequests() {
           />
         }
       />
-      {open && <RequestDetail item={open} onClose={() => setOpen(null)} eligibilityText={e(`eligibility_${open.eligibility}`)} />}
+      {open && (
+        <RequestDetail
+          item={open}
+          onClose={() => setOpen(null)}
+          eligibilityText={e(`eligibility_${open.eligibility}`)}
+        />
+      )}
+      {dialog}
     </>
   );
 }
 
-function RequestDetail({ item, onClose, eligibilityText }: { item: Item; onClose: () => void; eligibilityText: string }) {
+function RequestDetail({
+  item,
+  onClose,
+  eligibilityText,
+}: {
+  item: Item;
+  onClose: () => void;
+  eligibilityText: string;
+}) {
   const { t, format } = useI18n();
   const [step, setStep] = useState<'approve' | 'decline' | null>(null);
   const possible = item.eligibility !== 'CLOSED' && item.eligibility !== 'STORE';
   return (
-    <Sheet open onClose={onClose} variant="side" title={t('trust.refundRequestTitle', { reference: item.reference })} testId="app-refund-request">
+    <Sheet
+      open
+      onClose={onClose}
+      variant="side"
+      title={t('trust.refundRequestTitle', { reference: item.reference })}
+      testId="app-refund-request"
+    >
       <div className="grid gap-6">
         <dl className="grid gap-x-4 gap-y-2 text-body-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">
           <dt className="text-fg-muted">{t('trust.person')}</dt>
@@ -154,7 +187,9 @@ function RequestDetail({ item, onClose, eligibilityText }: { item: Item; onClose
         </div>
         {!possible && <p className="text-body-sm text-fg-muted">{t('trust.refundNotHere')}</p>}
       </div>
-      {step === 'approve' && <RefundDialog payment={{ id: item.payment.id }} ticketId={item.id} onClose={() => setStep(null)} />}
+      {step === 'approve' && (
+        <RefundDialog payment={{ id: item.payment.id }} ticketId={item.id} onClose={() => setStep(null)} />
+      )}
       {step === 'decline' && (
         <DeclineDialog
           item={item}
@@ -215,7 +250,11 @@ function DeclineDialog({ item, onClose, onDone }: { item: Item; onClose: () => v
             <Input multiline value={message} onChange={setMessage} maxLength={TEXT.message} />
           </FormField>
           <FormField label={e('refundReasonCode')}>
-            <Select value={reasonCode} onChange={(value) => setReasonCode(value as AdminReasonCode)} options={reasonOptions(e)} />
+            <Select
+              value={reasonCode}
+              onChange={(value) => setReasonCode(value as AdminReasonCode)}
+              options={reasonOptions(e)}
+            />
           </FormField>
           <FormField
             label={t('trust.declineReason')}
@@ -227,7 +266,10 @@ function DeclineDialog({ item, onClose, onDone }: { item: Item; onClose: () => v
           </FormField>
           <Failure
             error={change.failure}
-            explain={{ SELF_TARGET_FORBIDDEN: t('trust.declineSelf'), INVALID_STATE: t('trust.declineInvalidState') }}
+            explain={{
+              SELF_TARGET_FORBIDDEN: t('trust.declineSelf'),
+              INVALID_STATE: t('trust.declineInvalidState'),
+            }}
           />
         </div>
       </Dialog>

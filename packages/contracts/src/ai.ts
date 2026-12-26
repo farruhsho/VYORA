@@ -52,6 +52,8 @@ import {
   SafetyStatusSchema,
 } from './generated/enums';
 import { MediaAssetSummarySchema } from './media';
+import { ONE_PROMPT } from './one-prompt-limits';
+import { ClipPlanSchema } from './one-prompt-schema';
 
 // ---- shared ------------------------------------------------------------------------------------
 
@@ -162,6 +164,15 @@ export const GenerationSettingsSchema = z
     // audio files
     sampleRateHz: z.int().min(8000).max(192_000),
     instrumental: z.boolean(),
+    /**
+     * One prompt that became several shots of one clip. `text` is what he wrote, `prompt` of the job is what is sent; `plan` is
+     * null when the text goes out undivided. Read a stored plan back with `checkPlan` of one-prompt.ts.
+     */
+    onePrompt: z.strictObject({
+      text: text(1, ONE_PROMPT.maxTextChars),
+      how: z.enum(['shots', 'story', 'single']),
+      plan: ClipPlanSchema.nullable(),
+    }),
   })
   .partial();
 export type GenerationSettings = z.infer<typeof GenerationSettingsSchema>;
@@ -222,11 +233,71 @@ const AiJobItemsSchema = z.array(AiJobItemSchema).min(1).max(AI_MAX_JOBS_PER_ACT
 export const AI_SPEND_SHAPE = {
   /** Omit to get the estimate and start nothing. */
   estimateToken: z.string().min(16).max(512).optional(),
-  /** Limit for the whole action. Required to start a job whose price is unknown (BR-1202). */
+  /**
+   * The most the whole action may cost, tax included. Above it the estimate has a blocker (MODEL_NOT_ELIGIBLE with the
+   * reason `cost-cap`) and nothing starts. Required to start a job whose price is unknown (BR-1202).
+   */
   costCapMicrosUsd: AiSpendLimitSchema.optional(),
   /** Shown to the approver when the action needs one. */
   approvalNote: text(1, 1000).optional(),
 } as const;
+
+/** VAT or a similar tax the seller adds to the listed price. The estimate, the reservation and the limits include it. */
+export const AiPriceTaxSchema = z.object({
+  percent: z.number().min(0).max(100),
+  /** For the screen, for example "НДС 12 % для клиентов из Кыргызстана". */
+  note: z.string(),
+  sourceUrl: z.string().nullable(),
+});
+
+/** How the price of a paid cloud model was counted (D-045). Absent on models that cost nothing. */
+export const AiEstimatePricingSchema = z.object({
+  /** Who sells the model: the same model can have two sellers with different prices. */
+  seller: z.string(),
+  /** Price region of the account of the seller. "global" when the seller has one price list. */
+  region: z.string(),
+  resolution: z.string(),
+  /** Output seconds of one take. */
+  seconds: z.number(),
+  /** Listed price of one output second at this moment, before tax. */
+  perSecondMicrosUsd: UsdMicrosSchema,
+  /** All takes, before tax. */
+  netMicrosUsd: UsdMicrosSchema,
+  taxMicrosUsd: UsdMicrosSchema,
+  tax: AiPriceTaxSchema.nullable(),
+  /** The price ends by itself at this moment; a confirmation signed before it is refused after it. */
+  validUntil: IsoDateTimeSchema.nullable(),
+  /** What else the owner should know, for example that the credit of the seller is prepaid. */
+  note: z.string().nullable(),
+});
+export type AiEstimatePricing = z.infer<typeof AiEstimatePricingSchema>;
+
+/** Prices of a paid cloud model today, for the row of its seller in the model list. */
+export const AiSellerPricingSchema = z.object({
+  seller: z.string(),
+  /** Region of the connected account. Null while the seller is not connected: then `rates` holds every region. */
+  region: z.string().nullable(),
+  rates: z.array(
+    z.object({
+      region: z.string(),
+      resolution: z.string(),
+      /** One output second now, before tax. */
+      netPerSecondMicrosUsd: UsdMicrosSchema,
+      /** The same with tax, rounded up to a whole micro-dollar for display. */
+      perSecondMicrosUsd: UsdMicrosSchema,
+      /** End of this price. Null: no end is announced. */
+      validUntil: IsoDateTimeSchema.nullable(),
+      /** The price that follows by itself, with tax. Null when nothing is announced. */
+      nextPerSecondMicrosUsd: UsdMicrosSchema.nullable(),
+    }),
+  ),
+  tax: AiPriceTaxSchema.nullable(),
+  note: z.string().nullable(),
+  sourceUrl: z.string().nullable(),
+  /** When a person last compared the price with the page of the seller. */
+  checkedAt: IsoDateTimeSchema.nullable(),
+});
+export type AiSellerPricing = z.infer<typeof AiSellerPricingSchema>;
 
 export const AiEstimateItemSchema = z.object({
   taskType: AiTaskTypeSchema,
@@ -243,6 +314,8 @@ export const AiEstimateItemSchema = z.object({
   units: z.array(z.object({ unit: PriceUnitSchema, quantity: z.number(), amountMicrosUsd: UsdMicrosSchema })),
   /** Null when the price is not verified. */
   estimateMicrosUsd: UsdMicrosSchema.nullable(),
+  /** Only on a paid cloud model: seller, region, tax and the end of the price. */
+  pricing: AiEstimatePricingSchema.nullable().optional(),
 });
 
 export const AiBudgetImpactSchema = z.object({
@@ -269,7 +342,10 @@ export const AiBlockerSchema = z.object({
   message: z.string(),
   /** Position in `items`. Null when it concerns the whole action. */
   itemIndex: z.int().nullable(),
+  /** PROMPT_BLOCKED: the rule and the words it found, as they stand in the text. */
+  found: z.object({ rule: z.string(), word: z.string() }).optional(),
 });
+export type AiBlocker = z.infer<typeof AiBlockerSchema>;
 
 export const AiEstimateSchema = z.object({
   /** Null when the action is blocked. */
@@ -278,9 +354,15 @@ export const AiEstimateSchema = z.object({
   items: z.array(AiEstimateItemSchema),
   /** Null when one of the prices is unknown. */
   totalMicrosUsd: UsdMicrosSchema.nullable(),
-  /** Total x `ai.reservation_factor` (BR-1203). */
+  /**
+   * What the budgets hold until the result is there: total x `ai.reservation_factor` (BR-1203). A paid cloud model is
+   * billed by the seconds of the finished video, which may be a fraction longer than asked, so every take holds the price
+   * of one more second, tax included. What is not spent is given back.
+   */
   reserveMicrosUsd: UsdMicrosSchema.nullable(),
   budgets: z.array(AiBudgetImpactSchema),
+  /** Seconds until all takes are ready, from measured timings and the queue ahead. Null when unknown. */
+  etaSec: z.int().nonnegative().nullable().optional(),
   approval: z.object({
     required: z.boolean(),
     reasons: z.array(z.enum(['OVER_JOB_THRESHOLD', 'OVER_EPISODE_BUDGET', 'PRICE_UNKNOWN', 'TOO_MANY_JOBS'])),
@@ -343,7 +425,10 @@ export const AiModelOptionSchema = z.object({
   errorRate24h: z.number().nullable(),
   circuit: CircuitStateSchema,
   capabilities: ModelCapabilitiesSchema,
+  /** Seller and prices of today. Only on a paid cloud model the owner allowed (D-045). */
+  pricing: AiSellerPricingSchema.nullable().optional(),
 });
+export type AiModelOption = z.infer<typeof AiModelOptionSchema>;
 export const AiModelOptionsSchema = z.object({
   routingMode: RoutingModeSchema,
   items: z.array(AiModelOptionSchema),

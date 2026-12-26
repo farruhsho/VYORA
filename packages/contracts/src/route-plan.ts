@@ -220,7 +220,6 @@ export const UNBOUND_ROUTES = {
     'characters.listProposals',
     'characters.applyProposals',
     'characters.compareCharacters',
-    'characters.deleteCharacter',
     'characters.listRelationships',
     'characters.setRelationships',
     'characters.listCharacterScenes',

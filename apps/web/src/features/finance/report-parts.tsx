@@ -2,7 +2,6 @@
 
 import type { AnalyticsMeta, MetricBasis } from '@platform/contracts';
 import { clsx } from 'clsx';
-import { Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Banner } from '@/components/ui/Banner';
@@ -13,11 +12,11 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { FormField } from '@/components/ui/FormField';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
-import { ReauthCancelled } from '@/features/account/useReauth';
 import { isCode } from '@/features/auth/fields';
 import { useI18n } from '@/i18n/provider';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
 import { DateField } from './DateField';
+import { FilterLine } from './FilterLine';
 import { DAY } from './labels';
 import type { FinanceText } from './text';
 import { useFinanceText } from './useFinanceText';
@@ -46,20 +45,43 @@ export function useReportFilters() {
   return { values, set, query };
 }
 
+/** The countries of the filter, by name: a code says nothing to the owner. */
+const COUNTRIES = ['KG', 'KZ', 'UZ', 'TJ', 'RU', 'US'] as const;
+
 export function ReportFilters({
   filters,
   countries = true,
   step = false,
+  days = 7,
 }: {
   filters: ReturnType<typeof useReportFilters>;
   countries?: boolean;
   step?: boolean;
+  /** The days the server counts when no date is chosen (the default of this report's route). */
+  days?: number;
 }) {
   const f = useFinanceText();
-  const { values, set } = filters;
+  const { format, locale } = useI18n();
+  const { values, set, query } = filters;
   const filtered = REPORT_FILTERS.some((name) => values[name]);
+  const day = (value: string) => format.date(`${value}T12:00:00Z`, 'date', 'UTC');
+  const countryName = (code: string) =>
+    new Intl.DisplayNames([locale.code], { type: 'region', fallback: 'code' }).of(code) ?? code;
+  const { from, to } = query;
+  const chosen = [
+    from && to
+      ? f('filterRange', { from: day(from), to: day(to) })
+      : from
+        ? f('filterFrom', { day: day(from) })
+        : to
+          ? f('filterTo', { day: day(to) })
+          : f('filterLastDays', { n: days }),
+    ...(countries ? [query.countryCode ? countryName(query.countryCode[0]!) : f('filterAllCountries')] : []),
+    ...(step && (values.step === 'WEEK' || values.step === 'MONTH') ? [f(`filterStep_${values.step}`)] : []),
+    ...(query.includeTest ? [f('filterTest')] : []),
+  ];
   return (
-    <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="app-report-filters">
+    <FilterLine chosen={chosen} testId="app-report-filters">
       <DateField label={f('dateFrom')} value={values.from} onChange={(from) => set({ from })} />
       <DateField label={f('dateTo')} value={values.to} onChange={(to) => set({ to })} />
       {countries && (
@@ -69,7 +91,7 @@ export function ReportFilters({
             onChange={(country) => set({ country })}
             options={[
               { value: '', label: f('anyCountry') },
-              ...['KG', 'KZ', 'UZ', 'TJ', 'RU', 'US'].map((code) => ({ value: code, label: code })),
+              ...COUNTRIES.map((code) => ({ value: code, label: countryName(code) })),
             ]}
           />
         </FormField>
@@ -79,12 +101,19 @@ export function ReportFilters({
           <Select
             value={values.step || 'DAY'}
             onChange={(next) => set({ step: next === 'DAY' ? '' : next })}
-            options={(['DAY', 'WEEK', 'MONTH'] as const).map((value) => ({ value, label: f(`gran_${value}`) }))}
+            options={(['DAY', 'WEEK', 'MONTH'] as const).map((value) => ({
+              value,
+              label: f(`gran_${value}`),
+            }))}
           />
         </FormField>
       )}
       <div className="flex flex-wrap items-end gap-3 sm:col-span-2 lg:col-span-4">
-        <Checkbox checked={values.test === '1'} onChange={(on) => set({ test: on ? '1' : '' })} label={f('includeTest')} />
+        <Checkbox
+          checked={values.test === '1'}
+          onChange={(on) => set({ test: on ? '1' : '' })}
+          label={f('includeTest')}
+        />
         {filtered && (
           <Button
             variant="ghost"
@@ -93,7 +122,7 @@ export function ReportFilters({
           />
         )}
       </div>
-    </div>
+    </FilterLine>
   );
 }
 
@@ -110,9 +139,22 @@ export function MetaLine({ meta }: { meta: AnalyticsMeta }) {
           zone: meta.timeZone,
         })}
       </p>
-      {meta.includesTest && <Banner variant="warning" body={f('metaTest')} />}
+      <TestDataNotice meta={meta} />
     </div>
   );
+}
+
+/** Numbers with test data in them are never shown without this. */
+export function TestDataNotice({ meta }: { meta: AnalyticsMeta }) {
+  const f = useFinanceText();
+  return meta.includesTest ? <Banner variant="warning" body={f('metaTest')} /> : null;
+}
+
+/** «Asia/Bishkek» as a person says it. A city without a translation keeps the name it has in the zone. */
+export function zoneCity(f: FinanceText, zone: string): string {
+  const city = zone.split('/').at(-1)!;
+  const key = `city_${city}`;
+  return f.has(key) ? f(key) : city.replaceAll('_', ' ');
 }
 
 export function BasisBadge({ basis }: { basis: MetricBasis }) {
@@ -121,13 +163,13 @@ export function BasisBadge({ basis }: { basis: MetricBasis }) {
 }
 
 /**
- * One amount in USD with its basis. A null amount shows the missing source, never zero (BR-890). The method of an
- * estimate opens under the number.
+ * One amount in USD. Facts and estimates never share a group: the heading of the group says which one it is, once
+ * (SIMPLE_UI, Admin). A null amount shows the missing source, never zero (BR-890). The method of an estimate opens under
+ * the number.
  */
 export function MoneyCard({
   label,
   micros,
-  basis,
   missing,
   missingText,
   method,
@@ -137,7 +179,6 @@ export function MoneyCard({
 }: {
   label: string;
   micros: number | null;
-  basis: MetricBasis;
   /** Name of the source that would make the number. */
   missing?: string;
   /** The whole sentence shown instead of the number when it is not a missing source but a choice (for example a filter). */
@@ -154,10 +195,7 @@ export function MoneyCard({
       className="rounded-card border border-(--vy-card-border) bg-(--vy-card-bg) p-(--vy-card-padding)"
       data-testid={testId}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-label-lg text-fg-muted">{label}</span>
-        <BasisBadge basis={basis} />
-      </div>
+      <span className="text-label-lg text-fg-muted">{label}</span>
       {micros === null ? (
         <p className="mt-2 text-body-md text-warning" data-missing="true">
           {missingText ?? (missing ? f('missingSource', { source: missing }) : f('missing'))}
@@ -178,7 +216,7 @@ export function MoneyCard({
   );
 }
 
-/** Loading, error, refused and cancelled confirmation of a report. */
+/** Loading, error and refusal of a report. */
 export function ReportState({
   query,
   children,
@@ -197,17 +235,6 @@ export function ReportState({
     );
   }
   if (query.isError) {
-    if (query.error instanceof ReauthCancelled) {
-      return (
-        <EmptyState
-          variant="permission"
-          icon={Lock}
-          title={f('lockedTitle')}
-          body={f('lockedBody')}
-          action={{ label: f('lockedAction'), onClick: () => void query.refetch() }}
-        />
-      );
-    }
     if (isCode(query.error, 'FORBIDDEN')) {
       return <EmptyState variant="permission" title={f('noMoneyTitle')} body={f('noMoneyBody')} />;
     }
@@ -216,12 +243,25 @@ export function ReportState({
   return <>{children}</>;
 }
 
-/** Section heading inside a report. */
-export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+/** Section heading inside a report. `basis` marks the whole group as facts, once, instead of a badge on every card. */
+export function Section({
+  title,
+  basis,
+  aside,
+  children,
+}: {
+  title: string;
+  basis?: MetricBasis;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="mb-8">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="type-title-lg">{title}</h2>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h2 className="type-title-lg">{title}</h2>
+          {basis && <BasisBadge basis={basis} />}
+        </div>
         {aside}
       </div>
       {children}
@@ -230,6 +270,13 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
 }
 
 export const statusVariant = (status: string) =>
-  status === 'OK' ? 'success' : status === 'PARTIAL' ? 'warning' : status === 'AWAITING_CONFIGURATION' ? 'danger' : 'neutral';
+  status === 'OK'
+    ? 'success'
+    : status === 'PARTIAL'
+      ? 'warning'
+      : status === 'AWAITING_CONFIGURATION'
+        ? 'danger'
+        : 'neutral';
 
-export const statusLabel = (f: FinanceText, status: string) => (f.has(`status_${status}`) ? f(`status_${status}` as never) : status);
+export const statusLabel = (f: FinanceText, status: string) =>
+  f.has(`status_${status}`) ? f(`status_${status}` as never) : status;

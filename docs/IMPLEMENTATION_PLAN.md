@@ -2,7 +2,7 @@
 
 _2026-12-17, amended the same day after the architecture review (ARCHITECTURE 27). Waves 1 to 5 on top of wave 0 (backend kernel, web and mobile foundation). Scope: [MVP_SCOPE.md](MVP_SCOPE.md). Design: [ARCHITECTURE.md](ARCHITECTURE.md). Rules: [BUSINESS_RULES.md](BUSINESS_RULES.md)._
 
-**In short.** 30 packages in 5 waves, 6 per wave; four large ones have two parts, each for one engineer. The contract has 869 routes: 608 are built, 261 stay unbound with a reason (section 8). Each package has one owner, its own paths, and acceptance criteria that a reviewer can run. Where this plan and ARCHITECTURE.md or the contract differ, those two win.
+**In short.** 30 packages in 5 waves, 6 per wave; four large ones have two parts, each for one engineer. The contract has 869 routes: 609 are built, 260 stay unbound with a reason (section 8). Each package has one owner, its own paths, and acceptance criteria that a reviewer can run. Where this plan and ARCHITECTURE.md or the contract differ, those two win.
 
 Contents: [1 Rules](#1-rules-for-every-package) · [2 Integrator](#2-work-of-the-integrator) · [3 Overview](#3-overview) · [4 Packages](#4-packages) · [5 The 24 tests](#5-the-24-tests-of-brief-6) · [6 Release gate](#6-release-gate) · [7 Test vectors and legal points](#7-test-vectors-legal-points-packages-to-install) · [8 Unbound routes](#8-unbound-routes) · [9 Requests](#9-requests-to-schema-contract-and-architecture) · [10 Founder](#10-what-only-the-founder-can-do) · [11 Risks](#11-risks)
 
@@ -1048,9 +1048,9 @@ voiceFor(characterId: string, languageCode: string): Promise<VoiceView>;
 RightsService.requireVoiceConsent(consentId: string, scope: { projectId: string; languageCode: string; use: 'CLONE' | 'TRANSLATE' | 'LIP_SYNC' }): Promise<void>;
 ```
 
-**Routes (33)**
+**Routes (34)**
 
-- `characters` (30): listCharacters, createCharacter, getCharacter, updateCharacter, listReferences, addReference, generateReferences, updateReference, deleteReference, createOutfit, updateOutfit, approveOutfit, listIdentityVersions, createIdentityVersion, getIdentityVersion, updateIdentityVersion, getIdentityImpact, submitIdentityVersion, decideIdentityVersion, lockIdentityVersion, listConsistencyChecks, runConsistencyChecks, recordConsistencyCheck, resolveConsistencyCheck, getVoiceCasting, listVoices, createVoice, auditionVoice, setCharacterVoice, decideCharacterVoice
+- `characters` (31): listCharacters, createCharacter, getCharacter, updateCharacter, deleteCharacter, listReferences, addReference, generateReferences, updateReference, deleteReference, createOutfit, updateOutfit, approveOutfit, listIdentityVersions, createIdentityVersion, getIdentityVersion, updateIdentityVersion, getIdentityImpact, submitIdentityVersion, decideIdentityVersion, lockIdentityVersion, listConsistencyChecks, runConsistencyChecks, recordConsistencyCheck, resolveConsistencyCheck, getVoiceCasting, listVoices, createVoice, auditionVoice, setCharacterVoice, decideCharacterVoice
 - `moderation` (3): listVoiceConsents, createVoiceConsent, revokeVoiceConsent
 
 **Decisions**
@@ -1131,9 +1131,10 @@ The chosen takes, voices, music and effects become one finished episode in 9:16,
 export class StemsService { ofEpisode(episodeId: string): Promise<{ dialogue: string | null; music: string | null; effects: string | null; mixHash: string | null }> } // asset ids, used by localization
 ```
 
-**Routes (17)**
+**Routes (19)**
 
 - `studio` (14): getAudio, updateAudio, generateAudioLines, mixAudio, getTimeline, saveTimeline, assembleTimeline, createRender, listRenders, getRender, cancelRender, retryRender, getPublication, submitPublication
+- `captions` (2): getEpisodeCaptions, saveEpisodeCaptions
 - `quality` (3): startQc, listQcReports, getQcReport
 
 **Decisions**
@@ -1529,7 +1530,7 @@ A package that is found missing during a wave goes into `changeRequests`. A miss
 | U-08 | Creator disputes | 17 | Only our own team publishes, so there are no strikes and no takedown appeals. A suspended viewer writes a ticket |
 | U-09 | Media administration | 10 | Done in the provider console until storage costs matter |
 | U-10 | AI comfort and benchmarks | 31 | One model per step is enough for the first series. Comparing models waits for a second paid one |
-| U-11 | Studio teamwork and comfort | 64 | One team of a few people. Members, comments, locks, history and the edit agent come with outside creators |
+| U-11 | Studio teamwork and comfort | 63 | One team of a few people. Members, comments, locks, history and the edit agent come with outside creators |
 | U-12 | Automatic language publishing, lip sync | 11 | A person approves every language. Lip sync waits for a model with a commercial licence |
 | U-13 | Automatic posting, social connections, experiments | 37 | MVP_SCOPE: waits. Posts are downloaded and published by hand |
 | U-14 | Editorial pages, search console figures | 10 | No articles are planned; the console needs an account |
@@ -1587,7 +1588,7 @@ A package that is found missing during a wave goes into `changeRequests`. A miss
 **U-11 Studio teamwork and comfort**
 
 - `studio` (38): listPeople, setMember, removeMember, listComments, createComment, updateComment, deleteComment, acquireEditLock, releaseEditLock, keepStaleStage, listBibleVersions, getBibleVersion, restoreBibleVersion, proposeBibleUpdate, getLocation, deleteLocation, setLocationReferences, generateLocationReferences, setScriptBrief, getScriptContext, restoreScriptVersion, getScriptImpact, overrideScriptCheck, assignShotModel, setShotOrder, previewShotPrompt, listShotPromptHistory, listAudioLibrary, listTimelineVersions, streamRender, getRenderLog, listAgentEdits, createAgentEdit, getAgentEdit, streamAgentEdit, reviseAgentEdit, cancelAgentEdit, applyAgentEdit
-- `characters` (20): extractCharacters, listProposals, applyProposals, compareCharacters, deleteCharacter, listRelationships, setRelationships, listCharacterScenes, deleteOutfit, listCandidates, generateCandidates, decideCandidate, compareIdentityVersions, getContinuity, setContinuity, updateVoice, generateVoice, listVoiceConsents, requestVoiceConsent, listLikenessReleases
+- `characters` (19): extractCharacters, listProposals, applyProposals, compareCharacters, listRelationships, setRelationships, listCharacterScenes, deleteOutfit, listCandidates, generateCandidates, decideCandidate, compareIdentityVersions, getContinuity, setContinuity, updateVoice, generateVoice, listVoiceConsents, requestVoiceConsent, listLikenessReleases
 - `quality` (6): listQueue, getReview, listMasters, createMaster, getQcChecklist, setQcChecklist
 
 **U-12 Automatic language publishing, lip sync**

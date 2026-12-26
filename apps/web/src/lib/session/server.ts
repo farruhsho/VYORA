@@ -9,22 +9,23 @@ import { sessionApi } from '@/lib/api/server';
 export type ServerSession =
   | { status: 'user'; me: Me }
   | { status: 'anonymous' }
-  /** The short access cookie ran out but the session can continue: the browser refreshes it. */
+  /** The short access token ran out but the session may still live: the browser refreshes it or says that it is over. */
   | { status: 'expired' }
   | { status: 'unavailable'; error: unknown };
 
-/** The signed-in person, read once per request. For guards and first paint only: every API route checks again. */
+/**
+ * The signed-in person, read once per request. For guards and first paint only: every API route checks again.
+ *
+ * The browser sends the refresh cookie to `/api/v1/auth` only, so a page never sees it. The access cookie is the sign: it
+ * lives as long as the session, its token 15 minutes. A refused token therefore means "refresh first", not "signed out".
+ */
 export const readSession = cache(async (): Promise<ServerSession> => {
-  const jar = await cookies();
-  const canRefresh = jar.has(COOKIES.refreshToken);
-  if (!jar.has(COOKIES.accessToken)) return { status: canRefresh ? 'expired' : 'anonymous' };
+  if (!(await cookies()).has(COOKIES.accessToken)) return { status: 'anonymous' };
   const api = await sessionApi({ users: usersRoutes });
   try {
     return { status: 'user', me: await api.users.getMe() };
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
-      return { status: canRefresh ? 'expired' : 'anonymous' };
-    }
+    if (error instanceof ApiError && error.status === 401) return { status: 'expired' };
     return { status: 'unavailable', error };
   }
 });
@@ -33,7 +34,7 @@ export const readSession = cache(async (): Promise<ServerSession> => {
 export async function sessionHints(): Promise<{ hasSession: boolean; hasGuest: boolean }> {
   const jar = await cookies();
   return {
-    hasSession: jar.has(COOKIES.accessToken) || jar.has(COOKIES.refreshToken),
+    hasSession: jar.has(COOKIES.accessToken),
     hasGuest: jar.has(COOKIES.guestToken),
   };
 }

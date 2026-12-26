@@ -29,7 +29,7 @@
 | | |
 |---|---|
 | Variants | `primary` (Lumen, max one per view: BRAND 5.5), `secondary`, `ghost`, `danger`, `premium` (= secondary with `crown` icon and `feature.premium` icon colour; used for "Get Premium"), `link` (text only, `text.link`) |
-| Sizes | `sm` 36 (dense admin only), `md` 44 (default), `lg` 52 (locked sheet, paywall, wizard footer) → `component.button.height.*`, `padding-x.*`, `icon-size.*` |
+| Sizes | `sm` 36 (dense admin only; 44 on a phone), `md` 44 (default), `lg` 52 (locked sheet, paywall, wizard footer) → `component.button.height.*`, `padding-x.*`, `icon-size.*` |
 | Props | `variant`, `size`, `label: string`, `iconStart?: IconName`, `iconEnd?: IconName`, `loading?: boolean`, `disabled?: boolean`, `fullWidth?: boolean`, `type?: 'button'\|'submit'`, `href?` (renders a link with button styling), `onPress`, `confirm?: ConfirmSpec` (opens ConfirmDialog first), `price?: PriceTagProps` (renders PriceTag inline after the label, e.g. "Unlock · 60 coins") |
 | States | default, hover, focus-visible, pressed (`bg-pressed`, scale 0.98 over `instant`), disabled (`component.button.disabled.*`), loading (spinner replaces `iconStart`, label stays, width locked, `aria-busy=true`, not clickable) |
 | Tokens | `component.button.{variant}.{bg,bg-hover,bg-pressed,fg,border}`, `radius`, `gap`, `focus-ring.*`, type `label-lg` |

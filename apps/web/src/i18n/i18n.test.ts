@@ -148,7 +148,12 @@ describe('createFormatter', () => {
     const ru = createFormatter('ru');
     expect(ru.number(1234.5).replace(/\s/g, ' ')).toBe('1 234,5');
     expect(ru.money({ amountMinor: 49_900, currency: 'KGS' }).replace(/\s/g, ' ')).toBe('499,00 KGS');
+    expect(ru.usd(500_000).replace(/\s/g, ' ')).toBe('0,50 $');
+    expect(ru.usdCents(14_571_300).replace(/\s/g, ' ')).toBe('14,57 $');
+    expect(ru.usdCents(9_999_900, Math.floor).replace(/\s/g, ' ')).toBe('9,99 $');
     const en = createFormatter('en-US');
+    // A price per second of a seller has parts of a cent.
+    expect([125_000, 56_000, 46_207, 0].map(en.usd)).toEqual(['$0.125', '$0.056', '$0.0462', '$0.00']);
     expect(en.money({ amountMinor: 500, currency: 'JPY' })).toBe('¥500');
     expect(en.duration(65_000)).toBe('1:05');
     expect(en.duration(3_725_000)).toBe('1:02:05');

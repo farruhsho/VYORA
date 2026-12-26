@@ -10,7 +10,10 @@ import { Testers } from '@/features/admin-legal/Testers';
 import type { EconomyKey, EconomyText } from '@/features/economy/text';
 import { Section } from '@/features/economy/parts';
 import { useEconomyText } from '@/features/economy/useEconomyText';
-import { Integrations } from '@/features/integrations/Integrations';
+import { waitsForPassword } from '@/features/account/useConfirmedQuery';
+import { Integrations, useIntegrations } from '@/features/integrations/Integrations';
+import { isVideoSeller } from '@/features/integrations/sellers';
+import { VideoSellers } from '@/features/integrations/VideoSellers';
 import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
 import { useUrlFilters } from '@/lib/utils/useUrlFilters';
@@ -23,6 +26,9 @@ const ELSEWHERE = ['access.', 'economy.', 'rewards.', 'referral.', 'ads.', 'paym
 // The guest ad switch is on the ads page, where the owner looks for it.
 const MOVED = new Set<string>(['guest.rewarded_unlocks_enabled']);
 const isGeneral = (key: SettingKey) => !MOVED.has(key) && !ELSEWHERE.some((prefix) => key.startsWith(prefix));
+
+/** The sellers of HappyWan have a section of their own, for the owner only. */
+const OTHER_INTEGRATIONS = ADMIN_INTEGRATION_PERMISSIONS.filter((name) => name !== 'ai.credential.manage');
 
 interface Tab {
   id: string;
@@ -64,12 +70,31 @@ const TABS: readonly Tab[] = [
   { id: 'testers', label: 'tabTesters', needs: ['testing.account.read', 'testing.account.manage'] },
 ];
 
+/** The sellers of video, then the other services. Without the password only the first list asks for it. */
+function IntegrationsTab() {
+  const e = useEconomyText();
+  const { can } = useSession();
+  const { query, dialog } = useIntegrations();
+  const hasSellers = can('ai.credential.manage');
+  return (
+    <>
+      {hasSellers && <VideoSellers />}
+      {can(OTHER_INTEGRATIONS) && !(hasSellers && waitsForPassword(query)) && (
+        <Section id="integrations" title={e('tabIntegrations')} body={e('integrationsBody')}>
+          <Integrations only={(key) => !isVideoSeller(key)} />
+        </Section>
+      )}
+      {dialog}
+    </>
+  );
+}
+
 /** A32: general settings, feature flags, kill switches, integrations, payment providers and testers. */
 export function PlatformSettings({ environment }: { environment: Environment }) {
   const e = useEconomyText();
   const { t } = useI18n();
   const { can } = useSession();
-  const { values, set } = useUrlFilters(['tab']);
+  const { values, set } = useUrlFilters(['tab', 'find']);
   const tabs = TABS.filter((tab) => can(tab.needs));
   const current = tabs.find((tab) => tab.id === values.tab) ?? tabs[0];
   // A link to a tab this person may not open: say so instead of quietly showing another tab.
@@ -92,7 +117,7 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
           label={e('settingsTitle')}
           items={tabs.map((tab) => ({ id: tab.id, label: e(tab.label) }))}
           value={current.id}
-          onChange={(tab) => set({ tab })}
+          onChange={(tab) => set({ tab, find: '' })}
         >
           <div className="grid grid-cols-1 gap-10 pt-2">
             {current.id === 'general' && (
@@ -104,11 +129,13 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
                   include={isGeneral}
                   groups={generalGroups(e)}
                   searchable
+                  find={values.find}
                 />
                 <SettingsList
                   testId="app-protection-settings"
                   title={e('protectionsTitle')}
                   body={e('protectionsBody')}
+                  bodyVisible
                   include={(key) => key.startsWith('admin.four_eyes.')}
                 />
               </>
@@ -119,15 +146,11 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
               </Section>
             )}
             {current.id === 'switches' && (
-              <Section id="switches" title={e('tabSwitches')} body={e('switchesBody')}>
+              <Section id="switches" title={e('tabSwitches')} body={e('switchesBody')} bodyVisible>
                 <FlagList killSwitches />
               </Section>
             )}
-            {current.id === 'integrations' && (
-              <Section id="integrations" title={e('tabIntegrations')} body={e('integrationsBody')}>
-                <Integrations />
-              </Section>
-            )}
+            {current.id === 'integrations' && <IntegrationsTab />}
             {current.id === 'testers' && (
               <Section id="testers" title={t('legalAdmin.testersTitle')} body={t('legalAdmin.testersBody')}>
                 <Testers />
@@ -135,7 +158,7 @@ export function PlatformSettings({ environment }: { environment: Environment }) 
             )}
             {current.id === 'payments' && (
               <>
-                <Section id="providers" title={e('providersTitle')} body={e('providersBody')}>
+                <Section id="providers" title={e('providersTitle')} body={e('providersBody')} bodyVisible>
                   <PaymentProviders environment={environment} />
                 </Section>
                 <SettingsList

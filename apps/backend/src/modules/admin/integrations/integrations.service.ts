@@ -19,6 +19,7 @@ import { IntegrationVault } from '../../../kernel/integrations/integration-vault
 import { PortsService, USER_DIRECTORY, type UserDirectoryPort } from '../../../kernel/ports/ports';
 import { iso, isoOrNull } from '../../../kernel/util/time';
 import { PrismaService, type Tx } from '../../../prisma/prisma.service';
+import { AiAdapterRegistry } from '../../ai/ai-adapter.registry';
 import { PaymentProvidersService } from '../../billing/payment-providers.service';
 import { OwnerAlerts } from '../alerts/owner-alerts';
 import { GATEWAY, GATEWAY_PREFIX, INTEGRATIONS, vaultName, type IntegrationSpec } from './catalog';
@@ -43,6 +44,7 @@ export class IntegrationsService {
     private readonly prisma: PrismaService,
     private readonly vault: IntegrationVault,
     private readonly providers: PaymentProvidersService,
+    private readonly aiAdapters: AiAdapterRegistry,
     private readonly alerts: OwnerAlerts,
     private readonly audit: AuditService,
     private readonly cache: CacheService,
@@ -84,6 +86,12 @@ export class IntegrationsService {
         })),
       );
     }
+    const refused = spec.fields.flatMap(({ name, check }) => {
+      const value = request.values[name];
+      const message = check && typeof value === 'string' ? check(value.trim()) : null;
+      return message ? [{ path: `values.${name}`, code: 'custom', message }] : [];
+    });
+    if (refused.length > 0) throw new AppError('VALIDATION_FAILED', refused);
     const set: Record<string, string> = {};
     const removed: string[] = [];
     for (const [name, value] of Object.entries(request.values)) {
@@ -121,7 +129,7 @@ export class IntegrationsService {
       throw new AppError('INTEGRATION_AWAITING_CONFIGURATION', { integration: key });
     }
     const started = performance.now();
-    const { ok, message, tested } = await this.probe(key);
+    const { ok, message, tested } = await this.probe(key, spec);
     const latencyMs = tested ? Math.round(performance.now() - started) : null;
     const checkedAt = this.clock.now();
     await this.prisma.inTransaction(async (tx) => {
@@ -135,7 +143,17 @@ export class IntegrationsService {
     return { ok, latencyMs, message, checkedAt: iso(checkedAt) };
   }
 
-  private async probe(key: string): Promise<{ ok: boolean; message: string; tested: boolean }> {
+  private async probe(
+    key: string,
+    spec: IntegrationSpec,
+  ): Promise<{ ok: boolean; message: string; tested: boolean }> {
+    const seller = spec.aiAdapter ? this.aiAdapters.get(spec.aiAdapter) : null;
+    if (seller) {
+      // Asks for a task that does not exist: the seller answers whether the key is right, and nothing is generated.
+      const { ok, message } = await seller.test();
+      this.aiAdapters.forget();
+      return { ok, message: message ?? (ok ? 'Ключ принят. Генерация не запускалась' : ''), tested: true };
+    }
     if (!key.startsWith(GATEWAY_PREFIX)) {
       return {
         ok: false,
@@ -201,6 +219,8 @@ export class IntegrationsService {
   private async afterChange(key: string): Promise<void> {
     // The webhook intake of a gateway reads its state from memory.
     if (key.startsWith(GATEWAY_PREFIX)) await this.providers.refresh();
+    // The model list keeps the answer «configured» for a moment.
+    if (INTEGRATIONS[key]?.aiAdapter) this.aiAdapters.forget();
   }
 
   private async isComplete(key: string, spec: IntegrationSpec): Promise<boolean> {
@@ -213,8 +233,10 @@ export class IntegrationsService {
     const values = await this.vault.get(key);
     return spec.fields.map((field) => {
       const name = vaultName(field.name);
-      const row = stored.get(name);
-      const fromEnv = !row && field.env !== undefined && hasValue(this.config.get(field.env));
+      const saved = stored.get(name);
+      // A value that can no longer be decrypted has to be entered again.
+      const row = values?.[name] === undefined ? undefined : saved;
+      const fromEnv = !saved && field.env !== undefined && hasValue(this.config.get(field.env));
       const value = row ? values?.[name] : undefined;
       return {
         name: field.name,
@@ -280,6 +302,7 @@ export class IntegrationsService {
     }
     if (!complete) return 'AWAITING_CONFIGURATION';
     if (test && !test.ok) return 'ERROR';
+    if (INTEGRATIONS[key]?.aiAdapter) return 'ACTIVE';
     return this.config.isProduction ? 'ACTIVE' : 'SANDBOX';
   }
 

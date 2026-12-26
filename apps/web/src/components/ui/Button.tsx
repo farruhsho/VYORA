@@ -11,7 +11,7 @@ export interface ButtonProps {
   label: string;
   /** `primary` is Lumen. One per view (BRAND 5.5). */
   variant?: ButtonVariant;
-  /** `sm` 36 for dense staff screens, `md` 44, `lg` 52 for the unlock sheet and paywalls. */
+  /** `sm` 36 for dense staff screens, and 44 for a finger on a phone; `md` 44, `lg` 52 for the unlock sheet and paywalls. */
   size?: ButtonSize;
   iconStart?: LucideIcon;
   iconEnd?: LucideIcon;
@@ -53,7 +53,7 @@ const DISABLED =
   'border border-(--vy-button-disabled-border) bg-(--vy-button-disabled-bg) text-(--vy-button-disabled-fg)';
 
 const SIZE: Record<ButtonSize, string> = {
-  sm: 'min-h-(--vy-button-height-sm) px-(--vy-button-padding-x-sm) text-label-md',
+  sm: 'min-h-(--vy-button-height-sm) px-(--vy-button-padding-x-sm) text-label-md max-md:min-h-(--vy-button-height-md)',
   md: 'min-h-(--vy-button-height-md) px-(--vy-button-padding-x-md) text-label-lg',
   lg: 'min-h-(--vy-button-height-lg) px-(--vy-button-padding-x-lg) text-label-lg',
 };

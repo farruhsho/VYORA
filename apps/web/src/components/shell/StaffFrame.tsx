@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { ADMIN_NAV, STUDIO_NAV, visibleGroups } from '@/config/nav';
+import { ADMIN_MENU, ADMIN_NAV, STUDIO_NAV, visibleGroups } from '@/config/nav';
 import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
 import { StaffShell, type Environment } from './StaffShell';
@@ -28,7 +28,7 @@ export function StaffFrame({
     <StaffShell
       title={t(app === 'studio' ? 'nav.studio' : 'nav.admin')}
       home={app === 'studio' ? '/studio' : '/admin'}
-      groups={app === 'studio' ? studio : admin}
+      groups={app === 'studio' ? studio : visibleGroups(ADMIN_MENU, can)}
       links={[
         ...(otherHome
           ? [{ href: otherHome.href, label: t(app === 'studio' ? 'nav.admin' : 'nav.studio') }]

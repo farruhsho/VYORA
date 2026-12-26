@@ -152,22 +152,22 @@ export function FeedScreen() {
   }
 
   return (
-    <div className="media-compact md:flex md:justify-center md:pt-2">
+    <div className="media-compact player-frame:flex player-frame:justify-center player-frame:pt-2">
       <h1 className="sr-only">{t('nav.forYou')}</h1>
       <div
-        className="bg-canvas max-md:fixed max-md:inset-0 md:me-18 md:h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] md:bg-transparent"
+        className="bg-canvas player-full:fixed player-full:inset-0 player-frame:me-18 player-frame:h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] player-frame:bg-transparent low:z-(--vy-z-player-controls)"
         data-testid="app-feed"
       >
         {/* On a phone the strip fills the screen: no top bar and no tabs, the bar below the picture keeps the home indicator free. */}
-        <div className="relative h-full md:aspect-cover">
+        <div className="relative h-full player-frame:aspect-cover">
           {body}
           {items.length === 0 && (
-            <OfflineBanner className="absolute inset-x-3 top-14 z-10 max-md:top-[calc(env(safe-area-inset-top,0px)+5.5rem)]" />
+            <OfflineBanner className="absolute inset-x-3 top-14 z-10 player-full:top-[calc(env(safe-area-inset-top,0px)+5.5rem)]" />
           )}
           {/* One bar for the whole strip: it stays while the pictures pass below it. */}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 transition-opacity duration-(--vy-duration-fade) in-data-[chrome=hidden]:opacity-0 in-data-[chrome=hidden]:**:pointer-events-none!">
             <PlayerWordmark />
-            <div className="relative flex items-center justify-center md:pt-[env(safe-area-inset-top,0px)] *:pointer-events-auto">
+            <div className="relative flex items-center justify-center player-frame:pt-[env(safe-area-inset-top,0px)] low:pt-[env(safe-area-inset-top,0px)] *:pointer-events-auto">
               <Tabs
                 label={t('viewer.feedModes')}
                 variant="media"
@@ -186,7 +186,7 @@ export function FeedScreen() {
                   window.history.replaceState(null, '', path(routes.feed(next as FeedMode)))
                 }
               />
-              <span className="absolute end-1 md:hidden">
+              <span className="absolute end-1 player-frame:hidden low:end-[max(0.25rem,env(safe-area-inset-right,0px))]">
                 <IconButton
                   icon={Search}
                   variant="player"
@@ -205,7 +205,7 @@ export function FeedScreen() {
 /** A state in place of the strip. */
 function Message({ children }: { children: ReactNode }) {
   return (
-    <div className="grid size-full place-items-center overflow-y-auto bg-surface-1 pt-14 max-md:pt-[calc(env(safe-area-inset-top,0px)+5.5rem)] md:rounded-(--vy-radius-lg)">
+    <div className="grid size-full place-items-center overflow-y-auto bg-surface-1 pt-14 player-full:pt-[calc(env(safe-area-inset-top,0px)+5.5rem)] player-frame:rounded-(--vy-radius-lg) low:pt-14">
       {children}
     </div>
   );
@@ -493,9 +493,11 @@ function FeedEpisode({
       }}
       settings={settings}
       source="feed"
-      top={<span className="block h-[calc(env(safe-area-inset-top,0px)+4.75rem)] md:h-14" />}
+      top={
+        <span className="block h-[calc(env(safe-area-inset-top,0px)+4.75rem)] player-frame:h-14 low:h-14" />
+      }
       rail={
-        <span className="contents md:hidden">
+        <span className="contents player-frame:hidden">
           <Actions item={item} onGone={onNext} menu={false} />
         </span>
       }

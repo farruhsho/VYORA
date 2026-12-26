@@ -17,11 +17,13 @@ export interface SafeRequestOptions {
   allowedHosts: readonly string[];
   timeoutMs: number;
   signal?: AbortSignal;
+  /** The largest answer `request` accepts. Default 5 MB. The whole answer is held in memory. */
+  maxBytes?: number;
 }
 export interface SafeResponse {
   status: number;
   headers: Record<string, string>;
-  /** At most 5 MB. Larger content goes through `download`. */
+  /** At most `maxBytes`. Content for storage goes through `download`. */
   body: Buffer;
 }
 
@@ -60,7 +62,7 @@ export class SafeHttpClient {
     const { response, agent } = await this.open(url, opts);
     try {
       const chunks: Buffer[] = [];
-      for await (const chunk of limited(response.body, MAX_BODY_BYTES)) chunks.push(chunk);
+      for await (const chunk of limited(response.body, opts.maxBytes ?? MAX_BODY_BYTES)) chunks.push(chunk);
       return {
         status: response.statusCode,
         headers: plainHeaders(response.headers),

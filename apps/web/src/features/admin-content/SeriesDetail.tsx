@@ -72,7 +72,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     <>
       {back}
       <PageHeader title={series.title} actions={<Publication series={series} />} />
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <StateBadge group="seriesStatus" value={series.status} />
         <Button
           size="sm"
@@ -216,7 +216,8 @@ function Pictures({ series }: { series: AdminSeriesDetail }) {
             )}
           </figcaption>
         </figure>
-        <figure className="grid min-w-0 flex-1 content-start gap-2">
+        {/* Below 16 rem of its own the cover goes under the poster instead of off the screen. */}
+        <figure className="grid min-w-0 flex-[1_1_16rem] grid-cols-1 content-start gap-2">
           <Thumb
             url={series.cover?.url}
             alt={t('content.coverOf', { title: series.title })}

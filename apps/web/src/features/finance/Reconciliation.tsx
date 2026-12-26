@@ -47,11 +47,14 @@ export function Reconciliation() {
   const manage = can('finance.reconciliation.manage');
   return (
     <>
-      <PageHeader title={f('reconciliationTitle')} body={f('reconciliationBody')} actions={manage ? <StartCheck /> : undefined} />
+      <PageHeader
+        title={f('reconciliationTitle')}
+        body={f('reconciliationBody')}
+        actions={manage ? <StartCheck /> : undefined}
+      />
       <div className="mb-4">
         <Banner variant="info" body={f('recNotConnected')} live={false} />
       </div>
-      <WalletHealthBlock />
       <Tabs
         label={f('reconciliationTitle')}
         value={tab}
@@ -64,12 +67,19 @@ export function Reconciliation() {
       >
         <div className="mt-4">
           {tab === 'items' ? (
-            <Items status={(values.status || 'OPEN') as ReconciliationItemStatus} onStatus={(status) => set({ status: status === 'OPEN' ? '' : status })} manage={manage} />
+            <Items
+              status={(values.status || 'OPEN') as ReconciliationItemStatus}
+              onStatus={(status) => set({ status: status === 'OPEN' ? '' : status })}
+              manage={manage}
+            />
           ) : (
             <Runs />
           )}
         </div>
       </Tabs>
+      <div className="mt-8">
+        <WalletHealthBlock />
+      </div>
     </>
   );
 }
@@ -129,20 +139,37 @@ function Items({
         ? format.money({ amountMinor: row.differenceMinor, currency: row.currency })
         : format.number(row.differenceMinor);
   const columns: Column<FinanceReconciliationItem>[] = [
-    { id: 'seen', header: f('recSeen'), mono: true, width: '11rem', cell: (row) => format.date(row.lastSeenAt, 'dateTime') },
+    {
+      id: 'seen',
+      header: f('recSeen'),
+      mono: true,
+      width: '11rem',
+      cell: (row) => format.date(row.lastSeenAt, 'dateTime'),
+    },
     { id: 'kind', header: f('recKind'), cell: (row) => financeWord(f, 'kind_', row.kind) },
     { id: 'issue', header: f('recIssue'), cell: (row) => financeWord(f, 'issue_', row.issue) },
     {
       id: 'entity',
       header: f('recEntity'),
       mono: true,
-      cell: (row) => <span className="[overflow-wrap:anywhere]">{row.entityType} {row.entityId?.slice(-8) ?? row.providerReference}</span>,
+      cell: (row) => (
+        <span className="[overflow-wrap:anywhere]">
+          {row.entityType} {row.entityId?.slice(-8) ?? row.providerReference}
+        </span>
+      ),
     },
-    { id: 'diff', header: f('recDifference'), align: 'end', cell: (row) => <span className="tabular-nums">{difference(row)}</span> },
+    {
+      id: 'diff',
+      header: f('recDifference'),
+      align: 'end',
+      cell: (row) => <span className="tabular-nums">{difference(row)}</span>,
+    },
     {
       id: 'status',
       header: f('recStatus'),
-      cell: (row) => <Badge variant={ITEM_VARIANT[row.status]} label={financeWord(f, 'itemStatus_', row.status)} />,
+      cell: (row) => (
+        <Badge variant={ITEM_VARIANT[row.status]} label={financeWord(f, 'itemStatus_', row.status)} />
+      ),
     },
   ];
   return (
@@ -181,7 +208,11 @@ function Items({
         loading={items.isFetching}
         error={items.isError ? items.error : undefined}
         onRetry={() => void items.refetch()}
-        empty={{ title: f('recEmptyTitle'), body: f('recEmptyBody'), variant: status === 'OPEN' ? 'cleared' : 'no-results' }}
+        empty={{
+          title: f('recEmptyTitle'),
+          body: f('recEmptyBody'),
+          variant: status === 'OPEN' ? 'cleared' : 'no-results',
+        }}
         footer={
           <CursorPager
             page={pages.page}
@@ -198,7 +229,15 @@ function Items({
   );
 }
 
-function ItemDialog({ item, manage, onClose }: { item: FinanceReconciliationItem; manage: boolean; onClose: () => void }) {
+function ItemDialog({
+  item,
+  manage,
+  onClose,
+}: {
+  item: FinanceReconciliationItem;
+  manage: boolean;
+  onClose: () => void;
+}) {
   const f = useFinanceText();
   const { format } = useI18n();
   const toast = useToast();
@@ -286,9 +325,17 @@ function ItemDialog({ item, manage, onClose }: { item: FinanceReconciliationItem
                 helper={f('recResolutionHelp')}
                 error={checked && !ok ? f('recResolutionHelp') : undefined}
               >
-                <Input value={resolution} onChange={setResolution} multiline maxLength={1000} testId="app-resolution" />
+                <Input
+                  value={resolution}
+                  onChange={setResolution}
+                  multiline
+                  maxLength={1000}
+                  testId="app-resolution"
+                />
               </FormField>
-              {resolve.isError && visibleError(resolve.error) !== null && <ErrorState error={resolve.error} compact />}
+              {resolve.isError && visibleError(resolve.error) !== null && (
+                <ErrorState error={resolve.error} compact />
+              )}
             </>
           )}
         </div>
@@ -304,18 +351,32 @@ function Runs() {
   const pages = useCursorPages('runs');
   const runs = useQuery({
     queryKey: [...financeKeys.reconciliationRuns, pages.cursor],
-    queryFn: ({ signal }) => api.finance.listReconciliationRuns({ query: { cursor: pages.cursor } }, { signal }),
+    queryFn: ({ signal }) =>
+      api.finance.listReconciliationRuns({ query: { cursor: pages.cursor } }, { signal }),
     placeholderData: keepPreviousData,
   });
   const columns: Column<FinanceReconciliationRun>[] = [
-    { id: 'started', header: f('recStartedAt'), mono: true, width: '11rem', cell: (row) => format.date(row.startedAt, 'dateTime') },
+    {
+      id: 'started',
+      header: f('recStartedAt'),
+      mono: true,
+      width: '11rem',
+      cell: (row) => format.date(row.startedAt, 'dateTime'),
+    },
     { id: 'kind', header: f('recKind'), cell: (row) => financeWord(f, 'kind_', row.kind) },
     { id: 'checked', header: f('recChecked'), align: 'end', cell: (row) => format.number(row.checkedCount) },
-    { id: 'mismatches', header: f('recMismatches'), align: 'end', cell: (row) => format.number(row.mismatchCount) },
+    {
+      id: 'mismatches',
+      header: f('recMismatches'),
+      align: 'end',
+      cell: (row) => format.number(row.mismatchCount),
+    },
     {
       id: 'status',
       header: f('recStatus'),
-      cell: (row) => <Badge variant={RUN_VARIANT[row.status]} label={financeWord(f, 'runStatus_', row.status)} />,
+      cell: (row) => (
+        <Badge variant={RUN_VARIANT[row.status]} label={financeWord(f, 'runStatus_', row.status)} />
+      ),
     },
   ];
   return (
@@ -332,7 +393,8 @@ function Runs() {
             <Badge variant={RUN_VARIANT[row.status]} label={financeWord(f, 'runStatus_', row.status)} />
           </span>
           <span className="text-body-sm text-fg-muted">
-            {f('recChecked')}: {format.number(row.checkedCount)} · {f('recMismatches')}: {format.number(row.mismatchCount)}
+            {f('recChecked')}: {format.number(row.checkedCount)} · {f('recMismatches')}:{' '}
+            {format.number(row.mismatchCount)}
           </span>
           <span className="text-caption text-fg-subtle">{format.date(row.startedAt, 'dateTime')}</span>
         </span>

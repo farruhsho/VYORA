@@ -209,20 +209,25 @@ export const slugOf = (text: string) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 64);
 
+/** The code of English in the list of languages: a bare «en» is not in it, and the API refuses it. */
+const ENGLISH = 'en-US';
+
 function GenreDialog({ genre, onClose }: { genre: AdminGenre | null; onClose: () => void }) {
   const { t } = useI18n();
   const nameIn = (code: string) => genre?.names.find((n) => n.languageCode === code)?.name ?? '';
   const [ru, setRu] = useState(nameIn('ru'));
-  const [en, setEn] = useState(nameIn('en'));
+  const [en, setEn] = useState(nameIn(ENGLISH));
   // Null until the field is typed in: the address then follows the names.
   const [slug, setSlug] = useState<string | null>(null);
   const save = useOwnerChange({
     run: () => {
       // The other languages of the genre stay as they are.
-      const others = (genre?.names ?? []).filter((n) => n.languageCode !== 'ru' && n.languageCode !== 'en');
+      const others = (genre?.names ?? []).filter(
+        (n) => n.languageCode !== 'ru' && n.languageCode !== ENGLISH,
+      );
       const names = [
         ...(ru.trim() ? [{ languageCode: 'ru', name: ru.trim() }] : []),
-        ...(en.trim() ? [{ languageCode: 'en', name: en.trim() }] : []),
+        ...(en.trim() ? [{ languageCode: ENGLISH, name: en.trim() }] : []),
         ...others.map((n) => ({ languageCode: n.languageCode, name: n.name })),
       ];
       return genre

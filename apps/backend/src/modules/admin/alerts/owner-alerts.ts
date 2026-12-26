@@ -77,6 +77,10 @@ const WHAT: Record<SecurityAlertKind, Record<Lang, (subject: string) => string>>
     en: (subject) => `The two-step sign-in of a staff member was reset (${subject})`,
     ru: (subject) => `Сброшен двухэтапный вход сотрудника (${subject})`,
   },
+  SPEND_LIMIT_CHANGED: {
+    en: (subject) => `The spending limit for paid AI models was changed (${subject})`,
+    ru: (subject) => `Изменён лимит расходов на платные модели ИИ (${subject})`,
+  },
   AUDIT_CHAIN_BROKEN: {
     en: (subject) => `The audit log chain is broken at record ${subject}`,
     ru: (subject) => `Цепочка журнала аудита нарушена на записи ${subject}`,

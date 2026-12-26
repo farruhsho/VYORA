@@ -28,8 +28,10 @@ export interface QueuePayloads {
   'media.render': { renderJobId: string };
   'media.purge': { assetId: string };
   'ai.dispatch': { generationJobId: string };
-  'ai.poll': { attemptId: string; poll: number };
-  'ai.import': { attemptId: string };
+  /** `cancel`: only asks the seller to stop, beside the checks that are already planned. It plans no check itself. */
+  'ai.poll': { attemptId: string; poll: number; cancel?: true };
+  /** `tries`: how often the file of a paid take could not be brought in so far. */
+  'ai.import': { attemptId: string; tries?: number };
   'ai.reconcile': { attemptId: string };
   'studio.stage': { stageRunId: string };
   'localization.step': { localizationJobId: string };

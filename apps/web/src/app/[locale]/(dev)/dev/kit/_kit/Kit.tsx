@@ -9,6 +9,7 @@ import { PlayerDemo } from './PlayerDemo';
 import { Overlays } from './Overlays';
 import { Shells, Staff } from './Staff';
 import { Section } from './Section';
+import { VideoStudio } from './VideoStudio';
 import type { KitText } from './strings';
 
 const COLOURS = [
@@ -99,6 +100,7 @@ export function Kit({ text, hasMedia }: { text: KitText; hasMedia: boolean }) {
         <Overlays text={text} />
         <Staff text={text} />
         <Shells text={text} />
+        <VideoStudio />
       </main>
     </>
   );

@@ -124,6 +124,7 @@ export function LegalDocuments() {
       <PageHeader
         title={t('legalAdmin.title')}
         body={t('legalAdmin.body')}
+        bodyVisible
         actions={
           <Button
             label={t('legalAdmin.newDraft')}

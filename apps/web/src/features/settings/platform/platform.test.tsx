@@ -1,7 +1,8 @@
 import type { AdminFlag, AdminSetting, PermissionName } from '@platform/contracts';
+import { AdminUpdateFlagRequestSchema } from '@platform/contracts/dist/admin';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { apiError, json, stubApi } from '../../../../test/network';
+import { apiError, json, stubApi, type Call } from '../../../../test/network';
 import { person, renderAs } from '@/features/account/testing';
 import { RewardPolicies } from '@/features/economy/RewardPolicies';
 import { FlagList } from './Flags';
@@ -76,7 +77,7 @@ describe('SettingsList', () => {
     type('New value', '50', dialog);
     press('Preview the effect', dialog);
     const preview = await within(dialog).findByTestId('app-setting-preview');
-    expect(preview).toHaveTextContent('Now 40. New 50.');
+    expect(preview).toHaveTextContent('Now: 40 → new: 50');
     expect(preview).toHaveTextContent('4 series use the old value.');
     expect(preview).toHaveTextContent('Saving creates version 4.');
     press('Save new version', dialog);
@@ -247,7 +248,53 @@ const flag = (change: Partial<AdminFlag> = {}): AdminFlag => ({
 });
 
 describe('FlagList', () => {
-  it('stops a kill switch only with a reason and its key typed out', async () => {
+  const patches = (calls: Call[]) =>
+    calls.filter(({ route }) => route.startsWith('PATCH')).map(({ route, body }) => [route, body]);
+
+  /** The server wants a fresh password for the list too, once the last one is older than 15 minutes. */
+  const locked = () => {
+    const state = { isConfirmed: false };
+    const calls = stubApi(({ route }) => {
+      if (route === 'POST /api/v1/auth/reauth') {
+        state.isConfirmed = true;
+        return json({ validUntil: '2026-12-18T09:15:00.000Z' });
+      }
+      return state.isConfirmed ? json({ items: [flag()] }) : apiError('REAUTH_REQUIRED', 403);
+    });
+    return calls;
+  };
+
+  it('asks for the password by itself when the page is opened, and then shows the switches (ru)', async () => {
+    const calls = locked();
+    renderAs(owner(), <FlagList killSwitches />, 'ru');
+    const dialog = await screen.findByRole('dialog', { name: 'Подтвердите, что это вы' });
+    expect(screen.queryByText(/Не удалось загрузить/)).toBeNull();
+    type('Пароль', 'a test password', dialog);
+    press('Продолжить', dialog);
+    expect(await screen.findByRole('switch')).toBeEnabled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls.map(({ route }) => route)).toEqual([
+      'GET /api/v1/admin/flags',
+      'POST /api/v1/auth/reauth',
+      'GET /api/v1/admin/flags',
+    ]);
+  });
+
+  it('leaves one button that asks again when the password was not given (ru)', async () => {
+    locked();
+    renderAs(owner(), <FlagList killSwitches />, 'ru');
+    press('Отмена', await screen.findByRole('dialog'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('Подтвердите, что это вы')).toBeInTheDocument();
+    expect(screen.queryByText(/Не удалось загрузить/)).toBeNull();
+    press('Продолжить');
+    const again = await screen.findByRole('dialog');
+    type('Пароль', 'a test password', again);
+    press('Продолжить', again);
+    expect(await screen.findByRole('switch')).toBeEnabled();
+  });
+
+  it('stops a kill switch with one press: the reason is ready and nothing has to be typed', async () => {
     let live = flag();
     const calls = stubApi(({ route, body }) => {
       if (route.startsWith('GET'))
@@ -268,29 +315,84 @@ describe('FlagList', () => {
     fireEvent.click(within(row).getByRole('switch', { name: 'Switch Unlocking with a rewarded ad' }));
     const dialog = await screen.findByTestId('app-flag-change');
     expect(dialog).toHaveTextContent('within 30 seconds, without a restart');
-    const stop = within(dialog).getByRole('button', { name: 'Stop now' });
-    const reason = within(dialog).getByRole('combobox', { name: 'Reason' });
-    fireEvent.keyDown(reason, { key: 'ArrowDown' });
-    fireEvent.keyDown(reason, { key: 'Enter' });
-    type('Explain why', 'Fraud ring on rewarded ads', dialog);
-    expect(stop).toBeDisabled();
-    type('Type rewarded_unlocks to confirm', 'rewarded_unlocks', dialog);
-    expect(stop).toBeEnabled();
-    fireEvent.click(stop);
+    expect(within(dialog).getAllByRole('textbox')).toHaveLength(1);
+    expect(within(dialog).getByLabelText('Reason (can stay as it is)')).toHaveValue('Emergency stop.');
+    press('Stop now', dialog);
 
     await waitFor(() => expect(screen.getByTestId('app-flag')).toHaveTextContent('Stopped'));
-    expect(
-      calls.filter(({ route }) => route.startsWith('PATCH')).map(({ route, body }) => [route, body]),
-    ).toEqual([
+    // The state first: the name of a switch can be singular or plural.
+    expect(await screen.findByTestId('app-toast')).toHaveTextContent(
+      'Stopped: Unlocking with a rewarded ad.',
+    );
+    expect(patches(calls)).toEqual([
       [
         'PATCH /api/v1/admin/flags/rewarded_unlocks',
-        { enabled: false, reasonCode: 'SUPPORT_COMPENSATION', reasonText: 'Fraud ring on rewarded ads' },
+        { enabled: false, reasonCode: 'OTHER', reasonText: 'Emergency stop.' },
       ],
     ]);
   });
 
-  it('says that a switch the server does not read changes nothing, and does not let it be flipped', async () => {
+  it.each([
+    ['Подозрительные просмотры рекламы', 'Подозрительные просмотры рекламы'],
+    // Shorter than the server takes: the ready reason stands before it.
+    ['взлом', 'Экстренная остановка. взлом'],
+    ['', 'Экстренная остановка.'],
+  ])('takes any reason of the owner in an emergency: «%s» (ru)', async (written, sent) => {
+    const calls = stubApi(({ route }) =>
+      route.startsWith('GET') ? json({ items: [flag()] }) : apiError('FORBIDDEN', 403),
+    );
+    renderAs(owner(), <FlagList killSwitches />, 'ru');
+    fireEvent.click(await screen.findByRole('switch'));
+    const dialog = await screen.findByTestId('app-flag-change');
+    type('Причина (можно не менять)', written, dialog);
+    press('Остановить', dialog);
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0]![1]).toEqual({ enabled: false, reasonCode: 'OTHER', reasonText: sent });
+    expect(AdminUpdateFlagRequestSchema.safeParse(patches(calls)[0]![1]).success).toBe(true);
+  });
+
+  it('turns a stopped switch on only with a reason that the owner chose and wrote', async () => {
+    const calls = stubApi(({ route }) =>
+      json(
+        route.startsWith('GET')
+          ? { items: [flag({ enabled: false })] }
+          : { outcome: 'EXECUTED', result: flag() },
+      ),
+    );
+    renderAs(owner(), <FlagList killSwitches />);
+    fireEvent.click(await screen.findByRole('switch'));
+    const dialog = await screen.findByTestId('app-flag-change');
+    const turnOn = within(dialog).getByRole('button', { name: 'Turn on' });
+    expect(turnOn).toBeDisabled();
+    type('Explain why', 'The fraud ring is blocked', dialog);
+    expect(turnOn).toBeDisabled();
+    const reason = within(dialog).getByRole('combobox', { name: 'Reason' });
+    fireEvent.keyDown(reason, { key: 'ArrowDown' });
+    fireEvent.keyDown(reason, { key: 'Enter' });
+    type('Explain why', 'short', dialog);
+    expect(turnOn).toBeDisabled();
+    type('Explain why', 'The fraud ring is blocked', dialog);
+    fireEvent.click(turnOn);
+    await waitFor(() =>
+      expect(patches(calls)).toEqual([
+        [
+          'PATCH /api/v1/admin/flags/rewarded_unlocks',
+          { enabled: true, reasonCode: 'SUPPORT_COMPENSATION', reasonText: 'The fraud ring is blocked' },
+        ],
+      ]),
+    );
+  });
+
+  it('lets the owner stop AI generation, which the server obeys', async () => {
     stubApi(() => json({ items: [flag({ key: 'ai_generation', description: 'New AI generation jobs' })] }));
+    renderAs(owner(), <FlagList killSwitches />);
+    const row = await screen.findByTestId('app-flag');
+    expect(row).not.toHaveTextContent('Has no effect yet');
+    expect(within(row).getByRole('switch')).toBeEnabled();
+  });
+
+  it('says that a switch the server does not read changes nothing, and does not let it be flipped', async () => {
+    stubApi(() => json({ items: [flag({ key: 'comments', description: 'Comments of viewers' })] }));
     renderAs(owner(), <FlagList killSwitches />);
     const row = await screen.findByTestId('app-flag');
     expect(row).toHaveTextContent('Has no effect yet');

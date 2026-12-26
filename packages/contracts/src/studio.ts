@@ -404,6 +404,17 @@ export const StudioPipelineSchema = z.object({
   episode: StudioEpisodeSchema,
   stages: z.array(StudioStageRunSchema),
   gates: z.array(GateStatusSchema),
+  /** Real counts for the board's Stepper. */
+  counts: z
+    .object({
+      scenes: z.int(),
+      staleScenes: z.int(),
+      shots: z.int(),
+      shotsWithKey: z.int(),
+      shotsWithTakes: z.int(),
+      shotsSelected: z.int(),
+    })
+    .optional(),
 });
 export type StudioPipeline = z.infer<typeof StudioPipelineSchema>;
 export const StudioStageParamsSchema = z.object({ episodeId: IdSchema, stage: ProductionStageSchema });
@@ -747,7 +758,10 @@ export const ScriptCheckSchema = z.object({
     'ORIGINALITY',
   ]),
   severity: z.enum(['BLOCKING', 'WARNING']),
+  /** In English. A screen says it in its own language with `kind` and `params`. */
   message: z.string(),
+  /** UNKNOWN_CHARACTER: `speaker`. UNKNOWN_LOCATION: `location`. RUNTIME: `runtimeSec` and `targetSec`. */
+  params: z.record(z.string(), z.union([z.string(), z.number()])),
   sceneId: z.string().nullable(),
   blockId: z.string().nullable(),
   canOverride: z.boolean(),
@@ -781,6 +795,8 @@ export const ScriptVersionSchema = ScriptVersionSummarySchema.extend({
   checks: z.array(ScriptCheckSchema),
   /** Null until the continuity check ran on this version. */
   continuityCheckedAt: IsoDateTimeSchema.nullable(),
+  /** Scenes («2») and shots («2.3») of this version that a person removed from the board: it does not ask for them again. */
+  removedFromBoard: z.array(z.string()),
   gate: GateStatusSchema,
 });
 export type ScriptVersion = z.infer<typeof ScriptVersionSchema>;
@@ -881,6 +897,7 @@ export const ShotSchema = z.object({
   durationMs: z.int(),
   prompt: z.string().nullable(),
   negativePrompt: z.string().nullable(),
+  /** BLOCKED: the safety check refused the words, and nobody has written other ones. */
   promptState: z.enum(['MISSING', 'DRAFT', 'READY', 'BLOCKED']),
   settings: GenerationSettingsSchema,
   references: z.array(
@@ -1439,10 +1456,39 @@ export const TimelineVersionSchema = z.object({
 
 // ---- renders (S20) -----------------------------------------------------------------------------
 
+/** What stood out in one take of a film. NO_SOUND and BLACK are about the whole take, LIGHT_JUMP about the cut before it. */
+export const FilmNoteSchema = z.object({
+  code: z.enum(['NO_SOUND', 'QUIET', 'TRIMMED', 'PADDED', 'BLACK', 'LIGHT_JUMP']),
+  shotId: IdSchema,
+});
+export type FilmNote = z.infer<typeof FilmNoteSchema>;
+/** The film of an episode: its takes joined in the order of the script. */
+export const RenderFilmSchema = z.object({
+  /** In the order of the film. */
+  takes: z.array(z.object({ shotId: IdSchema, resultId: IdSchema })),
+  /** Shots without a take that can be used: today, while the film is not outdated. The film goes on without them. */
+  skippedShotIds: z.array(IdSchema),
+  /**
+   * What the episode still needs on the board before it can be filmed: a scene without a shot, or one of the approved script
+   * that is not there (`shotNumber` null), and single shots of the script. The film goes on without them too.
+   */
+  missing: z.array(z.object({ sceneNumber: z.int(), shotNumber: z.int().nullable() })),
+  width: z.int(),
+  height: z.int(),
+  /** Null until the film is finished. */
+  durationMs: z.int().nullable(),
+  /** Whole (nothing skipped, nothing missing), at least 720 wide, with sound, and its file still exists. */
+  canBeEpisodeVideo: z.boolean(),
+  /** Joined again now, the film would have other takes, or the same ones in another order. */
+  isOutdated: z.boolean(),
+  notes: z.array(FilmNoteSchema),
+});
+export type RenderFilm = z.infer<typeof RenderFilmSchema>;
+
 export const RenderJobSchema = z.object({
   id: IdSchema,
   kind: RenderJobKindSchema,
-  /** PREVIEW is a fast low-resolution file. Null for kinds without a choice. */
+  /** PREVIEW and FINAL of a film are the same file (see `CreateRenderRequestSchema`). Null for kinds without a choice. */
   quality: z.enum(['PREVIEW', 'FINAL']).nullable(),
   status: RenderJobStatusSchema,
   priority: z.int().min(0).max(9),
@@ -1453,6 +1499,8 @@ export const RenderJobSchema = z.object({
   videoAssetId: IdSchema.nullable(),
   localizationJobId: IdSchema.nullable(),
   outputs: z.array(z.object({ assetId: IdSchema, role: z.string() })),
+  /** EPISODE_ASSEMBLY only, null for every other kind. Answers that were stored before films existed have none. */
+  film: RenderFilmSchema.nullable().default(null),
   progressPct: z.int().min(0).max(100),
   attempts: z.int(),
   maxAttempts: z.int(),
@@ -1469,8 +1517,14 @@ export type RenderJob = z.infer<typeof RenderJobSchema>;
 export const CreateRenderRequestSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('EPISODE_ASSEMBLY'),
+    /**
+     * Both give the same file from the same takes. PREVIEW leaves out what is missing and lists it, FINAL refuses then
+     * with INVALID_STATE and names the scenes or the shots.
+     */
     quality: z.enum(['PREVIEW', 'FINAL']),
-    timelineVersion: z.int().min(1),
+    /** Left out: the chosen takes in the order of the script. Saved timelines are not built yet. */
+    timelineVersion: z.int().min(1).optional(),
+    /** Only the original language can be joined so far. */
     languageCode: LanguageCodeSchema.optional(),
   }),
   z.strictObject({ kind: z.enum(['HLS_VIDEO_PACKAGE', 'THUMBNAILS', 'PREVIEW_CLIP']) }),

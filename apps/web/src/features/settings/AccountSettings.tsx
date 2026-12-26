@@ -21,6 +21,7 @@ import { hasAnswered, useConsents } from '@/features/legal/useConsents';
 import { useI18n } from '@/i18n/provider';
 import { apiFor } from '@/lib/api/client';
 import { useSession } from '@/lib/session/provider';
+import { forgetDrafts } from '@/lib/utils/storage';
 import { Rows } from './Rows';
 import { SettingsPage, SettingsSection } from './SettingsPage';
 
@@ -254,7 +255,10 @@ function SignOutSection() {
   const everywhere = useMutation({
     ...asAction,
     mutationFn: () => api.auth.logoutAll({ body: { keepCurrent: false } }),
-    onSuccess: () => window.location.assign(path('/')),
+    onSuccess: () => {
+      forgetDrafts();
+      window.location.assign(path('/'));
+    },
   });
   return (
     <SettingsSection title={t('nav.signOut')}>

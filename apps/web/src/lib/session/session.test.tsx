@@ -65,6 +65,28 @@ describe('SessionProvider', () => {
     expect(calls.map(({ route }) => route)).toEqual(['POST /api/v1/guest-sessions']);
     expect(screen.getByTestId('app-toast')).toBeVisible();
   });
+  it('leaves no draft in the tab when the person signs out', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    localStorage.setItem('video-studio.draft.u.p1', '{"values":{"prompt":"A secret plot."}}');
+    sessionStorage.setItem('another', 'stays');
+    stubApi(({ route }) => (route.endsWith('/logout') ? new Response(null, { status: 204 }) : undefined));
+    function Leave() {
+      const { signOut } = useSession();
+      return <button onClick={() => void signOut()}>Leave</button>;
+    }
+    renderApp(
+      <SessionProvider hasSession hasGuest={false} allowGuest={false} initialMe={person([])}>
+        <Leave />
+      </SessionProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(Object.keys(sessionStorage)).toEqual(['another']);
+    expect(localStorage.getItem('video-studio.draft.u.p1')).toBeNull();
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('SessionRecovery', () => {
@@ -102,11 +124,17 @@ describe('staff gates', () => {
     expect(await staff()).toBe('the screen');
   });
   it('sets up the codes right here for staff without them, then opens the area', async () => {
-    const me = accountOf({ permissions: [], mfa: { required: true, enabled: false, verifiedThisSession: false } });
+    const me = accountOf({
+      permissions: [],
+      mfa: { required: true, enabled: false, verifiedThisSession: false },
+    });
     as({ status: 'user', me });
     const calls = stubApi(({ route }) =>
       route.endsWith('/enroll')
-        ? json({ secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/DASTOVIA:a?secret=JBSWY3DPEHPK3PXP' })
+        ? json({
+            secret: 'JBSWY3DPEHPK3PXP',
+            otpauthUri: 'otpauth://totp/DASTOVIA:a?secret=JBSWY3DPEHPK3PXP',
+          })
         : json({ recoveryCodes: ['AAAAA-11111'] }),
     );
     renderAs(me, <>{await staff()}</>);

@@ -26,6 +26,7 @@ import {
   shortLanguages,
   StateBadge,
   useLabel,
+  wholeSeconds,
 } from './parts';
 
 const isStatus = (value: string): value is EpisodeStatus => (EPISODE_STATUSES as string[]).includes(value);
@@ -98,12 +99,19 @@ export function EpisodeList() {
     {
       id: 'qc',
       header: t('content.qc'),
+      wide: true,
       cell: (row) => (row.qcResult ? <StateBadge group="qc" value={row.qcResult} /> : null),
     },
-    { id: 'audio', header: t('content.audio'), cell: (row) => <LanguageList codes={row.audioLanguages} /> },
+    {
+      id: 'audio',
+      header: t('content.audio'),
+      wide: true,
+      cell: (row) => <LanguageList codes={row.audioLanguages} />,
+    },
     {
       id: 'subtitles',
       header: t('content.subtitles'),
+      wide: true,
       cell: (row) => <LanguageList codes={row.subtitleLanguages} />,
     },
     {
@@ -114,8 +122,9 @@ export function EpisodeList() {
     {
       id: 'duration',
       header: t('content.duration'),
+      wide: true,
       align: 'end',
-      cell: (row) => (row.durationMs ? format.duration(row.durationMs) : null),
+      cell: (row) => (row.durationMs ? format.duration(wholeSeconds(row.durationMs)) : null),
     },
     {
       id: 'publish',

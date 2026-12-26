@@ -74,7 +74,7 @@ const plan = (change: Partial<AdminPlan> = {}): AdminPlan => ({
   contentItems: [],
   isActive: false,
   sortOrder: 3,
-  translations: [{ languageCode: 'en', name: 'Premium', description: null, extraBenefits: [] }],
+  translations: [{ languageCode: 'en-US', name: 'Premium', description: null, extraBenefits: [] }],
   products: [],
   activeSubscribers: 0,
   ...change,
@@ -231,6 +231,28 @@ describe('PlansScreen, the sale of a plan (B-10)', () => {
     expect(calls.filter(({ route }) => route.startsWith('PATCH'))).toHaveLength(0);
   });
 
+  it('saves the names of a plan under the language codes that the platform knows', async () => {
+    const calls = stubApi(({ route }) => {
+      if (route === 'GET /api/v1/admin/plans') return json({ items: [plan({ products: [product()] })] });
+      if (route === 'GET /api/v1/admin/payment-providers') return json(providers(false));
+      if (route === `PATCH /api/v1/admin/plans/${PLAN}`) return json(plan());
+      return apiError('NOT_FOUND', 404);
+    });
+    renderAs(owner(), <PlansScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Premium' }));
+    const edit = await dialog('app-plan-dialog');
+    const russian = within(within(edit).getByRole('group', { name: 'Russian' }));
+    fireEvent.change(russian.getByLabelText(/^Name/), { target: { value: 'Премиум' } });
+    fireEvent.click(within(edit).getByRole('button', { name: 'Save plan' }));
+    const saved = () => calls.filter(({ route }) => route.startsWith('PATCH'));
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    // A bare «en» is refused by the API: it is not one of the languages.
+    expect((saved()[0]!.body as { translations: unknown }).translations).toEqual([
+      { languageCode: 'en-US', name: 'Premium', description: null, extraBenefits: [] },
+      { languageCode: 'ru', name: 'Премиум', description: null, extraBenefits: [] },
+    ]);
+  });
+
   it('names a plan without a typed name by its tier and period, and sums up what is off sale once', async () => {
     stubApi(({ route }) =>
       route === 'GET /api/v1/admin/plans'
@@ -381,7 +403,7 @@ describe('CoinPacks, what stops a pack from going on sale', () => {
     const toggle = await dialog('app-toggle-product');
     fireEvent.click(within(toggle).getByRole('button', { name: 'Put on sale' }));
     expect(await within(toggle).findByRole('alert')).toHaveTextContent(
-      'Not put on sale. It needs a web price, and a product in every app store whose route sells coin packs',
+      'Not put on sale. It needs a web price, and a product in every app store that sells coin packs',
     );
     expect(calls.some(({ route }) => route === 'GET /api/v1/admin/payment-providers')).toBe(false);
   });

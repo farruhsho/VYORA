@@ -25,19 +25,29 @@ import {
   ACTION_GROUPS,
   ENTITY_TYPES,
   RESULT,
-  actionLabel,
+  objectLabel,
+  recordLabel,
   entityLabel,
   groupLabel,
   hasReason,
   isResult,
   reasonLine,
   rolesShort,
-  shortId,
 } from './labels';
 
 const api = apiFor({ admin: adminRoutes });
 
-const FILTERS = ['group', 'action', 'result', 'entityType', 'entityId', 'actorId', 'requestId', 'from', 'to'] as const;
+const FILTERS = [
+  'group',
+  'action',
+  'result',
+  'entityType',
+  'entityId',
+  'actorId',
+  'requestId',
+  'from',
+  'to',
+] as const;
 type Filter = (typeof FILTERS)[number];
 /** Filters behind "More filters": the panel opens by itself when a link carries one of them. */
 const MORE: readonly Filter[] = ['action', 'entityType', 'entityId', 'actorId', 'requestId', 'from', 'to'];
@@ -69,7 +79,9 @@ function actionQuery(values: Record<Filter, string>): string | undefined {
 
 /** The known object types, plus one that a shared link carries and the list does not know yet. */
 const entityTypeOptions = (current: string): readonly string[] =>
-  current && !(ENTITY_TYPES as readonly string[]).includes(current) ? [...ENTITY_TYPES, current] : ENTITY_TYPES;
+  current && !(ENTITY_TYPES as readonly string[]).includes(current)
+    ? [...ENTITY_TYPES, current]
+    : ENTITY_TYPES;
 
 /** A31. Read only: the log has no edit and no delete anywhere in the product. */
 export function AuditLog() {
@@ -110,15 +122,13 @@ export function AuditLog() {
   const [open, setOpen] = useState<string | null>(null);
   const [more, setMore] = useState(() => MORE.some((name) => values[name]));
   const zoneHelper =
-    zone === 'UTC' ? t('staff.filterDaysUtc') : t('staff.filterDaysZone', { zone: zone.replaceAll('_', ' ') });
+    zone === 'UTC'
+      ? t('staff.filterDaysUtc')
+      : t('staff.filterDaysZone', { zone: zone.replaceAll('_', ' ') });
   const clearAll = () => set(Object.fromEntries(FILTERS.map((name) => [name, ''])));
 
   const who = (row: AdminAuditRecord) =>
     row.actor.displayName ?? (row.actor.type === 'SYSTEM' ? t('staff.systemActor') : row.actor.type);
-  const what = (row: AdminAuditRecord) =>
-    row.entityId
-      ? `${entityLabel(t, row.entityType)} ${shortId(row.entityId)}`
-      : entityLabel(t, row.entityType);
 
   const columns: Column<AdminAuditRecord>[] = [
     {
@@ -144,17 +154,12 @@ export function AuditLog() {
     {
       id: 'action',
       header: t('staff.action'),
-      cell: (row) => (
-        <>
-          <span className="block">{actionLabel(t, row.action)}</span>
-          <span className="type-mono-md block text-caption text-fg-subtle">{row.action}</span>
-        </>
-      ),
+      cell: (row) => recordLabel(t, e, row),
     },
     {
       id: 'entity',
       header: t('staff.entity'),
-      cell: (row) => <span title={row.entityId ?? undefined}>{what(row)}</span>,
+      cell: (row) => <span title={row.entityId ?? undefined}>{objectLabel(t, row)}</span>,
     },
     {
       id: 'result',
@@ -180,13 +185,13 @@ export function AuditLog() {
   const card = (row: AdminAuditRecord) => (
     <span className="grid gap-1">
       <span className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-label-lg">{actionLabel(t, row.action)}</span>
+        <span className="text-label-lg">{recordLabel(t, e, row)}</span>
         <Badge variant={RESULT[row.result].variant} label={t(RESULT[row.result].text)} />
       </span>
       <span className="text-body-sm text-fg-muted">
         <bdi>{who(row)}</bdi>
         {' · '}
-        {what(row)}
+        {objectLabel(t, row)}
       </span>
       <span className="type-mono-md text-caption text-fg-subtle">
         {format.date(row.occurredAt, 'dateTime')}
@@ -247,7 +252,10 @@ export function AuditLog() {
                 onChange={(entityType) => set({ entityType })}
                 options={[
                   { value: '', label: t('staff.filterEntityTypeAll') },
-                  ...entityTypeOptions(values.entityType).map((type) => ({ value: type, label: entityLabel(t, type) })),
+                  ...entityTypeOptions(values.entityType).map((type) => ({
+                    value: type,
+                    label: entityLabel(t, type),
+                  })),
                 ]}
               />
             </FormField>
@@ -300,7 +308,7 @@ export function AuditLog() {
         // A link that opens with half a person ID has no earlier rows to keep: an empty table that says why.
         rows={query.data?.items ?? (actorInvalid ? [] : undefined)}
         rowKey={(row) => row.id}
-        rowLabel={(row) => `${actionLabel(t, row.action)} ${row.seq}`}
+        rowLabel={(row) => `${recordLabel(t, e, row)} ${row.seq}`}
         onRowOpen={(row) => setOpen(row.id)}
         renderCard={card}
         loading={query.isFetching}

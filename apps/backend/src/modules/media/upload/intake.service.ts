@@ -128,7 +128,7 @@ export class IntakeService {
   }
 
   /** Writes to new keys. Nothing points to them until the row is READY. */
-  async store(assetId: string, inspected: InspectedFile, sha256: string): Promise<ObjectRef> {
+  async store(assetId: string, inspected: InspectedFile, sha256: string): Promise<void> {
     const master = masterObject(assetId, sha256);
     await this.storage.put(master, createReadStream(inspected.file), {
       contentType: inspected.mimeType,
@@ -139,7 +139,6 @@ export class IntakeService {
         contentType: 'image/webp',
       });
     }
-    return master;
   }
 
   private async accept(
@@ -214,7 +213,7 @@ export class IntakeService {
  * Named by the hash of the content, so it is never overwritten. The id behind it keeps two uploads of the same file
  * apart: each has its own rights record, and deleting one must not delete the other.
  */
-const masterObject = (assetId: string, sha256: string): ObjectRef => ({
+export const masterObject = (assetId: string, sha256: string): ObjectRef => ({
   bucket: 'masters',
   key: `${sha256.slice(0, 2)}/${sha256}/${assetId}`,
 });

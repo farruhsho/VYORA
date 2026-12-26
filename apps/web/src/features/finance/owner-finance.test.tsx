@@ -8,6 +8,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi } from '../../../test/network';
 import { person, renderAs } from '@/features/account/testing';
+import { InsightsHome } from '@/features/insights/InsightsHome';
 import { Expenses } from './Expenses';
 import { OwnerOverview } from './OwnerOverview';
 import { Reconciliation } from './Reconciliation';
@@ -86,13 +87,132 @@ describe('OwnerOverview', () => {
     expect(period).toHaveTextContent('4.42');
     expect(screen.getByTestId('app-sales-net')).toHaveTextContent('16.50');
     const estimated = screen.getByTestId('app-estimated');
-    expect(within(estimated).getByText('Tax liability').closest('div')!.parentElement).toHaveTextContent(
-      'Missing: tax rates',
+    expect(within(estimated).getByText('Tax liability').closest('div')).toHaveTextContent(
+      'No data yet: tax rates',
     );
     expect(estimated).toHaveTextContent('0.90');
     // Only work that waits is listed.
     expect(screen.getByRole('link', { name: /2/ })).toHaveAttribute('href', '/admin/finance/reconciliation');
-    expect(calls.find(({ route }) => route.includes('/finance/overview'))!.route).toContain('includeTest=false');
+    expect(calls.find(({ route }) => route.includes('/finance/overview'))!.route).toContain(
+      'includeTest=false',
+    );
+  });
+
+  const failed = {
+    id: 'DEAD_LETTERS',
+    kind: 'DEAD_LETTERS',
+    severity: 'P1',
+    count: 4,
+    message: '4 jobs failed',
+    since: '2026-12-20T10:00:00.000Z',
+    path: '/admin/system/health',
+  };
+  const homeOf = (attention: object[], alerts: () => Response) => {
+    stubApi(({ route }) => {
+      if (route.startsWith('GET /api/v1/admin/finance/overview')) return json({ ...overview(), attention });
+      if (route.startsWith('GET /api/v1/admin/analytics/alerts')) return alerts();
+      return undefined;
+    });
+    renderAs(
+      staff(['finance.report.read', 'analytics.platform.read']),
+      <>
+        <OwnerOverview />
+        <InsightsHome standalone={false} />
+      </>,
+      'ru',
+    );
+  };
+
+  it('puts what waits for a decision and what failed into one block', async () => {
+    homeOf(overview().attention, () => json({ items: [failed] }));
+    expect(await screen.findByText('4 фоновые задачи окончательно не выполнены')).toBeVisible();
+    expect(await screen.findByRole('link', { name: /2$/ })).toHaveAttribute(
+      'href',
+      '/admin/finance/reconciliation',
+    );
+    expect(screen.getAllByRole('heading', { name: 'Требует внимания' })).toHaveLength(1);
+    expect(screen.queryByText('Сейчас ничего.')).toBeNull();
+  });
+
+  it('says «nothing» only when both lists are empty', async () => {
+    homeOf([], () => json({ items: [] }));
+    expect(await screen.findByText('Сейчас ничего.')).toBeVisible();
+    expect(screen.getAllByRole('heading', { name: 'Требует внимания' })).toHaveLength(1);
+  });
+
+  it('does not say «nothing» when the problems cannot be read', async () => {
+    homeOf([], () => apiError('INTERNAL_ERROR', 500));
+    await screen.findByTestId('app-owner-overview');
+    expect(await screen.findByTestId('app-attention')).toHaveTextContent('Не удалось загрузить');
+    expect(screen.queryByText('Сейчас ничего.')).toBeNull();
+  });
+
+  const serve = () =>
+    stubApi(({ route }) =>
+      route.startsWith('GET /api/v1/admin/finance/overview')
+        ? json(overview())
+        : apiError(route.includes('wallet-health') ? 'FORBIDDEN' : 'NOT_FOUND', 403),
+    );
+
+  it('says «Факт» once at the heading, and keeps the detail one press away', async () => {
+    serve();
+    renderAs(staff(['finance.report.read']), <OwnerOverview />, 'ru');
+    expect(await screen.findByTestId('app-period-periodToday')).toBeVisible();
+    expect(screen.getAllByText('Факт')).toHaveLength(1);
+    expect(screen.getByText('Факт').closest('section')).toContainElement(
+      screen.getByRole('heading', { name: 'Подтверждено' }),
+    );
+    const more = screen.getByTestId('app-overview-more') as HTMLDetailsElement;
+    expect(within(more).getByText(/^Подробнее: продажи/)).toBeVisible();
+    expect(screen.getByTestId('app-sales-net')).not.toBeVisible();
+    more.open = true;
+    expect(screen.getByTestId('app-sales-net')).toBeVisible();
+    // Estimates stay under their own heading.
+    expect(screen.getByTestId('app-estimated').closest('section')).toContainElement(
+      screen.getByRole('heading', { name: 'Оценка' }),
+    );
+  });
+
+  it('says what to do about an unknown profit, and keeps the exact period behind the «?»', async () => {
+    serve();
+    renderAs(staff(['finance.report.read']), <OwnerOverview />, 'ru');
+    const page = await screen.findByTestId('app-owner-overview');
+    expect(page).toHaveTextContent('Пока неизвестна: сначала запишите расходы');
+    expect(within(page).getByRole('link', { name: 'Записать расходы' })).toHaveAttribute(
+      'href',
+      '/admin/finance/expenses',
+    );
+    expect(document.body).not.toHaveTextContent('Asia/Bishkek');
+    fireEvent.click(screen.getAllByTestId('app-help')[0]!);
+    expect(screen.getByTestId('app-help-text')).toHaveTextContent('время: Бишкек');
+  });
+
+  it('says that the shooting bill is not entered, instead of a zero on a day with paid takes', async () => {
+    stubApi(({ route }) => {
+      if (route.startsWith('GET /api/v1/admin/finance/overview')) return json(overview());
+      if (route.startsWith('GET /api/v1/ai/budgets')) {
+        return json({ items: [{ scope: 'PLATFORM_MONTHLY', spentMicrosUsd: 15_450_000 }], nextCursor: null });
+      }
+      return undefined;
+    });
+    renderAs(staff(['finance.report.read', 'ai.budget.read']), <OwnerOverview />);
+    const card = await screen.findByTestId('app-cost-ai');
+    await waitFor(() => expect(card).toHaveTextContent('The shooting bill is not entered yet'));
+    expect(card).toHaveTextContent('Counted by the shooting limit this month: USD 15.45');
+    expect(card).not.toHaveTextContent('0.00');
+  });
+
+  it('shows the filters as one line that opens', async () => {
+    serve();
+    renderAs(staff(['finance.report.read']), <OwnerOverview />, 'ru');
+    const line = screen.getByRole('button', { name: 'Фильтры: 7 дней · все страны' });
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('combobox', { name: 'Страна' })).toBeNull();
+    fireEvent.click(line);
+    expect(line).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('combobox', { name: 'Страна' })).toBeVisible();
+    expect(screen.getByLabelText('Включить тестовые данные')).toBeVisible();
+    expect(await screen.findByTestId('app-owner-overview')).toBeInTheDocument();
   });
 
   it('asks for the password again when the server wants a fresh confirmation', async () => {
@@ -107,7 +227,8 @@ describe('OwnerOverview', () => {
   });
 });
 
-const item = (change: Partial<FinanceReconciliationItem> = {}): FinanceReconciliationItem => ({
+const item = (change: Partial<FinanceReconciliationItem> = {}): FinanceReconciliationItem =>
+  ({
     id: ITEM,
     runId: '0192f0c1-0000-7000-8000-0000000000f3',
     kind: 'GATEWAY_PAYMENTS',
@@ -156,7 +277,8 @@ describe('Reconciliation', () => {
   });
 });
 
-const record = (): FinanceExpenseRecord => ({
+const record = (): FinanceExpenseRecord =>
+  ({
     id: EXPENSE,
     category: 'STORAGE',
     vendor: 'Hetzner',
@@ -183,6 +305,12 @@ const record = (): FinanceExpenseRecord => ({
   }) satisfies FinanceExpenseRecord;
 
 describe('Expenses', () => {
+  it('names the 30 days the server counts when no date is chosen', async () => {
+    stubApi(() => undefined);
+    renderAs(staff(['finance.report.read']), <Expenses />);
+    expect(await screen.findByTestId('app-report-filters')).toHaveTextContent('30 days');
+  });
+
   it('cancels a record with a compensating row, a reason and an idempotency key', async () => {
     const calls = stubApi(({ route }) => {
       if (route.startsWith('GET /api/v1/admin/finance/expense-records'))

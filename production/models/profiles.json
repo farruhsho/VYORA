@@ -25,10 +25,7 @@
         "local-oss.flux2@klein-4b-fp8"
       ],
       "video.i2v": [
-        "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step"
-      ],
-      "video.t2v": [
-        "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step"
+        "local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step"
       ],
       "speech.tts": [
         "local-oss.qwen3-tts@1.7b-voicedesign-12hz-resharded"
@@ -138,10 +135,7 @@
         "local-oss.flux2@klein-4b-fp8"
       ],
       "video.i2v": [
-        "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step"
-      ],
-      "video.t2v": [
-        "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step"
+        "local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step"
       ],
       "speech.tts": [
         "local-oss.qwen3-tts@1.7b-voicedesign-12hz-resharded"

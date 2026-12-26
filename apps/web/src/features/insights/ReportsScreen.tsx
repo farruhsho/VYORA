@@ -51,7 +51,7 @@ export function ReportsScreen() {
           label={r('title')}
           variant="underline"
         >
-          <div className="mt-6 grid gap-6">
+          <div className="mt-6 grid grid-cols-1 gap-6">
             {tab === 'overview' && (
               <>
                 <Alerts />

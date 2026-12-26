@@ -33,6 +33,25 @@ const ACCESS_TTL_SECONDS = 4 * 3600;
 /** A popular file can have thousands of uses. The list shows that it is in use and where to look. */
 const USES_PER_KIND = 20;
 
+/** Endings a phone or a player needs to open a downloaded file. */
+const FILE_ENDINGS: Readonly<Record<string, string>> = {
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'audio/mp4': 'm4a',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/mpeg': 'mp3',
+  'audio/aac': 'aac',
+  'audio/flac': 'flac',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+  'text/vtt': 'vtt',
+  'application/x-subrip': 'srt',
+  'application/pdf': 'pdf',
+};
+
 /** Every relation that means "somebody uses this file". The own rights record is not a use. */
 const USED_BY = [
   'seriesPosters',
@@ -124,7 +143,7 @@ export class FilesService {
     if (asset.status !== 'READY') throw new AppError('FILE_QUARANTINED');
     const url = await this.storage.presignDownload(objectOf(asset), {
       ttlSeconds: ACCESS_TTL_SECONDS,
-      ...(disposition === 'ATTACHMENT' ? { filename: asset.originalFilename ?? asset.id } : {}),
+      ...(disposition === 'ATTACHMENT' ? { filename: asset.originalFilename ?? nameOf(asset) } : {}),
     });
     await this.prisma.inTransaction(async (tx) => {
       this.audit.record(tx, {
@@ -277,6 +296,12 @@ export class FilesService {
     ];
   }
 }
+
+/** Generated files have no name of their own. The end of the id tells two clips of one minute apart, its start is a time. */
+const nameOf = ({ id, mimeType }: Pick<MediaAsset, 'id' | 'mimeType'>): string => {
+  const ending = FILE_ENDINGS[mimeType];
+  return `dastovia-${id.slice(-8)}${ending ? `.${ending}` : ''}`;
+};
 
 const episodeLabel = ({ episodeNumber, series }: { episodeNumber: number; series: { slug: string } }) =>
   `${series.slug}, episode ${episodeNumber}`;

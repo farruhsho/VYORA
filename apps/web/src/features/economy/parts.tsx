@@ -3,9 +3,12 @@
 import type { AdminReasonCode, IntegrationStatus } from '@platform/contracts';
 import { AdminReasonCodeSchema } from '@platform/contracts/dist/generated/enums';
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { clsx } from 'clsx';
+import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Banner } from '@/components/ui/Banner';
+import { BESIDE_HELP, HelpTip } from '@/components/ui/HelpTip';
 import type { SelectOption } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { useReauth, visibleError } from '@/features/account/useReauth';
@@ -74,32 +77,71 @@ export function StatusBadge({ status }: { status: IntegrationStatus }) {
   return <Badge variant={STATUS[status]} label={e(`status_${status}`)} />;
 }
 
-/** A titled group of a screen: one heading, an optional line under it and an action on the right. */
+/**
+ * A titled group of a screen: one heading, an explanation behind the «?» beside it and an action on the right.
+ * `bodyVisible` keeps the text under the heading: for facts such as the time of a check, and where it protects money or
+ * data (docs/design/SIMPLE_UI.md, rule 4).
+ */
 export function Section({
   id,
   title,
   body,
+  bodyVisible,
   action,
   children,
 }: {
   id: string;
   title: string;
   body?: ReactNode;
+  bodyVisible?: boolean;
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section aria-labelledby={`${id}-title`} className="grid gap-3" data-testid={`app-section-${id}`}>
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id={`${id}-title`} className="type-title-md">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1">
+          <h2
+            id={`${id}-title`}
+            className={clsx('min-w-0 type-title-md', body && !bodyVisible && BESIDE_HELP)}
+          >
             {title}
           </h2>
-          {body && <p className="mt-1 max-w-reading text-body-sm text-fg-muted">{body}</p>}
+          {body && !bodyVisible && <HelpTip about={title}>{body}</HelpTip>}
+          {body && bodyVisible && (
+            <p className="mt-1 max-w-reading basis-full text-body-sm text-fg-muted">{body}</p>
+          )}
         </div>
         {action}
       </header>
       {children}
     </section>
+  );
+}
+
+/** What a beginner does not need, one press away. The summary says what is inside. */
+export function MoreDetails({
+  label,
+  children,
+  testId = 'app-more',
+}: {
+  label?: string;
+  children: ReactNode;
+  testId?: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <details className="group/more" data-testid={testId}>
+      <summary className="flex min-h-11 w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-control border border-line px-4 py-1.5 text-label-lg hover:bg-hover [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">{label ?? t('nav.more')}</span>
+        <ChevronDown
+          size={18}
+          strokeWidth={1.75}
+          className="shrink-0 text-fg-muted transition-transform duration-(--vy-duration-fast) group-open/more:rotate-180 motion-reduce:transition-none"
+          aria-hidden
+        />
+      </summary>
+      <div className="mt-4">{children}</div>
+    </details>
   );
 }

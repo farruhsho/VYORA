@@ -67,6 +67,8 @@ Exit codes: 0 all done, 1 errors or failed tasks, 2 bad usage, 3 waiting for a p
   `DASTOVIA_GPU_LOCK_OWNER`, so a child tool uses the lock without releasing it. If ComfyUI cannot confirm that
   a failed job left its queue, the lock is kept and the task stops as `remote_pending`. A lock whose owner
   process is dead is reported as stale; only `python production/dp.py gpu-unlock --stale` removes it.
+  Exception: `shoot14b.py`, `decode14b.py`, `locked.py` and the `keys.py` of `e01_v2` take the lock themselves and
+  do not know that variable: their tasks have `"gpu": false` (the validator checks the first three).
 - **Keys never leak.** Keys are read only from environment variables or the gitignored
   `.env.production.local` in the repo root. Every journal line, handoff and captured log is redacted. Commands
   run by tasks do not receive the keys, so they cannot spend money behind the budget gate. The Claude CLI child

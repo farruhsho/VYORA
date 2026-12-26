@@ -86,6 +86,9 @@ export const PROCESSING_STATES = Object.keys(PROCESSING) as VideoAssetStatus[];
 export const MEDIA_STATES = Object.keys(MEDIA) as MediaStatus[];
 export const RATINGS: readonly ContentRating[] = ['ALL', 'AGE_13', 'AGE_16', 'AGE_18'];
 
+/** The length of a finished video in whole seconds, as the board of the studio shows it: 79.6 seconds are 1:20. */
+export const wholeSeconds = (durationMs: number) => Math.round(durationMs / 1000) * 1000;
+
 /** A label of a value of the contract: `content.seriesStatus_PUBLISHED`. Every value has its text in en and ru. */
 export function useLabel() {
   const { t } = useI18n();
