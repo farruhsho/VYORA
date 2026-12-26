@@ -100,6 +100,7 @@ Newest entries at the bottom. Each entry: date, session, what changed, files, te
 - **K-021 fixed:** `/ru/series/<latin slug>` answered 500 (Cyrillic slug unencoded in the Location header). **K-022 open:** search and the home screen disagree about titles in another original language.
 - **Payments on the stand:** FreedomPay, Finik and KICB have web routes for KG, all switched off and without credentials, so the store answers `NOT_IN_REGION`. Without an edge that sets a country header no country is known at all; for a test stand in Kyrgyzstan `DEV_COUNTRY_CODE=KG` makes the region rules apply.
 - **Files:** `apps/web/src/lib/seo/catalogPage.ts`, `apps/web/src/lib/seo/seo.test.ts`, `apps/web/src/app/[locale]/(viewer)/series/[slug]/episodes/page.tsx`, `docs/KNOWN_ISSUES.md`, `docs/DEVELOPMENT_LOG.md`.
+- **2026-12-22, Cloudflare Tunnel:** `deploy/docker-compose.tunnel.yml` for a server without a public IP (the founder's own HPE DL380 Gen9): Caddy without published ports and HTTPS, `cloudflared` as a quick tunnel (`trycloudflare.com`, tests only) or a named tunnel (`CLOUDFLARE_TUNNEL_TOKEN`). Checked on the sandbox stand with a container that calls Caddy as `cloudflared` does: health, pages, `Secure` cookies and the https CSP work, and two `Cf-Connecting-Ip` values reach the API as two addresses. The tunnel itself was not started (the cloud container cannot reach Cloudflare). Guide: `docs/DEPLOYMENT.md`, "Behind a Cloudflare Tunnel".
 
 ## 2026-12-20: watching without an account, rewarded ads for guests behind an owner switch (D-035)
 
