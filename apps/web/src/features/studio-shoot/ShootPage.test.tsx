@@ -2,7 +2,7 @@ import type { ShootBoard, ShootRun, ShootScene } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { json, type Call } from '../../../test/network';
-import { EPISODE_ID, script, scriptVersion, stubStudio } from '@/features/studio-board/testing';
+import { EPISODE_ID, script, stubStudio } from '@/features/studio-board/testing';
 import {
   FAL_ID,
   PROJECT_ID,

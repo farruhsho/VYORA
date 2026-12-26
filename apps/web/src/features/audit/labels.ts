@@ -156,6 +156,7 @@ export const ENTITY_TYPES = [
   'shot',
   'generation_job',
   'render_job',
+  'stage_run',
   'ai_budget',
   'ai_provider',
   'gate_approval',
