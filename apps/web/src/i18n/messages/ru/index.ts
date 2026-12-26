@@ -16,6 +16,7 @@ import studio from './studio.json';
 import studioActors from './studioActors.json';
 import studioCaptions from './studioCaptions.json';
 import studioScreens from './studioScreens.json';
+import studioShoot from './studioShoot.json';
 import trust from './trust.json';
 import viewer from './viewer.json';
 
@@ -38,6 +39,7 @@ const messages = {
   studioActors,
   studioCaptions,
   studioScreens,
+  studioShoot,
   trust,
   viewer,
 };

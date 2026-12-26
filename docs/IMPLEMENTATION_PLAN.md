@@ -2,7 +2,7 @@
 
 _2026-12-17, amended the same day after the architecture review (ARCHITECTURE 27). Waves 1 to 5 on top of wave 0 (backend kernel, web and mobile foundation). Scope: [MVP_SCOPE.md](MVP_SCOPE.md). Design: [ARCHITECTURE.md](ARCHITECTURE.md). Rules: [BUSINESS_RULES.md](BUSINESS_RULES.md)._
 
-**In short.** 30 packages in 5 waves, 6 per wave; four large ones have two parts, each for one engineer. The contract has 869 routes: 609 are built, 260 stay unbound with a reason (section 8). Each package has one owner, its own paths, and acceptance criteria that a reviewer can run. Where this plan and ARCHITECTURE.md or the contract differ, those two win.
+**In short.** 30 packages in 5 waves, 6 per wave; four large ones have two parts, each for one engineer. The contract has 872 routes: 612 are built, 260 stay unbound with a reason (section 8). Each package has one owner, its own paths, and acceptance criteria that a reviewer can run. Where this plan and ARCHITECTURE.md or the contract differ, those two win.
 
 Contents: [1 Rules](#1-rules-for-every-package) · [2 Integrator](#2-work-of-the-integrator) · [3 Overview](#3-overview) · [4 Packages](#4-packages) · [5 The 24 tests](#5-the-24-tests-of-brief-6) · [6 Release gate](#6-release-gate) · [7 Test vectors and legal points](#7-test-vectors-legal-points-packages-to-install) · [8 Unbound routes](#8-unbound-routes) · [9 Requests](#9-requests-to-schema-contract-and-architecture) · [10 Founder](#10-what-only-the-founder-can-do) · [11 Risks](#11-risks)
 
@@ -1091,9 +1091,9 @@ next(shot: { id: string; stage: QualityStage; regenerations: number }): Promise<
 export class ShotsService { selectedTakes(episodeId: string): Promise<{ shotId: string; sceneId: string; position: number; assetId: string; durationMs: number; resultHash: string }[]> }
 ```
 
-**Routes (22)**
+**Routes (25)**
 
-- `studio` (15): getStoryboard, setStoryboard, generateStoryboard, generateScene, generateEpisodeShots, listShots, generateShotPrompts, createShot, getShot, updateShot, deleteShot, setShotPrompt, generateShot, listTakes, selectTake
+- `studio` (18): getStoryboard, setStoryboard, generateStoryboard, generateScene, generateEpisodeShots, listShots, generateShotPrompts, createShot, getShot, updateShot, deleteShot, setShotPrompt, generateShot, listTakes, selectTake, getShoot, startShoot, stopShoot
 - `quality` (7): getRubric, getBoard, listReviews, createReview, runReview, startPremium, acceptDraft
 
 **Decisions**

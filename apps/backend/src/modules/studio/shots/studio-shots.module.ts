@@ -29,5 +29,6 @@ import { ShotsService } from './shots.service';
     ShotsService,
     ShotsTakesService,
   ],
+  exports: [ShotsGenerationService, ShotsTakesService],
 })
 export class StudioShotsModule {}

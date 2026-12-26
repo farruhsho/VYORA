@@ -4,6 +4,7 @@
  * A shot and a job keep both, so `splitActorLines` finds the people again: there is no other list of them.
  */
 import type { ReferenceKind } from '@platform/contracts';
+import { SAME_PEOPLE, castLine, readCastLines, withoutCastLines } from '@platform/contracts/dist/cast-lines';
 import { HAPPYWAN } from '@platform/contracts/dist/video-studio';
 import type { Actor } from './api';
 
@@ -32,9 +33,6 @@ export interface ActorPrompt {
 }
 
 const plain = (name: string): string => name.replace(/\s+/g, ' ').trim();
-
-const SAME_PEOPLE =
-  'Same people as in the images: identical faces, hairstyles and costumes from the first moment to the last.';
 
 /** Somebody who plays in a take. An `Actor` fits; from a stored take only the name and the pictures are known. */
 export interface CastActor {
@@ -76,10 +74,10 @@ export function actorPrompt(
   for (const actor of actors) {
     const name = plain(actor.name);
     const pictures = [
-      { picture: faceOf(actor), shows: 'face' },
-      { picture: bodyOf(actor), shows: 'full body and costume' },
+      { picture: faceOf(actor), isFace: true },
+      { picture: bodyOf(actor), isFace: false },
     ];
-    for (const { picture, shows } of pictures) {
+    for (const { picture, isFace } of pictures) {
       if (!picture) continue;
       const { id: assetId, thumbnailUrl } = picture.asset;
       if (!numbers.has(assetId)) {
@@ -90,7 +88,7 @@ export function actorPrompt(
         numbers.set(assetId, ++last);
         references.push({ assetId, thumbnailUrl, name, kind: picture.kind });
       }
-      sentences.push(`Image ${numbers.get(assetId)} is ${name}, ${shows}.`);
+      sentences.push(castLine(numbers.get(assetId)!, name, isFace));
       if (!shown.includes(name)) shown.push(name);
     }
   }
@@ -102,29 +100,8 @@ export function actorPrompt(
   };
 }
 
-const SENTENCE = /^Image (\d+) is (.+?), (face|full body and costume)\. /;
-
-interface ActorLines {
-  sentences: { number: number; name: string; isFace: boolean }[];
-  /** What the person wrote. */
-  text: string;
-}
-
-/** The paragraph of `actorPrompt` at the start of a stored prompt. Null when somebody wrote other words there. */
-function readLines(prompt: string): ActorLines | null {
-  const sentences: ActorLines['sentences'] = [];
-  let rest = prompt.trimStart();
-  for (let found = SENTENCE.exec(rest); found; found = SENTENCE.exec(rest)) {
-    sentences.push({ number: Number(found[1]), name: found[2]!, isFace: found[3] === 'face' });
-    rest = rest.slice(found[0].length);
-  }
-  return sentences.length > 0 && rest.startsWith(SAME_PEOPLE)
-    ? { sentences, text: rest.slice(SAME_PEOPLE.length).trimStart() }
-    : null;
-}
-
 /** The words of the person without the lines about the actors. */
-export const withoutActorLines = (prompt: string): string => readLines(prompt)?.text ?? prompt;
+export const withoutActorLines = withoutCastLines;
 
 /**
  * A stored take taken apart again: the people, the words of the person and the pictures that the person added. A picture of
@@ -133,7 +110,7 @@ export const withoutActorLines = (prompt: string): string => readLines(prompt)?.
 export function splitActorLines<
   P extends { assetId: string; thumbnailUrl: string | null; kind: ReferenceKind },
 >(prompt: string, pictures: readonly P[]): { prompt: string; actors: CastActor[]; pictures: P[] } {
-  const lines = readLines(prompt);
+  const lines = readCastLines(prompt);
   // Lines that name a picture which is not there were written by hand.
   if (!lines || lines.sentences.some(({ number }) => !pictures[number - 1]))
     return { prompt, actors: [], pictures: [...pictures] };

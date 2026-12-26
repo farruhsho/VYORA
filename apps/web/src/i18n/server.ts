@@ -51,11 +51,13 @@ export const CLIENT_NAMESPACES = {
     'trust',
     // `insights`: the reports (A01, A05, A20, A21, A30).
     'insights',
-    // `studio`, `studioScreens`, `studioActors`: the Video Studio (generator, board, actors, queue, model catalogue).
+    // `studio`, `studioScreens`, `studioActors`, `studioShoot`: the Video Studio (generator, board, actors, queue, models,
+    // an episode shot scene after scene).
     'studio',
     'studioScreens',
     'studioActors',
     // `studioCaptions`: the subtitles of a film.
     'studioCaptions',
+    'studioShoot',
   ],
 } as const satisfies Record<string, readonly Namespace[]>;

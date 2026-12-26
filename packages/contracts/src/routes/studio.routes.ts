@@ -7,6 +7,7 @@
 import { AiRunSchema, AiStaffRefSchema, aiRunOf } from '../ai';
 import { NoContentSchema, idParams, pageOf, pageQuery } from '../common';
 import { defineRoutes } from '../route';
+import { ShootBoardSchema, StartShootRequestSchema } from '../shoot';
 import {
   AcquireEditLockRequestSchema,
   ApplyStudioAgentEditRequestSchema,
@@ -803,6 +804,39 @@ export const studioRoutes = defineRoutes('studio', {
     idempotent: true,
     rateLimit: 'generation',
     errors: [...SPEND_ERRORS, 'GATE_NOT_PASSED', 'INVALID_STATE'],
+  },
+
+  // ---- an episode shot scene after scene (D-048) ----
+  getShoot: {
+    method: 'GET',
+    path: '/studio/episodes/:episodeId/shoot',
+    auth: READ,
+    description: 'Every shot of the episode with its prompt, state, take and first frame, and the newest run',
+    params: idParams('episodeId'),
+    response: ShootBoardSchema,
+  },
+  startShoot: {
+    method: 'POST',
+    path: '/studio/episodes/:episodeId/shoot',
+    auth: GENERATE,
+    description:
+      'Shoot the listed scenes one after another: the last frame of a take is the first frame of the next. One yes for the price of the whole list; every take still has its own price check, limits and job',
+    params: idParams('episodeId'),
+    body: StartShootRequestSchema,
+    response: aiRunOf(ShootBoardSchema),
+    idempotent: true,
+    rateLimit: 'generation',
+    errors: [...SPEND_ERRORS, 'GATE_NOT_PASSED', 'INVALID_STATE'],
+  },
+  stopShoot: {
+    method: 'POST',
+    path: '/studio/episodes/:episodeId/shoot/stop',
+    auth: GENERATE,
+    description: 'Start no further scene. The take that is being made is paid and still comes',
+    params: idParams('episodeId'),
+    response: ShootBoardSchema,
+    audited: true,
+    errors: ['INVALID_STATE'],
   },
 
   // ---- shots, prompts, takes (S11, S12, S13) ----

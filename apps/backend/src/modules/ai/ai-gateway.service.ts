@@ -122,6 +122,10 @@ interface Plan {
  */
 export type GatewayEstimate = AiEstimate & { etaSec: number | null };
 
+/** Not sent to a provider yet. */
+const isWaiting = (status: GenerationJob['status']): boolean =>
+  status === 'PENDING_APPROVAL' || status === 'BLOCKED_BUDGET' || status === 'QUEUED';
+
 /**
  * The only way to start AI work (spec 9.4). Two steps even at $0: without a token it prices, with the token of that
  * price it starts exactly that. One job per take; jobs, reservations and the dispatch jobs commit together.
@@ -161,6 +165,26 @@ export class AiGatewayService {
   async run(actor: UserActor, cmd: GatewayCommand, requestKey: string): Promise<AiRun> {
     if (!cmd.estimateToken) return { outcome: 'ESTIMATE', estimate: await this.estimate(actor, cmd) };
     return this.prisma.inTransaction((tx) => this.submit(tx, actor, cmd, requestKey), { timeoutMs: 30_000 });
+  }
+
+  /**
+   * The yes to a list of takes that are bought one after another (D-048): every check of `submit`, and nothing starts. It
+   * uses the confirmation up and answers with the agreed price of each item. The caller then starts every take with an
+   * estimate of its own and with this price as its cap, so a take never costs more than the person has seen.
+   */
+  async confirm(tx: Tx, actor: UserActor, cmd: GatewayCommand): Promise<bigint[]> {
+    if (!cmd.estimateToken) throw new Error('confirm() needs the estimate token; call estimate() first');
+    const confirmed = this.tokens.verify(cmd.estimateToken, actor.userId, tokenBody(cmd));
+    await this.requireSwitchOn(tx);
+    const plan = await this.plan(tx, actor, cmd);
+    if (plan.blockers.length > 0) throw plan.blockers[0]!.error;
+    EstimateTokens.samePrice(confirmed, pricedUntil(plan.jobs));
+    await this.useConfirmation(tx, actor, plan, cmd.estimateToken);
+    return cmd.items.map((_, index) =>
+      plan.jobs
+        .filter(({ itemIndex }) => itemIndex === index)
+        .reduce((sum, { estimateMicros }) => sum + (estimateMicros ?? 0n), 0n),
+    );
   }
 
   /**
@@ -284,41 +308,7 @@ export class AiGatewayService {
       if (isFinal(job.status) || job.cancelRequestedAt !== null) {
         throw new AppError('INVALID_STATE', { currentState: job.status });
       }
-      const now = this.clock.now();
-      const waiting = ['PENDING_APPROVAL', 'BLOCKED_BUDGET', 'QUEUED'].includes(job.status);
-      const updated = await tx.generationJob.update({
-        where: { id: job.id },
-        data: {
-          cancelRequestedAt: now,
-          cancelRequestedById: actor.userId,
-          cancelReason: reason ?? null,
-          ...(waiting
-            ? {
-                status: 'CANCELLED',
-                finishedAt: now,
-                reservedMicrosUsd: 0n,
-                errorClass: 'CANCELLED',
-                errorMessage: STAGE_TEXT.cancelled,
-              }
-            : {}),
-          updatedAt: now,
-        },
-      });
-      if (waiting) {
-        await this.budgets.release(tx, job.id);
-        await this.finished(tx, updated);
-      } else if (priceOfInput(job.input)) {
-        await this.askSellerToStop(tx, job.id);
-      }
-      this.audit.record(tx, {
-        action: 'ai.job.cancel',
-        entityType: 'generation_job',
-        entityId: job.id,
-        before: { status: job.status },
-        after: { status: updated.status, cancelRequestedAt: now.toISOString() },
-        ...(reason ? { reasonText: reason } : {}),
-      });
-      return updated;
+      return this.cancelLocked(tx, actor, job, reason);
     });
     // A job at the provider: ask it to stop now, the poll confirms. A failure here changes nothing.
     if (cancelled.status !== 'CANCELLED' && cancelled.currentProviderRequestId && cancelled.selectedModelId) {
@@ -332,6 +322,60 @@ export class AiGatewayService {
         await adapter?.cancel(cancelled.currentProviderRequestId).catch(() => undefined);
     }
     return cancelled;
+  }
+
+  /**
+   * Inside the transaction of a caller that has checked the person: ends a job that was not sent yet, so nothing is paid.
+   * False: it is at the seller already, or it is over, and stays as it is.
+   */
+  async cancelWaiting(tx: Tx, actor: UserActor, jobId: string, reason: string): Promise<boolean> {
+    const job = await this.lockJob(tx, jobId);
+    if (!isWaiting(job.status)) return false;
+    await this.cancelLocked(tx, actor, job, reason);
+    return true;
+  }
+
+  private async cancelLocked(
+    tx: Tx,
+    actor: UserActor,
+    job: GenerationJob,
+    reason: string | undefined,
+  ): Promise<GenerationJob> {
+    const now = this.clock.now();
+    const waiting = isWaiting(job.status);
+    const updated = await tx.generationJob.update({
+      where: { id: job.id },
+      data: {
+        cancelRequestedAt: now,
+        cancelRequestedById: actor.userId,
+        cancelReason: reason ?? null,
+        ...(waiting
+          ? {
+              status: 'CANCELLED',
+              finishedAt: now,
+              reservedMicrosUsd: 0n,
+              errorClass: 'CANCELLED',
+              errorMessage: STAGE_TEXT.cancelled,
+            }
+          : {}),
+        updatedAt: now,
+      },
+    });
+    if (waiting) {
+      await this.budgets.release(tx, job.id);
+      await this.finished(tx, updated);
+    } else if (priceOfInput(job.input)) {
+      await this.askSellerToStop(tx, job.id);
+    }
+    this.audit.record(tx, {
+      action: 'ai.job.cancel',
+      entityType: 'generation_job',
+      entityId: job.id,
+      before: { status: job.status },
+      after: { status: updated.status, cancelRequestedAt: now.toISOString() },
+      ...(reason ? { reasonText: reason } : {}),
+    });
+    return updated;
   }
 
   /**

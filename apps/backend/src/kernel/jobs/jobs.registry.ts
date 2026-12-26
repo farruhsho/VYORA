@@ -150,7 +150,8 @@ export const QUEUES: { readonly [Q in QueueName]: QueueSpec } = {
   'ai.poll': queue('worker-ai', 8, 3, 60, 3),
   'ai.import': queue('worker-ai', 2, 2, 10 * MIN, 5),
   'ai.reconcile': queue('worker-ai', 1, 5, 60, 5, { policy: 'short' }),
-  'studio.stage': queue('worker-ai', 4, 3, 60, 5, { policy: 'singleton' }),
+  // Copies a take and cuts its last frame before it orders the next one.
+  'studio.stage': queue('worker-ai', 4, 3, 5 * MIN, 5, { policy: 'singleton' }),
   'localization.step': queue('worker-ai', 4, 4, 60, 5, { policy: 'singleton' }),
   'system.dead-letter': queue('scheduler', 1, 1, 60, 10),
 
