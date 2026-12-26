@@ -41,6 +41,7 @@ import {
   isLiveGatewayPlan,
   isWebPlan,
   optionsFor,
+  payAgainOption,
   planOf,
   priceText,
   renewalText,
@@ -158,7 +159,12 @@ function Plans({
   const plan = items.find((item) => item.id === chosen) ?? hinted ?? livePlan ?? items[0];
   const options = plan ? optionsFor(list, plan) : [];
   const [optionKey, setOptionKey] = useState<string | null>(null);
-  const option = options.find((item) => item.key === optionKey) ?? options[0];
+  // Paying a failed renewal again goes through the provider that holds the plan (the server refuses another one).
+  const settles =
+    (live?.state === 'GRACE' || live?.state === 'ON_HOLD') && plan !== undefined && plan === livePlan;
+  const option =
+    options.find((item) => item.key === optionKey) ??
+    (settles && live?.providerKey ? payAgainOption(live, options) : options[0]);
   const [agreed, setAgreed] = useState(false);
   const [needsAgreement, setNeedsAgreement] = useState(false);
   const [doubleBilling, setDoubleBilling] = useState(false);

@@ -193,6 +193,11 @@ export const PremiumEntitlementSchema = z.object({
   /** The plan of `plans.list` it gives; null for a promotion or gift without a plan. */
   planId: IdSchema.nullable(),
   planName: z.string().nullable(),
+  /**
+   * Web gateway plans: the `key` of the payment option (`ProductPaymentOption.key`) the subscription runs on. Paying it
+   * again in GRACE or ON_HOLD goes through this provider; any other one is refused. Null for store plans and grants.
+   */
+  providerKey: z.string().max(48).nullable(),
   /** Where it was bought; null for promotions and gifts from support. */
   store: BillingStoreSchema.nullable(),
   autoRenew: z.boolean(),

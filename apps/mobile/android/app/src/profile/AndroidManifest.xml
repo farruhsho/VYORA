@@ -1,4 +1,12 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- The Flutter tool talks to the running app: hot reload, breakpoints. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <application>
+        <!-- Google's public sample AdMob app id. It only serves Google's test ads; no account of ours is behind it. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713"
+            tools:replace="android:value" />
+    </application>
 </manifest>

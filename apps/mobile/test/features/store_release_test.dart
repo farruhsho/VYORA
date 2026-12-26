@@ -334,24 +334,51 @@ void main() {
 
   group("Apple's tracking question before an ad", () {
     test('a "no" to tracking makes the ad non-personalised; the unlock still runs', () async {
-      final ads = FakeRewardedAds();
+      final ads = FakeRewardedAds(answer: AdConsent.personalized);
       final denied = FakeTracking(TrackingPermission.denied);
       final wrapped = TrackingAwareRewardedAds(ads, denied);
       expect(wrapped.isTest, isTrue, reason: 'the flag of the fake goes through');
-      expect(await wrapped.consent(), AdConsent.nonPersonalized);
+      expect(await wrapped.consent(consentRequired: true), AdConsent.nonPersonalized);
       expect((ads.consentForms, denied.asked), (1, 1), reason: 'the consent form first, then ATT');
       expect(wrapped.show(_request), emitsInOrder(FakeRewardedAds.watched));
     });
 
     test('tracking allowed keeps personal ads; a refused consent form never shows the ATT dialog', () async {
       final allowed = FakeTracking(TrackingPermission.allowed);
-      expect(await TrackingAwareRewardedAds(FakeRewardedAds(), allowed).consent(), AdConsent.personalized);
+      expect(
+        await TrackingAwareRewardedAds(
+          FakeRewardedAds(answer: AdConsent.personalized),
+          allowed,
+        ).consent(consentRequired: true),
+        AdConsent.personalized,
+      );
       final refused = FakeTracking(TrackingPermission.allowed);
       final ads = FakeRewardedAds(answer: AdConsent.nonPersonalized);
-      expect(await TrackingAwareRewardedAds(ads, refused).consent(), AdConsent.nonPersonalized);
+      expect(
+        await TrackingAwareRewardedAds(ads, refused).consent(consentRequired: true),
+        AdConsent.nonPersonalized,
+      );
       expect(refused.asked, 0);
       final unavailable = FakeRewardedAds(answer: AdConsent.unavailable);
-      expect(await TrackingAwareRewardedAds(unavailable, refused).consent(), AdConsent.unavailable);
+      expect(
+        await TrackingAwareRewardedAds(unavailable, refused).consent(consentRequired: true),
+        AdConsent.unavailable,
+      );
+    });
+
+    test('where no consent form applies the tracking question still comes before a personal ad', () async {
+      final denied = FakeTracking(TrackingPermission.denied);
+      final ads = FakeRewardedAds(answer: AdConsent.notNeeded);
+      expect(
+        await TrackingAwareRewardedAds(ads, denied).consent(consentRequired: false),
+        AdConsent.nonPersonalized,
+      );
+      expect(denied.asked, 1);
+      final allowed = FakeTracking(TrackingPermission.allowed);
+      expect(
+        await TrackingAwareRewardedAds(ads, allowed).consent(consentRequired: false),
+        AdConsent.notNeeded,
+      );
     });
 
     test('outside iOS there is no tracking question', () async {

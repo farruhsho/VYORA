@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- A release build without ADMOB_APP_ID (app/build.gradle.kts). The ad SDK would stop the app at its start without an
+         app id, so its start-up provider is left out; the app answers "awaiting configuration" and offers no ad. -->
+    <application>
+        <provider
+            android:name="com.google.android.gms.ads.MobileAdsInitProvider"
+            android:authorities="${applicationId}.mobileadsinitprovider"
+            tools:node="remove" />
+    </application>
+</manifest>

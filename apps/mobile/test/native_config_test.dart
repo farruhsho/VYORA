@@ -67,4 +67,33 @@ void main() {
     ).allMatches(project).map((match) => match[1]!);
     expect(ids.toSet(), hasLength(ids.length), reason: 'ids are unique');
   });
+
+  test(
+    'AdMob: Google\'s sample app id outside release builds; release takes ours or runs without the SDK',
+    () {
+      const sample = 'ca-app-pub-3940256099942544~3347511713';
+      expect(_read('android/app/src/debug/AndroidManifest.xml'), contains(sample));
+      expect(_read('android/app/src/main/AndroidManifest.xml'), contains(r'android:value="${admobAppId}"'));
+      // Without an id the Android SDK would stop the app at its start: its start-up provider is left out.
+      expect(
+        _read('android/app/src/noAdmob/AndroidManifest.xml'),
+        allOf(contains('com.google.android.gms.ads.MobileAdsInitProvider'), contains('tools:node="remove"')),
+      );
+      expect(_read('ios/Runner/Info.plist'), contains('<string>\$(ADMOB_APP_ID)</string>'));
+      expect(_read('ios/Flutter/Debug.xcconfig'), contains('ADMOB_APP_ID = $sample'));
+      for (final flavor in ['dev', 'prod']) {
+        expect(_read('ios/Flutter/Profile-$flavor.xcconfig'), contains('ADMOB_APP_ID = $sample'));
+        expect(_read('ios/Flutter/Release-$flavor.xcconfig'), isNot(contains('ADMOB_APP_ID')));
+      }
+      final release = _read('ios/Flutter/Release.xcconfig');
+      expect(release, isNot(contains(sample)), reason: 'a release build never takes the sample id');
+      expect(release, contains(RegExp(r'^ADMOB_APP_ID =\s*$', multiLine: true)));
+      expect(release, contains('#include? "AdMob.xcconfig"'));
+      expect(
+        _read('ios/.gitignore'),
+        contains('Flutter/AdMob.xcconfig'),
+        reason: 'the id of our account stays out of git',
+      );
+    },
+  );
 }

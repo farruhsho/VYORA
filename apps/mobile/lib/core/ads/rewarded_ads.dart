@@ -9,12 +9,19 @@ enum AdSdkStatus {
 }
 
 /// The answer of the consent form of the network (BR-1404). Refusing personal ads still allows an ad.
+///
+/// Only [personalized] and [nonPersonalized] are answers of a form; the app reports them to the server, which records them
+/// as consents. [notNeeded] is no answer: nothing is reported.
 enum AdConsent {
-  /// Consent given, or none needed here.
+  /// The form holds a consent to personal ads.
   personalized,
 
-  /// The person refused personal ads: the request asks for non-personalised ones.
+  /// The person refused personal ads, or the law asks for a form here and no answer of it is stored: the request asks for
+  /// non-personalised ones.
   nonPersonalized,
+
+  /// No form applies to this person here: personal ads, and no answer to report.
+  notNeeded,
 
   /// The form could not be shown or answered: no ad may be requested now.
   unavailable,
@@ -81,7 +88,10 @@ abstract interface class RewardedAds {
   Future<AdSdkStatus> status();
 
   /// Shows the consent form of the network where the law asks for one. Never throws.
-  Future<AdConsent> consent();
+  ///
+  /// [consentRequired] is what the offer of the server says (BR-1404): where it is true, only a stored consent to
+  /// purposes 1, 3 and 4 gives [AdConsent.personalized], and the answer is never [AdConsent.notNeeded].
+  Future<AdConsent> consent({required bool consentRequired});
 
   /// Loads and shows one ad. The stream ends after [AdClosed] or [AdFailed].
   Stream<AdEvent> show(RewardedAdRequest request);

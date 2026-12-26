@@ -613,6 +613,11 @@ ALTER TABLE subscriptions ADD CONSTRAINT ck_subscriptions_gateway CHECK (
   AND (renewal_amount_minor IS NULL OR renewal_amount_minor > 0) AND (renewal_currency IS NULL OR app_is_currency(renewal_currency))
   AND (period_value_minor IS NULL OR (period_value_minor >= 0 AND renewal_currency IS NOT NULL))
   AND (next_plan_id IS NULL OR (next_plan_id <> plan_id AND auto_renew)));
+-- BR-613: the extra days of an upgrade and the time taken back are never negative; the payment goes with the days
+ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS ck_subscriptions_upgrade_credit;
+ALTER TABLE subscriptions ADD CONSTRAINT ck_subscriptions_upgrade_credit CHECK (
+  upgrade_credit_days >= 0 AND upgrade_credit_taken_ms >= 0
+  AND (upgrade_credit_payment_id IS NOT NULL OR (upgrade_credit_days = 0 AND upgrade_credit_taken_ms = 0)));
 
 -- 4.4 finance ---------------------------------------------------------------------
 ALTER TABLE finance_imports DROP CONSTRAINT IF EXISTS ck_finance_imports_values;

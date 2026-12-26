@@ -491,6 +491,8 @@ function FeedEpisode({
         still: episode.thumbnail,
         canWatch: item.access.canWatch,
       }}
+      // "Episodes 1–N are free" on a locked item without another way in (K-015).
+      freeEpisodeCount={item.freeEpisodeCount}
       settings={settings}
       source="feed"
       top={

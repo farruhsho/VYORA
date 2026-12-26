@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/ads/admob_rewarded_ads.dart';
+import '../core/ads/google_mobile_ads_platform.dart';
 import '../core/ads/rewarded_ads.dart';
 import '../core/ads/tracking_consent.dart';
 import '../core/api/api_client.dart';
@@ -107,7 +108,8 @@ final progressQueueProvider = Provider<ProgressQueue>((ref) {
 
 /// The ad network of rewarded unlocks, behind Apple's tracking question. Tests put a fake flagged `isTest` in its place.
 final rewardedAdsProvider = Provider<RewardedAds>(
-  (_) => const TrackingAwareRewardedAds(AdMobRewardedAds(), AppTrackingConsent()),
+  (_) =>
+      TrackingAwareRewardedAds(AdMobRewardedAds(const GoogleMobileAdsPlatform()), const AppTrackingConsent()),
 );
 
 /// Languages, store links and switches set by the owner.

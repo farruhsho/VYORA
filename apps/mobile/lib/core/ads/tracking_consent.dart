@@ -57,9 +57,10 @@ final class TrackingAwareRewardedAds implements RewardedAds {
   Future<AdSdkStatus> status() => _ads.status();
 
   @override
-  Future<AdConsent> consent() async {
-    final consent = await _ads.consent();
-    if (consent != AdConsent.personalized) return consent;
+  Future<AdConsent> consent({required bool consentRequired}) async {
+    final consent = await _ads.consent(consentRequired: consentRequired);
+    // `notNeeded` also means personal ads (no consent form applies here), so Apple's question comes first there too.
+    if (consent != AdConsent.personalized && consent != AdConsent.notNeeded) return consent;
     return switch (await _tracking.request()) {
       TrackingPermission.denied => AdConsent.nonPersonalized,
       TrackingPermission.allowed || TrackingPermission.notApplicable => consent,
