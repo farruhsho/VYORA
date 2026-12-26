@@ -322,3 +322,11 @@ The founder opened the studio and the panel for the first time and found them co
 - **Kept:** the finished films of the first version (`final`, `cuts/cut3.mp4`, `cuts/cut3_clean.mp4`, the 720p cuts), its sound, script and tests, the inputs of the benchmark, and all of `e01_v2`. Three old clips that `e01_v2` names were copied to `e01_v2/cut/from_e01` first.
 - **Editing goes on** with `repos/montage-env` (no torch). Free lip sync and SyncNet need a new installation.
 - **Seen on the laptop:** Google Drive hung: its drives G: and H: never answer, and it held 4.7 GB of memory. Every program that asks all drives for their free space waits forever: PowerShell does not even start (Asus Armoury Crate had left more than 50 waiting PowerShell processes), nor do `df` and `dp.py hardware` end. Use Bash and Python with drive C: only until Google Drive is restarted. The page file grew to 16.4 GB.
+
+## 2026-12-26: all versions in one (branch `integration/all-in-one`, PR #9)
+
+- **Merged:** PRs #2 to #8 and three snapshots of uncommitted work of the PC (`pc/wip-*-2026-12-26`). Details and what was left out: PROJECT_STATUS, "In flight".
+- **Database:** `0009_upgrade_credit` became `0016_upgrade_credit` and can run on a database that has the old one. `0017_board_marks_nullable` removes the difference between migration 0015 and `schema.prisma` that stopped CI of PR #8 at `db:verify`.
+- **iOS ads:** Apple's tracking question comes before personal ads for the answers `personalized` and `notNeeded`; `NSUserTrackingUsageDescription` is in Info.plist (merge notes of `apps/mobile/RELEASE.md`).
+- **Web:** the audit log knows `stage_run`; the fixture of a script draft in `ShootPage.test.tsx` has the shape of the contract.
+- **Not tried:** the shoot in order with a real paid take, the apps on a device, the browser walks.

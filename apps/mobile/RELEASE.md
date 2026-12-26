@@ -43,7 +43,7 @@ flutter build appbundle --release --flavor prod --dart-define=API_BASE_URL=https
 | Devices | iPhone only (`TARGETED_DEVICE_FAMILY = 1`): no 13-inch iPad screenshots and no iPad review for v1. Say if iPad is wanted. |
 | Deployment target | iOS 15.0 (StoreKit 2 for the server's purchase check). App Store uploads need Xcode 26 / iOS 26 SDK: the CI workflow selects it. |
 | Export compliance | `ITSAppUsesNonExemptEncryption = false` (only HTTPS/TLS and system crypto). |
-| Tracking | `NSUserTrackingUsageDescription` is NOT in Info.plist on this branch: there is no ad SDK here, nothing asks the ATT question, and a purpose string with no request is rejected (5.1.2 / 2.1). It goes in with the ads merge (see Merge notes); the translations are already in `en.lproj` / `ru.lproj/InfoPlist.strings`, and `test/store_config_test.dart` fails if the key and `GADApplicationIdentifier` are not both present or both absent. After the merge the ATT dialog comes after the ad consent form and before the first ad (`lib/core/ads/tracking_consent.dart`); a "no" gives non-personalised ads and the rewarded unlock still works (App Review 5.1.2). |
+| Tracking | `NSUserTrackingUsageDescription` is in Info.plist together with `GADApplicationIdentifier` (merged 2026-12-26); translations in `en.lproj` / `ru.lproj/InfoPlist.strings`, and `test/store_config_test.dart` fails if only one of the two keys is there. The ATT dialog comes after the ad consent form and before the first ad (`lib/core/ads/tracking_consent.dart`); a "no" gives non-personalised ads and the rewarded unlock still works (App Review 5.1.2). |
 | Privacy manifest | `ios/Runner/PrivacyInfo.xcprivacy` for our own code (UserDefaults CA92.1, collected data types, no tracking by our code). The SDKs ship their own. Keep it in step with the App Privacy answers in App Store Connect. |
 | Sign in with Apple | `ios/Runner/Runner.entitlements` on all Runner configurations. The App IDs need the capability. |
 | Google sign-in URL scheme | `$(GOOGLE_REVERSED_CLIENT_ID)` from `ios/Flutter/SignIn.xcconfig`, overridden in `ios/Flutter/Local.xcconfig` (git-ignored). |
@@ -95,6 +95,8 @@ only. Today the server lists no store products for apps (`purchase-rules.service
 every non-web platform), so nothing is sold.
 
 ## Merge notes (branch `wave2-extras`, W2-6 ads)
+
+Done on 2026-12-26 (PR #9). The text for App Review below is still needed.
 
 - `pubspec.yaml` / `pubspec.lock`: both add dependencies; keep both and run `flutter pub get`.
 - `RewardedAds.consent` becomes `consent({required bool consentRequired})` with `AdConsent.notNeeded` there: adapt
