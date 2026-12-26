@@ -87,6 +87,11 @@ function setup() {
 }
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+/** Waits until a burn runs, however slow the machine is, then leaves the others time to start as well. */
+const untilBurning = async (state: { running: number }) => {
+  for (let i = 0; i < 500 && state.running === 0; i++) await tick();
+  await tick();
+};
 const burns = (ffmpeg: jest.Mock) =>
   ffmpeg.mock.calls.filter(([args]) => (args as string[]).includes('libx264')).length;
 
@@ -95,7 +100,7 @@ describe('the file of a download', () => {
     const { make, ffmpeg, hold, state, stored } = setup();
     hold();
     const asked = [make('x'), make('x'), make('x')];
-    await tick();
+    await untilBurning(state);
     state.release!();
     const made = await Promise.all(asked);
     expect(burns(ffmpeg)).toBe(1);
@@ -107,7 +112,7 @@ describe('the file of a download', () => {
     const { make, ffmpeg, hold, state } = setup();
     hold();
     const asked = [make('a'), make('b'), make('c')];
-    await tick();
+    await untilBurning(state);
     expect(state.running).toBe(MAX_WATERMARK_ENCODES);
     state.release!();
     await Promise.all(asked);
