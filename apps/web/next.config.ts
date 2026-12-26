@@ -30,7 +30,9 @@ export default function config(phase: string): NextConfig {
     allowedDevOrigins: (process.env.DEV_LAN_HOSTS ?? "").split(",").filter(Boolean),
     transpilePackages: ['@platform/design-tokens'],
     experimental: { globalNotFound: true },
+    outputFileTracingRoot: process.env.STAND_ROOT,
     turbopack: {
+      root: process.env.STAND_ROOT,
       rules: { '*.css': { loaders: ['@tailwindcss/turbopack'], as: '*.css' } },
     },
     images: {

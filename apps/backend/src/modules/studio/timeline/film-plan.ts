@@ -191,7 +191,7 @@ export const isShot = (part: MissingPart): part is ShotNumber => part.shotNumber
 const byNumber = (a: MissingPart, b: MissingPart): number =>
   a.sceneNumber - b.sceneNumber || (a.shotNumber ?? 0) - (b.shotNumber ?? 0);
 
-type ReadyTake = PlanTake & { assetId: string; sha256: string; width: number; height: number };
+export type ReadyTake = PlanTake & { assetId: string; sha256: string; width: number; height: number };
 
 function missingOf(
   scenes: readonly PlanScene[],
@@ -219,7 +219,7 @@ function missingOf(
 }
 
 /** The order of `ShotsService.list`. */
-function inOrderOfTheScript(scenes: readonly PlanScene[]): { scene: PlanScene; shot: PlanShot }[] {
+export function inOrderOfTheScript(scenes: readonly PlanScene[]): { scene: PlanScene; shot: PlanShot }[] {
   return [...scenes]
     .sort(
       (a, b) =>
@@ -238,7 +238,7 @@ function inOrderOfTheScript(scenes: readonly PlanScene[]): { scene: PlanScene; s
 }
 
 /** The chosen take, otherwise the newest finished one. A chosen take that cannot be used is not replaced in silence. */
-function takeOf(shot: PlanShot): ReadyTake | 'NO_TAKE' | 'NOT_USABLE' {
+export function takeOf(shot: PlanShot): ReadyTake | 'NO_TAKE' | 'NOT_USABLE' {
   if (shot.selectedResultId !== null) {
     const chosen = shot.takes.find(({ resultId }) => resultId === shot.selectedResultId);
     return chosen && isReady(chosen) ? chosen : 'NOT_USABLE';

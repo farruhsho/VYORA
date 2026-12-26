@@ -268,7 +268,7 @@ export class ShotsGenerationService {
    * approval of it was voided by the edit; it is voided again here, as the selection is part of the scene output), so
    * the new takes end GENERATED and a person chooses again. «Оставить» (keepStaleScene) is the way to keep old takes.
    */
-  private async markGenerating(tx: Tx, sceneId: string, shotIds: readonly string[]): Promise<void> {
+  async markGenerating(tx: Tx, sceneId: string, shotIds: readonly string[]): Promise<void> {
     const now = this.clock.now();
     const stale = await tx.shot.findMany({
       where: { id: { in: [...shotIds] }, status: 'STALE' },

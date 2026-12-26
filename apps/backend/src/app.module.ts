@@ -27,6 +27,7 @@ import { StudioCoreModule } from './modules/studio-core/studio-core.module';
 import { AiModule } from './modules/ai/ai.module';
 import { StudioStoryModule } from './modules/studio/story/studio-story.module';
 import { StudioCharactersModule } from './modules/studio/characters/studio-characters.module';
+import { StudioShootModule } from './modules/studio/shoot/studio-shoot.module';
 import { StudioShotsModule } from './modules/studio/shots/studio-shots.module';
 import { StudioTimelineModule } from './modules/studio/timeline/studio-timeline.module';
 import { UsersModule } from './modules/users/users.module';
@@ -63,6 +64,7 @@ import { PrismaModule } from './prisma/prisma.module';
     StudioCoreModule,
     AiModule,
     StudioStoryModule,
+    StudioShootModule,
     StudioShotsModule,
     StudioCharactersModule,
     StudioTimelineModule,

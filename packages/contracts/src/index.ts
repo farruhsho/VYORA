@@ -17,6 +17,7 @@ export * from './wallet';
 export * from './monetization';
 export * from './notifications';
 export * from './studio';
+export * from './shoot';
 export * from './characters';
 export * from './ai';
 export * from './localization';

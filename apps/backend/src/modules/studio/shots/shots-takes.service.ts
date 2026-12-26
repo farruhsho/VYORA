@@ -1,12 +1,12 @@
 import type { AiResult, Shot, ShotTake } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
-import type { AiModel, GenerationJob, Prisma } from '@prisma/client';
+import type { AiModel, GenerationJob, Prisma, Shot as ShotRow } from '@prisma/client';
 import { AppError, notFound } from '../../../common/errors/app-error';
 import { AuditService } from '../../../kernel/audit/audit.service';
 import { Clock } from '../../../kernel/clock/clock';
 import type { UserActor } from '../../../kernel/context/actor';
 import { iso } from '../../../kernel/util/time';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { PrismaService, type Tx } from '../../../prisma/prisma.service';
 import { GatesService } from '../../studio-core/gates.service';
 import { sceneOutputRef } from '../story/story-artifacts';
 import { StoryViews } from '../story/story-views';
@@ -93,31 +93,53 @@ export class ShotsTakesService {
       if (result.asset === null || result.asset.status !== 'READY') throw new AppError('FILE_QUARANTINED');
       if (shot.selectedResultId === resultId && result.isSelected) return;
 
-      // The G4 artifact is the selection of every shot: the approval of the old one is void.
-      await this.gates.artifactChanged(tx, (await sceneOutputRef(tx, scene.id))!);
-      const now = this.clock.now();
-      await tx.generationResult.updateMany({
-        where: { job: { shotId }, isSelected: true, id: { not: resultId } },
-        data: { isSelected: false, updatedAt: now },
-      });
-      await tx.generationResult.update({
-        where: { id: resultId },
-        data: { isSelected: true, updatedAt: now },
-      });
-      const status = shot.status === 'GENERATING' ? 'GENERATING' : 'SELECTED';
-      await tx.shot.update({
-        where: { id: shotId },
-        data: { selectedResultId: resultId, status, updatedAt: now },
-      });
-      this.audit.record(tx, {
-        action: 'studio.shot.select_take',
-        entityType: 'shot',
-        entityId: shotId,
-        before: { selectedResultId: shot.selectedResultId, status: shot.status },
-        after: { selectedResultId: resultId, status, sceneId: scene.id },
-      });
+      await this.choose(tx, shot, resultId);
     });
     return this.access.view(shotId);
+  }
+
+  /**
+   * A shot that had a chosen take was filmed again on purpose: the new take replaces the choice, so the film shows it. A
+   * shot without a choice shows its newest take anyway, and keeps waiting for one.
+   */
+  async chooseNewest(tx: Tx, shotId: string, jobId: string): Promise<void> {
+    const found = await tx.shot.findUnique({ where: { id: shotId } });
+    if (!found?.selectedResultId) return;
+    await lockScene(tx, found.sceneId);
+    const shot = await lockShot(tx, shotId);
+    const result = await tx.generationResult.findFirst({
+      where: { jobId, kind: 'VIDEO', safetyStatus: { not: 'BLOCKED' }, asset: { status: 'READY' } },
+      select: { id: true },
+    });
+    if (result && shot.selectedResultId && shot.selectedResultId !== result.id && shot.status !== 'STALE')
+      await this.choose(tx, shot, result.id);
+  }
+
+  private async choose(tx: Tx, shot: ShotRow, resultId: string): Promise<void> {
+    const { id: shotId, sceneId } = shot;
+    // The G4 artifact is the selection of every shot: the approval of the old one is void.
+    await this.gates.artifactChanged(tx, (await sceneOutputRef(tx, sceneId))!);
+    const now = this.clock.now();
+    await tx.generationResult.updateMany({
+      where: { job: { shotId }, isSelected: true, id: { not: resultId } },
+      data: { isSelected: false, updatedAt: now },
+    });
+    await tx.generationResult.update({
+      where: { id: resultId },
+      data: { isSelected: true, updatedAt: now },
+    });
+    const status = shot.status === 'GENERATING' ? 'GENERATING' : 'SELECTED';
+    await tx.shot.update({
+      where: { id: shotId },
+      data: { selectedResultId: resultId, status, updatedAt: now },
+    });
+    this.audit.record(tx, {
+      action: 'studio.shot.select_take',
+      entityType: 'shot',
+      entityId: shotId,
+      before: { selectedResultId: shot.selectedResultId, status: shot.status },
+      after: { selectedResultId: resultId, status, sceneId },
+    });
   }
 
   private async take(result: AiResult, takeNo: number, job: JobRow): Promise<ShotTake> {

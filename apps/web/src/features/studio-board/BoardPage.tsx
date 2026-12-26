@@ -37,6 +37,7 @@ import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { ScriptEditor } from '@/features/studio/ScriptEditor';
 import { SeriesPath } from '@/features/studio/SeriesPath';
+import { ShootLink } from '@/features/studio-shoot/ShootLink';
 import { useActors } from '@/features/studio-actors/useActors';
 import { api } from '@/features/video-studio/api';
 import { GpuChip } from '@/features/video-studio/GpuChip';
@@ -430,6 +431,10 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
   // ---- what stands above the scenes, for a computer and for a phone ----------------------------------
 
   const phonePage = (shot: Shot) => `/studio/generate?shot=${shot.id}${waits(shot) ? '&show=takes' : ''}`;
+  /** Below the one thing to do now: a page that shoots all scenes by itself. */
+  const shootLink = approved && !scriptLock && film.shots.length > 1 && (
+    <ShootLink projectId={projectId} episodeId={episodeId} />
+  );
   const topOf = (isPhone: boolean) => (
     <div className="grid gap-3 empty:hidden" data-next-step>
       {step?.kind === 'shots' && (
@@ -458,6 +463,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
           {...(isPhone ? { href: phonePage(step.shot) } : { onClick: () => openStep(step.shot) })}
         />
       )}
+      {step?.kind !== 'film' && shootLink}
       {counts.takes > 0 && (
         <FilmCard
           film={joined}
@@ -475,6 +481,7 @@ export function BoardPage({ projectId, episodeId }: { projectId: string; episode
           }}
         />
       )}
+      {step?.kind === 'film' && shootLink}
     </div>
   );
 

@@ -6,7 +6,7 @@
  */
 import type { Project } from '@platform/contracts';
 import { newIdempotencyKey } from '@platform/contracts/dist/client';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { api, keys } from '@/features/video-studio/api';
 import { POLL_MS, isUnfinished } from '@/features/video-studio/logic';
 import { savesOf } from '@/features/video-studio/shotSaves';
@@ -56,12 +56,14 @@ export function usePipeline(episodeId: string) {
   });
 }
 
-export function useScript(episodeId: string, enabled = true) {
-  return useQuery({
+export const scriptQuery = (episodeId: string) =>
+  queryOptions({
     queryKey: boardKeys.script(episodeId),
     queryFn: ({ signal }) => api.studio.getScript({ params: { episodeId } }, { signal }),
-    enabled,
   });
+
+export function useScript(episodeId: string, enabled = true) {
+  return useQuery({ ...scriptQuery(episodeId), enabled });
 }
 
 export function useScenes(episodeId: string) {
