@@ -11,12 +11,18 @@ import { languageAlternates } from '@/lib/seo/metadata';
  */
 const STATIC_PATHS = [routes.discover, routes.trending, routes.explore];
 
+/** Pages written in Russian and English only (the store listings link to them). */
+const TWO_LANGUAGE_PATHS = ['/account-deletion', '/support'];
+const TWO_LANGUAGES = LOCALES.filter(({ code }) => code === 'ru' || code === 'en-US');
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
-  return STATIC_PATHS.flatMap((path) =>
-    LOCALES.map((locale) => ({
-      url: `${siteOrigin()}${localizePath(path, locale)}`,
-      alternates: { languages: languageAlternates(path) },
-    })),
-  );
+  const entries = (paths: readonly string[], locales: typeof LOCALES) =>
+    paths.flatMap((path) =>
+      locales.map((locale) => ({
+        url: `${siteOrigin()}${localizePath(path, locale)}`,
+        alternates: { languages: languageAlternates(path, locales) },
+      })),
+    );
+  return [...entries(STATIC_PATHS, LOCALES), ...entries(TWO_LANGUAGE_PATHS, TWO_LANGUAGES)];
 }

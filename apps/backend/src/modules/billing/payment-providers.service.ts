@@ -98,6 +98,11 @@ export class PaymentProvidersService implements OnApplicationBootstrap, OnModule
     return view;
   }
 
+  /** Whether this build has code for a provider; a contract without one cannot take a payment or use a key. */
+  hasAdapter(adapterKey: string): boolean {
+    return this.adapters.get(adapterKey) !== undefined;
+  }
+
   adapterOf(provider: PaymentProviderView): PaymentAdapter {
     const adapter = this.adapters.get(provider.adapterKey);
     if (!adapter) throw new AppError('INTEGRATION_AWAITING_CONFIGURATION', { integration: provider.key });

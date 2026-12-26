@@ -17,4 +17,9 @@ describe('displayValue', () => {
     expect(displayValue(20000, settingShape('access.episode_price_default_coins'), e, format)).toBe('20,000');
     expect(displayValue([1, 3, 6], settingShape('payments.gateway.retry_days'), e, format)).toBe('1, 3, 6');
   });
+
+  it('writes an amount in US cents as dollars', () => {
+    const shape = settingShape('economy.web_purchase_daily_max');
+    expect(displayValue({ count: 5, usdMinor: 20_000 }, shape, e, format)).toBe('Number: 5; Amount: $200.00');
+  });
 });

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
 import { clsx } from 'clsx';
 import type { ReactNode } from 'react';
 import { useI18n } from '@/i18n/provider';
+import { PHONE, useMediaQuery } from '@/lib/utils/useMediaQuery';
 import { Button, type ButtonProps } from './Button';
 import { Checkbox } from './Choice';
 import { EmptyState, type EmptyStateProps } from './EmptyState';
@@ -26,6 +27,8 @@ export interface Column<Row> {
   width?: string;
   /** Ids and codes in the monospace face. */
   mono?: boolean;
+  /** Only from 1600 px up. For a fact that the page of the row shows too, so that the rest fits a laptop. */
+  wide?: boolean;
 }
 
 export interface DataTableProps<Row> {
@@ -45,8 +48,16 @@ export interface DataTableProps<Row> {
   onSelectedChange?: (selected: ReadonlySet<string>) => void;
   /** Shown while rows are selected. */
   bulkActions?: readonly ButtonProps[];
-  /** Opens the detail drawer. The first column becomes the button. */
+  /** Opens the detail drawer. The first column becomes the button, and a click anywhere on the row opens it too. */
   onRowOpen?: (row: Row) => void;
+  /**
+   * On a phone, each row as a card instead of a table that only shows its first two columns. With `onRowOpen` the card
+   * is the open button, named by its own text: give the card every fact a screen reader should hear, in phrasing
+   * elements only (`span`, no `div`). Without it the phone scrolls the table sideways.
+   */
+  renderCard?: (row: Row) => ReactNode;
+  /** Cards on every screen: for a narrow place such as a side sheet. */
+  cards?: boolean;
   loading?: boolean;
   error?: unknown;
   onRetry?: () => void;
@@ -71,6 +82,8 @@ export function DataTable<Row>({
   onSelectedChange,
   bulkActions,
   onRowOpen,
+  renderCard,
+  cards = false,
   loading,
   error,
   onRetry,
@@ -78,6 +91,7 @@ export function DataTable<Row>({
   footer,
 }: DataTableProps<Row>) {
   const { t } = useI18n();
+  const phone = useMediaQuery(PHONE);
   const selectable = selected !== undefined && onSelectedChange !== undefined;
   const keys = rows?.map(rowKey) ?? [];
   const selectedHere = keys.filter((key) => selected?.has(key)).length;
@@ -91,6 +105,38 @@ export function DataTable<Row>({
           <Skeleton key={index} shape="row" />
         ))}
       </LoadingRegion>
+    );
+  }
+
+  if ((phone || cards) && renderCard && !selectable) {
+    return (
+      <div className="overflow-hidden rounded-card border border-line-subtle bg-surface-1">
+        <ul
+          aria-label={caption}
+          aria-busy={loading || undefined}
+          className={clsx('grid', loading && 'opacity-60')}
+        >
+          {rows.map((row) => (
+            <li key={rowKey(row)} className="border-b border-line-subtle last:border-0">
+              {onRowOpen ? (
+                // No aria-label: the name of the button is the card itself, so a screen reader hears the status,
+                // dates and badges the card shows, not only the row label.
+                <button
+                  type="button"
+                  className="block min-h-11 w-full px-4 py-3 text-start outline-offset-[-2px]! hover:bg-hover"
+                  onClick={() => onRowOpen(row)}
+                >
+                  {renderCard(row)}
+                </button>
+              ) : (
+                <div className="px-4 py-3">{renderCard(row)}</div>
+              )}
+            </li>
+          ))}
+        </ul>
+        {rows.length === 0 && <EmptyState variant="no-results" {...empty} />}
+        {footer && rows.length > 0 && <div className="border-t border-line-subtle px-2 py-1">{footer}</div>}
+      </div>
     );
   }
 
@@ -167,6 +213,7 @@ export function DataTable<Row>({
                       column.align === 'end' ? 'text-end' : 'text-start',
                       column.sortKey ? 'px-1' : density === 'compact' ? 'px-3 py-2' : 'px-4 py-3',
                       index === 0 && 'sticky start-0 z-1',
+                      column.wide && 'max-xl:hidden',
                     )}
                   >
                     {column.sortKey && onSortChange ? (
@@ -196,7 +243,22 @@ export function DataTable<Row>({
               const key = rowKey(row);
               const isSelected = selected?.has(key) ?? false;
               return (
-                <tr key={key} className={clsx('group', isSelected && 'bg-accent-subtle')}>
+                <tr
+                  key={key}
+                  className={clsx('group', isSelected && 'bg-accent-subtle', onRowOpen && 'cursor-pointer')}
+                  // The mouse may click anywhere on the row; the keyboard and screen readers use the button of the
+                  // first cell. Clicks on a control inside the row (a checkbox, a link) stay with that control.
+                  onClick={
+                    onRowOpen
+                      ? (event) => {
+                          const target = event.target as HTMLElement;
+                          if (target.closest('button, a, input, label, select, textarea')) return;
+                          if (window.getSelection()?.toString()) return;
+                          onRowOpen(row);
+                        }
+                      : undefined
+                  }
+                >
                   {selectable && (
                     <td className="border-b border-line-subtle ps-4 group-last:border-0">
                       <Checkbox
@@ -232,6 +294,7 @@ export function DataTable<Row>({
                             (isSelected ? 'bg-accent-subtle' : 'bg-surface-1 group-hover:bg-surface-2'),
                           // A phone scrolls the table sideways instead of breaking a date into three lines.
                           index > 0 && 'min-w-32 group-hover:bg-hover',
+                          column.wide && 'max-xl:hidden',
                         )}
                       >
                         {index === 0 && onRowOpen ? (

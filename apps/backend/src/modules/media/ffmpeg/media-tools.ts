@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { spawn } from 'node:child_process';
+import { constants, setPriority } from 'node:os';
 import { AppConfig } from '../../../config/app-config.service';
 
 /** FFmpeg could not read or write the file. The message is for logs: it contains paths. */
@@ -15,6 +16,30 @@ export class MediaToolError extends Error {
 }
 /** The program ran longer than it may. */
 export class MediaToolTimeout extends MediaToolError {}
+/** The program never started, or the system ended it in the middle. Then it said nothing about the file. */
+export class MediaToolStopped extends MediaToolError {}
+
+const codeOf = (error: unknown): string | undefined => (error as NodeJS.ErrnoException | null)?.code;
+
+/** This computer had no memory left. */
+export const isOutOfMemory = (error: unknown): boolean =>
+  ['ENOMEM', 'ERR_MEMORY_ALLOCATION_FAILED'].includes(codeOf(error) ?? '') ||
+  (error instanceof MediaToolError &&
+    /Cannot allocate memory|malloc of size \d+ failed|bad_alloc/i.test(error.log));
+/** This computer had no disk space left. */
+export const isDiskFull = (error: unknown): boolean =>
+  ['ENOSPC', 'EDQUOT'].includes(codeOf(error) ?? '') ||
+  (error instanceof MediaToolError && /No space left on device/i.test(error.log));
+/**
+ * The program read the file and refused it. Everything else is about this computer (no memory, no disk, too slow, ended
+ * by the system), and the same file may pass a moment later.
+ */
+export const isFaultOfFile = (error: unknown): error is MediaToolError =>
+  error instanceof MediaToolError &&
+  !(error instanceof MediaToolTimeout) &&
+  !(error instanceof MediaToolStopped) &&
+  !isOutOfMemory(error) &&
+  !isDiskFull(error);
 
 export interface ToolOptions {
   signal: AbortSignal;
@@ -23,6 +48,8 @@ export interface ToolOptions {
   cwd?: string;
   /** Called with the position in the output. */
   onPosition?: (milliseconds: number) => void;
+  /** Work that may take longer. It gives way to everything else on this computer. */
+  isBackground?: boolean;
 }
 export interface ToolOutput {
   stdout: Buffer;
@@ -69,7 +96,7 @@ export class MediaTools {
   }
 
   private run(command: string, args: readonly string[], options: ToolOptions): Promise<ToolOutput> {
-    const { signal, timeoutMs, cwd, onPosition } = options;
+    const { signal, timeoutMs, cwd, onPosition, isBackground } = options;
     return new Promise((resolve, reject) => {
       if (signal.aborted) {
         reject(signal.reason);
@@ -81,6 +108,7 @@ export class MediaTools {
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
+      if (isBackground) giveWay(child.pid);
       const stdout: Buffer[] = [];
       const stderr: Buffer[] = [];
       let stdoutBytes = 0;
@@ -120,15 +148,30 @@ export class MediaTools {
       };
       child.on('error', (error) => {
         finish();
-        reject(new MediaToolError(`${command} could not start: ${error.message}`, ''));
+        reject(new MediaToolStopped(`${command} could not start: ${error.message}`, ''));
       });
       child.on('close', (code) => {
         finish();
         if (failure) reject(failure as Error);
+        else if (isEndedBySystem(code))
+          reject(new MediaToolStopped(`${command} was ended by the system (${code}): ${tail()}`, tail()));
         else if (code !== 0) reject(new MediaToolError(`${command} ended with ${code}: ${tail()}`, tail()));
         else resolve({ stdout: Buffer.concat(stdout), log: Buffer.concat(stderr).toString('utf8') });
       });
     });
+  }
+}
+
+/** A signal has no code. Windows gives its own error (0xC0……), which is none of the codes of FFmpeg. */
+const isEndedBySystem = (code: number | null): boolean =>
+  code === null || (code >= 0xc0000000 && code <= 0xc0ffffff);
+
+function giveWay(pid: number | undefined): void {
+  if (pid === undefined) return;
+  try {
+    setPriority(pid, constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    // It ended already, or this system does not allow it. The work itself is not worse for it.
   }
 }
 

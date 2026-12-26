@@ -1,2 +1,4 @@
 #include "Generated.xcconfig"
 #include "Brand.xcconfig"
+// Google's public sample AdMob app id: it only serves Google's test ads (Runner/Info.plist GADApplicationIdentifier).
+ADMOB_APP_ID = ca-app-pub-3940256099942544~3347511713

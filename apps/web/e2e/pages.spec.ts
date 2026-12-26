@@ -1,4 +1,5 @@
 import { COOKIES } from '@platform/contracts/dist/common';
+import { BRAND } from '@platform/contracts/dist/brand';
 import type { Page } from '@playwright/test';
 import { expect, overflow, test } from './fixtures';
 
@@ -76,7 +77,9 @@ test('signs staff in with a second factor, and shows only the areas they may ope
   await expect(page).toHaveURL(/\/admin\/audit\?result=DENIED$/);
   const rows = page.getByRole('table').getByRole('row');
   await expect(rows).toHaveCount(4);
-  await page.getByRole('searchbox').fill('wallet');
+  // The exact action key sits behind "More filters" since the audit log got its area select.
+  await page.getByRole('button', { name: 'More filters' }).click();
+  await page.getByTestId('app-audit-more').getByRole('searchbox').first().fill('wallet');
   await expect(page).toHaveURL(/action=wallet/);
   await page.screenshot({ path: 'test-results/pages/admin-audit-desktop.png' });
   await page.goto('/studio');
@@ -94,7 +97,8 @@ test('continues a session after the short cookie ended', async ({ page, context 
   await expect(page.getByRole('table')).toBeVisible();
   await context.clearCookies({ name: COOKIES.accessToken });
   // In the browser: the call is repeated after the refresh.
-  await page.getByRole('searchbox').fill('role');
+  await page.getByRole('button', { name: 'More filters' }).click();
+  await page.getByTestId('app-audit-more').getByRole('searchbox').first().fill('role');
   await expect(page.getByRole('table').getByRole('row')).toHaveCount(4);
   expect((await context.cookies()).map(({ name }) => name)).toContain(COOKIES.accessToken);
 });
@@ -112,4 +116,14 @@ test('hides the staff areas from a viewer, and unknown pages answer 404', async 
   await page.screenshot({ path: 'test-results/pages/not-found.png' });
   await page.goto('/ru/settings/security');
   await expect(page.getByText('Pixel 9')).toBeVisible();
+});
+
+test('shows the account-deletion page of the store listings to anybody, without a sign-in', async ({ request }) => {
+  for (const locale of ['ru', 'en']) {
+    const response = await request.get(`/${locale}/account-deletion`, { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    expect(html).toContain(BRAND.name);
+    expect(html).toContain('/settings/delete-account');
+  }
 });

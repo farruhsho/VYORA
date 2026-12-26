@@ -1296,5 +1296,83 @@
   "unlockedByCode": "Code",
   "unlockedByGift": "Gift",
   "unlockedByMerge": "From guest profile",
-  "unlockedKept": "Kept"
+  "unlockedKept": "Kept",
+  "oauthContinueGoogle": "Continue with Google",
+  "@oauthContinueGoogle": {
+    "description": "Button that signs in or creates an account with Google"
+  },
+  "oauthContinueApple": "Continue with Apple",
+  "@oauthContinueApple": {
+    "description": "Button that signs in or creates an account with Apple"
+  },
+  "oauthOr": "or",
+  "@oauthOr": {
+    "description": "Between the Google/Apple buttons and the e-mail form"
+  },
+  "oauthNotConfigured": "This way of signing in is not set up in this version of the app yet. Use your e-mail.",
+  "@oauthNotConfigured": {
+    "description": "The provider's client id or capability is missing in this build"
+  },
+  "oauthFailed": "Signing in did not work. Check the connection and try again.",
+  "@oauthFailed": {
+    "description": "The provider's sheet failed"
+  },
+  "oauthDisplayName": "Name in your profile",
+  "@oauthDisplayName": {
+    "description": "Display name of a new account made with Google or Apple"
+  },
+  "deleteStoreSubscription": "Deleting the account does not cancel a subscription bought in {store}. Cancel it there first.",
+  "@deleteStoreSubscription": {
+    "description": "Note on the delete-account page; store is App Store or Google Play",
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteManageSubscriptions": "Manage subscriptions",
+  "@deleteManageSubscriptions": {
+    "description": "Opens the store page of the person's subscriptions"
+  },
+  "deleteReauthProvider": "Your account has no password. Confirm that it is you by signing in again with the service you use.",
+  "@deleteReauthProvider": {
+    "description": "Delete-account page of an account made with Google or Apple"
+  },
+  "deleteOnWeb": "Delete on the website instead",
+  "@deleteOnWeb": {
+    "description": "Opens the public account-deletion page"
+  },
+  "storeTitle": "Buy coins",
+  "@storeTitle": {
+    "description": "Heading of the store coin packs in the wallet"
+  },
+  "storeRestore": "Restore purchases",
+  "@storeRestore": {
+    "description": "Asks the store to deliver earlier purchases again"
+  },
+  "storePending": "The store has not confirmed the payment yet. Coins arrive as soon as it does.",
+  "@storePending": {
+    "description": "A store purchase waits"
+  },
+  "storeCredited": "Coins added to your wallet.",
+  "@storeCredited": {
+    "description": "The server credited a store purchase"
+  },
+  "storeCreditedOther": "This purchase was already credited to the account that made it.",
+  "@storeCreditedOther": {
+    "description": "The server credited the purchase to another account"
+  },
+  "storeFailed": "The purchase could not be confirmed yet. If you were charged, tap Restore purchases later.",
+  "@storeFailed": {
+    "description": "A store purchase failed or could not be checked"
+  },
+  "storeBonus": "+{coins} bonus",
+  "@storeBonus": {
+    "description": "Bonus part of a coin pack",
+    "placeholders": {
+      "coins": {
+        "type": "String"
+      }
+    }
+  }
 }

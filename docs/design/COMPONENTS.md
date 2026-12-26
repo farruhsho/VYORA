@@ -29,7 +29,7 @@
 | | |
 |---|---|
 | Variants | `primary` (Lumen, max one per view: BRAND 5.5), `secondary`, `ghost`, `danger`, `premium` (= secondary with `crown` icon and `feature.premium` icon colour; used for "Get Premium"), `link` (text only, `text.link`) |
-| Sizes | `sm` 36 (dense admin only), `md` 44 (default), `lg` 52 (locked sheet, paywall, wizard footer) → `component.button.height.*`, `padding-x.*`, `icon-size.*` |
+| Sizes | `sm` 36 (dense admin only; 44 on a phone), `md` 44 (default), `lg` 52 (locked sheet, paywall, wizard footer) → `component.button.height.*`, `padding-x.*`, `icon-size.*` |
 | Props | `variant`, `size`, `label: string`, `iconStart?: IconName`, `iconEnd?: IconName`, `loading?: boolean`, `disabled?: boolean`, `fullWidth?: boolean`, `type?: 'button'\|'submit'`, `href?` (renders a link with button styling), `onPress`, `confirm?: ConfirmSpec` (opens ConfirmDialog first), `price?: PriceTagProps` (renders PriceTag inline after the label, e.g. "Unlock · 60 coins") |
 | States | default, hover, focus-visible, pressed (`bg-pressed`, scale 0.98 over `instant`), disabled (`component.button.disabled.*`), loading (spinner replaces `iconStart`, label stays, width locked, `aria-busy=true`, not clickable) |
 | Tokens | `component.button.{variant}.{bg,bg-hover,bg-pressed,fg,border}`, `radius`, `gap`, `focus-ring.*`, type `label-lg` |
@@ -129,7 +129,7 @@ Write-only secret display: shows `•••• •••• 7Q2F` (last 4 only, 
 ### 3.4 Stepper / Wizard
 | | |
 |---|---|
-| Variants | `wizard` (S02 New series, V26 registration: numbered steps, Back/Next footer), `pipeline` (Studio episode stepper: stage chips with status + gate chip), `progress` (horizontal dots, onboarding) |
+| Variants | `wizard` (S02 New series: numbered steps, Back/Next footer), `pipeline` (Studio episode stepper: stage chips with status + gate chip), `progress` (horizontal dots, onboarding) |
 | Props | `steps: {id, label, status: 'pending'\|'current'\|'running'\|'succeeded'\|'failed'\|'stale'\|'skipped', gate?: {code:'G1'..'G8', state:'none'\|'pending'\|'approved'\|'changes_requested'}, href?, optional?}[]`, `current`, `onStepSelect?` (only completed/visited steps are clickable in wizard), `orientation` |
 | States | each step: pending (outline), current (Lumen ring), running (spinner), succeeded (check, `status.success.fg`), failed (alert, `status.danger.fg`), stale (`status.warning.fg` + "Stale"), skipped (dash). Icon + text always (never colour only) |
 | Wizard rules | Draft autosaved per step; leaving shows "Your draft is saved"; Next disabled until the step validates (reason shown); last step = summary + cost estimate + primary action |
@@ -332,7 +332,7 @@ Sheet `media`: header (series title, "62 episodes", Badge `ai` if applicable), r
 | LedgerRow | Wallet transaction (WAL-002) | `type` → icon + localized label, `amount` (signed, `+` in `status.success.fg`, `−` in `text.primary`), `balanceAfter`, `createdAt`, `source` description, `expiresAt?` (bonus lots), `reference` (mono, copyable) |
 | NotificationRow | Inbox item | `category` icon, `title`, `body`, `createdAt` (relative), `unread` (dot + bold title), `path` |
 | ConsentCheckbox | Legal/marketing consent | Checkbox never pre-ticked; label contains links (Terms, Privacy) that open in a sheet without losing form state; stores `doc_type`, `version` |
-| AgeGate | DOB entry (J-04 step 2) | Month + year selects (neutral wording, no "you must be 13"), below-min → neutral refusal page (BR-1401) |
+| AgeGate | DOB entry (J-04 step 2) | Month list + typed year (neutral wording, no example year, no "you must be 13"), below-min → neutral refusal page (BR-1401) |
 | PremiumStatusCard | Profile/Premium | `state` (active, grace, on_hold, paused, expired, pending), `platform`, `renewsAt`/`accessUntil`, `autoRenew`, actions: Manage (store deep link or web portal), Restore |
 
 ## 8. Studio and Admin composites

@@ -1,8 +1,9 @@
 import type { Me } from '@platform/contracts';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, json, stubApi } from '../../../test/network';
 import { renderApp } from '../../../test/render';
+import { person as accountOf, renderAs } from '@/features/account/testing';
 import { announceSessionEnd } from './events';
 import { PermissionGate, StaffGate } from './gates';
 import { SessionProvider, useSession, type SessionProviderProps } from './provider';
@@ -64,6 +65,28 @@ describe('SessionProvider', () => {
     expect(calls.map(({ route }) => route)).toEqual(['POST /api/v1/guest-sessions']);
     expect(screen.getByTestId('app-toast')).toBeVisible();
   });
+  it('leaves no draft in the tab when the person signs out', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    localStorage.setItem('video-studio.draft.u.p1', '{"values":{"prompt":"A secret plot."}}');
+    sessionStorage.setItem('another', 'stays');
+    stubApi(({ route }) => (route.endsWith('/logout') ? new Response(null, { status: 204 }) : undefined));
+    function Leave() {
+      const { signOut } = useSession();
+      return <button onClick={() => void signOut()}>Leave</button>;
+    }
+    renderApp(
+      <SessionProvider hasSession hasGuest={false} allowGuest={false} initialMe={person([])}>
+        <Leave />
+      </SessionProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(Object.keys(sessionStorage)).toEqual(['another']);
+    expect(localStorage.getItem('video-studio.draft.u.p1')).toBeNull();
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('SessionRecovery', () => {
@@ -99,6 +122,31 @@ describe('staff gates', () => {
     expect(await staff()).not.toBe('the screen');
     as({ status: 'user', me: person(['audit.read']) });
     expect(await staff()).toBe('the screen');
+  });
+  it('sets up the codes right here for staff without them, then opens the area', async () => {
+    const me = accountOf({
+      permissions: [],
+      mfa: { required: true, enabled: false, verifiedThisSession: false },
+    });
+    as({ status: 'user', me });
+    const calls = stubApi(({ route }) =>
+      route.endsWith('/enroll')
+        ? json({
+            secret: 'JBSWY3DPEHPK3PXP',
+            otpauthUri: 'otpauth://totp/DASTOVIA:a?secret=JBSWY3DPEHPK3PXP',
+          })
+        : json({ recoveryCodes: ['AAAAA-11111'] }),
+    );
+    renderAs(me, <>{await staff()}</>);
+    // Signing out and in again would lead back here without end.
+    expect(screen.queryByRole('button', { name: /Sign (in|out)/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Set up sign-in with a code' }));
+    const app = await screen.findByRole('link', { name: 'Open the app with codes', hidden: true });
+    expect(app).toHaveAttribute('href', expect.stringMatching(/^otpauth:/));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: '123456' } });
+    expect(await screen.findByText('AAAAA-11111')).toBeVisible();
+    expect(calls.map(({ route }) => route.split('/').at(-1))).toEqual(['enroll', 'verify']);
   });
   it('names the missing permission instead of the page', async () => {
     const page = () => PermissionGate({ permission: 'audit.read', children: 'the log' });

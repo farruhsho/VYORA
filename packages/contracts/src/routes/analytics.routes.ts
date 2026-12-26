@@ -25,6 +25,8 @@ import {
   AnalyticsTimeseriesQuerySchema,
   AnalyticsTimeseriesSchema,
   AnalyticsTrustReportSchema,
+  AnalyticsViewerFunnelQuerySchema,
+  AnalyticsViewerFunnelSchema,
 } from '../analytics';
 import { idParams } from '../common';
 import { ClientEventBatchResultSchema, ClientEventBatchSchema } from '../events';
@@ -104,6 +106,15 @@ export const analyticsRoutes = defineRoutes('analytics', {
     params: AnalyticsFunnelParamsSchema,
     query: AnalyticsFilterSchema,
     response: AnalyticsFunnelSchema,
+  },
+  getViewerFunnel: {
+    method: 'GET',
+    path: '/admin/analytics/viewer-funnel',
+    auth: PLATFORM,
+    description:
+      'New people from the first visit to a payment, by day, title, source or campaign, from the records of the platform',
+    query: AnalyticsViewerFunnelQuerySchema,
+    response: AnalyticsViewerFunnelSchema,
   },
   listEvents: {
     method: 'GET',

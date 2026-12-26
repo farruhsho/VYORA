@@ -7,6 +7,7 @@
 import { AiRunSchema, AiStaffRefSchema, aiRunOf } from '../ai';
 import { NoContentSchema, idParams, pageOf, pageQuery } from '../common';
 import { defineRoutes } from '../route';
+import { ShootBoardSchema, StartShootRequestSchema } from '../shoot';
 import {
   AcquireEditLockRequestSchema,
   ApplyStudioAgentEditRequestSchema,
@@ -805,6 +806,39 @@ export const studioRoutes = defineRoutes('studio', {
     errors: [...SPEND_ERRORS, 'GATE_NOT_PASSED', 'INVALID_STATE'],
   },
 
+  // ---- an episode shot scene after scene (D-048) ----
+  getShoot: {
+    method: 'GET',
+    path: '/studio/episodes/:episodeId/shoot',
+    auth: READ,
+    description: 'Every shot of the episode with its prompt, state, take and first frame, and the newest run',
+    params: idParams('episodeId'),
+    response: ShootBoardSchema,
+  },
+  startShoot: {
+    method: 'POST',
+    path: '/studio/episodes/:episodeId/shoot',
+    auth: GENERATE,
+    description:
+      'Shoot the listed scenes one after another: the last frame of a take is the first frame of the next. One yes for the price of the whole list; every take still has its own price check, limits and job',
+    params: idParams('episodeId'),
+    body: StartShootRequestSchema,
+    response: aiRunOf(ShootBoardSchema),
+    idempotent: true,
+    rateLimit: 'generation',
+    errors: [...SPEND_ERRORS, 'GATE_NOT_PASSED', 'INVALID_STATE'],
+  },
+  stopShoot: {
+    method: 'POST',
+    path: '/studio/episodes/:episodeId/shoot/stop',
+    auth: GENERATE,
+    description: 'Start no further scene. The take that is being made is paid and still comes',
+    params: idParams('episodeId'),
+    response: ShootBoardSchema,
+    audited: true,
+    errors: ['INVALID_STATE'],
+  },
+
   // ---- shots, prompts, takes (S11, S12, S13) ----
   listShots: {
     method: 'GET',
@@ -1074,13 +1108,15 @@ export const studioRoutes = defineRoutes('studio', {
     method: 'POST',
     path: '/studio/episodes/:episodeId/renders',
     auth: GENERATE,
-    description: 'Render a preview, the final cut, a package or a social export',
+    description:
+      'Join the takes of an episode into one film. Free. Equal takes give the same film once. Packages and social exports follow later',
     params: idParams('episodeId'),
     body: CreateRenderRequestSchema,
     response: RenderJobSchema,
     status: 202,
     idempotent: true,
     rateLimit: 'generation',
+    audited: true,
     errors: ['GATE_NOT_PASSED', 'INVALID_STATE', 'VERSION_CONFLICT'],
   },
   listRenders: {
@@ -1129,13 +1165,14 @@ export const studioRoutes = defineRoutes('studio', {
   retryRender: {
     method: 'POST',
     path: '/studio/renders/:renderId/retry',
-    auth: { permission: ['studio.generate', 'ai.queue.manage'] },
-    description: 'Run a failed render again as a new job',
+    auth: GENERATE,
+    description: 'Join a failed or cancelled film again, from the same takes and in the same job',
     params: idParams('renderId'),
     response: RenderJobSchema,
     status: 202,
     idempotent: true,
     rateLimit: 'generation',
+    audited: true,
     errors: ['INVALID_STATE'],
   },
 

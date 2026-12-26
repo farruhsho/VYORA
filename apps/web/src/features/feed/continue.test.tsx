@@ -49,7 +49,8 @@ const page = (items: FeedItem[]) =>
     weightsVersion: 1,
     isPersonalized: true,
   } satisfies FeedPage);
-const active = () => screen.getAllByTestId('app-player').find((player) => player.dataset.active !== undefined)!;
+const active = () =>
+  screen.getAllByTestId('app-player').find((player) => player.dataset.active !== undefined)!;
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/en/feed');
@@ -59,7 +60,9 @@ beforeEach(() => {
 describe('FeedScreen', () => {
   it('starts with the episode the person left, says where, and opens it at that second', async () => {
     stubApi(({ route }) =>
-      route.includes('/feed') ? page([item(5, { kind: 'CONTINUE', resumePositionMs: 42_000 }), item(1)]) : undefined,
+      route.includes('/feed')
+        ? page([item(5, { kind: 'CONTINUE', resumePositionMs: 42_000 }), item(1)])
+        : undefined,
     );
     renderAs(person(), <FeedScreen />);
     const link = await screen.findByTestId('app-feed-continue');
@@ -86,7 +89,13 @@ describe('FeedScreen', () => {
     for (const button of screen.getAllByTestId('app-like')) expect(button).toBeDisabled();
     for (const button of screen.getAllByTestId('app-save')) expect(button).toBeDisabled();
     expect(within(player).getByRole('button', { name: 'Follow' })).toBeDisabled();
-    for (const button of screen.getAllByRole('button', { name: 'More' })) expect(button).toBeDisabled();
+    // "More" is the menu of the player now: speed, audio and subtitles work offline, so it stays open to a tap. Only
+    // what needs the server ("Not interested") leaves it.
+    const more = within(player).getByRole('button', { name: 'More' });
+    expect(more).toBeEnabled();
+    fireEvent.click(more);
+    expect(await screen.findByTestId('app-menu-speed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Not interested' })).toBeNull();
     fireEvent.click(screen.getAllByTestId('app-like')[0]!);
     expect(calls.filter(({ route }) => route.includes('/like'))).toEqual([]);
   });

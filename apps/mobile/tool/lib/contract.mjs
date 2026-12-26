@@ -113,6 +113,9 @@ export function contractFiles(contract) {
       if (rest.some((s) => s.type === 'boolean')) return { k: 'bool' };
       const array = rest.find((s) => s.type === 'array');
       if (array) return resolve(array, hint, io);
+      // A text that is either a fixed word or any other text (`'all' | slug`) is text.
+      const plain = (s) => (s.$ref ? defs[io][decodeURIComponent(s.$ref).slice(PREFIX.length)] : s);
+      if (rest.every((s) => plain(s).type === 'string' || typeof plain(s).const === 'string')) return { k: 'string' };
       return union(rest, hint, io);
     }
     if (schema.const !== undefined) return { k: 'const', value: schema.const };

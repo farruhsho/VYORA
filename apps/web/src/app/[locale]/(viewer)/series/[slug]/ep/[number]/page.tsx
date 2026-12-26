@@ -39,16 +39,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       ? t('viewer.watchFilm', { title: series.title })
       : t('viewer.episodeOf', { title: series.title, n: episode.number }),
     description: page.recap ?? page.seriesSynopsis,
-    image: episode.thumbnail ?? series.cover ?? series.poster,
+    image: [episode.thumbnail, series.cover, series.poster],
     type: 'video.episode',
   });
 }
 
-export default async function EpisodeScreen({ params }: Props) {
+export default async function EpisodeScreen({ params, searchParams }: Props) {
   const { locale, t } = await pageI18n(params);
   const page = await load(params, locale);
   const { series, episode } = page;
-  requireSlug((await params).slug, series.slug, locale, routes.episode(series, episode.number));
+  requireSlug(
+    (await params).slug,
+    series.slug,
+    locale,
+    routes.episode(series, episode.number),
+    await searchParams,
+  );
   return (
     <>
       <JsonLd

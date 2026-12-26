@@ -19,7 +19,7 @@ export interface ViewerShellProps {
   dots?: readonly string[];
   /** End of the top bar: language, coins, account. */
   actions?: ReactNode;
-  /** The player fills the screen on phones: no bars. */
+  /** The player fills the screen on phones: no top bar and no tabs, from the first paint. */
   immersive?: boolean;
   /** In the component kit: the bars stay inside their frame instead of the window. */
   contained?: boolean;
@@ -107,7 +107,8 @@ export function ViewerShell({
       >
         <header
           className={clsx(
-            'sticky top-0 z-(--vy-z-sticky) flex h-(--vy-size-topbar-height) shrink-0 items-center gap-3 bg-base/96 px-4 md:px-8',
+            // Opaque: the page scrolled under it showed through the logo. In an installed app it starts below the notch.
+            'sticky top-0 z-(--vy-z-sticky) flex h-[calc(var(--vy-size-topbar-height)+env(safe-area-inset-top))] shrink-0 items-center gap-3 bg-base px-4 pt-[env(safe-area-inset-top)] md:px-8',
             immersive ? 'max-md:hidden' : 'max-md:in-data-immersive:hidden',
           )}
         >
@@ -141,7 +142,7 @@ export function ViewerShell({
           className={clsx(
             pin,
             'inset-x-0 bottom-0 z-(--vy-z-header) border-t border-line-subtle bg-surface-1 pb-safe md:hidden',
-            'in-data-[immersive=full]:hidden',
+            'in-data-immersive:hidden',
           )}
           data-testid="app-tabbar"
         >

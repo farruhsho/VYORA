@@ -1,4 +1,5 @@
 <!-- Source: founder document "Копировать Документ (6).docx", extracted verbatim on 2026-12-16 at 23:55. "AI MEDIA EMPIRE" is DASTOVIA (D-013, D-016). It has three parts: Phase 2 (owner finance, rewarded unlocks, payments, legal), the Final Master Directive, and the overnight execution order. -->
+<!-- Note 2026-12-20 (D-036): the founder changed the default daily limit of rewarded unlocks from 15 to 10 and dropped the separate daily check-in rewards page. The brief text below is kept verbatim; where it says 15, the current default is 10 (BUSINESS_RULES BR-216). -->
 AI MEDIA EMPIRE — PHASE 2: OWNER FINANCIAL CONTROL CENTER, REWARDED VIDEO UNLOCKS, PAYMENTS, SUBSCRIPTIONS & LEGAL READINESS
 
 Continue developing the existing AI MEDIA EMPIRE project. Do not create a separate application. First inspect the existing repository, architecture, database, authentication, video player, streaming system, subscription system, virtual currency and admin panel.

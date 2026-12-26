@@ -1,0 +1,6 @@
+// Google sign-in on iOS. GOOGLE_REVERSED_CLIENT_ID is the iOS OAuth client id of the Google Cloud project, reversed
+// (com.googleusercontent.apps.<number>-<id>): the URL scheme Google's sheet returns to (Runner/Info.plist). The placeholder
+// below opens nothing; with it the app hides the Google button anyway, because GOOGLE_IOS_CLIENT_ID (--dart-define) is
+// empty. A release machine writes the real value into Local.xcconfig (git-ignored) (see .github/workflows/ios-build.yml).
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.not-configured
+#include? "Local.xcconfig"

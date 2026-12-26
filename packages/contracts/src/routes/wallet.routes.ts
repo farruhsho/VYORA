@@ -188,7 +188,8 @@ export const walletRoutes = defineRoutes('wallet', {
   getAdEligibility: {
     method: 'GET',
     path: '/ads/rewarded/eligibility',
-    auth: 'user',
+    // Guests too, only while `guest.rewarded_unlocks_enabled` is on (BR-757); off, a guest gets FEATURE_DISABLED.
+    auth: 'guest',
     description:
       'May this person start a rewarded ad now, if not why, and how many unlocks are left (BR-216, BR-217)',
     query: AdEligibilityQuerySchema,
@@ -197,7 +198,8 @@ export const walletRoutes = defineRoutes('wallet', {
   createAdSession: {
     method: 'POST',
     path: '/ads/rewarded/sessions',
-    auth: 'user',
+    // Guests too, only while `guest.rewarded_unlocks_enabled` is on (BR-757); off, a guest gets FEATURE_DISABLED.
+    auth: 'guest',
     description:
       'Start one rewarded ad after an explicit tap. Checks limits and eligibility and creates the pending unlock (BR-214..217, BR-502)',
     body: AdSessionRequestSchema,
@@ -224,7 +226,8 @@ export const walletRoutes = defineRoutes('wallet', {
   getAdSession: {
     method: 'GET',
     path: '/ads/rewarded/sessions/:adSessionId',
-    auth: 'user',
+    // Guests too, only while `guest.rewarded_unlocks_enabled` is on (BR-757); off, a guest gets FEATURE_DISABLED.
+    auth: 'guest',
     description: 'Reward or unlock status, polled every 2 s for 30 s after the ad closed (BR-506)',
     params: idParams('adSessionId'),
     response: AdSessionSchema,
@@ -232,7 +235,8 @@ export const walletRoutes = defineRoutes('wallet', {
   reportAdSession: {
     method: 'POST',
     path: '/ads/rewarded/sessions/:adSessionId/report',
-    auth: 'user',
+    // Guests too, only while `guest.rewarded_unlocks_enabled` is on (BR-757); off, a guest gets FEATURE_DISABLED.
+    auth: 'guest',
     description:
       'What the ad SDK reported: shown, finished, closed early or no ad. Never unlocks or credits (BR-506)',
     params: idParams('adSessionId'),

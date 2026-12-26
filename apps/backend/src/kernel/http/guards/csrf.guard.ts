@@ -14,6 +14,13 @@ import { routeOf } from './actor.guard';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
+ * Routes that start a new session from credentials. Whatever session cookies the browser still holds (an old sign-in,
+ * a guest session, cookies from before a key change) say nothing about this request, so they must not block it: the
+ * origin check alone guards these against login CSRF.
+ */
+const SIGN_IN_PATHS = new Set(['/auth/register', '/auth/login', '/auth/oauth/:provider']);
+
+/**
  * Guard 3: a browser attaches cookies to requests of other sites, so an unsafe request with cookies must come from our own
  * origin and repeat the token of exactly this session.
  */
@@ -43,6 +50,7 @@ export class CsrfGuard implements CanActivate {
     // Forged or foreign cookies prove nothing, so the request is anonymous, and they must not stop a sign-in.
     if (sessionIds.length === 0) return true;
     if (!originAllowed) return this.refuse('no-origin');
+    if (route.auth === 'public' && SIGN_IN_PATHS.has(route.path)) return true;
     const header = req.headers[HEADERS.csrfToken.toLowerCase()];
     const cookie = cookieOf(req, COOKIES.csrfToken);
     if (typeof header !== 'string' || cookie === null || !this.crypto.safeEqual(header, cookie)) {

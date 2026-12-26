@@ -341,6 +341,13 @@ export const SETTINGS = {
   ),
   'guest.max_rating': setting(ContentRatingSchema, 'AGE_16', 'Highest rating guests can watch', 'BR-1402'),
   'guest.wallet_enabled': setting(z.boolean(), false, 'Guest wallet fallback (GUEST-006)', 'BR-756'),
+  'guest.rewarded_unlocks_enabled': setting(
+    z.boolean(),
+    false,
+    'Guests may open a locked episode with one verified rewarded ad, without an account. The limits are kept per guest session and per device (the same daily limit, 3 guest earners per device in 30 days). Off by default: BR-757 forbids rewarded ads for guests until the founder decides (D-035)',
+    'BR-757, GUEST-007',
+    { editableBy: 'platform.ads.edit', founder: true },
+  ),
   'account.min_age': setting(int(13, 21), 13, 'Minimum age to register', 'BR-1400', {
     ...assumed,
     founder: true,
@@ -499,11 +506,11 @@ export const SETTINGS = {
     { ...assumed, founder: true, table: 'ai_budgets', editableBy: 'ai.budget.edit' },
   ),
   'ai.budget.platform_daily_usd': setting(
-    num(0, 1_000_000).nullable(),
-    null,
-    'Platform AI spend per day. null = only the monthly budget applies',
-    'BR-1200, brief 3 section 2',
-    { ...assumed, table: 'ai_budgets', editableBy: 'ai.budget.edit' },
+    num(0, 1_000_000),
+    0,
+    'Platform AI budget per day. 0 blocks every paid job',
+    'BR-1200, BR-1201, D-045',
+    { ...assumed, founder: true, table: 'ai_budgets', editableBy: 'ai.budget.edit' },
   ),
   'ai.quota.user_daily_usd': setting(
     num(0, 1_000_000).nullable(),

@@ -7,7 +7,8 @@ import { useSession } from '@/lib/session/provider';
 import { RewardPolicies } from './RewardPolicies';
 import { useEconomyText } from './useEconomyText';
 
-const REWARD_KEYS = ['rewards.', 'referral.', 'ads.coin_rewards.'];
+// `ads.coin_rewards.enabled` has no reader in this build (coins for ads are refused outright), so it is not offered.
+const REWARD_KEYS = ['rewards.', 'referral.'];
 
 /** A19, the part of rewarded unlocks and their limits (brief 6): rules per country and platform, reset zone, stop. */
 export function RewardsScreen() {

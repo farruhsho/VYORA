@@ -1,0 +1,356 @@
+ИНТ. ГОСТИНАЯ ПЕНТХАУСА — НОЧЬ
+
+ШОТ 01 · 5 с · крупный · Улыбка по приказу (проба 3)
+Начало: Цепочка уже лежит на горле, подвеска спереди, концы держит у неё за затылком он. Глаза мокрые, взгляд чуть ниже камеры, туда, где горит свеча. Руки на коленях, ниже кадра. Губы закрыты.
+Действие: Руки у затылка затягивают цепочку, щёлкает замок → она медленно улыбается, и по щеке сползает слеза.
+Реплика: Виктор (за кадром), вполголоса, ласково, как поправляют воротник: «Улыбнись. До утра он должен тебя любить.»
+Камера: Крупный, от окна вглубь комнаты, на уровне её глаз. Стоит.
+Звук: Голос: низкий, у самого её уха. Действие: шорох цепочки, щелчок замка, он громче дождя. Фон: дождь по стеклу, он идёт до конца серии. Музыки нет.
+Конец: Улыбка стоит, слеза дошла до скулы. Его руки ещё у затылка.
+Монтаж: Без титров. Резать, пока улыбка держится.
+Если не вышло: Цепочка уже застёгнута, ладони лежат на её плечах и уходят из кадра, щелчок положить на монтаже. Если модель кладёт голос на её губы, снять без голоса. Если в кадр попало лицо мужчины: снять её одну, рукава и щелчок дать отдельной вставкой.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, an intimate threat, tender and frightening, candle gold against deep shadow.
+Sofia is a breathtakingly beautiful 31-year-old woman, tall slender model figure, long neck, long fingers, elegant upright posture; soft oval face, harmonious symmetrical model features, high sculpted cheekbones, refined jawline, defined brows, amber eyes, clear smooth luminous fair skin with a soft even tone, smooth relaxed forehead, fine natural skin texture, refined finished make-up, long defined lashes, satin dusky rose lips; glossy copper Hollywood waves with a deep side part on her right, swept over her left shoulder; an opaque long-sleeved ivory dress with a high boat neckline, a thin gold chain with a flat oval gold pendant.
+Setting: A dark penthouse living room at night, black stone floor. Seen from the window into the depth of the room; Sofia sits at the table in the centre and faces the camera, her eyes in the upper third, the top edge of the frame just above her hair; the candle burns on the table in front of her just below the frame and lights her face warm gold from below, a thin cold blue edge of window light on the right side of her hair; close behind her low-backed chair stands a big man in a sand-coloured wool overcoat, only the front of his coat, his sleeves and his hands are in the frame, his sleeves cover his wrists.
+Opening state: the thin gold chain already lies around the base of her throat with the pendant in front; the man's hands hold its two ends behind her neck, hidden in her copper hair; her hands lie in her lap, below the frame; her eyes are wet and look slightly below the camera, lips closed.
+Action: the hands behind her neck draw the chain snug and a small clasp clicks; she slowly smiles although her eyes stay wet, and one tear runs down her cheek.
+Off-screen voice of Victor (a 40-year-old man, deep unhurried polite voice, never raised), in Russian, in an undertone, gently, the way one straightens a collar, with a pause after the first word: "Улыбнись. До утра он должен тебя любить." Nobody in frame speaks.
+Camera: close-up at her eye level, locked.
+Audio: a thin chain sliding, one clear click of a clasp, her unsteady breath through the nose, steady rain on glass. No music.
+Single continuous shot, no cuts. Besides her only the coat and sleeves of the man behind her, never his face. No subtitles, no on-screen text.
+
+ИНТ. ПРИХОЖАЯ С ДВУМЯ ЛИФТАМИ — НОЧЬ
+
+ШОТ 02 · 5 с · средний · Створки сходятся
+Начало: Он вышел из лифта, телефон поймал сеть, и он обернулся к кабине. Волосы и пальто мокрые. Левая рука в перчатке держит телефон у груди, правая, голая, опущена. Глаза на экране, губы закрыты. Створки пошли.
+Действие: Дочитывает, вскидывает глаза на щель, правая рука бросается к ней и за ладонь от металла отдёргивается → створки сходятся, и весь кадр закрывает тёплая бронза.
+Реплика: София (за кадром), из комнаты, тепло и слишком радостно, на полтона выше, чем надо; после имени крошечная пауза: «Алекс? Ты уже дома?»
+Камера: Средний, из кабины, на уровне груди. Стоит.
+Звук: Голос: издалека, с эхом камня, последние слова глухо, из-за створок. Действие: гул створок, мягкий удар бронзы о бронзу. Фон: дождь глухо. Музыка: одна низкая нота, входит на второй строке сообщения.
+Конец: Створки сомкнулись, весь кадр закрыла тёплая бронза.
+Монтаж: Пропуск времени в три минуты: на стыке глухо закрывается стальная дверь грузового лифта, за ней звенит пассажирский. Текст в две порции. 0,0–1,6 с: мелко «Неизвестный номер · 23:47», крупно «Не возвращайся сегодня домой». 1,6–3,3 с: «София не та, за кого ты её принимаешь», эта строка заходит уже на закрытую бронзу. Реплика Софии и субтитр к ней только после текста, с 3,3 с; хвост реплики может зайти на стык со сценой 03. Больше на экране ничего не писать.
+Если не вышло: Снять без движения створок: только глаза и рука. Створки сделать на монтаже двумя бронзовыми шторками с краёв.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a warning that arrives too late, cold phone light and a closing exit.
+Alex is a strikingly handsome 36-year-old man, tall and lean, broad squared shoulders, straight back; long face, wide straight cheekbones, slightly hollow cheeks, sharp jawline, strong straight brows, almost black eyes under heavy lids, a slight bump on the bridge of the nose, clean-shaven matte skin with natural texture; short black hair wet from rain; long tailored dark navy wool coat, navy shirt without a tie, a black leather glove on the left hand only, the right hand bare.
+Setting: A dark penthouse hallway at night with a black stone floor and a lift behind bronze sliding doors; the lift cabin is lined with smooth bronze and lit by a soft warm ceiling light. Seen from inside the lit lift cabin at chest height, looking out into the hallway; the two bronze doors stand at the left and right edges of the frame; Alex is one step outside the cabin, in the centre, seen from the waist up, facing the camera; behind him the hallway is dark, with a small out-of-focus gold glow of a candle far away; a cold white glow from the phone lights his chin and eyes from below, a strip of warm cabin light falls on his chest.
+Opening state: Alex holds a black phone at chest height in his gloved left hand, its screen turned towards him; his bare right hand hangs at his side; his wet hair sticks to his forehead, his eyes are on the phone, lips closed; the doors have just begun to slide.
+Action: he finishes reading and his eyes snap up to the narrowing gap; his bare right hand shoots towards it and jerks back a palm short of the metal; the bronze doors slide together across his face, and the closed bronze fills the frame and stays still.
+Off-screen voice of Sofia (a 31-year-old woman, low chest voice, clear diction, every phrase finished), in Russian, from the room far behind him, warmly and too happily, slightly higher than is natural, with a tiny pause after the name: "Алекс? Ты уже дома?" Nobody in frame speaks.
+Camera: medium shot from inside the cabin at chest height, locked.
+Audio: the low hum of sliding doors, one soft metal thud as they meet, his short breath, muffled rain. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ИНТ. ГОСТИНАЯ ПЕНТХАУСА — НОЧЬ
+
+ШОТ 03 · 5 с · говорит · Чужое сердце
+Начало: Алекс стоит в мокром пальто. Её левая ладонь лежит у него на лацкане, правую она держит внизу, в кадр та не попадает. Перед ним бокал, вина на треть, два пальца его голой правой руки уже у ножки. Голову он по привычке наклонил к её руке, на губах ещё полуулыбка: так они здороваются каждый вечер. Губы закрыты.
+Действие: Отодвигает бокал двумя пальцами и выпрямляется → полуулыбка уходит, её ладонь соскальзывает с лацкана. На вино он не смотрит, смотрит на неё. Потом говорит.
+Реплика: Алекс, низко, ровно, нажим на «чужое»: «Нельзя. Мне в девять чужое сердце держать.»
+Камера: Средне-крупный, через правое плечо Софии, на уровне его глаз. Стоит.
+Звук: Голос: близко, негромко. Действие: ножка бокала скользит по камню. Фон: дождь по стеклу. Музыка молчит.
+Конец: Бокал на ладонь дальше от него, её рука опущена, взгляд ей в глаза.
+Монтаж: Пропуск времени в полминуты: он прошёл в комнату, она налила вина. На стыке шаги двоих по камню и вино, льющееся в бокал. Титр: «Алекс, кардиохирург».
+Если не вышло: Без её ладони: только бокал и его лицо.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a loving couple with something wrong between them.
+Alex is a strikingly handsome 36-year-old man, tall and lean, broad squared shoulders, straight back; long face, wide straight cheekbones, slightly hollow cheeks, sharp jawline, strong straight brows, almost black eyes under heavy lids, a slight bump on the bridge of the nose, clean-shaven matte skin with natural texture; short black hair wet from rain; long tailored dark navy wool coat, navy shirt without a tie, a black leather glove on the left hand only, the right hand bare.
+Sofia is a breathtakingly beautiful 31-year-old woman, tall slender model figure, long neck, long fingers, elegant upright posture; soft oval face, harmonious symmetrical model features, high sculpted cheekbones, refined jawline, defined brows, amber eyes, clear smooth luminous fair skin with a soft even tone, smooth relaxed forehead, fine natural skin texture, refined finished make-up, long defined lashes, satin dusky rose lips; glossy copper Hollywood waves with a deep side part on her right, swept over her left shoulder; an opaque long-sleeved ivory dress with a high boat neckline, a thin gold chain with a flat oval gold pendant.
+Setting: A dark penthouse living room at night, black stone floor. Seen over Sofia's right shoulder; her shoulder and copper hair are in the left foreground, out of focus, her back to the camera; Alex stands right of the centre, facing her and the camera, seen from the chest up; the edge of the black stone table is at the bottom of the frame; dark glass with rain and cold blue light behind him and on the left, warm candle gold on his face from below.
+Opening state: Sofia's left palm rests on the wet lapel of his coat; a wine glass one third full of red wine stands on the table in front of him, two fingers of his bare right hand already touch its stem; his head is bent towards her hand out of habit, a trace of a smile on his closed lips, his eyes on her face.
+Action: with two fingers he slides the glass away across the stone and straightens up; the trace of a smile leaves his face and her palm slips off his lapel; he keeps looking at her; then he speaks.
+Alex speaks in Russian, low and even, with a light stress on the word «чужое»: "Нельзя. Мне в девять чужое сердце держать." Alex says nothing else. Only Alex's lips move. Voice: a 36-year-old man, low calm chest voice, short even phrases, quieter when angry.
+Sofia stays silent, lips closed.
+Camera: medium close-up at his eye level, locked.
+Audio: his quiet voice, the foot of a glass sliding on stone, steady rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 04 · 5 с · крупный · Ради меня
+Начало: Обе руки внизу, в кадр не попадают. Смотрит ему в глаза, на губах тёплая улыбка, губы сомкнуты.
+Действие: Левая ладонь поднимается и накрывает подвеску → улыбка вздрагивает в одном углу рта. Потом просит.
+Реплика: София, почти шёпотом, тепло, сразу, без паузы перед первым словом, три отдельных удара: «Знаю. Выпей. Ради меня.»
+Камера: Крупный, глазами Алекса. Очень медленный наезд от плеч к лицу.
+Звук: Голос: почти шёпот. Действие: ладонь глухо ложится на золото, шорох ткани. Фон: дождь. Музыка молчит.
+Конец: Не моргает, ладонь на подвеске, улыбка осталась только в одном углу рта.
+Монтаж: Время не прерывается. Титр: «София. Почти два года вместе».
+Если не вышло: Начать с ладони, уже лежащей на подвеске: движутся только угол рта и губы.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a tender request that sounds like a trap.
+Sofia is a breathtakingly beautiful 31-year-old woman, tall slender model figure, long neck, long fingers, elegant upright posture; soft oval face, harmonious symmetrical model features, high sculpted cheekbones, refined jawline, defined brows, amber eyes, clear smooth luminous fair skin with a soft even tone, smooth relaxed forehead, fine natural skin texture, refined finished make-up, long defined lashes, satin dusky rose lips; glossy copper Hollywood waves with a deep side part on her right, swept over her left shoulder; an opaque long-sleeved ivory dress with a high boat neckline, a thin gold chain with a flat oval gold pendant.
+Setting: A dark penthouse living room at night, black stone floor. Seen through the eyes of the man opposite her, from the window into the depth of the room; Sofia stands in the centre, face and shoulders in the frame; warm candle gold on her face and ivory dress from below, a thin cold blue edge from the window on the right; far behind her, out of focus in the dark, closed bronze lift doors.
+Opening state: Sofia looks straight at the man just beside the lens with a warm closed-lip smile; both her hands are below the frame, the oval pendant is uncovered at the base of her throat.
+Action: her left palm rises and closes over the pendant; one corner of her smile trembles; then she speaks, without blinking.
+Sofia speaks in Russian, almost in a whisper, warm, at once, with no pause before the first word, three short separate phrases, pleading under a smile: "Знаю. Выпей. Ради меня." Sofia says nothing else. Only Sofia's lips move. Voice: a 31-year-old woman, low chest voice, clear diction, every phrase finished.
+Camera: close-up, very slow push-in from her shoulders to her face.
+Audio: her near-whisper, a palm settling on fabric, steady rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 05 · 5 с · деталь · Фары внизу
+Начало: Указательный, средний и безымянный уже прижаты к холодному стеклу. Улица внизу тёмная.
+Действие: Далеко внизу вспыхивают две размытые фары → пальцы вздрагивают и остаются на стекле.
+Реплика: без слов
+Камера: Деталь, сбоку, под углом к стеклу и чуть сверху: пальцы близко, улица далеко внизу. Стоит.
+Звук: Голоса нет. Действие: за спиной его шаг назад по камню; на фарах её короткий вдох. Фон: дождь совсем близко. Музыка: низкая нота возвращается вместе с фарами.
+Конец: Фары горят, пальцы замерли на стекле.
+Монтаж: Пропуск в две секунды: он не ответил, она отвернулась к стеклу вдоль стола. Шаг назад, который здесь слышен, увидим в сцене 06.
+Если не вышло: Пальцы на стекле без фар. Фары добавить на монтаже двумя размытыми точками, вздрагивание взять из дыхания.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a secret sign at a window, cold and uneasy.
+Setting: A dark penthouse living room at night, black stone floor. Close to the tall window, seen from the side at a slant to the glass and slightly from above; the fingers are near and sharp, the dark street lies far below behind the wet glass, out of focus; cold blue light comes through the glass, a faint candle gold lies on the sleeve from behind; no face in the frame.
+Opening state: the tips of the index, middle and ring fingers of a woman's slender right hand in a long ivory sleeve are already pressed to the cold glass, a small patch of mist around them; rain runs down the outer side; the street far below is dark.
+Action: far below in the dark street two small blurred white headlights switch on; the three fingers flinch and stay on the glass; the headlights keep burning.
+Nobody speaks.
+Camera: close detail, locked, focus on the fingertips.
+Audio: rain very close on glass, one step back on a stone floor behind, a short sharp intake of breath. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 06 · 5 с · средний · Пей первая
+Начало: Он отступил на шаг, теперь между ними стол. Голая правая рука на ножке нетронутого бокала, левая в перчатке опущена. Глаза на ней, чуть мимо камеры, губы закрыты.
+Действие: Одним движением двигает бокал через стол к ней, на нас → руку с ножки не убирает, ждёт. Потом говорит.
+Реплика: Алекс, тише, чем раньше, пауза между фразами: «Мне пишут: ты не та. Пей первая.»
+Камера: Средний, глазами Софии, через стол. Стоит.
+Звук: Голос: тише, чем в сцене 03. Действие: длинный скрип ножки по камню, вино качнулось. Фон: дождь. Музыка: низкая нота тянется.
+Конец: Бокал стоит перед ней, крупно у нижнего края кадра, его рука на ножке, глаза на ней.
+Монтаж: Пропуск в секунду: она повернулась обратно к столу и убрала руку с подвески. Что подвеска открыта, видно в сцене 07.
+Если не вышло: Бокал уже стоит у нижнего края кадра: Алекс только убирает руку и говорит.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, trust breaking quietly across a table.
+Alex is a strikingly handsome 36-year-old man, tall and lean, broad squared shoulders, straight back; long face, wide straight cheekbones, slightly hollow cheeks, sharp jawline, strong straight brows, almost black eyes under heavy lids, a slight bump on the bridge of the nose, clean-shaven matte skin with natural texture; short black hair wet from rain; long tailored dark navy wool coat, navy shirt without a tie, a black leather glove on the left hand only, the right hand bare.
+Setting: A dark penthouse living room at night, black stone floor. Seen through the eyes of the woman opposite him across the round black stone table; Alex stands behind the table in the centre, seen from the waist up, facing the camera; the black stone fills the bottom of the frame; one very wide white candle burns in the middle of the table, slightly to the right, and lights his face and eyes warm gold from below; dark glass with blue rain behind him and on the left.
+Opening state: Alex's bare right hand holds the stem of a wine glass one third full of red wine on his side of the table; his gloved left hand hangs at his side; his eyes are on the woman just beside the lens, lips closed.
+Action: in one even move he slides the glass across the stone towards the camera until it stands large at the bottom of the frame, and keeps his fingers on the stem; then he speaks.
+Alex speaks in Russian, quieter than before, cold, with a pause between the two sentences: "Мне пишут: ты не та. Пей первая." Alex says nothing else. Only Alex's lips move. Voice: a 36-year-old man, low calm chest voice, short even phrases, quieter when angry.
+Camera: medium shot at the height of his chest, locked.
+Audio: a long scrape of glass on stone, his low cold voice, steady rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 07 · 5 с · крупный · До дна
+Начало: Бокал уже у губ и наклонён, вина на три глотка. Глаза поверх края бокала, на Алексе.
+Действие: Допивает до дна, не отводя глаз → по щеке ползёт слеза, бокал уходит вниз, из кадра.
+Реплика: без слов
+Камера: Крупный, почти в упор, глазами Алекса. Стоит.
+Звук: Голоса нет. Действие: три глотка, выдох через нос. Фон: дождь тише обычного. Музыка: нота обрывается на последнем глотке.
+Конец: Губы сомкнуты, взгляд на месте, бокал ушёл из кадра.
+Монтаж: Склейка на движении: она взяла бокал левой. Стук пустого бокала о камень прозвучит уже в сцене 08.
+Если не вышло: Начать с пустого бокала, который она опускает: работают глаза и слеза.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a silent proof of innocence that hurts to watch.
+Sofia is a breathtakingly beautiful 31-year-old woman, tall slender model figure, long neck, long fingers, elegant upright posture; soft oval face, harmonious symmetrical model features, high sculpted cheekbones, refined jawline, defined brows, amber eyes, clear smooth luminous fair skin with a soft even tone, smooth relaxed forehead, fine natural skin texture, refined finished make-up, long defined lashes, satin dusky rose lips; glossy copper Hollywood waves with a deep side part on her right, swept over her left shoulder; an opaque long-sleeved ivory dress with a high boat neckline, a thin gold chain with a flat oval gold pendant.
+Setting: A dark penthouse living room at night, black stone floor. Very close on Sofia, from her brows to her collarbones, seen through the eyes of the man opposite her; warm candle gold on her face from below, deep darkness behind her shoulder, a thin cold blue edge on the right.
+Opening state: Sofia already holds the wine glass to her lips with her left hand, tilted, a little red wine left in it; her eyes look over the rim straight at him; the oval pendant lies uncovered at the base of her throat; her right hand is not in the frame.
+Action: with her lips closed on the rim she drinks the last of the wine without taking her eyes off him; a tear runs down her cheek; she lowers the empty glass out of the bottom of the frame.
+Nobody speaks. Her lips open only to drink.
+Camera: tight close-up at her eye level, locked.
+Audio: three quiet swallows, a slow breath through the nose, soft rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ИНТ. ЧЁРНАЯ МАШИНА ВИКТОРА — НОЧЬ
+
+ШОТ 08 · 5 с · говорит · Каждое слово
+Начало: Сидит прямо и неподвижно, то же песочное пальто. Правая рука уже прижимает наушник, рукав сполз, на запястье белый больничный браслет. Взгляд опущен на планшет ниже кадра. Губы закрыты.
+Действие: Говорит водителю, не отнимая пальца от наушника → на последнем слове поднимает глаза выше камеры, к верхним этажам.
+Реплика: Виктор, водителю, вежливо, не торопясь, как о погоде: «Доктора пожалели. Иду за сим-картой.»
+Камера: Средне-крупный, с переднего сиденья, чуть справа от него: ухо, рука и запястье ближе всего к нам. Стоит.
+Звук: Голос: ровный, негромкий. Действие: в первую секунду в наушнике тонкий стук пустого бокала о камень. Фон: дождь по крыше машины. Музыка молчит.
+Конец: Глаза подняты к верхним этажам, палец на наушнике, браслет виден.
+Монтаж: Время не прерывается: бокал, который она опустила в сцене 07, стукнул у него в наушнике. Титра с именем нет: кто он, скажет сцена 16.
+Если не вышло: Движутся только губы, глаза опущены. Браслет и взгляд вверх двумя вставками по полсекунды.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a polite man who hears everything, cold light and stillness.
+Victor is an imposing strikingly handsome 40-year-old man, very tall, broad and heavy-built, perfectly still; square face, heavy square jaw, thick black eyebrows, amber eyes behind thin gold-rimmed glasses, clean-shaven matte skin with natural texture, a narrow white scar under the lower lip; silver buzz cut; sand-coloured wool overcoat, white shirt without a tie, a plain blank white hospital band on the right wrist.
+Setting: The back seat of a large black car at night, pale leather, rain running down the side window, a cold glow from a tablet below the frame. Seen from the front seat; Victor sits alone in the middle of the back seat, face and shoulders in the frame; the side window with running rain is on the right; a cold white glow from below the frame lights his face and catches the gold rim of his glasses; faint blue street light from the side.
+Opening state: Victor sits upright and still, his eyes lowered to the glow below the frame; one finger of his raised right hand presses a small black earpiece in his right ear, his hand does not cover his face; his loose sleeve has slid down and a plain white hospital band shows on the wrist; lips closed.
+Action: he speaks to a driver outside the frame without moving his hand; with his last word his eyes rise past the top of the camera.
+Victor speaks in Russian, to the driver, politely and without hurry, as if about the weather: "Доктора пожалели. Иду за сим-картой." Victor says nothing else. Only Victor's lips move. Voice: a 40-year-old man, deep unhurried polite voice, never raised.
+Camera: medium close-up from the front seat, three-quarter view from his right side, so that his ear, hand and wrist are nearest to the lens, locked.
+Audio: a faint tiny clink of glass on stone as if through an earpiece, his calm voice, rain drumming on a car roof. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ИНТ. ГОСТИНАЯ ПЕНТХАУСА — НОЧЬ
+
+ШОТ 09 · 5 с · деталь · Три красных пальца
+Начало: Его рука держит её запястье, два пальца на пульсе. Её ладонь смотрит вниз, пальцы поджаты.
+Действие: Он разворачивает её ладонь к огню → пальцы раскрываются, и видно три красные подушечки, в складках тонкая белая корка воска.
+Реплика: без слов
+Камера: Деталь, сверху и сбоку от стола. Стоит.
+Звук: Голоса нет. Действие: шорох рукавов, её задержанный вдох. Фон: дождь. Под кадром частое глухое сердце, один удар пропадает.
+Конец: Ладонь раскрыта к огню, его пальцы на пульсе.
+Монтаж: Пропуск времени в полминуты: он молча взял её за руку и считал пульс. На стыке под кадром уже стучит сердце.
+Если не вышло: Начать с раскрытой ладони: двигаются только его пальцы на пульсе. Красноту добавить на монтаже.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a caress that turns into a medical examination.
+Setting: A dark penthouse living room at night, black stone floor. Close above the black stone table, seen from above and from the side; a very wide white candle burns just behind the hands and lights them warm gold, one empty wine glass out of focus further back; no face in the frame.
+Opening state: a man's bare right hand in a dark navy wool sleeve comes from the right and holds the right wrist of a woman, two of his fingertips lie on her pulse; her slender hand in a long ivory sleeve comes from the left, palm down, fingers curled in.
+Action: he slowly turns her hand over towards the flame; her fingers open and show three reddened fingertips with thin white flakes of dried candle wax in the creases of the skin.
+Nobody speaks.
+Camera: close detail from above at an angle, locked.
+Audio: a fast muffled heartbeat that skips one beat, the rustle of wool, a held breath, rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 10 · 5 с · крупный · Сто сорок (проба 2)
+Начало: Смотрит вниз, на её ладонь, она ниже кадра, его пальцы ещё на её пульсе. Челюсть сжата, губы закрыты.
+Действие: Медленно поднимает глаза на неё → челюсть отпускает, злость уходит, на неё смотрит врач. Потом говорит.
+Реплика: Алекс, тихо, как больному: «Сто сорок. Кого ты боишься?»
+Камера: Крупный, чуть снизу, со стороны Софии. Стоит.
+Звук: Голос: тихо и близко. Действие: он выдыхает перед первым словом. Фон: дождь. Частое сердце стихает на «сто сорок».
+Конец: Ждёт ответа, глаза на ней. Его пальцы разжимаются и отпускают её запястье, этого в кадре не видно.
+Монтаж: Время не прерывается.
+Если не вышло: Глаза с самого начала на ней: движутся только челюсть и губы.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, anger giving way to a doctor's attention.
+Alex is a strikingly handsome 36-year-old man, tall and lean, broad squared shoulders, straight back; long face, wide straight cheekbones, slightly hollow cheeks, sharp jawline, strong straight brows, almost black eyes under heavy lids, a slight bump on the bridge of the nose, clean-shaven matte skin with natural texture; short black hair wet from rain; long tailored dark navy wool coat, navy shirt without a tie, a black leather glove on the left hand only, the right hand bare.
+Setting: A dark penthouse living room at night, black stone floor. Seen from slightly below, from the side of the woman opposite him; Alex stands in the centre, his face and the collar of his wet navy coat in the frame, his eyes in the upper third; warm candle gold on his face from below, dark glass with blurred blue rain behind him and on the left.
+Opening state: Alex looks down at something below the frame, his jaw tight, lips closed, completely still.
+Action: he slowly raises his eyes to the woman just beside the lens; his jaw loosens and the anger leaves his face, his gaze becomes calm and exact; then he speaks.
+Alex speaks in Russian, quietly, as a doctor speaks to a patient, with a pause after the number: "Сто сорок. Кого ты боишься?" Alex says nothing else. Only Alex's lips move. Voice: a 36-year-old man, low calm chest voice, short even phrases, quieter when angry.
+Camera: close-up slightly from below, locked.
+Audio: one breath out, his low quiet voice very close, steady rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 11 · 5 с · деталь · Золото под воском
+Начало: Пламя ровное, на дне лужицы под мутным слоем темнеет что-то плоское. Пальцы уже касаются свечи слева.
+Действие: Пальцы подвигают свечу на ладонь вправо, к нему → пламя качнулось, мутный воск отхлынул и стал прозрачным, под ним загорелся маленький золотой прямоугольник.
+Реплика: без слов
+Камера: Деталь, строго сверху. Медленный наезд на лужицу воска.
+Звук: Голоса нет. Действие: свеча тяжело едет по камню, треск фитиля. Фон: дождь, в последнюю секунду из глубины комнаты гул лифта. Музыка: один высокий тонкий звук на золоте.
+Конец: Золотой прямоугольник в центре кадра, пальцы замерли на краю свечи.
+Монтаж: Пропуск в секунду: он отпустил её запястье. Когда золото загорелось, на 0,7 секунды поверх: «Не возвращайся сегодня домой».
+Если не вышло: Делать из готовой картинки: карта лежит неподвижно, живёт только пламя, пальцев нет.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a silent confession, a secret shining under wax.
+Setting: A dark penthouse living room at night, black stone floor. Seen straight from above; one very wide white candle stands on black stone and fills the middle of the frame; a shallow pool of melted wax surrounds the wick; the flame is the only light, warm gold, everything around it is black; no face in the frame.
+Opening state: the three reddened fingertips of a woman's right hand in an ivory sleeve already rest on the left side of the candle; the flame burns upright; the wax beside the wick is cloudy, and only a small dark shape shows through it.
+Action: the fingers push the candle a palm to the right; the flame leans, the cloudy wax runs to one side and turns clear; under it a fingernail-sized plain gold rectangle catches the light and shines; the fingers stop.
+Nobody speaks.
+Camera: close detail from directly above, slow push-in towards the pool of wax.
+Audio: a heavy candle sliding on stone, a crackling wick, a low lift motor starting far away, rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 12 · 5 с · крупный · Она перестаёт улыбаться
+Начало: Левая ладонь на подвеске, правая рука внизу, в кадр не попадает. Улыбка та же, что в сцене 01, губы сомкнуты. Глаза чуть выше камеры: в чёрном стекле за спиной Алекса отражается лампа.
+Действие: Ладонь отпускает подвеску → улыбка исчезает вся сразу, глаза опускаются прямо на него. Потом говорит.
+Реплика: София, быстро, другим голосом, без тепла, срывается на «просила»: «Он в лифте, не слышит. Я же просила!»
+Камера: Крупный, как в сцене 01, теперь это глаза Алекса. Стоит.
+Звук: Голос: быстрый, другой, ниже. Действие: цепочка звякнула. Фон: гул поднимающегося лифта, дождь. Музыка обрывается, как только ладонь отпустила подвеску.
+Конец: Смотрит на него в упор, без улыбки. Рука опущена, подвеска открыта.
+Монтаж: Время не прерывается: гул начался в сцене 11.
+Если не вышло: Руки не снимать: улыбка гаснет, глаза опускаются. Лампу зажечь на монтаже или дать отдельной вставкой.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a mask falls, urgent truth against the clock.
+Sofia is a breathtakingly beautiful 31-year-old woman, tall slender model figure, long neck, long fingers, elegant upright posture; soft oval face, harmonious symmetrical model features, high sculpted cheekbones, refined jawline, defined brows, amber eyes, clear smooth luminous fair skin with a soft even tone, smooth relaxed forehead, fine natural skin texture, refined finished make-up, long defined lashes, satin dusky rose lips; glossy copper Hollywood waves with a deep side part on her right, swept over her left shoulder; an opaque long-sleeved ivory dress with a high boat neckline, a thin gold chain with a flat oval gold pendant.
+Setting: A dark penthouse living room at night, black stone floor. Seen from the window into the depth of the room; Sofia stands in the centre and faces the camera, her eyes in the upper third; warm candle gold on her face from below, a thin cold blue edge from the window on the right; far behind her, out of focus in the dark, closed bronze lift doors with one small amber lamp glowing above them.
+Opening state: her left palm covers the pendant at the base of her throat; she wears a fixed sweet closed-lip smile; her eyes look past the top of the lens.
+Action: her palm lets go of the pendant and drops out of the frame; the smile vanishes completely; her eyes drop straight to the man beside the lens; then she speaks.
+Sofia speaks in Russian, fast, in a different voice without any warmth, her voice cracking on the last word: "Он в лифте, не слышит. Я же просила!" Sofia says nothing else. Only Sofia's lips move. Voice: a 31-year-old woman, low chest voice, clear diction, every phrase finished.
+Camera: close-up at her eye level, locked.
+Audio: the rising hum of a lift, a tiny clink of a chain, her fast low voice, rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 13 · 5 с · говорит · Сама на себя
+Начало: Неподвижен, не моргает, смотрит на неё. Губы закрыты.
+Действие: Лицо не движется, говорят одни губы → после последнего слова он не делает вдоха.
+Реплика: Алекс, почти беззвучно, пауза перед последним словом: «Сама на себя написала? Зачем?»
+Камера: Очень крупный, со стороны Софии, на уровне глаз. Стоит.
+Звук: Голос: почти беззвучный. Действие: выдох, вдоха после него нет. Фон: гул лифта ближе, дождь почти пропал. Музыки нет.
+Конец: Губы приоткрыты, дыхания нет, глаза на ней.
+Монтаж: Время не прерывается.
+Если не вышло: Снять глаза и рот без слов, реплику положить на монтаже.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a man struck still by the truth.
+Alex is a strikingly handsome 36-year-old man, tall and lean, broad squared shoulders, straight back; long face, wide straight cheekbones, slightly hollow cheeks, sharp jawline, strong straight brows, almost black eyes under heavy lids, a slight bump on the bridge of the nose, clean-shaven matte skin with natural texture; short black hair wet from rain; long tailored dark navy wool coat, navy shirt without a tie, a black leather glove on the left hand only, the right hand bare.
+Setting: A dark penthouse living room at night, black stone floor. Extremely close on Alex, only his eyes, nose and mouth fill the frame; warm candle gold from below, a small flame reflected in each eye, blue darkness around.
+Opening state: Alex looks at the woman just beside the lens, completely still, his heavy-lidded eyes fixed on her and unblinking, lips closed.
+Action: nothing in his face moves except his lips as he speaks almost without sound; after the last word his lips stay parted and he does not breathe in.
+Alex speaks in Russian, almost without voice, on the last of his breath, with a pause before the last word: "Сама на себя написала? Зачем?" Alex says nothing else. Only Alex's lips move. Voice: a 36-year-old man, low calm chest voice, short even phrases, quieter when angry.
+Camera: extreme close-up at eye level, locked.
+Audio: a voice that is almost only breath, a lift hum growing closer, faint rain. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 14 · 5 с · средний · Не к кому
+Начало: Стоят в полушаге друг от друга. Её левая ладонь уже поднята к его груди, на ширину ладони от пальто. Его руки опущены, губы у обоих закрыты.
+Действие: Она говорит, а ладонь идёт к его пальто → и останавливается, не коснувшись.
+Реплика: София, просто, без слёз, как о решённом: «Чтобы тебе не к кому было возвращаться.»
+Камера: Средний, через стол, на уровне глаз: свеча ближе к нам, они за столом. Стоит.
+Звук: Голос: ровный, негромкий. Действие: шорох рукава. Фон: гул лифта совсем близко, дождь. Музыки нет.
+Конец: Ладонь висит в воздухе в двух пальцах от пальто. Он не шевелится.
+Монтаж: Пропуск в секунду: она обошла край стола, слышен один шаг.
+Если не вышло: Её лицо крупно, ладонь у пальто отдельной вставкой.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, love given up out loud, tender and final.
+Sofia is a breathtakingly beautiful 31-year-old woman, tall slender model figure, long neck, long fingers, elegant upright posture; soft oval face, harmonious symmetrical model features, high sculpted cheekbones, refined jawline, defined brows, amber eyes, clear smooth luminous fair skin with a soft even tone, smooth relaxed forehead, fine natural skin texture, refined finished make-up, long defined lashes, satin dusky rose lips; glossy copper Hollywood waves with a deep side part on her right, swept over her left shoulder; an opaque long-sleeved ivory dress with a high boat neckline, a thin gold chain with a flat oval gold pendant.
+Alex is a strikingly handsome 36-year-old man, tall and lean, broad squared shoulders, straight back; long face, wide straight cheekbones, slightly hollow cheeks, sharp jawline, strong straight brows, almost black eyes under heavy lids, a slight bump on the bridge of the nose, clean-shaven matte skin with natural texture; short black hair wet from rain; long tailored dark navy wool coat, navy shirt without a tie, a black leather glove on the left hand only, the right hand bare.
+Setting: A dark penthouse living room at night, black stone floor. Seen from across the table; the black stone and the wide white burning candle are low in the foreground, between the camera and the couple, and light both faces and their eyes warm gold from the front; behind the table Sofia on the left and Alex on the right stand in profile half a step apart, facing each other, he is half a head taller; behind them tall dark glass with cold blue rain.
+Opening state: Sofia's left hand is raised towards his chest, the palm a hand's width from his navy coat; her right hand hangs down; Alex's arms hang at his sides, he looks down at her, lips closed.
+Action: as she speaks her palm moves slowly towards his coat and stops just short of it, hanging in the air without touching him; he does not move.
+Sofia speaks in Russian, simply, without tears, like something long decided: "Чтобы тебе не к кому было возвращаться." Sofia says nothing else. Only Sofia's lips move. Voice: a 31-year-old woman, low chest voice, clear diction, every phrase finished.
+Alex stays silent, lips closed.
+Camera: medium shot in profile at eye level, locked.
+Audio: her even quiet voice, the rustle of a sleeve, a lift hum very near, rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 15 · 5 с · деталь · Рука на огне (проба 1)
+Начало: Свеча горит ровно. Рука уже висит над пламенем, на ширину ладони выше, ладонью вниз.
+Действие: Ладонь накрывает огонь и сгребает мягкий воск в кулак → золотой свет гаснет, из-под пальцев поднимается дым.
+Реплика: без слов
+Камера: Деталь, сбоку, вровень со столом. Стоит.
+Звук: Голоса нет. Действие: короткое шипение фитиля, он втягивает воздух сквозь зубы. Фон: дождь; гул обрывается, лифт мягко звякнул: приехал. Музыки нет.
+Конец: Синий свет, сжатый кулак над тёмной свечой, дым.
+Монтаж: На стыке быстрый шаг и шорох платья: левой, в перчатке, он уводит Софию себе за спину, а правая уже над огнём. В последние полсекунды, на звоне, добавить слева полосу тёплого света.
+Если не вышло: Рука над пламенем, склейка, дым и сжатый кулак: самого касания не показывать.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, one decision that puts the light out.
+Setting: A dark penthouse living room at night, black stone floor. Seen from the side at the level of the table top; the wide white candle stands on the black stone, tall dark glass with blue rain out of focus behind it; the flame is the only warm light; no face in the frame.
+Opening state: a man's strong bare right hand in a dark navy wool sleeve comes from the right and already hovers a palm above the burning candle, palm down, fingers slightly spread; the hand is still.
+Action: the hand comes down over the flame like a lid and closes into a tight fist around soft white wax; the flame goes out, all the warm gold light disappears at once and only cold blue window light is left; a thin ribbon of smoke rises between the fingers.
+Nobody speaks.
+Camera: close detail from the side at table level, locked.
+Audio: a short hiss of a wick, a sharp breath through clenched teeth, a lift hum that stops, one soft chime, rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ИНТ. ПРИХОЖАЯ С ДВУМЯ ЛИФТАМИ — НОЧЬ
+
+ШОТ 16 · 5 с · общий · Пациент на девять утра
+Начало: Створки уже раскрыты. Он стоит в кабине у задней стены, руки опущены, рукава закрывают запястья, пальто на плечах потемнело от дождя. Наушника в ухе уже нет: убрал в карман, пока ехал. Губы закрыты, смотрит на нас.
+Действие: Чуть наклоняет голову, как гость, который боится помешать → свет проходит по золотой оправе. Потом говорит.
+Реплика: Виктор, вежливо, негромко, с лёгкой улыбкой: «Не спится перед операцией, доктор.»
+Камера: Общий, из тёмной комнаты, глазами Алекса. Стоит.
+Звук: Голос: негромкий, с эхом камня. Действие: створки мягко стукнули в пазы. Фон: дождь за спиной. Музыки нет.
+Конец: Стоит в светлой кабине, лёгкая улыбка, взгляд на Алекса.
+Монтаж: Время не прерывается: звон лифта был в сцене 15. Титр: «Виктор. Пациент на девять утра».
+Если не вышло: Голова неподвижна, движутся только губы.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a courteous visitor nobody should let in.
+Victor is an imposing strikingly handsome 40-year-old man, very tall, broad and heavy-built, perfectly still; square face, heavy square jaw, thick black eyebrows, amber eyes behind thin gold-rimmed glasses, clean-shaven matte skin with natural texture, a narrow white scar under the lower lip; silver buzz cut; sand-coloured wool overcoat, white shirt without a tie, a plain blank white hospital band on the right wrist.
+Setting: A dark penthouse hallway at night with a black stone floor and a lift behind bronze sliding doors; the lift cabin is lined with smooth bronze and lit by a soft warm ceiling light. Seen from the dark living room across the hallway; the bronze doors stand wide open and the glowing lift cabin is the only light in the picture; everything around it is dark and blue; Victor stands inside the cabin near its back wall, framed by the bronze doors, seen in full height with his shoes on the floor; the ceiling light is in front of him and falls on his face from above and from the front, both eyes visible behind the glasses; a strip of warm light lies on the black floor before the cabin.
+Opening state: Victor stands upright and still, his arms at his sides, his sleeves covering his wrists, the shoulders of his coat dark with rain; his eyes are on the man behind the camera, lips closed.
+Action: he tilts his head a little, like a guest afraid to disturb, and warm light slides along the gold rims of his glasses; then he speaks with a faint smile.
+Victor speaks in Russian, politely and softly, with a faint smile, like a guest apologising for the hour: "Не спится перед операцией, доктор." Victor says nothing else. Only Victor's lips move. Voice: a 40-year-old man, deep unhurried polite voice, never raised.
+Camera: wide shot at chest height, locked.
+Audio: two metal doors settling softly, his deep unhurried voice with a stone echo, distant rain. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ИНТ. ГОСТИНАЯ ПЕНТХАУСА — НОЧЬ
+
+ШОТ 17 · 5 с · крупный · Берегите руки
+Начало: Правая рука уже протянута, ладонь открыта, рукав отошёл от запястья. Он смотрит Алексу в лицо, губы закрыты.
+Действие: Опускает взгляд с лица Алекса на его руки → говорит рукам, а не глазам, и ждёт. Ладонь не дрогнет.
+Реплика: Виктор, ласково, глядя не в глаза, а на руки: «Берегите руки. Утром в них моё сердце.»
+Камера: Крупный, глазами Алекса, на уровне глаз. Стоит.
+Звук: Голос: близко, ласково. Действие: за его спиной поехали створки лифта. Фон: дождь. Музыка: на слове «сердце» снова один глухой удар, как в сцене 09.
+Конец: Ладонь открыта и ждёт, взгляд опущен на руки Алекса.
+Монтаж: Пропуск времени в три секунды: Виктор прошёл комнату. Алекс не сошёл с места, София у него за спиной. На стыке тяжёлые неторопливые шаги по камню.
+Если не вышло: Лицо и протянутая ладонь двумя вставками по 2,5 секунды.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, a threat spoken as kindness.
+Victor is an imposing strikingly handsome 40-year-old man, very tall, broad and heavy-built, perfectly still; square face, heavy square jaw, thick black eyebrows, amber eyes behind thin gold-rimmed glasses, clean-shaven matte skin with natural texture, a narrow white scar under the lower lip; silver buzz cut; sand-coloured wool overcoat, white shirt without a tie, a plain blank white hospital band on the right wrist.
+Setting: A dark penthouse living room at night, black stone floor. The room behind him is dark and blue; Victor stands close to the camera, seen from the chest up through the eyes of the man opposite him, his face in the upper third; cold blue window light on his face from the front and the right; a narrow strip of warm light from the open lift far behind touches his shoulder and silver hair.
+Opening state: Victor's right hand is already stretched out towards the camera in the lower part of the frame, palm open and tilted slightly up, the sleeve drawn back from the plain white hospital band; his eyes are on the man's face, lips closed.
+Action: his eyes move slowly down from the face to the hands of the man behind the camera; he speaks to those hands and waits; his open palm stays perfectly still.
+Victor speaks in Russian, gently, looking not into the eyes but at the hands, with a pause between the two sentences: "Берегите руки. Утром в них моё сердце." Victor says nothing else. Only Victor's lips move. Voice: a 40-year-old man, deep unhurried polite voice, never raised.
+Camera: close-up at eye level, locked, his face in the upper third and his open palm low and near the lens, both sharp.
+Audio: his deep gentle voice very close, lift doors beginning to slide far behind, rain on glass. No music.
+Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.
+
+ШОТ 18 · 5 с · средний · Воск треснул
+Начало: Алекс стоит неподвижно, Виктор перед ним, София за спиной, на виске капля пота, губы сжаты. Правая рука согнута у пояса, кулак закрыт, костяшками вверх. Левая, в перчатке, отведена назад и держит Софию за рукав. Ладонь Виктора ждёт.
+Действие: Кулак медленно поднимается к протянутой ладони и замирает на полпути → застывший воск трескается, и снизу между сжатыми пальцами блестит угол карты.
+Реплика: без слов
+Камера: Средне-крупный, снизу, от пояса Виктора: ладонь, кулак и лицо одно над другим. Стоит.
+Звук: Голоса нет. Действие: сухой треск воска, он громче дождя. Фон: дождь, частое сердце из сцены 09, теперь это сердце Алекса. Всё обрывается вместе с картинкой.
+Конец: Кулак сжат на полпути к ладони, в трещине воска угол карты. Алекс смотрит на Виктора. Резко в чёрное.
+Монтаж: На стыке створки лифта сошлись, и тёплая полоса пропала. Резать через полсекунды после блеска. На чёрном название и слоган: «Самая опасная ложь — та, в которую ты хочешь верить».
+Если не вышло: Лицо Алекса и поднятый кулак снять без золота. Низ кулака отдельной вставкой: белый воск, трещина, угол карты вклеить на монтаже. Ладонь Виктора на секунду отдельно.
+ПРОМПТ: Vertical 9:16 cinematic photoreal scene, an impossible handshake, a secret about to show.
+Alex is a strikingly handsome 36-year-old man, tall and lean, broad squared shoulders, straight back; long face, wide straight cheekbones, slightly hollow cheeks, sharp jawline, strong straight brows, almost black eyes under heavy lids, a slight bump on the bridge of the nose, clean-shaven matte skin with natural texture; short black hair wet from rain; long tailored dark navy wool coat, navy shirt without a tie, a black leather glove on the left hand only, the right hand bare.
+Sofia is a breathtakingly beautiful 31-year-old woman, tall slender model figure, long neck, long fingers, elegant upright posture; soft oval face, harmonious symmetrical model features, high sculpted cheekbones, refined jawline, defined brows, amber eyes, clear smooth luminous fair skin with a soft even tone, smooth relaxed forehead, fine natural skin texture, refined finished make-up, long defined lashes, satin dusky rose lips; glossy copper Hollywood waves with a deep side part on her right, swept over her left shoulder; an opaque long-sleeved ivory dress with a high boat neckline, a thin gold chain with a flat oval gold pendant.
+Setting: A dark penthouse living room at night, black stone floor. Seen from low down, from the height of a belt, looking up; Alex stands in the centre and faces the camera, seen from the waist up, his face in the upper third; the only light is cold blue window light: a soft key from the left falls across his face, both his eyes are lit with a small catchlight, a thin blue edge outlines his shoulders from behind; Sofia stands close behind his left shoulder on the right side of the frame, out of focus; dark glass with rain behind them; in the left foreground, low in the frame, the open right palm of a man standing beside the camera, only his forearm in a sand-coloured sleeve with a plain white band in the frame.
+Opening state: Alex's bare right hand is closed in a tight fist at his waist, knuckles up; his gloved left hand is held back behind him, closed on Sofia's ivory sleeve; his face is motionless, a drop of sweat on his temple, his eyes on the man above the camera; Sofia looks at the fist; all lips closed.
+Action: the fist rises slowly towards the open palm and stops halfway; on its underside the hardened white wax between the closed fingers cracks, and the tiny gold corner of a flat plate glints in the crack; the fingers stay closed.
+Nobody speaks. All lips stay closed.
+Camera: medium close-up from belt height, looking up, locked.
+Audio: a fast muffled heartbeat, one dry crack of hardened wax, rain on glass. No music.
+Single continuous shot, no cuts. Besides them only one man's forearm. No subtitles, no on-screen text.

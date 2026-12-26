@@ -22,6 +22,7 @@ import {
 import type { AdFormat, AdRuleType, Prisma, PrismaClient } from '@prisma/client';
 import { GENRES, LANGUAGE_NAMES } from './catalog-data';
 import { AD_PROVIDERS, PAYMENT_PROVIDERS, PAYMENT_ROUTES, PLANS } from './commerce-data';
+import { seedLegalDrafts } from './legal-drafts';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -38,6 +39,11 @@ export async function seedReferenceData(db: Db, options: SeedOptions): Promise<v
   await seedCatalog(db);
   await seedCommerce(db);
   if (options.developmentLegalTexts) await seedDevelopmentLegalTexts(db);
+  // Unpublished drafts for the owner to review and publish in the admin, in every environment.
+  await seedLegalDrafts(db, {
+    version: options.developmentLegalTexts ? '1.1' : '1.0',
+    site: process.env.PUBLIC_WEB_URL?.replace(/\/$/, '') || 'https://<site>',
+  });
 }
 
 async function seedAccess(db: Db): Promise<void> {

@@ -14,6 +14,7 @@ import { apiFor } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import { authPaths } from './addresses';
 import { isEmail } from './fields';
+import { OAuthButtons } from './OAuthButtons';
 import { StepError, StepTitle } from './parts';
 import { reasonText, type Reason } from './reason';
 import { SignInSteps, type StepProps } from './SignInSteps';
@@ -59,8 +60,9 @@ function PasswordStep({
   };
   return (
     <form ref={form} onSubmit={submit} noValidate className="grid gap-5">
-      <StepTitle title={t('auth.signInTitle')} body={reason ? reasonText(t, reason) : t('auth.signInBody')} />
+      <StepTitle title={t(reason ? 'auth.signInAskedTitle' : 'auth.signInTitle')} body={reason ? reasonText(t, reason) : t('auth.signInBody')} />
       {notice && <Banner variant="warning" body={notice} />}
+      <OAuthButtons next={next} />
       <StepError error={login.error} />
       <FormField label={t('auth.email')} error={emailError} required>
         <Input

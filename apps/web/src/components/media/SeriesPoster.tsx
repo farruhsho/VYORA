@@ -24,22 +24,32 @@ export interface SeriesPosterProps {
   variant?: 'rail' | 'grid' | 'row';
   /** 1 for the first place: a large numeral beside the poster. */
   rank?: number;
+  /** `top`: the numeral of a «Топ-10», large, golden and outlined. `quiet` (default): a grey numeral. */
+  rankTone?: 'quiet' | 'top';
   /** 0 to 1 of the episode the person is in. */
   progress?: number;
   href: string;
   onClick?: () => void;
   priority?: boolean;
+  /** Badges this list does not show: one that most cards carry, or one the rail already says (HOT on a Top rail). */
+  hiddenBadges?: ReadonlySet<SeriesBadge>;
 }
 
-/** One link per card. The badges come from the server, at most two. */
+/**
+ * One link per card. The server orders the badges PREMIUM > FREE > HOT > NEW; the card shows the first one the list does
+ * not hide, so a badge stays rare enough to mean something. The AI label is on the series page and in the player
+ * (AGE_CONTENT_RULES §6, BR-1336), not on every poster.
+ */
 export function SeriesPoster({
   series,
   variant = 'rail',
   rank,
+  rankTone = 'quiet',
   progress,
   href,
   onClick,
   priority,
+  hiddenBadges,
 }: SeriesPosterProps) {
   const { t, format } = useI18n();
   const meta = [
@@ -48,8 +58,8 @@ export function SeriesPoster({
   ]
     .filter(Boolean)
     .join(' · ');
-  const badges = series.badges.map((badge) => BADGE[badge]);
-  const ai = series.isAiGenerated ? t('common.aiGenerated') : undefined;
+  const shown = series.badges.find((one) => !hiddenBadges?.has(one));
+  const badge = shown ? BADGE[shown] : undefined;
   const row = variant === 'row';
 
   return (
@@ -62,13 +72,13 @@ export function SeriesPoster({
         row ? 'flex items-center gap-4 py-2' : 'block',
         variant === 'rail' &&
           'w-(--vy-poster-width-mobile) shrink-0 snap-start md:w-(--vy-poster-width-desktop)',
-        rank !== undefined && 'ms-9 scroll-ms-9 md:ms-14 md:scroll-ms-14',
+        rank !== undefined && rankTone !== 'top' && 'ms-6 scroll-ms-6 md:ms-9 md:scroll-ms-9',
       )}
     >
-      {rank !== undefined && (
+      {rank !== undefined && rankTone !== 'top' && (
         <span
           aria-hidden
-          className="absolute -start-9 bottom-11 type-display-xl leading-none! text-fg-disabled select-none md:-start-14"
+          className="absolute -start-6 bottom-12 type-display-md leading-none! text-fg-disabled select-none md:-start-9"
         >
           {format.number(rank)}
         </span>
@@ -81,6 +91,14 @@ export function SeriesPoster({
         )}
       >
         <LinkPending />
+        {rank !== undefined && rankTone === 'top' && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute end-1.5 top-0.5 z-10 bg-linear-to-b from-(--vy-feature-coin) to-amber-200 bg-clip-text font-display text-[2.5rem] leading-none! font-black tracking-[-0.06em] text-transparent drop-shadow-[0_2px_6px_rgb(0_0_0/0.85)] select-none md:text-[3.25rem]"
+          >
+            {format.number(rank)}
+          </span>
+        )}
         <MediaImage
           image={series.poster}
           alt=""
@@ -90,11 +108,18 @@ export function SeriesPoster({
             row ? undefined : <span className="line-clamp-4 text-center type-title-sm">{series.title}</span>
           }
         />
-        {!row && badges.length > 0 && (
-          <span className="absolute start-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap gap-1" aria-hidden>
-            {badges.map((badge) => (
-              <Badge key={badge.text} variant={badge.variant} label={t(badge.text)} onMedia />
-            ))}
+        {!row && badge && (
+          <span
+            className={clsx(
+              'absolute start-2 top-2 flex',
+              // The Top numeral owns the top-end corner; the badges stop short of it.
+              rank !== undefined && rankTone === 'top'
+                ? 'max-w-[calc(100%-3.5rem)]'
+                : 'max-w-[calc(100%-1rem)]',
+            )}
+            aria-hidden
+          >
+            <Badge variant={badge.variant} label={t(badge.text)} onMedia />
           </span>
         )}
         {progress !== undefined && (
@@ -109,10 +134,7 @@ export function SeriesPoster({
           {series.title}
         </span>
         <span className="mt-0.5 block text-caption text-(--vy-poster-meta)">{meta}</span>
-        {badges.length > 0 && (
-          <span className="sr-only">, {badges.map((badge) => t(badge.text)).join(', ')}</span>
-        )}
-        {ai && <span className="mt-0.5 block text-caption text-ai">{ai}</span>}
+        {badge && <span className="sr-only">, {t(badge.text)}</span>}
       </span>
     </Link>
   );

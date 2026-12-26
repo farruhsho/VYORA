@@ -22,6 +22,8 @@ export interface LockedSheetActions {
   stateOf: (episodeId: string) => LockedSheetState;
   unlockCoins: (access: AccessResult, expectedPrice: number, here: string) => void;
   getCoins: (access: AccessResult, shortfall: number, here: string) => void;
+  /** One rewarded ad for this episode: the ad, then the proof of the server, then the episode opens (BR-214). */
+  watchAd: (access: AccessResult, here: string) => void;
   getPremium: (access: AccessResult, here: string) => void;
   signUp: (access: AccessResult, here: string) => void;
   signIn: (access: AccessResult, here: string) => void;

@@ -26,9 +26,13 @@ export default function config(phase: string): NextConfig {
       tsconfigPath: process.env.APP_TSCONFIG ?? (isKitBuild ? 'tsconfig.kit.json' : 'tsconfig.json'),
     },
     poweredByHeader: false,
+    // Local stand only: lets a phone in the home Wi-Fi load the dev server (comma-separated hosts).
+    allowedDevOrigins: (process.env.DEV_LAN_HOSTS ?? "").split(",").filter(Boolean),
     transpilePackages: ['@platform/design-tokens'],
     experimental: { globalNotFound: true },
+    outputFileTracingRoot: process.env.STAND_ROOT,
     turbopack: {
+      root: process.env.STAND_ROOT,
       rules: { '*.css': { loaders: ['@tailwindcss/turbopack'], as: '*.css' } },
     },
     images: {

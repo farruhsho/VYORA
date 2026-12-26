@@ -19,6 +19,7 @@ import 'locked_stage.dart';
 import 'playback_service.dart';
 import 'playback_session.dart';
 import 'player_controls.dart';
+import 'player_watermark.dart';
 import 'video_engine.dart';
 
 /// What the buttons over the video do. A button without an action is not shown.
@@ -89,6 +90,10 @@ class _VerticalFeedState extends State<VerticalFeed> {
   bool _isForeground = true;
   bool _isFollowScheduled = false;
   final _toldMissingAudio = <String>{};
+
+  /// The age mark of every episode of this feed, by episode id. It outlives a page, an engine and a playback session, so a
+  /// renewed token, a retry or a swipe back to a half-watched episode does not bring it back in the middle.
+  final _marks = <String, AgeMark>{};
 
   FeedController get _controller => widget.controller;
 
@@ -232,6 +237,7 @@ class _VerticalFeedState extends State<VerticalFeed> {
       child: FeedPage(
         item: item,
         session: _controller.sessionOf(index),
+        marks: _marks,
         isCurrent: isCurrent,
         isMuted: _controller.isMuted,
         isPaused: _controller.isPaused,
@@ -253,6 +259,7 @@ class FeedPage extends StatelessWidget {
   const FeedPage({
     required this.item,
     required this.session,
+    this.marks,
     required this.isCurrent,
     required this.isMuted,
     required this.isPaused,
@@ -270,6 +277,9 @@ class FeedPage extends StatelessWidget {
 
   final PlayerItem item;
   final PlaybackSession? session;
+
+  /// Where the age mark of each episode is kept, by episode id ([AgeMark]). Null: only while the video is on the page.
+  final Map<String, AgeMark>? marks;
   final bool isCurrent;
   final bool isMuted;
   final bool isPaused;
@@ -410,9 +420,22 @@ class _PlayingState extends State<_Playing> {
   int? _countdown;
   Timer? _countdownTimer;
 
-  /// The rating mark is strong for the first seconds of each viewing, then quiet (B-08).
-  Timer? _ratingTimer;
-  bool _isRatingQuiet = false;
+  /// The showing of the age mark of this episode (B-08, [AgeMarkTiming]). Null: the episode has not played yet, and the
+  /// mark stands from its first frame. It is kept by the feed, so another engine of the same episode does not reset it.
+  AgeMark? _ownMark;
+
+  AgeMark? get _mark => _page.marks == null ? _ownMark : _page.marks![_page.item.episodeId];
+
+  set _mark(AgeMark? value) {
+    final marks = _page.marks;
+    if (marks == null) {
+      _ownMark = value;
+    } else if (value == null) {
+      marks.remove(_page.item.episodeId);
+    } else {
+      marks[_page.item.episodeId] = value;
+    }
+  }
 
   FeedPage get _page => widget.page;
 
@@ -420,13 +443,29 @@ class _PlayingState extends State<_Playing> {
   void initState() {
     super.initState();
     widget.engine.state.addListener(_stateChanged);
-    _startRatingTimer();
+    _mark = _nextMark();
     _startAutohide();
   }
 
-  void _startRatingTimer() {
-    if (!widget.engine.state.value.isPlaying || _ratingTimer != null) return;
-    _ratingTimer = Timer(RatingMark.loudFor, () => setState(() => _isRatingQuiet = true));
+  /// The age mark stands for the first seconds of the episode and again when the same episode starts over (a replay, a
+  /// return after its end), then leaves and does not come back on a pause, a tap or with the controls.
+  AgeMark? _nextMark() {
+    final state = widget.engine.state.value;
+    final mark = _mark;
+    final now = state.position;
+    // A new engine may stand at 0 until it reaches its place: only a playing picture says the episode starts over.
+    final isSettled = state.isPlaying && !state.isBuffering;
+    AgeMark? next = mark;
+    if (mark == null) {
+      if (state.isPlaying) next = (from: now, until: now + AgeMarkTiming.first, isOver: false);
+    } else if (isSettled &&
+        now < AgeMarkTiming.restartBelow &&
+        (mark.isOver || mark.from >= AgeMarkTiming.restartBelow)) {
+      next = (from: now, until: now + AgeMarkTiming.again, isOver: false);
+    } else if (!mark.isOver && (now >= mark.until || now < mark.from)) {
+      next = (from: mark.from, until: mark.until, isOver: true);
+    }
+    return next;
   }
 
   @override
@@ -435,6 +474,9 @@ class _PlayingState extends State<_Playing> {
     if (old.engine != widget.engine) {
       old.engine.state.removeListener(_stateChanged);
       widget.engine.state.addListener(_stateChanged);
+      // The same episode on another engine (a renewed token, a retry): its mark goes on where it was. Another episode
+      // has a mark of its own, kept by its id.
+      _mark = _nextMark();
     }
     if (!_page.isCurrent) _stopCountdown();
     if (old.page.isCurrent != _page.isCurrent || old.page.isPaused != _page.isPaused) {
@@ -448,14 +490,14 @@ class _PlayingState extends State<_Playing> {
     widget.engine.state.removeListener(_stateChanged);
     _autohide?.cancel();
     _countdownTimer?.cancel();
-    _ratingTimer?.cancel();
     super.dispose();
   }
 
   bool _wasEnded = false;
 
   void _stateChanged() {
-    _startRatingTimer();
+    final mark = _nextMark();
+    if (mark != _mark) setState(() => _mark = mark);
     final isEnded = widget.engine.state.value.isEnded;
     if (isEnded == _wasEnded) return;
     _wasEnded = isEnded;
@@ -548,8 +590,19 @@ class _PlayingState extends State<_Playing> {
                   ),
                 ),
               ),
+            // Our faint mark, always there while the film shows: in the free middle of the row of buttons, below the
+            // subtitles and away from the caption and the action column.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: AppSpacing.s1 + AppSizes.touchTarget + AppSpacing.s3,
+              child: LayoutBuilder(
+                builder: (context, constraints) =>
+                    Center(child: PlayerWatermark(frameWidth: constraints.maxWidth)),
+              ),
+            ),
             if (_page.item.rating case final rating? when rating.isNotEmpty)
-              RatingMark(rating: rating, isQuiet: state.isPlaying && _isRatingQuiet),
+              RatingMark(rating: rating, isShown: !(_mark?.isOver ?? false)),
             if (state.isBuffering && !_page.isPaused) const Center(child: PlayerSpinner()),
             if (state.isEnded && _page.onNext != null)
               Center(child: _nextCard(context))
@@ -871,15 +924,27 @@ class FeedCaption extends StatelessWidget {
   }
 }
 
-/// The age rating in the corner of the frame for as long as the film runs (BR-1402, B-08): its box is 30.5 % of the width and
-/// 16.5 % of the height, which is 5 % of any frame. Strong for the first seconds and while paused, then quiet.
+/// How long the age mark stands in the frame. B-08 (docs/legal/KG_LEGAL_READINESS.md; Law No. 185, Art. 3(1-1)): the
+/// mark in the corner of the frame, at least 5 % of the screen, at the start of every episode (BR-1402). It stands for
+/// [first] of an episode, again for [again] when the same episode starts over from below [restartBelow], then leaves the
+/// picture; the small "16+" in the caption line stays. The web keeps the same numbers (`AGE_MARK_TIMING`).
+/// The showing of an age mark: positions between which it stands, and whether it has left.
+typedef AgeMark = ({Duration from, Duration until, bool isOver});
+
+abstract final class AgeMarkTiming {
+  static const first = Duration(seconds: 5);
+  static const again = Duration(seconds: 3);
+  static const restartBelow = Duration(seconds: 1);
+}
+
+/// The age rating in the corner of the frame at the start of an episode (BR-1402, B-08): its box is 30.5 % of the width
+/// and 16.5 % of the height, which is 5 % of any frame. Hidden, it keeps its place and is not read out; with reduced
+/// motion it goes without a fade.
 class RatingMark extends StatelessWidget {
-  const RatingMark({required this.rating, required this.isQuiet, super.key});
+  const RatingMark({required this.rating, required this.isShown, super.key});
 
   final String rating;
-  final bool isQuiet;
-
-  static const loudFor = Duration(seconds: 6);
+  final bool isShown;
 
   @override
   Widget build(BuildContext context) {
@@ -896,20 +961,21 @@ class RatingMark extends StatelessWidget {
         return Stack(
           children: [
             PositionedDirectional(
-              start: AppSpacing.s3,
+              end: AppSpacing.s3,
               top: top,
               child: IgnorePointer(
                 child: Semantics(
-                  label: context.l10n.ratingMark(rating),
+                  label: isShown ? context.l10n.ratingMark(rating) : null,
+                  excludeSemantics: !isShown,
                   child: AnimatedOpacity(
-                    opacity: isQuiet ? 0.4 : 0.9,
+                    opacity: isShown ? 0.65 : 0,
                     duration: AppMotion.adaptive(context, AppDurations.slow),
                     child: Container(
                       width: width,
                       height: height,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        border: Border.all(color: t.playerText, width: 2),
+                        border: Border.all(color: t.playerText, width: 1.5),
                         borderRadius: BorderRadius.circular(AppRadii.md),
                       ),
                       child: ExcludeSemantics(
@@ -920,7 +986,7 @@ class RatingMark extends StatelessWidget {
                             color: t.playerText,
                             fontSize: fontSize,
                             height: 1,
-                            shadows: const [Shadow(color: Color(0xB3000000), blurRadius: 3)],
+                            shadows: const [Shadow(color: Color(0x73000000), blurRadius: 2)],
                           ),
                         ),
                       ),

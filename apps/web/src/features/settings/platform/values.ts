@@ -131,10 +131,13 @@ export function displayValue(value: unknown, shape: Shape, e: EconomyText, forma
         : e('none');
     case 'object':
       return shape.fields
-        .map(
-          ([name, field]) =>
-            `${fieldLabel(e, name)}: ${displayValue((value as Record<string, unknown>)[name], field, e, format)}`,
-        )
+        .map(([name, field]) => {
+          const inner = (value as Record<string, unknown>)[name];
+          // An amount in US cents reads as money: 20000 is $200.00, not "20 000".
+          if (name === 'usdMinor' && typeof inner === 'number')
+            return `${e('field_usdMinorShown')}: ${format.money({ amountMinor: inner, currency: 'USD' })}`;
+          return `${fieldLabel(e, name)}: ${displayValue(inner, field, e, format)}`;
+        })
         .join('; ');
     case 'json':
       return typeof value === 'object' && Object.keys(value).length === 0 ? e('none') : JSON.stringify(value);

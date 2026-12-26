@@ -4,6 +4,8 @@ Founder brief 7 (docs/FOUNDER_BRIEF_7_MODELS_INDEPENDENCE.md) asks for a fair, b
 
 **Status, 2026-12-17: designed and tested, nothing generated.** No GPU job, no paid call, no download. The only measurement made is a CPU run of the metrics on the existing production select (section 7).
 
+**Change of 2026-12-23: pipelines A, B and B-local are blocked.** Their video model Wan 2.2 TI2V-5B was deleted on 2026-12-22 on the founder's order (D-038); production shoots with Wan 2.2 I2V A14B now ([shoot-shot.md](../../skills/shoot-shot.md)). `pipelines.json` says so in `blockedBy`, and the contracts were built again without them: they hold C, D and the planners. Before A and B can run, three things have to be built again as a new frozen version: the video stage in pipelines.json, `common.generate.local` in scenes.json (still 704x1280, 73 frames, LongLive LoRAs), and `tools/run_local.py` (still calls wan_batch.py; it has to call shoot14b.py, lip sync the 576x1024 clip and enlarge it). The texts below about A and B, and the time of A in cost.md, describe the plan of 2026-12-17.
+
 ## 1. The three scenes (scenes.json)
 
 All three come from episode 1 of «РАНГ: ПЕПЕЛ», with the bible's locked cast, wardrobe and location. Every pipeline gets the identical text and the identical three reference images (Qwen-Image-3.0 accepts at most 3).
@@ -20,9 +22,9 @@ scenes.json holds, for each scene: the screenplay fields (Russian line, delivery
 
 | Pipeline | Keyframe (960x1696) | Video (3 s, 9:16) | Lip sync (dialogue) | Runs where |
 |---|---|---|---|---|
-| A, existing production | FLUX.2 klein 4B fp8, ComfyUI, 4 steps | Wan 2.2 TI2V-5B + LongLive 4-step LoRAs, 704x1280x73 frames, 24 fps | LatentSync 1.5 (tools-series/talk.sh) | this machine, GPU |
-| B | Qwen-Image-3.0 (Model Studio) | Wan 2.2 TI2V-5B, as A | LatentSync 1.5, as A | key + grant, then GPU |
-| B-local | Qwen-Image-2512 open weights in ComfyUI | as A | as A | **does not fit this machine** (below) |
+| A, production until 2026-12-22, **blocked** | FLUX.2 klein 4B fp8, ComfyUI, 4 steps | Wan 2.2 TI2V-5B + LongLive 4-step LoRAs, 704x1280x73 frames, 24 fps | LatentSync 1.5 (tools-series/talk.sh) | this machine, GPU |
+| B, **blocked** | Qwen-Image-3.0 (Model Studio) | Wan 2.2 TI2V-5B, as A | LatentSync 1.5, as A | key + grant, then GPU |
+| B-local, **blocked** | Qwen-Image-2512 open weights in ComfyUI | as A | as A | **does not fit this machine** (below) |
 | C | Qwen-Image-3.0, the same keyframes as B | Wan 3.0 (wan3.0-video), 720P, native audio | native audio; plus C+LS = our LatentSync on C's picture | key + grant; C+LS needs the GPU |
 | D | Qwen-Image-3.0, the same keyframes as B | HappyWan (happywan), 720P, native audio, workspace endpoint | native audio; plus D+LS | key + grant; D+LS needs the GPU |
 | C-prime, D-prime (optional) | as C, D | wan3.0-video-prime, happywan-prime | as C, D | contracts.720P.variants.json |
@@ -89,10 +91,12 @@ python -I production/benchmarks/2026-12-film/tools/make_planner_briefs.py --chec
 python -I production/benchmarks/2026-12-film/tools/cost.py
 python -I production/dp.py validate --tasks-root production/benchmarks/2026-12-film
 python -I production/benchmarks/2026-12-film/tools/blind.py --out <scratch>/blind --dry-run --plans <scratch>/plans
-python -I production/benchmarks/2026-12-film/tools/run_local.py contracts.json rang-pepel/bench-2026-12-film/video/A-action-t1 --dry-run
+python -I production/benchmarks/2026-12-film/tools/run_local.py contracts.json rang-pepel/bench-2026-12-film/finish/C-action-t1 --dry-run
 ```
 
 and tools/metrics.py with `--no-sync` on any existing clip (it uses the lipsync-env interpreter for judge.py on the CPU).
+
+**Since 2026-12-26 lipsync-env and the LatentSync weights are deleted from the lab** (founder's request, disk space). Before a run that needs lip sync or SyncNet, install them again. For OpenCV and MediaPipe alone, set `DASTOVIA_QC_PYTHON` to `C:/project/vyora-lab/repos/montage-env/Scripts/python.exe` (it has no torch). The inputs of the benchmark in `rang-pepel/e01` (`clips/s01a_k2_w2`, `keys/s01a_s2.*`, `keys/s11a_s3.json`, `work/{keys,wanjob}.py`, `work/w1.log`) were kept.
 
 **Waits for the GPU** (C:/project/vyora-lab/GPU_LOCK.txt is held by the e01 shoot): every stage of A; the Wan, lip-sync and metrics stages of B; C+LS and D+LS; SyncNet inside the dialogue metrics. tools/run_local.py refuses to start while the lock names another owner (set DASTOVIA_GPU_LOCK_OWNER to the owner written in the lock when the benchmark holds it), and never overwrites an output. talk.sh needs ComfyUI stopped to free the VRAM (lip-sync tasks carry stopComfyUiFirst); the operator stops it between the Wan stage and the lip-sync stage, the tools never stop a process. About 28 to 30 minutes of GPU time for A, plus about 25 minutes for B's Wan stage and lip syncs (cost.md section 6).
 
@@ -104,9 +108,9 @@ and tools/metrics.py with `--no-sync` on any existing clip (it uses the lipsync-
 
 **Waits for hardware:** B-local and P3 (section 2).
 
-**Free only (decision D-032, 2026-12-17).** The founder's answer was "Только бесплатно" (free only): no grant is written, `production/authorizations.json` stays without grants, and the hosted pipelines C and D (Wan 3.0, HappyWan, Qwen-Image-3.0) and the hosted planners (Qwen4-Max, Qwen4-35B-A3B) are not run. The benchmark that can run is A against B-local, and B-local does not fit this machine (section 2): today only A can run, so **no comparison report exists until B-local has hardware or the founder changes D-032**. The contracts for B, C, D and P1-P2 stay built and validated; the runner refuses them without a grant (status `waiting_authorization`), and `--free-only` refuses them outright.
+**Free only (decision D-032, 2026-12-17).** The founder's answer was "Только бесплатно" (free only): no grant is written, `production/authorizations.json` stays without grants, and the hosted pipelines C and D (Wan 3.0, HappyWan, Qwen-Image-3.0) and the hosted planners (Qwen4-Max, Qwen4-35B-A3B) are not run. The benchmark that could run for free was A against B-local, and B-local does not fit this machine (section 2). Since 2026-12-22 A is blocked too, so today nothing can run for free, and **no comparison report exists until A is built again and B-local has hardware, or the founder changes D-032**. The contracts for C, D and P1-P2 stay built and validated; the runner refuses them without a grant (status `waiting_authorization`), and `--free-only` refuses them outright.
 
-**Waits for people:** three judges, at least one a native Russian speaker, each scoring 43 picture clips (one is the calibration clip), 18 audio clips and 9 plans in the 720P round; how long that takes has not been measured.
+**Waits for people:** three judges, at least one a native Russian speaker, each scoring 25 picture clips (one is the calibration clip), 12 audio clips and 9 plans in the 720P round (43, 18 and 9 with A and B); how long that takes has not been measured.
 
 ## 7. Order of work when the GPU and the key are free
 

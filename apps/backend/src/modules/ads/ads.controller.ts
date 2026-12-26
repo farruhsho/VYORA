@@ -1,10 +1,12 @@
 import { routes } from '@platform/contracts';
 import { Controller } from '@nestjs/common';
 import type { Actor, UserActor } from '../../kernel/context/actor';
-import { CurrentActor, CurrentUser } from '../../kernel/context/request-context';
+import { AppError } from '../../common/errors/app-error';
+import { CurrentActor } from '../../kernel/context/request-context';
 import { Input, Route, type RouteInput } from '../../kernel/http/route.decorator';
 import { AdsAdminService } from './ads-admin.service';
 import { AdsService } from './ads.service';
+import { GuestRewardedUnlocks } from './guest-rewarded-unlocks.service';
 import { RewardPoliciesService } from './reward-policies.service';
 import { RewardedUnlocksAdmin } from './rewarded-unlocks.admin';
 import { RewardedUnlocksService } from './rewarded-unlocks.service';
@@ -16,6 +18,7 @@ export class AdsController {
   constructor(
     private readonly ads: AdsService,
     private readonly unlocks: RewardedUnlocksService,
+    private readonly guests: GuestRewardedUnlocks,
   ) {}
 
   @Route(wallet.getAdConfig)
@@ -24,27 +27,37 @@ export class AdsController {
   }
 
   @Route(wallet.getAdEligibility)
-  getAdEligibility(@CurrentUser() user: UserActor, @Input() { query }: RouteInput<typeof wallet.getAdEligibility>) {
-    return this.ads.eligibility(user, query);
+  getAdEligibility(@CurrentActor() actor: Actor, @Input() { query }: RouteInput<typeof wallet.getAdEligibility>) {
+    if (actor.kind === 'guest') return this.guests.eligibility(actor, query);
+    return this.ads.eligibility(asUser(actor), query);
   }
 
   @Route(wallet.createAdSession, { keyStore: 'rewarded_unlocks' })
-  createAdSession(@CurrentUser() user: UserActor, @Input() { body }: RouteInput<typeof wallet.createAdSession>) {
-    return this.ads.createSession(user, body);
+  createAdSession(@CurrentActor() actor: Actor, @Input() { body }: RouteInput<typeof wallet.createAdSession>) {
+    if (actor.kind === 'guest') return this.guests.start(actor, body);
+    return this.ads.createSession(asUser(actor), body);
   }
 
   @Route(wallet.getAdSession)
-  getAdSession(@CurrentUser() user: UserActor, @Input() { params }: RouteInput<typeof wallet.getAdSession>) {
-    return this.unlocks.ownView(user, params.adSessionId);
+  getAdSession(@CurrentActor() actor: Actor, @Input() { params }: RouteInput<typeof wallet.getAdSession>) {
+    if (actor.kind === 'guest') return this.guests.ownView(actor, params.adSessionId);
+    return this.unlocks.ownView(asUser(actor), params.adSessionId);
   }
 
   @Route(wallet.reportAdSession)
   reportAdSession(
-    @CurrentUser() user: UserActor,
+    @CurrentActor() actor: Actor,
     @Input() { params, body }: RouteInput<typeof wallet.reportAdSession>,
   ) {
-    return this.unlocks.report(user, params.adSessionId, body);
+    if (actor.kind === 'guest') return this.guests.report(actor, params.adSessionId, body);
+    return this.ads.report(asUser(actor), params.adSessionId, body);
   }
+}
+
+/** The four routes of rewarded ads take guests (D-035); everybody else needs an account. */
+function asUser(actor: Actor): UserActor {
+  if (actor.kind !== 'user') throw new AppError('UNAUTHORIZED');
+  return actor;
 }
 
 @Controller()

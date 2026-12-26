@@ -67,6 +67,8 @@
   "UNLOCK_METHOD_UNAVAILABLE": "لا يمكن فتح هذه الحلقة بهذه الطريقة.",
   "ALREADY_ENTITLED": "لديك وصول بالفعل.",
   "SEQUENCE_LOCKED": "لا يمكن إدراج حلقة قبل حلقة منشورة.",
+  "DOWNLOADS_NOT_IN_PLAN": "التنزيل متاح مع اشتراك VIP (Premium).",
+  "DOWNLOAD_LIMIT_REACHED": "وصلت إلى حد التنزيلات لهذا اليوم. حاول غدًا.",
   "WALLET_FROZEN": "محفظتك قيد المراجعة. يمكنك متابعة مشاهدة ما فتحته.",
   "CLAIM_NOT_OPEN": "المطالبة التالية لم تُفتح بعد.",
   "DEVICE_ALREADY_CLAIMED": "طالب هذا الجهاز اليوم بالفعل.",

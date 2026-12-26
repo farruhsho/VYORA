@@ -5,7 +5,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   activeHref,
+  ADMIN_MENU,
   ADMIN_NAV,
+  ADMIN_SHORTCUTS,
   STUDIO_NAV,
   VIEWER_EXTRA,
   VIEWER_FOOTER,
@@ -31,8 +33,7 @@ describe('navigation', () => {
   it.each([...viewer, ...staff].map((item) => [item.href, item] as const))(
     '%s is linked exactly when its page exists',
     (href, item) => {
-      // `/admin` is a page that forwards to the first area, until the dashboard exists.
-      expect(item.ready).toBe(href !== '/admin' && pages.has(href));
+      expect(item.ready).toBe(pages.has(href));
     },
   );
   it('guards every staff entry with permissions of the catalogue', () => {
@@ -44,6 +45,28 @@ describe('navigation', () => {
   it('has no address twice', () => {
     const all = [...viewer, ...staff].map((item) => item.href);
     expect(new Set(all).size).toBe(all.length);
+  });
+  it('offers the studio in the admin menu under the address and the permission of the studio menu', () => {
+    const studio = new Map(
+      STUDIO_NAV.flatMap((group) => group.items).map((item) => [item.href, item.permission]),
+    );
+    expect(ADMIN_SHORTCUTS.map((item) => item.href)).toEqual(['/studio', '/studio/generate']);
+    for (const item of ADMIN_SHORTCUTS) {
+      expect(item.ready).toBe(pages.has(item.href));
+      expect(item.permission).toEqual(studio.get(item.href));
+    }
+  });
+  it('starts the admin menu with four entries without a heading, and every group after them has one', () => {
+    const [top, ...groups] = ADMIN_MENU;
+    expect(top!.label).toBeUndefined();
+    expect(top!.items.map((item) => item.href)).toEqual([
+      '/admin',
+      '/admin/approvals',
+      '/studio',
+      '/studio/generate',
+    ]);
+    expect(groups).toEqual(ADMIN_NAV.slice(1));
+    for (const group of groups) expect(group.label).toBeDefined();
   });
   it('shows only what a person may open and drops empty groups', () => {
     expect(visibleGroups(ADMIN_NAV, () => false)).toEqual([]);

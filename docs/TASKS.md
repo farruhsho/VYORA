@@ -95,3 +95,25 @@ Status: `[x]` done · `[~]` in progress · `[ ]` not started · `[!]` blocked (r
 - [ ] Run the reference jobs and benchmark arm A after the series (GPU)
 - [ ] Local free text model (llama.cpp + Qwen3.5 GGUF) once disk allows
 - [ ] Comparison report and the choice of the production mix
+
+## Video Studio MVP (2026-12-20, branch feature/video-studio)
+
+- [x] Design: scouts, 3 designs, judge, spec (`docs/design/VIDEO_STUDIO_SPEC.md`)
+- [x] WP-1 AI gateway core, WP-2 ComfyUI adapter + presets/lint, WP-3 studio story, WP-4 studio shots, WP-5 web kit, WP-6 web screens (each reviewed and fixed)
+- [x] Wiring: AppModule, seed, env, contracts, nav, i18n, dev kit
+- [ ] End-to-end walk against a real local ComfyUI on the GPU
+- [x] Merge with the site branch `feature/player-reels-ads` (2026-12-23, branch `feature/studio-happywan`); the deleted 5B model is no longer offered
+- [x] HappyWan at fal.ai and Alibaba, server part: adapters, keys, prices, limits, tests against a fake seller (D-045)
+- [x] HappyWan, screens: keys of both sellers, limits page, seller rows with today's price, VAT note, confirmation of the price, link to the studio in the admin menu
+- [x] HappyWan, fixes after the review: repeated retry, lost answers behind the proxy, single-use confirmations, one spare second in the limits, last look before sending, paid files on an unknown host, start without a free video model, honest failure and cancel texts
+- [x] Simple by default (`docs/design/SIMPLE_UI.md`, 2026-12-24): home with two cards, a series from a Word or text file, one card to approve the script, short clip form, menu with words, «?» instead of paragraphs, finance and ads with one next step
+- [x] «Актёры»: characters of a series on the server (9 routes) and their page, the row in the clip form, the path «1 Актёры → 2 Сценарий → 3 Съёмка»
+- [x] The database specs of the actors (`apps/backend/test/studio-characters`) and one look at the new screens in a browser, about 1100 px and a phone
+- [x] One pasted prompt becomes one clip (D-047): cards, one price, one order; walked by two testers, on the stand (2026-12-24)
+- [x] Subtitles from the script under the finished film, with a file for viewers and an .srt (2026-12-24)
+- [x] «Нарисовать 4 лица» and the full height for an actor, free, local model (2026-12-24)
+- [ ] First faces drawn by the real model with these prompts; ComfyUI on demand on the stand (K-057, K-058)
+- [ ] The first real HappyWan take of the founder: price, colours, sound, file host (K-043, K-054)
+- [ ] HappyWan, first real take by the founder: key, limits, 480p, a few seconds (K-043)
+- [ ] K-040 to K-042
+- [ ] Founder review of the draft PR

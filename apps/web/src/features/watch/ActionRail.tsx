@@ -1,7 +1,7 @@
 'use client';
 
 import type { SeriesCard } from '@platform/contracts';
-import { Bookmark, Heart, Share2 } from 'lucide-react';
+import { Bookmark, Heart, Send } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@/components/ui/IconButton';
 import type { Toggle } from '@/features/series/useSeriesActions';
@@ -15,7 +15,10 @@ export interface ActionRailProps {
   children?: ReactNode;
 }
 
-/** Like, save, share: over the picture on a phone, beside the column on a desktop. */
+/**
+ * Like, save, share and what the screen adds (episodes, more): thin white glyphs in a narrow column over the picture on
+ * a phone, as in a feed of short videos; beside the column on a desktop.
+ */
 export function ActionRail({ like, favorite, onShare, children }: ActionRailProps) {
   const { t, format } = useI18n();
   return (
@@ -44,14 +47,8 @@ export function ActionRail({ like, favorite, onShare, children }: ActionRailProp
         onClick={() => favorite.set(!favorite.on)}
         testId="app-save"
       />
+      <IconButton icon={Send} variant="rail" label={t('player.share')} onClick={onShare} testId="app-share" />
       {children}
-      <IconButton
-        icon={Share2}
-        variant="rail"
-        label={t('player.share')}
-        onClick={onShare}
-        testId="app-share"
-      />
     </>
   );
 }

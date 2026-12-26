@@ -2,7 +2,9 @@ import type {
   AdConfig,
   AdEligibility,
   AdEligibilityQuery,
+  AdSession,
   AdSessionCreated,
+  AdSessionReportRequest,
   AdSessionRequest,
 } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
@@ -19,6 +21,7 @@ import { UsersService } from '../users/users.service';
 import { AdFreePlans } from './ad-free-plans';
 import { servableUnits } from './ad-providers.service';
 import { RewardedUnlocksService } from './rewarded-unlocks.service';
+import { TestAdNetwork } from './test-ad-network';
 
 /** The routes of the viewer: what the client may show, whether it may start a rewarded ad, and starting one. */
 @Injectable()
@@ -34,7 +37,17 @@ export class AdsService {
     private readonly plans: AdFreePlans,
     private readonly devices: DevicesService,
     private readonly unlocks: RewardedUnlocksService,
+    private readonly testNetwork: TestAdNetwork,
   ) {}
+
+  /**
+   * What the ad SDK reported (BR-506). It never unlocks by itself; for the TEST ad of a development stand the server then
+   * acts as the network and proves an ad it saw on screen long enough (test-ad-network.ts).
+   */
+  async report(user: UserActor, adSessionId: string, event: AdSessionReportRequest): Promise<AdSession> {
+    const view = await this.unlocks.report(user, adSessionId, event);
+    return this.testNetwork.afterReport(user, adSessionId, event, view);
+  }
 
   /**
    * Ad units for this person and platform (BR-530..535). Empty for an ad-free plan, on a day without ads and while no
@@ -58,7 +71,16 @@ export class AdsService {
     if (isAdFree && !(await this.plans.allowsRewarded())) return off('OFF');
     // Whatever the rules of rewarded unlocks say: on such a day no ad of any kind is shown (BR-513, B-16).
     if (await this.unlocks.isDayWithoutAds(countryCode, this.clock.now())) return off('OFF');
-    const providers = await this.prisma.adProvider.findMany({ where: { platform, status: 'ACTIVE' } });
+    // The TEST network of a development stand is SANDBOX and counts only there (test-ad-network.ts).
+    const providers = await this.prisma.adProvider.findMany({
+      where: {
+        platform,
+        OR: [
+          { status: 'ACTIVE', network: { not: 'TEST_WEB' } },
+          ...(this.env.adsTestNetworkEnabled ? [{ network: 'TEST_WEB' as const, status: { in: ['ACTIVE' as const, 'SANDBOX' as const] } }] : []),
+        ],
+      },
+    });
     if (providers.length === 0) return off('AWAITING_CONFIGURATION');
     const placements = await this.prisma.adPlacement.findMany({
       where: {

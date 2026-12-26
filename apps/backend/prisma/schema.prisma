@@ -1089,6 +1089,9 @@ enum AdNetwork {
   /// Has no server-side proof: it unlocks nothing unless the owner accepted that risk by name (BR-503, BR-521).
   YANDEX_WEB
   APPLIXIR_WEB
+  /// Development only: the TEST ad of this server, proven by the server itself. Production refuses it at the start, at the
+  /// offer and at the proof; outside production it needs ADS_TEST_NETWORK=1. Its ad units and rows are always test ones.
+  TEST_WEB
 
   @@map("ad_network")
 }
@@ -2607,6 +2610,10 @@ model User {
 
   @@index([status, createdAt])
   @@index([deletionScheduledFor])
+  /// The list of accounts for staff, oldest or newest first, with the id as keyset tie-break (A02).
+  @@index([createdAt, id], map: "ix_users_created_at_id")
+  /// Cron users.lift-suspensions: the SUSPENDED accounts whose end has passed.
+  @@index([status, suspendedUntil], map: "ix_users_status_suspended_until")
   @@map("users")
 }
 
@@ -2869,6 +2876,7 @@ model GuestSession {
   feedFeedback     FeedFeedback[]      @relation("GuestFeedFeedback")
   genreAffinities  UserGenreAffinity[] @relation("GuestGenreAffinities")
   guestGrants      GuestGrant[]        @relation("GuestGrants")
+  adUnlocks        GuestAdUnlock[]     @relation("GuestAdUnlocks")
   consentRecords   ConsentRecord[]     @relation("GuestConsentRecords")
   reports          Report[]            @relation("ReportReporterGuest")
 
@@ -4303,6 +4311,55 @@ model GuestGrant {
   @@map("guest_grants")
 }
 
+/// One rewarded ad of a guest for one episode or film, without an account (D-035, BR-757 as amended). Only while the
+/// owner switch `guest.rewarded_unlocks_enabled` is on. The ad session and the attempt are one row, because a guest has
+/// no wallet and no counter of an account. Limits: the daily limit of the rules per guest session AND per device, at most
+/// 3 guest sessions earning on one device in 30 days. Opens only after the proof of the network (TEST_WEB: this server;
+/// ADMOB: its signed callback). A merged guest session keeps its rows; the account reads them through
+/// `guest_sessions.merged_into_user_id`.
+model GuestAdUnlock {
+  id                    String               @id @default(uuid(7)) @db.Uuid
+  guestSessionId        String               @map("guest_session_id") @db.Uuid
+  deviceId              String               @map("device_id") @db.Uuid
+  platform              ClientPlatform
+  network               AdNetwork
+  placementId           String               @map("placement_id") @db.Uuid
+  adUnitId              String               @map("ad_unit_id") @db.VarChar(200)
+  scope                 UnlockScope
+  seriesId              String               @map("series_id") @db.Uuid
+  seasonId              String?              @map("season_id") @db.Uuid
+  /// The opened episode for EPISODE; null for FILM.
+  episodeId             String?              @map("episode_id") @db.Uuid
+  requestedEpisodeId    String               @map("requested_episode_id") @db.Uuid
+  status                RewardedUnlockStatus @default(AD_REQUESTED)
+  failureCode           RewardFailureCode?   @map("failure_code")
+  policyId              String               @map("policy_id") @db.Uuid
+  dailyLimit            Int                  @map("daily_limit")
+  idempotencyKey        String               @map("idempotency_key") @db.VarChar(100)
+  adShownAt             DateTime?            @map("ad_shown_at") @db.Timestamptz(3)
+  clientCompletedAt     DateTime?            @map("client_completed_at") @db.Timestamptz(3)
+  providerTransactionId String?              @unique @map("provider_transaction_id") @db.VarChar(200)
+  /// Reward day of the slot, set at UNLOCKED (the same window as `app_reward_window`).
+  rewardDay             DateTime?            @map("reward_day") @db.Date
+  unlockedAt            DateTime?            @map("unlocked_at") @db.Timestamptz(3)
+  /// End of the access; null on an UNLOCKED row = permanent.
+  accessExpiresAt       DateTime?            @map("access_expires_at") @db.Timestamptz(3)
+  /// The attempt waits for its ad and proof until then.
+  expiresAt             DateTime             @map("expires_at") @db.Timestamptz(3)
+  countryCode           String?              @map("country_code") @db.Char(2)
+  isTest                Boolean              @map("is_test")
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  guestSession GuestSession @relation("GuestAdUnlocks", fields: [guestSessionId], references: [id], onDelete: Cascade)
+
+  @@unique([guestSessionId, idempotencyKey])
+  @@index([guestSessionId, status])
+  @@index([deviceId, rewardDay])
+  @@index([status, accessExpiresAt])
+  @@map("guest_ad_unlocks")
+}
+
 /// ADMIN_GRANT per episode or series, permanent or until expires_at (BR-226). Four-eyes above thresholds.
 model AccessGrant {
   id          String          @id @default(uuid(7)) @db.Uuid
@@ -4678,7 +4735,7 @@ model RewardedUnlockPolicy {
   platform             ClientPlatform?
   isEnabled            Boolean            @default(true) @map("is_enabled")
   /// Successful unlocks per account and reward day, over all platforms and devices together.
-  dailyLimit           Int                @default(15) @map("daily_limit")
+  dailyLimit           Int                @default(10) @map("daily_limit")
   /// Per week, Monday to Sunday in the reset time zone. NULL = no weekly limit.
   weeklyLimit          Int?               @map("weekly_limit")
   /// Per title and reward day. NULL = no limit per title.
@@ -5125,6 +5182,8 @@ model Payment {
   settlementLines ProviderSettlementLine[] @relation("SettlementLinePayment")
   fiscalReceipts  FiscalReceipt[]          @relation("PaymentFiscalReceipts")
 
+  upgradeCredits Subscription[] @relation("SubscriptionUpgradeCreditPayment")
+
   @@unique([provider, providerKey, providerTransactionId])
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -5132,6 +5191,8 @@ model Payment {
   @@index([purchasedAt])
   @@index([settlementStatus, capturedAt])
   @@index([providerReference])
+  /// Staff search of accounts by the id a provider or store gave the payment (A02).
+  @@index([providerTransactionId], map: "ix_payments_provider_transaction_id")
   @@map("payments")
 }
 
@@ -5249,22 +5310,30 @@ model Subscription {
   /// BR-624 restore transfer limit (once per 90 days).
   lastTransferAt         DateTime?          @map("last_transfer_at") @db.Timestamptz(3)
   version                Int                @default(0)
+  /// BR-613: the extra days of an upgrade, the payment that started the plan with them, and the time a refund or dispute of
+  /// the old plan's last payment took back.
+  upgradeCreditDays      Int                @default(0) @map("upgrade_credit_days")
+  upgradeCreditTakenMs   BigInt             @default(0) @map("upgrade_credit_taken_ms")
+  upgradeCreditPaymentId String?            @map("upgrade_credit_payment_id") @db.Uuid
   createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user          User                @relation("UserSubscriptions", fields: [userId], references: [id], onDelete: Restrict)
-  plan          SubscriptionPlan    @relation("PlanSubscriptions", fields: [planId], references: [id], onDelete: Restrict)
-  nextPlan      SubscriptionPlan?   @relation("SubscriptionNextPlan", fields: [nextPlanId], references: [id], onDelete: Restrict)
-  supersededBy  Subscription?       @relation("SubscriptionSupersede", fields: [supersededById], references: [id], onDelete: Restrict)
-  supersedes    Subscription?       @relation("SubscriptionSupersede")
-  paymentMethod SavedPaymentMethod? @relation("SubscriptionPaymentMethod", fields: [savedPaymentMethodId], references: [id], onDelete: Restrict)
-  payments      Payment[]           @relation("SubscriptionPayments")
-  entitlements  Entitlement[]       @relation("SubscriptionEntitlements")
-  replacedIn    CheckoutSession[]   @relation("CheckoutReplacesSubscription")
+  user                 User                @relation("UserSubscriptions", fields: [userId], references: [id], onDelete: Restrict)
+  plan                 SubscriptionPlan    @relation("PlanSubscriptions", fields: [planId], references: [id], onDelete: Restrict)
+  nextPlan             SubscriptionPlan?   @relation("SubscriptionNextPlan", fields: [nextPlanId], references: [id], onDelete: Restrict)
+  upgradeCreditPayment Payment?            @relation("SubscriptionUpgradeCreditPayment", fields: [upgradeCreditPaymentId], references: [id], onDelete: Restrict)
+  supersededBy         Subscription?       @relation("SubscriptionSupersede", fields: [supersededById], references: [id], onDelete: Restrict)
+  supersedes           Subscription?       @relation("SubscriptionSupersede")
+  paymentMethod        SavedPaymentMethod? @relation("SubscriptionPaymentMethod", fields: [savedPaymentMethodId], references: [id], onDelete: Restrict)
+  payments             Payment[]           @relation("SubscriptionPayments")
+  entitlements         Entitlement[]       @relation("SubscriptionEntitlements")
+  replacedIn           CheckoutSession[]   @relation("CheckoutReplacesSubscription")
 
   @@unique([provider, providerKey, providerSubscriptionId])
   @@index([userId, status])
   @@index([status, currentPeriodEnd])
+  /// Staff search of accounts by the id a store gave the plan (A02).
+  @@index([providerSubscriptionId], map: "ix_subscriptions_provider_subscription_id")
   @@map("subscriptions")
 }
 
@@ -7429,6 +7498,8 @@ model ScriptVersion {
   generationJobId         String?        @map("generation_job_id") @db.Uuid
   continuityReport        Json?          @map("continuity_report")
   changeNote              String?        @map("change_note") @db.VarChar(1000)
+  /// Scenes ("2") and shots ("2.3") of this version that a person removed from the board: it does not ask for them again.
+  removedFromBoard        String[]       @default([]) @map("removed_from_board")
   createdById             String?        @map("created_by_id") @db.Uuid
   createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -7574,6 +7645,8 @@ model Shot {
   durationMs       Int        @map("duration_ms")
   prompt           String?
   negativePrompt   String?    @map("negative_prompt")
+  /// The safety check refused the words for this shot, and nobody has saved other ones yet.
+  isPromptRefused  Boolean    @default(false) @map("is_prompt_refused")
   /// Model-agnostic generation settings (resolution, aspect, seed, audio...).
   settings         Json       @default("{}")
   status           ShotStatus @default(DRAFT)

@@ -1,2 +1,3 @@
 APP_DISPLAY_NAME = $(BRAND_NAME) Dev
 APP_BUNDLE_ID = com.dastovia.app.dev
+#include "SignIn.xcconfig"

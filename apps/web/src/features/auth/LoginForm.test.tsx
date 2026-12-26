@@ -16,9 +16,14 @@ const session = (id: string, deviceName: string) => ({
 });
 const signedIn = () => json({ status: 'AUTHENTICATED', session: {} });
 
-/** One answer per route, the next one after each call. */
+/**
+ * One answer per route, the next one after each call. The list holds the POSTs only: the provider buttons read the
+ * sign-in configuration, which has no answer here, so they stay hidden.
+ */
 function answers(table: Record<string, (() => Response)[]>): Call[] {
-  return stubApi(({ route }) => table[route.replace('POST /api/v1/auth/', '')]?.shift()?.());
+  const all = stubApi(({ route }) => table[route.replace('POST /api/v1/auth/', '')]?.shift()?.());
+  const posts = () => all.filter(({ route }) => route.startsWith('POST '));
+  return new Proxy([] as Call[], { get: (_target, key) => Reflect.get(posts(), key) });
 }
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });

@@ -20,6 +20,7 @@ import {
   text,
 } from './common';
 import {
+  AdminReasonCodeSchema,
   GlossaryTermKindSchema,
   LineTranslationStatusSchema,
   LocalizationJobStatusSchema,
@@ -50,11 +51,21 @@ export const LanguageSettingsSchema = z.object({
   sortOrder: z.int(),
   /** Reading speed limit of subtitles, characters per second (BR-1106). */
   maxReadingCps: z.int(),
-  /** Translated interface texts in percent. Null when it is not an interface language. */
+  /**
+   * Translated interface texts in percent. Null when it is not an interface language, and while the server has no
+   * measurement of it: the texts live in the apps, not in the database.
+   */
   uiCompletenessPct: z.number().min(0).max(100).nullable(),
-  /** The app ships a font for the script. */
-  hasFont: z.boolean(),
+  /** The app ships a font for the script. Null while nobody measured it. */
+  hasFont: z.boolean().nullable(),
+  /** Published audio and subtitle tracks in the language. */
   publishedTrackCount: z.int(),
+  /** Series and films, not deleted, whose original language it is, in any state. */
+  originalSeriesCount: z.int(),
+  /** Published series with a published audio track in the language (the count of the public catalogue). */
+  audioSeriesCount: z.int(),
+  /** Published series with published subtitles in the language. */
+  subtitleSeriesCount: z.int(),
   updatedAt: IsoDateTimeSchema,
 });
 export type LanguageSettings = z.infer<typeof LanguageSettingsSchema>;
@@ -79,7 +90,21 @@ export const CreateLanguageRequestSchema = z
   .partial()
   .required({ code: true, englishName: true, nativeName: true, direction: true });
 export type CreateLanguageRequest = z.infer<typeof CreateLanguageRequestSchema>;
-export const UpdateLanguageRequestSchema = z.strictObject(LANGUAGE_FIELDS).partial();
+/**
+ * Switches of a language that exists. Names, script, order and the reading limit are changed with adding languages
+ * (U-12). The interface switch is not here: viewers and guests keep their chosen interface language, and turning it off
+ * could not be undone from the admin, so the founder decides the interface list with U-12. Turning anything off needs a
+ * reason, which goes to the audit log.
+ */
+export const UpdateLanguageRequestSchema = z
+  .strictObject({
+    enabled: z.boolean(),
+    isContentLanguage: z.boolean(),
+    reasonCode: AdminReasonCodeSchema,
+    reasonText: text(10, 1000),
+  })
+  .partial();
+export type UpdateLanguageRequest = z.infer<typeof UpdateLanguageRequestSchema>;
 export const LanguageParamsSchema = z.object({ languageCode: LanguageCodeSchema });
 
 // ---- auto-publish policies (BR-1103) -----------------------------------------------------------

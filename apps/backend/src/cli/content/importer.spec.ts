@@ -22,7 +22,7 @@ afterAll(async () => {
 });
 
 const staff = async (role: RoleKey) => (await app.make.staff(role)).user;
-async function run(email: string) {
+async function run(email: string, options: { renewsFootage?: boolean } = {}) {
   let idle = 0;
   const importer = new ContentImporter(await Desk.of(app.nest, email), {
     pause: async () => {
@@ -32,6 +32,7 @@ async function run(email: string) {
       if (idle > 5) throw new Error('The import waits, but no job is left');
     },
     log: () => undefined,
+    ...options,
   });
   return importer.run(folder.path, await readManifest(folder.path));
 }
@@ -181,6 +182,37 @@ describe('an import', () => {
     ]);
     expect(episodes[1]).toMatchObject({ status: 'READY_FOR_REVIEW' });
     expect(await app.prisma.copyrightRecord.count({ where: licence })).toBe(1);
+  });
+
+  it('takes a new poster of the folder only for a demo, and an unchanged one never twice', async () => {
+    const manager = await app.prisma.user.findFirstOrThrow({
+      where: { roleAssignments: { some: { role: { key: 'content_manager' } } } },
+    });
+    const { slug } = MANIFEST.series;
+    const pictures = () =>
+      app.prisma.series.findUniqueOrThrow({
+        where: { slug },
+        select: { posterAssetId: true, coverAssetId: true },
+      });
+    const before = await pictures();
+    const file = path.join(folder.path, 'poster.png');
+    const delivered = await readFile(file);
+    await writeFile(file, await readFile(path.join(folder.path, 'cover.png')));
+    try {
+      await run(manager.email!);
+      expect(await pictures()).toEqual(before);
+
+      const renewed = await run(manager.email!, { renewsFootage: true });
+      expect(renewed.changes).toEqual(['Poster and cover']);
+      expect(await pictures()).toEqual({
+        posterAssetId: before.coverAssetId,
+        coverAssetId: before.coverAssetId,
+      });
+      const again = await run(manager.email!, { renewsFootage: true });
+      expect(again.changes).toEqual([]);
+    } finally {
+      await writeFile(file, delivered);
+    }
   });
 
   it('refuses a broken file with the reason, and the owner sets the free episodes', async () => {

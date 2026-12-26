@@ -1,19 +1,34 @@
 'use client';
 
 import type { CatalogImage, ContentRating, PlaybackGrant, PlaybackSubtitleTrack } from '@platform/contracts';
-import { Captions, CaptionsOff, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import {
+  Captions,
+  CaptionsOff,
+  FastForward,
+  Heart,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { clsx } from 'clsx';
 import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useRef,
   useState,
+  useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { MediaImage } from '@/components/media/MediaImage';
-import { RatingMark } from '@/components/media/Rating';
+import { AGE_MARK_TIMING, RatingMark } from '@/components/media/Rating';
 import { OfflineBanner } from '@/components/shell/OfflineBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconButton } from '@/components/ui/IconButton';
@@ -22,6 +37,7 @@ import { useI18n } from '@/i18n/provider';
 import { createEngine, withToken, type Engine, type PlayerErrorCode } from '@/lib/player/engine';
 import { useOnline } from '@/lib/utils/useOnline';
 import { Slider } from './Slider';
+import { Watermark } from './Watermark';
 import { useWatchClock, type WatchReport } from './useWatchClock';
 
 type Status = 'poster' | 'buffering' | 'playing' | 'paused' | 'ended' | 'error';
@@ -46,6 +62,16 @@ export type PlayerEvent =
   | { type: 'rebuffer'; durationMs: number }
   | { type: 'error'; code: PlayerErrorCode };
 
+/** What a screen may ask of the video element itself. */
+export interface PlayerHandle {
+  /** A small window over other apps. False when the browser has none or refused it. */
+  pictureInPicture(): Promise<boolean>;
+}
+
+/** The browser offers a small window for a video (`document.pictureInPictureEnabled`). */
+export const canPictureInPicture = (): boolean =>
+  typeof document !== 'undefined' && document.pictureInPictureEnabled === true;
+
 export interface VerticalVideoPlayerProps {
   /** Accessible name of the player: series and episode. */
   title: string;
@@ -69,7 +95,7 @@ export interface VerticalVideoPlayerProps {
   onError?: (code: PlayerErrorCode) => void;
   /** The media server refused the token. Ask for a new grant; the player starts again when it arrives. */
   onTokenRefreshNeeded?: () => void;
-  /** Double tap and the L key. Give the person a visible like button too. */
+  /** Double tap and the L key. It only ever adds a like. Give the person a visible like button too. */
   onLike?: () => void;
   /** Lies over the video and hides the controls: the locked sheet backdrop, the stream limit, the next episode card. */
   overlay?: ReactNode;
@@ -83,27 +109,85 @@ export interface VerticalVideoPlayerProps {
   controls?: ReactNode;
   /** Age mark in the corner of the frame (B-08). */
   rating?: ContentRating;
-  /** The feed keeps its texts and actions while the video plays. */
-  keepChrome?: boolean;
+  /**
+   * What is playing, usually the episode id: the age mark starts over when it changes. A new playback session of the
+   * same episode (a renewed grant, a session started again after another device or a swipe) keeps the mark where it is.
+   * Without it, every new playback session counts as another episode.
+   */
+  markKey?: string;
   /** The player is a part of a page: a tap on the picture opens it in full instead of changing the controls. */
   onExpand?: () => void;
   onEvent?: (event: PlayerEvent) => void;
   /** The first picture of the page. */
   priority?: boolean;
+  /** Speed: 1 is normal. */
+  playbackRate?: number;
+  /** Highest rendition the person chose, null = automatic. */
+  maxHeight?: number | null;
+  /** 2x held by the gesture at the edge: a finger held there, then a drag up or down. */
+  rateLocked?: boolean;
+  onRateLockChange?: (locked: boolean) => void;
+  handle?: Ref<PlayerHandle>;
 }
 
-const HIDE_AFTER = 3000;
+const HIDE_AFTER = 2500;
+/**
+ * Whether the text and the buttons over the film are wanted: one answer for every film of the strip. Who sees the film
+ * alone and swipes on sees the next one alone too, until a tap (founder, 2026-12-22). A new screen starts with them.
+ */
+const bars = (() => {
+  let wanted = true;
+  const players = new Set<() => void>();
+  return {
+    shown: () => wanted,
+    shownOnServer: () => true,
+    set(next: boolean) {
+      if (wanted === next) return;
+      wanted = next;
+      for (const update of players) update();
+    },
+    subscribe(update: () => void) {
+      players.add(update);
+      return () => {
+        players.delete(update);
+        if (players.size === 0) wanted = true;
+      };
+    },
+  };
+})();
+/** Sent by a bar outside of the frame (the bar of episodes below it): a tap there brings the hidden bars back too. */
+export const PLAYER_WAKE_EVENT = 'app-player-wake';
+/** A finger that stays this long pauses while it is held, as in a feed of short videos, and is not a tap. */
+const HOLD_AFTER = 250;
+/** A second tap this soon is a double tap: a single tap waits this long, so a like never pauses the film too. */
+const DOUBLE_TAP = 250;
+/** A finger that moved farther swipes the strip: no tap, no hold. */
+const SLOP = 10;
+/** The outer quarter of the picture at each side: a held finger there plays at 2x instead of pausing. */
+const EDGE = 0.25;
+/** A held finger at the edge that moves this far up or down locks 2x, or ends a locked 2x. */
+const LOCK_AFTER = 40;
+const FAST = 2;
+/** Length of the heart and of the play sign, as in their keyframes in globals.css. */
+const HEART_MS = 820;
+const SIGN_MS = 600;
 const SPINNER_AFTER = 500;
-/** The age mark is bright at the start of an episode, then steps back and stays. */
-const MARK_LOUD = 6000;
 
 /** Place of "You're offline" when the picture is covered: under the top bar, where the age mark stands otherwise. */
-export const OFFLINE_TOP = 'absolute inset-x-3 top-[calc(env(safe-area-inset-top,0px)+3.75rem)]';
+export const OFFLINE_TOP = 'absolute inset-x-3 top-[calc(env(safe-area-inset-top,0px)+5.5rem)]';
 
 /** The layer lets taps through to the picture; only what is drawn on it takes them. */
 const fading = 'transition-opacity duration-(--vy-duration-fade) *:pointer-events-auto';
 /** Still there for the keyboard and for a screen reader: the focus brings the controls back. */
 const HIDDEN = 'opacity-0 *:pointer-events-none!';
+
+interface Burst {
+  id: number;
+  x: number;
+  y: number;
+  /** Each heart leans a little: several quick taps look like a burst and not like one stamp. */
+  tilt: number;
+}
 
 /**
  * One 9:16 episode. It plays what a playback grant allows and nothing else. Every gesture has a visible button and a
@@ -131,10 +215,15 @@ export function VerticalVideoPlayer({
   caption,
   controls,
   rating,
-  keepChrome,
+  markKey,
   onExpand,
   onEvent,
   priority,
+  playbackRate = 1,
+  maxHeight = null,
+  rateLocked = false,
+  onRateLockChange,
+  handle,
 }: VerticalVideoPlayerProps) {
   const { t, format } = useI18n();
   const root = useRef<HTMLElement>(null);
@@ -148,7 +237,18 @@ export function VerticalVideoPlayer({
   const [position, setPosition] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const [cue, setCue] = useState<string[]>([]);
-  const [chrome, setChrome] = useState(true);
+  const chrome = useSyncExternalStore(bars.subscribe, bars.shown, bars.shownOnServer);
+  /**
+   * The showing of the age mark (B-08, `AGE_MARK_TIMING`): positions between which it stands, and whether it has left.
+   * Null: the episode has not played yet, and the mark stands from its first frame. A new episode starts over.
+   */
+  const [mark, setMark] = useState<{ from: number; until: number; over: boolean } | null>(null);
+  const markFor = markKey ?? grant?.playbackSessionId;
+  const [markOf, setMarkOf] = useState(markFor);
+  if (markOf !== markFor) {
+    setMarkOf(markFor);
+    setMark(null);
+  }
   const [slow, setSlow] = useState(false);
   /** The browser refused the sound. The person did not choose silence, so the way out is offered in words. */
   const [silenced, setSilenced] = useState(false);
@@ -197,6 +297,7 @@ export function VerticalVideoPlayer({
         engine.current = created;
         created.setActive(active);
         created.setAudio(grant.audioTracks.find((track) => track.id === audioTrackId));
+        created.setMaxHeight(maxHeight);
         setReady(true);
       },
       () => !signal.aborted && fail('NETWORK'),
@@ -260,8 +361,13 @@ export function VerticalVideoPlayer({
   }, [active, wanted, sessionId]);
   const onPlaying = (at: number) => {
     tokenRetries.current = 0;
+    if (mark === null) {
+      const from = (video.current?.currentTime ?? 0) * 1000;
+      setMark({ from, until: from + AGE_MARK_TIMING.firstMs, over: false });
+    }
     setStatus('playing');
-    wake();
+    // A film that starts under hidden bars leaves them hidden.
+    if (bars.shown()) wake();
     const waited = waitingSince.current === null ? null : Math.round(at - waitingSince.current);
     waitingSince.current = null;
     if (!started.current) onEvent?.({ type: 'start', startupMs: waited ?? 0 });
@@ -272,6 +378,26 @@ export function VerticalVideoPlayer({
   useEffect(() => {
     engine.current?.setAudio(grant?.audioTracks.find((track) => track.id === audioTrackId));
   }, [audioTrackId, grant]);
+  useEffect(() => {
+    engine.current?.setMaxHeight(maxHeight);
+  }, [maxHeight]);
+  useImperativeHandle(
+    handle,
+    () => ({
+      async pictureInPicture() {
+        const element = video.current;
+        if (!element || !canPictureInPicture()) return false;
+        try {
+          if (document.pictureInPictureElement === element) await document.exitPictureInPicture();
+          else await element.requestPictureInPicture();
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    }),
+    [],
+  );
 
   // Without a network the video stops where the loaded part ends (SCREENS V10 Off) and goes on when the network is back.
   const online = useOnline();
@@ -318,20 +444,41 @@ export function VerticalVideoPlayer({
     };
   }, [status]);
 
-  // The controls leave after 3 s of playing, but never while one of them has the focus or the pointer.
+  // Everything over the film leaves after 2.5 s of playing (founder, 2026-12-20), but never while one of the controls
+  // has the focus.
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wake = useCallback(() => {
-    setChrome(true);
+    bars.set(true);
     clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => {
       const focused = document.activeElement;
       const busy =
         focused !== root.current && root.current?.contains(focused) && focused?.matches(':focus-visible');
-      if (!busy) setChrome(false);
+      if (!busy) bars.set(false);
     }, HIDE_AFTER);
   }, []);
   useEffect(() => () => clearTimeout(hideTimer.current), []);
-  const showChrome = keepChrome || chrome || status !== 'playing';
+  /** The row of controls: while the film stands, or for 2.5 s after a tap, a key, the mouse or the first start. */
+  const stands = status !== 'playing' && status !== 'buffering' && status !== 'poster';
+  const showControls = chrome || stands;
+  /**
+   * The film plays alone: the bars, the text and the action column are gone, only the hairline of time and the
+   * subtitles stay. A tap brings everything back and does nothing else; the next tap pauses, as before. Its neighbours in
+   * the strip follow, so nothing flashes up during a swipe.
+   */
+  const bare = !showControls && !overlay;
+  // The bars of the screen outside of the frame (the tabs of the feed, the bar of episodes) follow through the page.
+  useEffect(() => {
+    if (!bare || !active) return;
+    const root = document.documentElement;
+    root.dataset.chrome = 'hidden';
+    const wakeUp = () => wake();
+    window.addEventListener(PLAYER_WAKE_EVENT, wakeUp);
+    return () => {
+      delete root.dataset.chrome;
+      window.removeEventListener(PLAYER_WAKE_EVENT, wakeUp);
+    };
+  }, [bare, active, wake]);
 
   const seekFrom = useRef<number | null>(null);
   const seekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -377,27 +524,205 @@ export function VerticalVideoPlayer({
     wake();
   };
 
-  const lastTap = useRef(0);
-  const onTap = () => {
+  // ---- gestures on the picture: tap pauses, double tap likes, a held finger pauses while it stays ----
+  // Pointer events, so a finger and a mouse behave the same. The surface lets the browser pan vertically: a swipe is the
+  // scroll of the strip, and the browser cancels the pointer when it takes it over.
+  const gesture = useRef<{ id: number; x: number; y: number; moved: boolean; edge: boolean } | null>(null);
+  /** A finger held at the edge: 2x while it stays. `switched`: this finger already locked or ended a locked 2x. */
+  const fastHold = useRef<{ switched: boolean } | null>(null);
+  const [fast, setFast] = useState<'off' | 'held' | 'locked' | 'unlocked'>('off');
+  const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const tapTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const lastTap = useRef(-Infinity);
+  const holding = useRef(false);
+  const resumeAfterHold = useRef(false);
+  const [held, setHeld] = useState(false);
+  const [scrubbing, setScrubbing] = useState(false);
+  const [hearts, setHearts] = useState<Burst[]>([]);
+  const [sign, setSign] = useState<number | null>(null);
+  const effects = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const later = (run: () => void, ms: number) => {
+    const timer = setTimeout(() => {
+      effects.current.delete(timer);
+      run();
+    }, ms);
+    effects.current.add(timer);
+  };
+  useEffect(
+    () => () => {
+      clearTimeout(holdTimer.current);
+      clearTimeout(tapTimer.current);
+      for (const timer of effects.current) clearTimeout(timer);
+    },
+    [],
+  );
+
+  const endFast = () => {
+    const hold = fastHold.current;
+    if (!hold) return false;
+    fastHold.current = null;
+    // A finger that locked or ended 2x leaves its word a moment longer.
+    if (hold.switched) later(() => setFast((now) => (fastHold.current ? now : 'off')), SIGN_MS * 2);
+    else setFast('off');
+    return true;
+  };
+  const release = () => {
+    clearTimeout(holdTimer.current);
+    if (endFast()) return;
+    if (!holding.current) return;
+    holding.current = false;
+    setHeld(false);
+    if (resumeAfterHold.current) play();
+    resumeAfterHold.current = false;
+  };
+  // A swipe to the next item while a finger holds this one: it must not stay paused and bare.
+  useEffect(() => {
+    if (active || !holding.current) return;
+    holding.current = false;
+    resumeAfterHold.current = false;
+    setHeld(false);
+  }, [active]);
+
+  /** Place of the finger in the frame. jsdom has no coordinates: the middle then. */
+  const spot = (event: PointerEvent<HTMLElement>) => {
+    const box = root.current?.getBoundingClientRect();
+    const x = event.clientX - (box?.left ?? 0);
+    const y = event.clientY - (box?.top ?? 0);
+    const finite = Number.isFinite(x) && Number.isFinite(y) && box !== undefined && box.width > 0;
+    return finite ? { x, y } : { x: (box?.width ?? 0) / 2, y: (box?.height ?? 0) / 2 };
+  };
+
+  const single = () => {
+    const element = video.current;
+    if (!element) return;
+    if (bare) return wake();
+    const resumes = element.paused || element.ended;
+    toggle();
+    if (resumes) wake();
+    // A pause shows the large play sign while it lasts; a start only flashes the sign and lets the film be.
+    if (resumes) {
+      const id = Date.now();
+      setSign(id);
+      later(() => setSign((current) => (current === id ? null : current)), SIGN_MS);
+    }
+  };
+  const burst = (at: { x: number; y: number }) => {
+    const heart = { ...at, id: Date.now() + Math.random(), tilt: Math.round(Math.random() * 30 - 15) };
+    setHearts((old) => [...old, heart]);
+    later(() => setHearts((old) => old.filter((item) => item !== heart)), HEART_MS);
+  };
+
+  const onTap = (event: PointerEvent<HTMLElement>) => {
     if (onExpand) {
       if (status === 'paused' || status === 'ended') play();
       return onExpand();
     }
     const now = Date.now();
-    if (onLike && now - lastTap.current < 300) {
-      lastTap.current = 0;
+    if (onLike && now - lastTap.current < DOUBLE_TAP) {
+      // Every further quick tap is one more heart; the like itself is only ever added.
+      clearTimeout(tapTimer.current);
+      tapTimer.current = undefined;
+      lastTap.current = now;
+      burst(spot(event));
       onLike();
       return;
     }
     lastTap.current = now;
-    // The large sign in the middle invites a tap as long as the video stands still.
-    if (status === 'paused' || status === 'ended') toggle();
-    else if (showChrome && status === 'playing') setChrome(false);
-    else wake();
+    if (!onLike) return single();
+    clearTimeout(tapTimer.current);
+    tapTimer.current = setTimeout(() => {
+      tapTimer.current = undefined;
+      single();
+    }, DOUBLE_TAP);
   };
+
+  const onSurfaceDown = (event: PointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const box = root.current?.getBoundingClientRect();
+    const across = box && box.width > 0 ? (event.clientX - box.left) / box.width : 0.5;
+    const edge = across < EDGE || across > 1 - EDGE;
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, edge };
+    if (onExpand) return;
+    const surface = event.currentTarget;
+    const pointerId = event.pointerId;
+    clearTimeout(holdTimer.current);
+    holdTimer.current = setTimeout(() => {
+      if (!gesture.current || gesture.current.moved) return;
+      // A tap that waited for its double is forgotten: this finger holds.
+      clearTimeout(tapTimer.current);
+      tapTimer.current = undefined;
+      const element = video.current;
+      if (gesture.current.edge && element && !element.paused && !element.ended) {
+        // The edge speeds the film up instead of pausing it. The finger now belongs to the picture: its drag up or down
+        // locks the speed and does not move the strip (see the touchmove listener).
+        fastHold.current = { switched: false };
+        setFast('held');
+        try {
+          surface.setPointerCapture(pointerId);
+        } catch {
+          // A pointer that has already ended.
+        }
+        return;
+      }
+      holding.current = true;
+      resumeAfterHold.current = Boolean(element && !element.paused && !element.ended);
+      if (resumeAfterHold.current) element?.pause();
+      setHeld(true);
+    }, HOLD_AFTER);
+  };
+  const onSurfaceMove = (event: PointerEvent<HTMLElement>) => {
+    const current = gesture.current;
+    if (!current || current.id !== event.pointerId || current.moved) return;
+    const hold = fastHold.current;
+    if (hold) {
+      if (!hold.switched && Math.abs(event.clientY - current.y) >= LOCK_AFTER) {
+        hold.switched = true;
+        const locking = !rateLocked;
+        onRateLockChange?.(locking);
+        setFast(locking ? 'locked' : 'unlocked');
+        navigator.vibrate?.(locking ? 20 : 10);
+      }
+      return;
+    }
+    if (Math.hypot(event.clientX - current.x, event.clientY - current.y) <= SLOP) return;
+    current.moved = true;
+    release();
+  };
+  const onSurfaceUp = (event: PointerEvent<HTMLElement>) => {
+    const current = gesture.current;
+    gesture.current = null;
+    clearTimeout(holdTimer.current);
+    if (holding.current || fastHold.current) return release();
+    if (!current || current.id !== event.pointerId || current.moved) return;
+    onTap(event);
+  };
+  const onSurfaceCancel = () => {
+    gesture.current = null;
+    release();
+  };
+  // Once a finger at the edge holds, the browser must not take its drag for the scroll of the strip. Only a listener
+  // that is not passive can say so, and only while the touch has not started a scroll: the hold starts before that.
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    const stop = (event: TouchEvent) => {
+      if (fastHold.current && event.cancelable) event.preventDefault();
+    };
+    surface.addEventListener('touchmove', stop, { passive: false });
+    return () => surface.removeEventListener('touchmove', stop);
+  }, []);
+  /** Speed of the element: 2x while a finger holds the edge or while 2x is locked, else the chosen one. */
+  const rate = fast === 'held' || rateLocked ? FAST : playbackRate;
+  // A new source puts the speed back to 1: it is set again whenever the element starts.
+  useEffect(() => {
+    if (video.current) video.current.playbackRate = rate;
+  }, [rate, ready, status]);
 
   const duration = grant?.durationMs ?? 0;
   const onScreen = !covered && status !== 'error';
+  /** A held finger or a drag of the time: nothing but the film. */
+  const quiet = held || scrubbing;
 
   return (
     <section
@@ -406,13 +731,14 @@ export function VerticalVideoPlayer({
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerMove={(event) => event.pointerType === 'mouse' && wake()}
-      onFocus={wake}
+      onFocus={(event) => event.target.matches(':focus-visible') && wake()}
       data-theme="dark"
       data-surface="media"
       data-status={status}
       data-active={active || undefined}
       data-testid="app-player"
-      className="relative size-full overflow-hidden bg-canvas text-media-fg outline-offset-[-2px]! [container-type:size] select-none"
+      data-bare={bare || undefined}
+      className="media-compact relative size-full overflow-hidden bg-canvas text-media-fg outline-offset-[-2px]! [container-type:size] select-none"
     >
       <video
         ref={video}
@@ -445,6 +771,21 @@ export function VerticalVideoPlayer({
         onTimeUpdate={(event) => {
           const element = event.currentTarget;
           const now = element.currentTime * 1000;
+          // A new source (a renewed token, a resume on Safari's own HLS) puts the time at 0 until it seeks back to where
+          // it was: that is not the episode starting over, so the mark waits for a settled picture.
+          const settled = !element.seeking && element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+          if (mark !== null && settled) {
+            if (
+              now < AGE_MARK_TIMING.restartBelowMs &&
+              (mark.over || mark.from >= AGE_MARK_TIMING.restartBelowMs)
+            ) {
+              // The same episode starts over (a replay, a return after its end): the age mark stands again for a while.
+              setMark({ from: now, until: now + AGE_MARK_TIMING.againMs, over: false });
+            } else if (!mark.over && (now >= mark.until || now < mark.from)) {
+              // Its time is up, or the time was moved out of it: it leaves and stays away.
+              setMark({ ...mark, over: true });
+            }
+          }
           setPosition(now);
           if (element.buffered.length > 0) {
             setBuffered(element.buffered.end(element.buffered.length - 1) * 1000);
@@ -477,20 +818,53 @@ export function VerticalVideoPlayer({
         <MediaImage image={poster} alt="" sizes="(min-width: 840px) 60vh, 100vw" priority={priority} />
       </div>
 
-      {/* The whole picture is one target for taps. The keyboard and screen readers use the buttons. */}
-      <div aria-hidden className="absolute inset-0" onClick={onTap} data-testid="app-player-surface" />
+      {/* The whole picture is one target for gestures. The keyboard and screen readers use the buttons. */}
+      <div
+        aria-hidden
+        className="absolute inset-0 touch-pan-y [-webkit-touch-callout:none]"
+        onPointerDown={onSurfaceDown}
+        onPointerMove={onSurfaceMove}
+        onPointerUp={onSurfaceUp}
+        onPointerCancel={onSurfaceCancel}
+        // A long press is a pause, not the menu of the browser for the picture.
+        onContextMenu={(event) => event.preventDefault()}
+        data-testid="app-player-surface"
+        data-held={held || undefined}
+        data-fast={fast === 'off' ? undefined : fast}
+        ref={surfaceRef}
+      />
+
+      {fast !== 'off' && onScreen && (
+        <span
+          role="status"
+          className="pointer-events-none absolute start-1/2 top-[calc(env(safe-area-inset-top,0px)+5.5rem)] inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/56 px-3 py-1.5 text-label-md font-semibold text-media-fg motion-safe:animate-vy-fade-in rtl:translate-x-1/2"
+          data-testid="app-player-fast"
+        >
+          {fast === 'unlocked' ? null : (
+            <FastForward size={14} className="fill-current" strokeWidth={0} aria-hidden />
+          )}
+          {t(
+            fast === 'held'
+              ? 'player.speedFast'
+              : fast === 'locked'
+                ? 'player.speedLocked'
+                : 'player.speedBack',
+          )}
+        </span>
+      )}
 
       <div
         aria-hidden
         className={clsx(
           'pointer-events-none absolute inset-x-0 bottom-0 h-(--vy-player-scrim-bottom-height) scrim-bottom',
           'transition-opacity duration-(--vy-duration-fade)',
-          !(onScreen && showChrome) && 'opacity-0',
+          !(onScreen && !quiet && !bare) && 'opacity-0',
         )}
       />
 
       {rating && onScreen && (
-        <RatingMark rating={rating} quiet={status === 'playing' && position > MARK_LOUD} />
+        // Only at the start: it does not come back on a pause, a tap or with the controls.
+        <RatingMark rating={rating} shown={mark === null || !mark.over} />
       )}
 
       {slow && status === 'buffering' && onScreen && (
@@ -499,7 +873,7 @@ export function VerticalVideoPlayer({
         </div>
       )}
 
-      {onScreen && (status === 'paused' || status === 'ended') && (
+      {onScreen && !quiet && (status === 'paused' || status === 'ended') && (
         // Only a sign. The button with a name stands in the row below; a tap anywhere on the picture plays.
         <span
           aria-hidden
@@ -512,15 +886,49 @@ export function VerticalVideoPlayer({
           )}
         </span>
       )}
+      {onScreen && sign !== null && status !== 'paused' && status !== 'ended' && (
+        <span
+          key={sign}
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2"
+          data-testid="app-player-tap-sign"
+        >
+          <span className="grid size-16 animate-tap-sign place-items-center rounded-full bg-black/48 text-media-icon motion-reduce:animate-fade-out-late">
+            <Play size={30} className="ms-1 fill-current" strokeWidth={0} />
+          </span>
+        </span>
+      )}
+      {hearts.map((heart) => (
+        <span
+          key={heart.id}
+          aria-hidden
+          className="pointer-events-none absolute -translate-1/2"
+          style={{ left: heart.x, top: heart.y, '--app-heart-tilt': `${heart.tilt}deg` } as CSSProperties}
+          data-testid="app-player-heart"
+        >
+          <Heart
+            size={96}
+            strokeWidth={0}
+            className="animate-heart-burst fill-like drop-shadow-[0_4px_16px_rgb(0_0_0/0.35)] motion-reduce:animate-fade-out-late"
+          />
+        </span>
+      ))}
 
       {onScreen && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col px-3 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
-          <div className="flex items-end gap-2">
-            <div className="min-w-0 flex-1 pb-3">
-              {active && <OfflineBanner body={t('player.offlineBody')} className="pointer-events-auto mb-3" />}
+        // The bottom of the frame, as in a feed of short videos: the text at the start and the action column at the end
+        // stand side by side, so the text never runs under the column; the controls and the hairline of time below both.
+        // In a low window (a phone held sideways) the film stands in the middle: the text keeps to the free side of it, the
+        // actions stand in rows of three on the other, below the age mark, and the subtitles stay under the film.
+        // `--app-player-inset-bottom`: a screen whose frame already ends above the tab bar and the home indicator sets 0.
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col pb-[var(--app-player-inset-bottom,env(safe-area-inset-bottom,0px))]">
+          <div className="flex items-end gap-2 ps-[max(0.75rem,env(safe-area-inset-left,0px))] pe-[max(0.25rem,env(safe-area-inset-right,0px))]">
+            <div className="min-w-0 flex-1 pb-1">
+              {active && (
+                <OfflineBanner body={t('player.offlineBody')} className="pointer-events-auto mb-3" />
+              )}
               {cue.length > 0 && (
                 <div
-                  className="text-center"
+                  className="mb-3 text-center low:ps-40 low:*:mx-auto low:*:max-w-[66cqw]"
                   lang={subtitles?.languageCode}
                   dir="auto"
                   data-testid="app-player-cue"
@@ -534,30 +942,66 @@ export function VerticalVideoPlayer({
                   ))}
                 </div>
               )}
-              {silenced && muted && (
+              {silenced && muted && !quiet && (
                 <button
                   type="button"
                   onClick={() => onMutedChange(false)}
-                  className="pointer-events-auto mt-3 inline-flex min-h-12 items-center gap-2 rounded-full bg-black/60 px-5 text-label-lg"
+                  className="pointer-events-auto mb-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-black/60 px-4 text-label-lg"
                   data-testid="app-player-sound"
                 >
                   <VolumeX size={18} strokeWidth={1.75} aria-hidden />
                   {t('player.tapForSound')}
                 </button>
               )}
+              {caption && (
+                <div
+                  className={clsx(
+                    'low:max-w-[max(16rem,calc(50cqw-28.125cqh-1.5rem))]',
+                    fading,
+                    (quiet || bare) && HIDDEN,
+                  )}
+                  data-testid="app-player-caption"
+                >
+                  {caption}
+                </div>
+              )}
             </div>
             {rail && (
               <div
-                className={clsx('flex shrink-0 flex-col items-center gap-1', fading, !showChrome && HIDDEN)}
+                className={clsx(
+                  'flex w-14 shrink-0 flex-col items-center gap-2 pb-1 low:w-40 low:flex-row low:flex-wrap low:items-start low:justify-end low:gap-1',
+                  fading,
+                  (quiet || bare) && HIDDEN,
+                )}
+                data-testid="app-player-rail"
               >
                 {rail}
               </div>
             )}
           </div>
 
-          <div className={clsx(fading, !showChrome && HIDDEN)}>
-            {caption && <div className="px-1">{caption}</div>}
-            <div className="-mx-1 flex items-center">
+          {/* Our faint mark, in a line of its own between the text and the controls: it never lies on the caption, the
+              action column, the subtitles or the time, and it stays when they leave. */}
+          <div aria-hidden className="pointer-events-none flex justify-center pt-1 pb-2">
+            <Watermark />
+          </div>
+
+          {/* The controls fold away while the film plays, as in a feed of short videos, and unfold under the text on a
+              pause, a key or a mouse; the text slides down to make room instead of lying under them. */}
+          <div
+            className={clsx(
+              'grid transition-[grid-template-rows] duration-(--vy-duration-base) ease-standard',
+              showControls && !quiet ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+            )}
+            data-testid="app-player-controls"
+          >
+            <div
+              className={clsx(
+                'flex min-h-0 items-center overflow-hidden ps-[max(0.25rem,env(safe-area-inset-left,0px))] pe-[max(0.25rem,env(safe-area-inset-right,0px))]',
+                fading,
+                (!showControls || quiet) && HIDDEN,
+              )}
+            >
               <IconButton
                 icon={
                   status === 'playing' || status === 'buffering'
@@ -585,11 +1029,12 @@ export function VerticalVideoPlayer({
                 onClick={() => onMutedChange(!muted)}
               />
               <span
-                className="px-1 text-body-sm whitespace-nowrap text-media-fg tabular-nums"
+                className="px-1 text-body-sm whitespace-nowrap text-media-fg tabular-nums [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]"
                 aria-hidden
                 dir="ltr"
               >
-                {format.duration(position)} / {format.duration(duration)}
+                {/* "0:00 / 0:00" before the grant looked stuck. */}
+                {duration > 0 ? `${format.duration(position)} / ${format.duration(duration)}` : '–:–'}
               </span>
               <span className="flex-1" />
               {onSubtitleToggle && (grant?.subtitleTracks.length ?? 0) > 0 && (
@@ -604,20 +1049,33 @@ export function VerticalVideoPlayer({
               )}
               {controls}
             </div>
-            <div className="pointer-events-auto -mt-3 px-1">
-              <Slider
-                label={t('player.seek')}
-                valueText={t('player.seekValue', {
-                  position: format.duration(position),
-                  duration: format.duration(duration),
-                })}
-                value={Math.min(position, duration)}
-                max={duration}
-                buffered={buffered}
-                step={1000}
-                onChange={seek}
-              />
-            </div>
+          </div>
+          {/* The hairline of time lies on the bottom edge of the film and stays while it plays; a held finger clears the
+              whole picture. Its touch area reaches up from the edge. */}
+          <div
+            className={clsx(
+              'pointer-events-auto -mb-3.5 transition-opacity duration-(--vy-duration-fade)',
+              held && 'pointer-events-none opacity-0',
+            )}
+          >
+            <Slider
+              variant="edge"
+              label={t('player.seek')}
+              valueText={t('player.seekValue', {
+                position: format.duration(position),
+                duration: format.duration(duration),
+              })}
+              preview={`${format.duration(position)} / ${format.duration(duration)}`}
+              value={Math.min(position, duration)}
+              max={duration}
+              buffered={buffered}
+              step={1000}
+              onChange={seek}
+              onScrub={(next) => {
+                setScrubbing(next);
+                if (!next) wake();
+              }}
+            />
           </div>
         </div>
       )}
@@ -655,7 +1113,7 @@ export function VerticalVideoPlayer({
         <div
           className={clsx(
             'pointer-events-none absolute inset-x-0 top-0 isolate transition-opacity duration-(--vy-duration-fade)',
-            !showChrome && onScreen ? 'opacity-0' : '*:pointer-events-auto',
+            (quiet || bare) && onScreen ? 'opacity-0' : '*:pointer-events-auto',
           )}
         >
           <div

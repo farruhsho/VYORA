@@ -1,6 +1,7 @@
 import type { UnlockSource } from '@platform/contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { AppConfig } from '../../config/app-config.service';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
 import type { EpisodeAccessFacts } from '../catalog/catalog.types';
 import type { ViewerContext } from '../users/users.types';
@@ -33,7 +34,10 @@ export interface GrantsOfViewer {
  */
 @Injectable()
 export class GrantsRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: AppConfig,
+  ) {}
 
   /** Best picture of the live plans of a person, for an episode that needs no grant. */
   async planHeight({ actor, isTest }: ViewerContext, at: Date, tx?: Tx): Promise<number | null> {
@@ -63,6 +67,20 @@ export class GrantsRepository {
         select: { episodeId: true },
       });
       for (const { episodeId } of rows) byEpisode.set(episodeId, { ...NO_GRANTS, guest: true });
+      // Rewarded ads of the guest (D-035), live ones only. Read whether or not the owner switch is on now.
+      const ads = await (tx ?? this.prisma).$queryRaw<{ episodeId: string; isPermanent: boolean; until: Date | null }[]>`
+        SELECT w.episode_id AS "episodeId", bool_or(g.access_expires_at IS NULL) AS "isPermanent",
+               max(g.access_expires_at) AS "until"
+          FROM unnest(${episodes.map((facts) => facts.episodeId)}::uuid[], ${episodes.map((facts) => facts.seriesId)}::uuid[])
+               AS w(episode_id, series_id)
+          JOIN guest_ad_unlocks g ON g.guest_session_id = ${actor.guestSessionId}::uuid AND g.status = 'UNLOCKED'
+               ${this.isRealGuestAd(false)}
+               AND (g.access_expires_at IS NULL OR g.access_expires_at > ${at})
+               AND ((g.scope = 'EPISODE' AND g.episode_id = w.episode_id) OR (g.scope = 'FILM' AND g.series_id = w.series_id))
+         GROUP BY w.episode_id`;
+      for (const { episodeId, isPermanent, until } of ads) {
+        byEpisode.set(episodeId, { ...(byEpisode.get(episodeId) ?? NO_GRANTS), ad: { until: isPermanent ? null : until } });
+      }
     }
     return { byEpisode, planHeight: null };
   }
@@ -120,20 +138,51 @@ export class GrantsRepository {
        CROSS JOIN LATERAL (
           SELECT count(*) AS n, bool_or(r.access_expires_at IS NULL) AS is_permanent, max(r.access_expires_at) AS until
             FROM rewarded_unlocks r
-           WHERE r.user_id = ${userId}::uuid AND r.status = 'UNLOCKED' ${isReal(isTest, 'r')}
+           WHERE r.user_id = ${userId}::uuid AND r.status = 'UNLOCKED' ${this.isRealAd(isTest)}
              AND (r.access_expires_at IS NULL OR r.access_expires_at > ${at})
              AND ((r.scope = 'EPISODE' AND r.episode_id = w.episode_id)
                OR (r.scope = 'FILM' AND r.series_id = w.series_id)
                OR (r.scope = 'SEASON' AND r.season_id = w.season_id)
-               OR (r.scope = 'BUNDLE' AND w.series_id = ANY (r.covered_series_ids)))) AS ad`;
+               OR (r.scope = 'BUNDLE' AND w.series_id = ANY (r.covered_series_ids)))) AS ad0
+       -- The rewarded ads that the person watched as a guest before the merge stay theirs until they end (D-035).
+       CROSS JOIN LATERAL (
+          SELECT count(*) AS n, bool_or(g.access_expires_at IS NULL) AS is_permanent, max(g.access_expires_at) AS until
+            FROM guest_ad_unlocks g JOIN guest_sessions s ON s.id = g.guest_session_id
+           WHERE s.merged_into_user_id = ${userId}::uuid AND g.status = 'UNLOCKED' ${this.isRealGuestAd(isTest)}
+             AND (g.access_expires_at IS NULL OR g.access_expires_at > ${at})
+             AND ((g.scope = 'EPISODE' AND g.episode_id = w.episode_id) OR (g.scope = 'FILM' AND g.series_id = w.series_id))) AS gad
+       CROSS JOIN LATERAL (
+          SELECT ad0.n + gad.n AS n,
+                 coalesce(ad0.is_permanent, false) OR coalesce(gad.is_permanent, false) AS is_permanent,
+                 greatest(ad0.until, gad.until) AS until) AS ad`;
     return {
       byEpisode: new Map(rows.map((row) => [row.episodeId, grantsOf(row)])),
       planHeight: rows[0]?.planHeight ?? null,
     };
   }
+
+  /** The same for `guest_ad_unlocks g`. */
+  private isRealGuestAd(isTest: boolean): Prisma.Sql {
+    if (isTest) return Prisma.empty;
+    return this.config.adsTestNetworkEnabled
+      ? Prisma.sql`AND (NOT g.is_test OR g.network = 'TEST_WEB')`
+      : isReal(false, 'g');
+  }
+
+  /** `isReal` for `rewarded_unlocks r`, with the TEST ad of a development stand (see `isReal`). */
+  private isRealAd(isTest: boolean): Prisma.Sql {
+    if (isTest) return Prisma.empty;
+    return this.config.adsTestNetworkEnabled
+      ? Prisma.sql`AND (NOT r.is_test OR r.network = 'TEST_WEB')`
+      : isReal(false, 'r');
+  }
 }
 
-/** Test value opens nothing for a real person (BR-801). */
+/**
+ * Test value opens nothing for a real person (BR-801). The one exception lives only on a development stand with
+ * ADS_TEST_NETWORK on, never in production: there the TEST ad of the stand (network TEST_WEB, always `is_test`) opens its
+ * episode for any viewer, so a stand without an ad account can walk the rewarded unlock (test-ad-network.ts).
+ */
 const isReal = (isTest: boolean, row: string): Prisma.Sql =>
   isTest ? Prisma.empty : Prisma.sql`AND NOT ${Prisma.raw(row)}.is_test`;
 

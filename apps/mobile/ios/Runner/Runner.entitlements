@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Sign in with Apple. The App IDs com.dastovia.app (and com.dastovia.app.dev for test builds) need the "Sign in with Apple"
+  capability in the Apple Developer account, or signing fails. No associated domains yet: universal links are not used on
+  iOS in v1 (add com.apple.developer.associated-domains with applinks:<host> when the site serves
+  /.well-known/apple-app-site-association for the real team id).
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
+</dict>
+</plist>

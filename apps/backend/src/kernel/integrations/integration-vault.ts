@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../../common/errors/app-error';
 import { AppConfig } from '../../config/app-config.service';
 import type { Env } from '../../config/env';
@@ -56,6 +56,8 @@ const ENVIRONMENT: Record<
  */
 @Injectable()
 export class IntegrationVault {
+  private readonly logger = new Logger(IntegrationVault.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: AppConfig,
@@ -151,10 +153,10 @@ export class IntegrationVault {
       where: { integrationKey: key, isTestMode: this.isTestMode, status: 'ACTIVE' },
     });
     if (rows.length === 0) return null;
-    return Object.fromEntries(
-      rows.map((row) => [
-        row.name,
-        this.crypto.open(
+    const fields: Record<string, string> = {};
+    for (const row of rows) {
+      try {
+        fields[row.name] = this.crypto.open(
           {
             ciphertext: Buffer.from(row.ciphertext),
             iv: Buffer.from(row.iv),
@@ -162,9 +164,16 @@ export class IntegrationVault {
             keyVersion: row.keyVersion,
           },
           aad(key, row.name),
-        ),
-      ]),
-    );
+        );
+      } catch {
+        // Sealed with another CREDENTIALS_MASTER_KEY. It counts as not set, so the integration stays off and the value can
+        // be entered again; the environment does not step in for it.
+        this.logger.error(
+          `${key}.${row.name} cannot be decrypted with the current master key: enter it again`,
+        );
+      }
+    }
+    return fields;
   }
 
   private fromEnvironment(key: string): Record<string, string> | null {

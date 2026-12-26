@@ -28,8 +28,10 @@ export interface QueuePayloads {
   'media.render': { renderJobId: string };
   'media.purge': { assetId: string };
   'ai.dispatch': { generationJobId: string };
-  'ai.poll': { attemptId: string; poll: number };
-  'ai.import': { attemptId: string };
+  /** `cancel`: only asks the seller to stop, beside the checks that are already planned. It plans no check itself. */
+  'ai.poll': { attemptId: string; poll: number; cancel?: true };
+  /** `tries`: how often the file of a paid take could not be brought in so far. */
+  'ai.import': { attemptId: string; tries?: number };
   'ai.reconcile': { attemptId: string };
   'studio.stage': { stageRunId: string };
   'localization.step': { localizationJobId: string };
@@ -61,6 +63,7 @@ export interface QueuePayloads {
   'retention.purge': EmptyPayload;
   'rights.warn': EmptyPayload;
   'users.delete-due': EmptyPayload;
+  'users.lift-suspensions': EmptyPayload;
   'seo.performance-import': EmptyPayload;
 }
 export type QueueName = keyof QueuePayloads;
@@ -147,7 +150,8 @@ export const QUEUES: { readonly [Q in QueueName]: QueueSpec } = {
   'ai.poll': queue('worker-ai', 8, 3, 60, 3),
   'ai.import': queue('worker-ai', 2, 2, 10 * MIN, 5),
   'ai.reconcile': queue('worker-ai', 1, 5, 60, 5, { policy: 'short' }),
-  'studio.stage': queue('worker-ai', 4, 3, 60, 5, { policy: 'singleton' }),
+  // Copies a take and cuts its last frame before it orders the next one.
+  'studio.stage': queue('worker-ai', 4, 3, 5 * MIN, 5, { policy: 'singleton' }),
   'localization.step': queue('worker-ai', 4, 4, 60, 5, { policy: 'singleton' }),
   'system.dead-letter': queue('scheduler', 1, 1, 60, 10),
 
@@ -182,6 +186,7 @@ export const QUEUES: { readonly [Q in QueueName]: QueueSpec } = {
   'retention.purge': cronTask('scheduler', { timeoutSeconds: 30 * MIN }),
   'rights.warn': cronTask('scheduler'),
   'users.delete-due': cronTask('scheduler'),
+  'users.lift-suspensions': cronTask('scheduler'),
   'seo.performance-import': cronTask('scheduler', { timeoutSeconds: 15 * MIN }),
 };
 
@@ -198,6 +203,7 @@ export const CRON: Partial<Record<QueueName, string>> = {
   'access.expire-entitlements': '*/5 * * * *',
   'ads.expire-attempts': '*/5 * * * *',
   'rights.expire': '*/5 * * * *',
+  'users.lift-suspensions': '*/5 * * * *',
   'ai.sweep': '*/5 * * * *',
   'media.sweep': '*/5 * * * *',
   'billing.renew-due': '5 * * * *',

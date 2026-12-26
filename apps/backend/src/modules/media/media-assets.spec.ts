@@ -1,10 +1,17 @@
 import { routes } from '@platform/contracts';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { AppConfig } from '../../config/app-config.service';
 import type { Env } from '../../config/env';
-import { Clips, captions } from './clips.fixture-spec';
-import { MediaAssetsService } from './media-assets.service';
+import { StorageService } from '../../kernel/storage/storage.service';
+import { Clips, captions, ffmpeg } from './clips.fixture-spec';
+import { HOUR } from '../../kernel/util/time';
+import { MediaToolError, MediaToolTimeout, MediaTools } from './ffmpeg/media-tools';
+import { MediaAssetsService, type GeneratedFile } from './media-assets.service';
 import { MediaTestApp } from './media.fixture-spec';
 import { QcService } from './qc.service';
+import { FileInspector } from './upload/inspector';
 
 const { media } = routes;
 
@@ -31,10 +38,19 @@ describe('stored files', () => {
   });
 
   describe('that a model made', () => {
-    const importBytes = (bytes: Buffer, kind: 'VIDEO' | 'IMAGE' = 'VIDEO') =>
+    const { signal } = new AbortController();
+    const bringIn = (
+      file: Pick<GeneratedFile, 'id' | 'bytes'> & { kind?: 'VIDEO' | 'IMAGE' },
+      isLastAttempt: boolean,
+    ) =>
       test.app.asSystem(() =>
-        assets.importGenerated({ bytes, allowedHosts: [], kind, projectId: null, isTest: true }),
+        assets.importGenerated(
+          { allowedHosts: [], kind: 'VIDEO', projectId: null, isTest: true, ...file },
+          { isLastAttempt, signal },
+        ),
       );
+    const importBytes = (bytes: Buffer, kind: 'VIDEO' | 'IMAGE' = 'VIDEO') =>
+      bringIn({ id: randomUUID(), bytes: () => Promise.resolve(bytes), kind }, true);
 
     it('pass the same checks and are recorded as own work', async () => {
       // A model may answer in another shape: the assembly crops it.
@@ -53,6 +69,111 @@ describe('stored files', () => {
       });
       await expect(importBytes(Buffer.from('<html>'))).rejects.toMatchObject({ code: 'UPLOAD_REJECTED' });
       await expect(importBytes(video, 'IMAGE')).rejects.toMatchObject({ code: 'UPLOAD_REJECTED' });
+    });
+
+    it('may have a sound track that ends long before the picture, or after it', async () => {
+      const whole = await clips.save(await clips.video({ seconds: 2, width: 360, height: 640 }), 'mp4');
+      const cut = async (picture: string, sound: string) => {
+        const file = await clips.save(Buffer.alloc(0), 'mp4');
+        await ffmpeg(
+          ...['-v', 'error', '-t', picture, '-i', whole, '-t', sound, '-i', whole],
+          ...['-map', '0:v', '-map', '1:a', '-c', 'copy', file],
+        );
+        return readFile(file);
+      };
+      const short = await cut('2', '0.8');
+      await expect(importBytes(short)).resolves.toMatchObject({ status: 'READY', durationMs: 2000 });
+      await expect(importBytes(await cut('0.8', '2'))).resolves.toMatchObject({ status: 'READY' });
+      // A file that was cut off is still found.
+      await expect(importBytes(short.subarray(0, short.length / 2))).rejects.toMatchObject({
+        code: 'UPLOAD_REJECTED',
+      });
+    });
+
+    it('are downloaded under a name that a phone can open', async () => {
+      const { client } = await test.app.make.staff('owner');
+      const nameOf = async (assetId: string) => {
+        const { url } = await client.call(media.createAssetAccessUrl, {
+          params: { assetId },
+          body: { disposition: 'ATTACHMENT' },
+        });
+        const response = await fetch(url.replace(/^https?:\/\/[^/]+/, test.app.url));
+        await response.arrayBuffer();
+        return response.headers.get('content-disposition');
+      };
+      const video = await importBytes(await clips.video({ seconds: 1, width: 360, height: 640 }));
+      expect(await nameOf(video.id)).toContain(`dastovia-${video.id.slice(-8)}.mp4`);
+      const picture = await importBytes(await clips.picture({ width: 90, height: 160 }), 'IMAGE');
+      expect(await nameOf(picture.id)).toContain(`dastovia-${picture.id.slice(-8)}.png`);
+    });
+
+    it('are fetched once, however often this computer fails to check them', async () => {
+      const { prisma, clock, jobs } = test.app;
+      const video = await clips.video({ seconds: 1, width: 360, height: 640 });
+      const file = { id: randomUUID(), bytes: jest.fn(() => Promise.resolve(video)) };
+      const noMemory = jest
+        .spyOn(test.app.get(MediaTools), 'ffmpeg')
+        .mockRejectedValue(new MediaToolError('ffmpeg failed', 'Cannot allocate memory'));
+      await expect(bringIn(file, false)).rejects.toThrow('ffmpeg failed');
+      // Only the import may give a take up, so the sweep of forgotten uploads leaves it alone.
+      clock.advance(2 * HOUR);
+      await jobs.runCron('media.sweep');
+      await jobs.drain(['media.scan']);
+      await expect(bringIn(file, false)).rejects.toThrow('ffmpeg failed');
+      await expect(prisma.mediaAsset.findUniqueOrThrow({ where: { id: file.id } })).resolves.toMatchObject({
+        status: 'VALIDATING',
+      });
+      noMemory.mockRestore();
+
+      await expect(bringIn(file, false)).resolves.toMatchObject({ id: file.id, status: 'READY' });
+      // An answer that got lost is given again.
+      await expect(bringIn(file, false)).resolves.toMatchObject({ id: file.id, status: 'READY' });
+      expect(file.bytes).toHaveBeenCalledTimes(1);
+      expect(await prisma.copyrightRecord.count({ where: { mediaAssetId: file.id } })).toBe(1);
+    });
+
+    it('are fetched again when the first copy got lost, and refused when nobody will try again', async () => {
+      const [first, second] = [
+        await clips.video({ seconds: 1, width: 360, height: 640 }),
+        await clips.video({ seconds: 2, width: 360, height: 640 }),
+      ];
+      const file = {
+        id: randomUUID(),
+        bytes: jest.fn().mockResolvedValueOnce(first).mockResolvedValue(second),
+      };
+      const noDisk = jest
+        .spyOn(test.app.get(MediaTools), 'ffmpeg')
+        .mockRejectedValue(new MediaToolError('ffmpeg failed', 'No space left on device'));
+      await expect(bringIn(file, false)).rejects.toThrow('ffmpeg failed');
+      await test.app.get(StorageService).delete({ bucket: 'quarantine', key: `g/${file.id}` });
+      await expect(bringIn(file, true)).rejects.toMatchObject({ code: 'UPLOAD_REJECTED' });
+      expect(file.bytes).toHaveBeenCalledTimes(2);
+      noDisk.mockRestore();
+      // The answer stays the same, and nothing is left in quarantine.
+      await expect(bringIn(file, false)).rejects.toMatchObject({ code: 'UPLOAD_REJECTED' });
+      const left = await test.app.get(StorageService).head({ bucket: 'quarantine', key: `g/${file.id}` });
+      expect(left).toBeNull();
+    });
+
+    it('are not called damaged when this computer is full or too slow', async () => {
+      const file = await clips.save(await clips.video({ seconds: 1, width: 360, height: 640 }), 'mp4');
+      const input = { file, directory: path.dirname(file), mimeType: 'video/mp4', kind: 'VIDEO' } as const;
+      const inspect = (isUpload: boolean) =>
+        test.app.get(FileInspector).inspect({ ...input, isUpload }, [], signal);
+      const tools = test.app.get(MediaTools);
+      const tooSlow = new MediaToolTimeout('ffmpeg ran longer than 8 minutes', '');
+      for (const [error, name, isUpload] of [
+        [new MediaToolError('ffmpeg failed', 'Cannot allocate memory'), 'MediaToolError', false],
+        [new MediaToolError('ffmpeg failed', 'No space left on device'), 'MediaToolError', false],
+        [new MediaToolError('ffmpeg failed', 'Invalid data found'), 'FileRejected', false],
+        [tooSlow, 'MediaToolError', false],
+        // A person can send a file that is too heavy for us.
+        [tooSlow, 'FileRejected', true],
+      ] as const) {
+        const spy = jest.spyOn(tools, 'ffmpeg').mockRejectedValue(error);
+        await expect(inspect(isUpload)).rejects.toMatchObject({ name });
+        spy.mockRestore();
+      }
     });
   });
 

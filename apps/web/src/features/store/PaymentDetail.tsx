@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/Toast';
 import { routes } from '@/config/routes';
 import { QueryView } from '@/features/account/QueryView';
 import { useI18n } from '@/i18n/provider';
+import { copyText } from '@/lib/clipboard';
 import { purchaseTitle, statusTone } from './payments';
 import { usePayment } from './queries';
 
@@ -71,7 +72,7 @@ function Receipt({ purchase }: { purchase: Purchase }) {
     rows.push([t('access.receiptRefund'), t(`access.refund${purchase.refundStatus}`)]);
   }
   const copy = () =>
-    navigator.clipboard.writeText(purchase.id).then(
+    copyText(purchase.id).then(
       () => toast.show({ variant: 'success', message: t('common.copied') }),
       () => toast.show({ variant: 'error', message: t('account.copyFailed') }),
     );

@@ -5,6 +5,7 @@ import type {
   AdminPlan,
   AdminPricePoint,
   AdminProduct,
+  AdminSetStoreSkusRequest,
   AdminUpdatePlanRequest,
   AdminUpdateProductRequest,
   BillingStore,
@@ -198,6 +199,50 @@ export class ProductsService {
         before: productAudit(current),
         after: productAudit(row),
         reasonText: note,
+      });
+      return productView(row);
+    });
+  }
+
+  /**
+   * The complete store mapping of a product: App Store, Google Play and Stripe product ids (BR-413). A mapping that is
+   * left out becomes inactive and is never deleted, because payments name it. A store product id belongs to one product.
+   */
+  async setStoreSkus(id: string, body: AdminSetStoreSkusRequest): Promise<AdminProduct> {
+    const wanted = body.storeSkus.map((sku) => ({
+      store: sku.store,
+      storeProductId: sku.storeProductId.trim(),
+      basePlanId: sku.basePlanId?.trim() ?? '',
+      offerId: sku.offerId?.trim() ?? '',
+      isActive: sku.isActive,
+    }));
+    const keyOf = (sku: (typeof wanted)[number]) => `${sku.store}|${sku.storeProductId}|${sku.basePlanId}|${sku.offerId}`;
+    if (new Set(wanted.map(keyOf)).size !== wanted.length) throw new AppError('UNIQUE_CONSTRAINT');
+    if (wanted.some((sku) => sku.store === 'GATEWAY')) throw new AppError('INVALID_STATE', { currentState: 'GATEWAY_NEEDS_NO_MAPPING' });
+    return this.prisma.inTransaction(async (tx) => {
+      const current = await this.lockProduct(tx, id);
+      const before = await tx.productStoreSku.findMany({ where: { productId: id }, orderBy: { store: 'asc' } });
+      for (const sku of wanted) {
+        const { isActive: _isActive, ...unique } = sku;
+        const taken = await tx.productStoreSku.findUnique({ where: { store_storeProductId_basePlanId_offerId: unique } });
+        if (taken && taken.productId !== id) throw new AppError('UNIQUE_CONSTRAINT');
+      }
+      await tx.productStoreSku.updateMany({ where: { productId: id }, data: { isActive: false } });
+      for (const sku of wanted) {
+        const { isActive, ...unique } = sku;
+        await tx.productStoreSku.upsert({
+          where: { store_storeProductId_basePlanId_offerId: unique },
+          create: { productId: id, ...sku },
+          update: { isActive },
+        });
+      }
+      const row = await tx.product.findUniqueOrThrow({ where: { id }, include: PRODUCT_INCLUDE });
+      this.audit.record(tx, {
+        action: 'billing.product.store_skus',
+        entityType: 'product',
+        entityId: id,
+        before: { sku: current.sku, storeSkus: before.map((sku) => ({ store: sku.store, storeProductId: sku.storeProductId, isActive: sku.isActive })) },
+        after: { sku: row.sku, storeSkus: row.storeSkus.map((sku) => ({ store: sku.store, storeProductId: sku.storeProductId, isActive: sku.isActive })) },
       });
       return productView(row);
     });
@@ -428,7 +473,7 @@ export function translationFor<T extends { languageCode: string }>(rows: readonl
   return (
     rows.find((row) => row.languageCode === locale) ??
     rows.find((row) => row.languageCode.split('-')[0] === language) ??
-    rows.find((row) => row.languageCode === 'en') ??
+    rows.find((row) => row.languageCode.split('-')[0] === 'en') ??
     rows[0] ??
     null
   );

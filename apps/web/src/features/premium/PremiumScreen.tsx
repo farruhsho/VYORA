@@ -7,7 +7,7 @@ import type {
   PremiumOverview,
   SubscriptionPlanChangePreview,
 } from '@platform/contracts';
-import { newIdempotencyKey } from '@platform/contracts/dist/client';
+import { newId as newIdempotencyKey } from '@/lib/utils/id';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -41,6 +41,7 @@ import {
   isLiveGatewayPlan,
   isWebPlan,
   optionsFor,
+  payAgainOption,
   planOf,
   priceText,
   renewalText,
@@ -61,6 +62,8 @@ export function PremiumScreen({ returnTo = null, planHint }: PremiumScreenProps)
   const plans = usePlans();
   const entitlements = useEntitlements();
   const episode = returnTo ? /\/ep\/(\d+)/.exec(returnTo)?.[1] : undefined;
+  // "Choose a plan" above no plan at all read like a broken page.
+  const noPlans = plans.data !== undefined && !plans.data.items.some(isWebPlan);
 
   useEffect(() => {
     track('paywall_view', { source: returnTo ? 'locked_episode' : 'direct' });
@@ -80,7 +83,7 @@ export function PremiumScreen({ returnTo = null, planHint }: PremiumScreenProps)
       )}
       <header className="grid max-w-160 gap-2">
         <h1 className="type-display-md">{t('nav.premium')}</h1>
-        <p className="text-body-lg text-fg-muted">{t('access.premiumPitch')}</p>
+        {!noPlans && <p className="text-body-lg text-fg-muted">{t('access.premiumPitch')}</p>}
       </header>
       <OfflineNotice />
       {/* Without the plans the card still says what the person has and how to stop it. */}
@@ -156,7 +159,12 @@ function Plans({
   const plan = items.find((item) => item.id === chosen) ?? hinted ?? livePlan ?? items[0];
   const options = plan ? optionsFor(list, plan) : [];
   const [optionKey, setOptionKey] = useState<string | null>(null);
-  const option = options.find((item) => item.key === optionKey) ?? options[0];
+  // Paying a failed renewal again goes through the provider that holds the plan (the server refuses another one).
+  const settles =
+    (live?.state === 'GRACE' || live?.state === 'ON_HOLD') && plan !== undefined && plan === livePlan;
+  const option =
+    options.find((item) => item.key === optionKey) ??
+    (settles && live?.providerKey ? payAgainOption(live, options) : options[0]);
   const [agreed, setAgreed] = useState(false);
   const [needsAgreement, setNeedsAgreement] = useState(false);
   const [doubleBilling, setDoubleBilling] = useState(false);
@@ -208,7 +216,7 @@ function Plans({
         {list.availability === 'AVAILABLE' ? (
           <EmptyState title={t('access.plansRegionTitle')} body={t('access.plansRegionBody')} />
         ) : (
-          <StoreNotice availability={list.availability} />
+          <StoreNotice availability={list.availability} returnTo={returnTo} />
         )}
       </>
     );
@@ -268,6 +276,7 @@ function Plans({
           {!canPay && (
             <StoreNotice
               availability={list.availability === 'AVAILABLE' ? 'AWAITING_CONFIGURATION' : list.availability}
+              returnTo={returnTo}
             />
           )}
           <RadioCards

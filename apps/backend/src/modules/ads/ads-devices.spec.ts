@@ -83,18 +83,18 @@ describe('one device with several accounts', () => {
   });
 
   it('stops a device at twice the highest daily limit across its accounts, also when the owner set less (BR-511)', async () => {
-    // The owner asks for 10 ads per device; the floor of BR-511 keeps 2 x 15 = 30.
+    // The owner asks for 5 ads per device; the floor of BR-511 keeps 2 x 10 = 20 (D-036).
     await app.prisma.adPolicyRule.create({
-      data: { format: 'REWARDED', countryCode: COUNTRY, ruleType: 'DEVICE_DAILY', value: 10 },
+      data: { format: 'REWARDED', countryCode: COUNTRY, ruleType: 'DEVICE_DAILY', value: 5 },
     });
     const installId = randomUUID();
-    const episodes = await lockedEpisodes(31);
+    const episodes = await lockedEpisodes(21);
     const [first, second, third] = [await onDevice(installId), await onDevice(installId), await onDevice(installId)];
-    for (const episode of episodes.slice(0, 15)) expect(await unlock(first!, episode)).toBe('UNLOCKED');
-    for (const episode of episodes.slice(15, 30)) expect(await unlock(second!, episode)).toBe('UNLOCKED');
-    expect(await httpChannel(app).refusal(third!, episodes[30]!)).toMatchObject(refused);
+    for (const episode of episodes.slice(0, 10)) expect(await unlock(first!, episode)).toBe('UNLOCKED');
+    for (const episode of episodes.slice(10, 20)) expect(await unlock(second!, episode)).toBe('UNLOCKED');
+    expect(await httpChannel(app).refusal(third!, episodes[20]!)).toMatchObject(refused);
     expect(await app.prisma.riskFlag.findMany({ where: { deviceId: await deviceOf(first!) } })).toMatchObject([
-      { kind: 'AD_FRAUD', status: 'OPEN', signals: { rule: 'ads.device_daily_cap', credited: 30, inFlight: 0, cap: 30 } },
+      { kind: 'AD_FRAUD', status: 'OPEN', signals: { rule: 'ads.device_daily_cap', credited: 20, inFlight: 0, cap: 20 } },
     ]);
     expect(await app.prisma.rewardedUnlock.count({ where: { userId: third!.user.id } })).toBe(0);
   });

@@ -25,6 +25,7 @@ export type BossJob = PgBoss.JobWithMetadata<JobEnvelope>;
 export class JobsRunner implements OnApplicationBootstrap {
   private readonly logger = new Logger('Jobs');
   private readonly handlers = new Map<QueueName, AnyHandler>();
+  private readonly running = new Set<AbortController>();
 
   constructor(
     private readonly discovery: DiscoveryService,
@@ -67,6 +68,11 @@ export class JobsRunner implements OnApplicationBootstrap {
     return [...this.handlers.keys()];
   }
 
+  /** The last step of a shutdown: a job that did not end in time stops, with every program it has started. */
+  abortRunning(): void {
+    for (const controller of this.running) controller.abort(new Error('The process ends'));
+  }
+
   /** Runs one job. Rejects when the queue should try again. */
   async execute(name: QueueName, job: BossJob): Promise<void> {
     const handler = this.handlers.get(name);
@@ -84,6 +90,7 @@ export class JobsRunner implements OnApplicationBootstrap {
       spec.timeoutSeconds * 950,
     );
     timer.unref();
+    this.running.add(controller);
     try {
       const data = name === DEAD_LETTER_QUEUE ? deadLetterPayload(job, envelope) : envelope.data;
       await this.context.run(systemContext(name, requestId), () =>
@@ -108,6 +115,7 @@ export class JobsRunner implements OnApplicationBootstrap {
       throw Object.assign(new Error(failure.message), { code: failure.code });
     } finally {
       clearTimeout(timer);
+      this.running.delete(controller);
       this.metrics.observe('jobs.duration_ms', Number(process.hrtime.bigint() - startedAt) / 1e6, {
         queue: name,
       });

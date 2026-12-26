@@ -2,7 +2,7 @@
 
 import type { AdminFlag, AdminReasonCode, FeatureFlagKey } from '@platform/contracts';
 import { AdminReasonCodeSchema } from '@platform/contracts/dist/generated/enums';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Banner } from '@/components/ui/Banner';
@@ -15,8 +15,10 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
+import { useConfirmedQuery } from '@/features/account/useConfirmedQuery';
 import { useReauth, visibleError } from '@/features/account/useReauth';
 import { api, keys } from '@/features/economy/api';
+import { flagLabel } from '@/features/economy/flagLabel';
 import type { EconomyText } from '@/features/economy/text';
 import { useEconomyText } from '@/features/economy/useEconomyText';
 import { useI18n } from '@/i18n/provider';
@@ -24,29 +26,48 @@ import { describeError } from '@/lib/api/errors';
 import { useSession } from '@/lib/session/provider';
 
 const REASON_MIN = 10;
+const REASON_MAX = 1000;
 
-export function useFlags() {
-  return useQuery({
+/**
+ * The flags the server checks in this build (SettingsService.flag and requireFlag). A switch for any other key is saved
+ * but stops or starts nothing, so it is shown as such and cannot be flipped: an emergency stop must never only look real.
+ */
+const WIRED_FLAGS: ReadonlySet<string> = new Set<FeatureFlagKey>([
+  'registrations',
+  'payments.gateway',
+  'ads',
+  'rewarded_unlocks',
+  'viewer_mfa',
+  'ai_generation',
+]);
+export const isWiredFlag = (key: string): boolean => WIRED_FLAGS.has(key);
+
+export function useFlags(enabled = true) {
+  return useConfirmedQuery({
     queryKey: keys.flags,
     queryFn: ({ signal }) => api.admin.listFlags(undefined, { signal }),
+    enabled,
   });
 }
 
-export const flagLabel = (e: EconomyText, flag: Pick<AdminFlag, 'key' | 'description'>): string => {
-  const key = `flag_${flag.key.replaceAll('.', '_')}`;
-  return e.has(key) ? e(key) : flag.description;
-};
-
-/** Feature flags or kill switches. A switch takes effect on every server within 30 seconds, without a restart. */
-export function FlagList({
-  killSwitches,
-  only,
-}: {
+interface FlagListProps {
   killSwitches: boolean;
   only?: readonly FeatureFlagKey[];
-}) {
+}
+
+/** Feature flags or kill switches. A switch takes effect on every server within 30 seconds, without a restart. */
+export function FlagList(props: FlagListProps) {
+  const { query, dialog } = useFlags();
+  return (
+    <>
+      <FlagRows {...props} query={query} />
+      {dialog}
+    </>
+  );
+}
+
+function FlagRows({ killSwitches, only, query }: FlagListProps & Pick<ReturnType<typeof useFlags>, 'query'>) {
   const e = useEconomyText();
-  const query = useFlags();
   const items = query.data?.items.filter(
     (flag) => flag.isKillSwitch === killSwitches && (!only || only.includes(flag.key)),
   );
@@ -78,8 +99,9 @@ function FlagRow({ flag }: { flag: AdminFlag }) {
   const { format } = useI18n();
   const { can } = useSession();
   const [next, setNext] = useState<boolean | null>(null);
-  const label = flagLabel(e, flag);
+  const label = flagLabel(e, flag.key, flag.description);
   const stopped = flag.isKillSwitch && !flag.enabled;
+  const wired = isWiredFlag(flag.key);
   return (
     <li
       className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3"
@@ -88,7 +110,9 @@ function FlagRow({ flag }: { flag: AdminFlag }) {
     >
       <div className="min-w-0 flex-[1_1_16rem]">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-body-md">{label}</p>
+          <p className="text-body-md" title={flag.key}>
+            {label}
+          </p>
           <Badge
             variant={stopped ? 'danger' : flag.enabled ? 'success' : 'neutral'}
             label={
@@ -101,8 +125,8 @@ function FlagRow({ flag }: { flag: AdminFlag }) {
                   : e('off')
             }
           />
+          {!wired && <Badge variant="neutral" label={e('flagNotWired')} />}
         </div>
-        <p className="type-mono-md text-caption text-fg-subtle">{flag.key}</p>
         <p className="text-caption text-fg-muted">
           {[
             rulesLine(e, flag),
@@ -119,7 +143,7 @@ function FlagRow({ flag }: { flag: AdminFlag }) {
       <Switch
         checked={flag.enabled}
         onChange={setNext}
-        disabled={!can('platform.flags.edit')}
+        disabled={!wired || !can('platform.flags.edit')}
         hideLabel
         label={e('switchNamed', { name: label })}
         testId={`app-flag-${flag.key}`}
@@ -139,19 +163,22 @@ function rulesLine(e: EconomyText, { rules }: AdminFlag): string {
   return parts.length > 0 ? parts.join(', ') : e('ruleEveryone');
 }
 
-/** Every switch needs a reason for the audit log; stopping a kill switch also needs its key typed out. */
+/**
+ * Every switch needs a reason for the audit log. In an emergency nobody should have to write one, so stopping a kill
+ * switch comes with a reason that may stay as it is. The password and the code are asked by the server as for any switch.
+ */
 function FlagChange({ flag, enabled, onClose }: { flag: AdminFlag; enabled: boolean; onClose: () => void }) {
   const e = useEconomyText();
   const { t } = useI18n();
   const toast = useToast();
   const client = useQueryClient();
   const { confirmed, dialog } = useReauth();
-  const [code, setCode] = useState('');
-  const [text, setText] = useState('');
-  const [typed, setTyped] = useState('');
-  const label = flagLabel(e, flag);
   const stopping = flag.isKillSwitch && !enabled;
-  const ready = code !== '' && text.trim().length >= REASON_MIN && (!stopping || typed.trim() === flag.key);
+  const [code, setCode] = useState<string>(stopping ? 'OTHER' : '');
+  const [text, setText] = useState(stopping ? e('stopReasonDefault') : '');
+  const label = flagLabel(e, flag.key, flag.description);
+  const isWritten = text.trim().length >= REASON_MIN;
+  const ready = stopping || (code !== '' && isWritten);
   const change = useMutation({
     mutationFn: () =>
       confirmed(() =>
@@ -160,7 +187,8 @@ function FlagChange({ flag, enabled, onClose }: { flag: AdminFlag; enabled: bool
           body: {
             enabled,
             reasonCode: code as AdminReasonCode,
-            reasonText: text.trim(),
+            // A word or two are enough in a hurry: the ready reason stands before them.
+            reasonText: isWritten ? text.trim() : `${e('stopReasonDefault')} ${text}`.trim(),
           },
         }),
       ),
@@ -203,26 +231,32 @@ function FlagChange({ flag, enabled, onClose }: { flag: AdminFlag; enabled: bool
           {failure !== null && failure !== undefined && (
             <Banner variant="danger" body={describeError(t, failure).message} />
           )}
-          <FormField label={t('common.reasonCode')} required>
-            <Select
-              value={code}
-              onChange={setCode}
-              placeholder={t('common.reasonCode')}
-              options={AdminReasonCodeSchema.options.map((value) => ({ value, label: e(`reason_${value}`) }))}
-            />
-          </FormField>
-          <FormField
-            label={t('common.reasonText')}
-            required
-            helper={t('common.reasonHelper', { n: REASON_MIN })}
-            counter={{ current: text.length, max: 1000 }}
-          >
-            <Input multiline value={text} onChange={setText} maxLength={1000} />
-          </FormField>
-          {stopping && (
-            <FormField label={t('common.typeToConfirm', { name: flag.key })}>
-              <Input value={typed} onChange={setTyped} autoComplete="off" />
+          {stopping ? (
+            <FormField label={e('stopReason')}>
+              <Input value={text} onChange={setText} maxLength={REASON_MAX} autoComplete="off" />
             </FormField>
+          ) : (
+            <>
+              <FormField label={t('common.reasonCode')} required>
+                <Select
+                  value={code}
+                  onChange={setCode}
+                  placeholder={t('common.reasonCode')}
+                  options={AdminReasonCodeSchema.options.map((value) => ({
+                    value,
+                    label: e(`reason_${value}`),
+                  }))}
+                />
+              </FormField>
+              <FormField
+                label={t('common.reasonText')}
+                required
+                helper={t('common.reasonHelper', { n: REASON_MIN })}
+                counter={{ current: text.length, max: REASON_MAX }}
+              >
+                <Input multiline value={text} onChange={setText} maxLength={REASON_MAX} />
+              </FormField>
+            </>
           )}
         </div>
       </Dialog>

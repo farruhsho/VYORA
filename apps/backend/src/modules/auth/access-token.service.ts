@@ -54,7 +54,14 @@ export class AccessTokenService {
       return { state: 'VALID', claims: verify(false) };
     } catch (error) {
       if (!(error instanceof TokenExpiredError)) return { state: 'INVALID' };
+    }
+    // An expired token is checked again without the expiry. It can still fail on
+    // the issuer or audience (say, a token minted before PUBLIC_API_URL changed):
+    // that is an invalid token, a 401, never a 500.
+    try {
       return { state: 'EXPIRED', claims: verify(true) };
+    } catch {
+      return { state: 'INVALID' };
     }
   }
 

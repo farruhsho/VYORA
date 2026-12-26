@@ -32,11 +32,11 @@ const SCREENS: Record<string, string> = {
   missing: 'series/nothing-stub9999',
 };
 const SIZES = { phone: [390, 844], desktop: [1440, 900] } as const;
-/** What the states say. Arabic has no error texts of its own yet: English stands in, as on the real site. */
+/** What the states say. Arabic has its own error texts since K-015. */
 const TEXT = {
   en: { offline: "You're offline", retry: 'Try again', down: 'temporarily unavailable' },
   ru: { offline: 'Вы не в сети', retry: 'Попробовать ещё раз', down: 'временно недоступен' },
-  ar: { offline: 'أنت غير متصل', retry: 'حاول مرة أخرى', down: 'temporarily unavailable' },
+  ar: { offline: 'أنت غير متصل', retry: 'حاول مرة أخرى', down: 'غير متاحة مؤقتًا' },
 } as const;
 
 async function refuseStatistics(page: Page) {
@@ -141,11 +141,11 @@ test('states: question, sheets, full player, end, offline, errors', async ({ pag
       await expect(player).toHaveAttribute('data-status', 'playing', { timeout: 30_000 });
       await player.focus();
       await shot('player');
-      await player.getByTestId('app-player-languages').click();
-      await shot('languages');
+      await player.getByTestId('app-player-settings').click();
+      await shot('settings');
       await page.keyboard.press('Escape');
       if (size === 'phone') {
-        await player.getByTestId('app-player-episodes').click();
+        await player.getByTestId('app-rail-episodes').click();
         await shot('episodes');
         await page.keyboard.press('Escape');
       }

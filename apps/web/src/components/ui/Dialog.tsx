@@ -68,7 +68,8 @@ export function Dialog({
             </h2>
             {dismissible && <IconButton icon={X} size="sm" label={t('common.close')} onClick={onClose} />}
           </header>
-          <div className="overflow-y-auto px-6 pt-2 pb-6">
+          {/* `relative`: a text for screen readers low in the content would make the whole window longer, and it would scroll too. */}
+          <div className="relative overflow-y-auto px-6 pt-2 pb-6">
             {description && (
               <div id={`${id}-text`} className="text-body-md text-fg-muted">
                 {description}
@@ -77,7 +78,8 @@ export function Dialog({
             {children && <div className={clsx(description && 'mt-5')}>{children}</div>}
           </div>
           {(primaryAction || secondaryAction) && (
-            <footer className="flex flex-wrap justify-end gap-3 border-t border-line-subtle px-6 py-4">
+            // Two long labels take two rows on a phone: then the main button stands first and both reach the edges.
+            <footer className="flex flex-wrap-reverse justify-end gap-3 border-t border-line-subtle px-6 py-4 max-sm:*:grow">
               {secondaryAction && <Button variant="ghost" {...secondaryAction} />}
               {primaryAction && <Button variant="primary" {...primaryAction} />}
             </footer>

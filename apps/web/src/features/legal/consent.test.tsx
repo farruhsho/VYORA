@@ -1,5 +1,6 @@
 import type { ConsentState } from '@platform/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, stubApi, type Call } from '../../../test/network';
 import { person, renderAs } from '../account/testing';
@@ -169,5 +170,21 @@ describe('AcceptDocuments', () => {
       expect(writes(calls)).toEqual([{ documents: [{ docType: 'TERMS', version: '2.0' }], locale: 'en-US' }]),
     );
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/en/my-list'));
+  });
+  it('takes no tick over to a version that arrived while the page was open', () => {
+    function Page() {
+      const [version, setVersion] = useState('2.0');
+      return (
+        <>
+          <button onClick={() => setVersion('3.0')}>newer</button>
+          <AcceptDocuments documents={[{ docType: 'TERMS', version, blocking: true }]} next="/en/my-list" />
+        </>
+      );
+    }
+    renderAs(person(), <Page />);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.getByRole('checkbox')).toBeChecked();
+    fireEvent.click(screen.getByText('newer'));
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
 });

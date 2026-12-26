@@ -46,7 +46,8 @@ export function Select({
   value,
   onChange,
   placeholder,
-  searchable = options.length > 10,
+  // A list that fits on a phone screen is not worth its keyboard, which would cover it.
+  searchable = options.length > 25,
   disabled,
   ariaLabel,
   dense,

@@ -615,6 +615,23 @@ describe('what viewers read', () => {
     expect(await search('   ')).toEqual([]);
   });
 
+  it('ranks an exact title, then a whole word, then the beginning of a word, and folds «ё»', async () => {
+    await publishTitle(app, { titles: [['ru', 'Пепельный рассвет']] });
+    await publishTitle(app, { titles: [['ru', 'Король: ПЕПЕЛ']] });
+    await publishTitle(app, { titles: [['ru', 'Пепел']] });
+    await publishTitle(app, { titles: [['ru', 'Ёжик в тумане']] });
+    expect(await search('пепел')).toEqual(['Пепел', 'Король: ПЕПЕЛ', 'Пепельный рассвет']);
+    expect((await search('КОРОЛЬ пепел'))[0]).toBe('Король: ПЕПЕЛ');
+    expect(await search('ежик')).toEqual(['Ёжик в тумане']);
+    expect(await search('ёжик в')).toEqual(['Ёжик в тумане']);
+    // A typing error is still found by trigrams, but it is not a real match.
+    const typo = await read.searchTitles({ text: 'Пепль', locale: 'ru', cursor: null, limit: 10 });
+    expect(typo.strictIds).toEqual([]);
+    const real = await read.searchTitles({ text: 'пепел', locale: 'ru', cursor: null, limit: 10 });
+    expect(real.strictIds).toHaveLength(3);
+    expect(real.titleIds).toHaveLength(3);
+  });
+
   it('does not find a draft', async () => {
     await newSeries(manager, { title: 'Совершенно секретно' });
     expect(await search('совершенно секретно')).toEqual([]);

@@ -159,11 +159,6 @@ const episodePath = () => `/en/series/${SERIES}/ep/${EPISODE}`;
 const sheet = (page: Page) => page.locator('[data-testid="app-locked-sheet"]:visible');
 const player = (page: Page) => page.locator('[data-testid="app-player"][data-active]');
 
-async function choose(page: Page, testId: string, option: string) {
-  await page.getByTestId(testId).click();
-  await page.getByRole('option', { name: option, exact: true }).click();
-}
-
 /**
  * Marks the account as a test account, as the owner does (BR-804), and credits TEST coins through the wallet. The
  * API keeps what it knows about a viewer for 30 s (UsersService.viewerContext): marked after its first page, the
@@ -187,24 +182,30 @@ function giveTestCoins(person: { id: string; email: string }, coins: number) {
 async function join(page: Page, coins = 0): Promise<{ id: string; email: string }> {
   const email = `money-${randomUUID().slice(0, 8)}@example.test`;
   await page.goto('/en/register?next=%2Fen%2Fprofile');
-  const isPhone = size(page) === 'phone';
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(`lantern ${randomUUID()}`);
-  if (isPhone) await button(page, 'Next').click();
-  await choose(page, 'app-birth-month', 'March');
-  await choose(page, 'app-birth-year', '1990');
-  if (isPhone) await button(page, 'Next').click();
+  await page.getByTestId('app-birth-month').selectOption({ label: 'March' });
+  await page.getByTestId('app-birth-year').fill('1990');
   for (const box of await page.getByRole('checkbox', { name: /^I (accept|have read)/ }).all())
     await box.check();
+  // The form goes on by itself, but not before it knows whether this device has something to keep. That question waits
+  // here until the account is marked, so that the API sees the mark on the first page of the new account.
+  const QUESTION = '**/api/v1/me/guest-merge/preview';
+  let goOn = () => {};
+  const marked = new Promise<void>((done) => (goOn = done));
+  await page.route(QUESTION, async (route) => {
+    await marked;
+    await route.continue().catch(() => undefined);
+  });
+  const asked = page.waitForRequest(QUESTION);
   await button(page, 'Create account').click();
-  const next = button(page, 'Continue');
-  await expect(next).toBeVisible();
+  await asked;
   const { rows } = await db.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
   const person = { id: rows[0]!.id, email };
-  // Before the first page of the new account, so that the API sees the mark at once.
   if (coins > 0) await giveTestCoins(person, coins);
-  await next.click();
+  goOn();
   await expect(page).toHaveURL(/\/en\/profile$/);
+  await page.unroute(QUESTION);
   return person;
 }
 

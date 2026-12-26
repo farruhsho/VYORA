@@ -447,6 +447,12 @@ extension type const PlaybackApi(ApiCaller _caller) {
     params: {'episodeId': episodeId}, body: body.toJson(), cancel: cancel, decode: PlaybackGrant.decode,
   );
 
+  /// Short-lived link to an MP4 of the episode, for a person whose plan includes downloads and who may watch it.
+  Future<EpisodeDownload> createEpisodeDownload({required String episodeId, required EpisodeDownloadRequest body, CancelSignal? cancel}) => _caller.call(
+    const ApiRoute('playback.createEpisodeDownload', 'POST', '/episodes/:episodeId/download', RouteAuth.user),
+    params: {'episodeId': episodeId}, body: body.toJson(), cancel: cancel, decode: EpisodeDownload.decode,
+  );
+
   /// Progress reports, live or from the offline queue. Repeating a batch changes nothing (BR-760..763).
   Future<ProgressBatchResult> reportProgress({required ProgressBatchRequest body, CancelSignal? cancel}) => _caller.call(
     const ApiRoute('playback.reportProgress', 'POST', '/progress', RouteAuth.guest),
@@ -647,25 +653,25 @@ extension type const WalletApi(ApiCaller _caller) {
 
   /// May this person start a rewarded ad now, if not why, and how many unlocks are left (BR-216, BR-217).
   Future<AdEligibility> getAdEligibility({required AdEligibilityQuery query, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.getAdEligibility', 'GET', '/ads/rewarded/eligibility', RouteAuth.user),
+    const ApiRoute('wallet.getAdEligibility', 'GET', '/ads/rewarded/eligibility', RouteAuth.guest),
     query: query.toJson(), cancel: cancel, decode: AdEligibility.decode,
   );
 
   /// Start one rewarded ad after an explicit tap. Checks limits and eligibility and creates the pending unlock (BR-214..217, BR-502).
   Future<AdSessionCreated> createAdSession({required AdSessionRequest body, required String idempotencyKey, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.createAdSession', 'POST', '/ads/rewarded/sessions', RouteAuth.user, idempotent: true),
+    const ApiRoute('wallet.createAdSession', 'POST', '/ads/rewarded/sessions', RouteAuth.guest, idempotent: true),
     body: body.toJson(), idempotencyKey: idempotencyKey, cancel: cancel, decode: AdSessionCreated.decode,
   );
 
   /// Reward or unlock status, polled every 2 s for 30 s after the ad closed (BR-506).
   Future<AdSession> getAdSession({required String adSessionId, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.getAdSession', 'GET', '/ads/rewarded/sessions/:adSessionId', RouteAuth.user),
+    const ApiRoute('wallet.getAdSession', 'GET', '/ads/rewarded/sessions/:adSessionId', RouteAuth.guest),
     params: {'adSessionId': adSessionId}, cancel: cancel, decode: AdSession.decode,
   );
 
   /// What the ad SDK reported: shown, finished, closed early or no ad. Never unlocks or credits (BR-506).
   Future<AdSession> reportAdSession({required String adSessionId, required AdSessionReportRequest body, CancelSignal? cancel}) => _caller.call(
-    const ApiRoute('wallet.reportAdSession', 'POST', '/ads/rewarded/sessions/:adSessionId/report', RouteAuth.user),
+    const ApiRoute('wallet.reportAdSession', 'POST', '/ads/rewarded/sessions/:adSessionId/report', RouteAuth.guest),
     params: {'adSessionId': adSessionId}, body: body.toJson(), cancel: cancel, decode: AdSession.decode,
   );
 
@@ -682,6 +688,18 @@ extension type const MonetizationApi(ApiCaller _caller) {
   Future<PlanList> listPlans({String? locale, CancelSignal? cancel}) => _caller.call(
     const ApiRoute('monetization.listPlans', 'GET', '/store/plans', RouteAuth.guest),
     query: {'locale': ?locale}, cancel: cancel, decode: PlanList.decode,
+  );
+
+  /// Verify an App Store transaction (coins or Premium) and credit it once (BR-401..404).
+  Future<PurchaseVerification> submitApplePurchase({required PurchaseAppleRequest body, required String idempotencyKey, CancelSignal? cancel}) => _caller.call(
+    const ApiRoute('monetization.submitApplePurchase', 'POST', '/payments/apple/transactions', RouteAuth.user, idempotent: true),
+    body: body.toJson(), idempotencyKey: idempotencyKey, cancel: cancel, decode: PurchaseVerification.decode,
+  );
+
+  /// Verify a Google Play purchase (coins or Premium), credit it once, then acknowledge it (BR-401..407).
+  Future<PurchaseVerification> submitGooglePurchase({required PurchaseGoogleRequest body, required String idempotencyKey, CancelSignal? cancel}) => _caller.call(
+    const ApiRoute('monetization.submitGooglePurchase', 'POST', '/payments/google/purchases', RouteAuth.user, idempotent: true),
+    body: body.toJson(), idempotencyKey: idempotencyKey, cancel: cancel, decode: PurchaseVerification.decode,
   );
 
   /// Own purchases, newest first.

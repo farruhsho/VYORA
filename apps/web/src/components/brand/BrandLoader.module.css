@@ -1,0 +1,254 @@
+/*
+ * The brand loader (BRAND 9): the cut D of the Monument logo, drawn by light.
+ * One loop of 2.8 s: an ember runs round the outline, a band of light passes through the D along the angle of its
+ * cut, the D breathes up as the light crosses it. In the large size the wordmark rises letter by letter once.
+ * Only transform, opacity and stroke-dashoffset move. Reduced motion: a still mark whose opacity pulses slowly.
+ */
+
+.root {
+  --loop: 2.8s;
+  --ember: var(--vy-color-lumen-300, #ffc766);
+  --ember-glow: var(--vy-color-lumen-500, #f59e1f);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.875rem;
+  line-height: 0;
+  color: inherit;
+}
+
+.symbol {
+  display: block;
+  overflow: visible;
+}
+
+/* Stroke widths are in units of the 162-unit symbol, so the ember reads about 1.5-2 px at every size. */
+/* The tail narrows with the size: at 28-40 px a wide amber tail would fill the cut and read as a smudge. */
+.sm {
+  --stroke: 11;
+  --tail: 1.45;
+}
+.md {
+  --stroke: 5.5;
+  --tail: 2;
+}
+.lg {
+  --stroke: 4.25;
+  --tail: 2.4;
+}
+/* At inline sizes the halo only muddies the cut over a poster; the ember and the light carry the motion. */
+.sm .halo {
+  display: none;
+}
+
+.base {
+  fill: currentColor;
+  opacity: 0.16;
+}
+
+.fill {
+  fill: currentColor;
+  opacity: 0.8;
+  animation: breathe var(--loop) cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.halo {
+  opacity: 0;
+  transform-origin: 81px 80px;
+  animation: halo var(--loop) cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.sweep {
+  animation: sweep var(--loop) var(--vy-ease-cinematic, cubic-bezier(0.16, 1, 0.3, 1)) infinite;
+}
+
+/*
+ * The ember is a comet, not a marker stroke: a short bright head (7% of the outline) with a long amber tail behind it
+ * (the glow, 26%, which ends with the head and so also haloes it). Both run on the same linear clock.
+ */
+.emberGlow,
+.ember {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.emberGlow {
+  stroke: var(--ember-glow);
+  stroke-width: calc(var(--stroke) * var(--tail));
+  stroke-dasharray: 26 74;
+  opacity: 0.32;
+  animation: trace-tail var(--loop) linear infinite;
+}
+.ember {
+  stroke: var(--ember);
+  stroke-width: var(--stroke);
+  stroke-dasharray: 7 93;
+  animation: trace var(--loop) linear infinite;
+}
+
+.wordmark {
+  display: block;
+  overflow: visible;
+}
+.letter {
+  fill: currentColor;
+  animation: rise var(--vy-duration-slower, 560ms) var(--vy-ease-cinematic, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  animation-delay: calc(120ms + var(--i) * 55ms);
+}
+.wordSweep {
+  animation: word-sweep var(--loop) var(--vy-ease-cinematic, cubic-bezier(0.16, 1, 0.3, 1)) 0.9s infinite both;
+}
+
+@keyframes trace {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* 19 more than the head (26 - 7), so the tail ends exactly where the head ends. */
+@keyframes trace-tail {
+  from {
+    stroke-dashoffset: 119;
+  }
+  to {
+    stroke-dashoffset: 19;
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.8;
+  }
+  55% {
+    opacity: 1;
+  }
+}
+@keyframes halo {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  55% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+}
+/* The band waits off the left edge, crosses the D in about 1.3 s and waits off the right edge. */
+@keyframes sweep {
+  0%,
+  28% {
+    transform: translateX(-150px);
+  }
+  76%,
+  100% {
+    transform: translateX(190px);
+  }
+}
+@keyframes word-sweep {
+  0%,
+  20% {
+    transform: translateX(-260px);
+  }
+  80%,
+  100% {
+    transform: translateX(1150px);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(70px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A full-screen or full-area splash. It waits a moment so a fast load never flashes it. */
+.splash {
+  display: grid;
+  place-items: center;
+  background: var(--vy-bg-base, #0a0c10);
+  color: var(--vy-text-primary, #f3ecdf);
+  animation: splash-in 320ms var(--vy-ease-standard, cubic-bezier(0.2, 0, 0, 1)) both;
+  animation-delay: var(--splash-delay, 180ms);
+}
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.area {
+  position: relative;
+  min-height: 70dvh;
+  width: 100%;
+}
+.splash::before {
+  /* A faint amber light under the mark, like a lamp behind a stone. Painted once, never animated. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side at 50% 46%,
+    color-mix(in srgb, var(--vy-color-lumen-500, #f59e1f) 9%, transparent),
+    transparent
+  );
+}
+.splashInner {
+  position: relative;
+}
+@keyframes splash-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Reduced motion: the still mark, whose light comes and goes. Opacity only, so it is not movement. */
+@keyframes calm {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root .ember,
+  .root .emberGlow,
+  .root .sweep,
+  .root .halo,
+  .root .wordSweep {
+    display: none;
+  }
+  .root .letter {
+    animation: none;
+  }
+  .root .fill {
+    animation: calm 3.2s ease-in-out infinite !important;
+  }
+}
+:global(:root[data-motion='reduce']) .root .ember,
+:global(:root[data-motion='reduce']) .root .emberGlow,
+:global(:root[data-motion='reduce']) .root .sweep,
+:global(:root[data-motion='reduce']) .root .halo,
+:global(:root[data-motion='reduce']) .root .wordSweep {
+  display: none;
+}
+:global(:root[data-motion='reduce']) .root .letter {
+  animation: none;
+}
+:global(:root[data-motion='reduce']) .root .fill {
+  animation: calm 3.2s ease-in-out infinite !important;
+}
+.calm .fill {
+  animation: calm 3.2s ease-in-out infinite !important;
+}

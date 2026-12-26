@@ -3,7 +3,9 @@
 import type { AdminSetting, AdminSettingChange, AdminUpdateSettingsResult } from '@platform/contracts';
 import { settingSpec, type SettingKey } from '@platform/contracts/dist/settings';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { clsx } from 'clsx';
 import { History, Pencil } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
@@ -11,6 +13,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { FormField } from '@/components/ui/FormField';
+import { BESIDE_HELP, HelpTip } from '@/components/ui/HelpTip';
 import { Input } from '@/components/ui/Input';
 import { Sheet } from '@/components/ui/Sheet';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
@@ -26,6 +29,13 @@ import { displayValue, draftErrors, sameValue, settingLabel, settingShape } from
 /** A key kept in a table of its own: the page that edits that table leaves it out of its settings list. */
 export const managedHere = (key: SettingKey): boolean => settingSpec(key).table !== undefined;
 
+/** A subheading of a long list; a key goes under the first group that takes it. */
+export interface SettingGroup {
+  id: string;
+  title: string;
+  match: (key: SettingKey) => boolean;
+}
+
 export function useAdminSettings() {
   return useQuery({
     queryKey: keys.settings,
@@ -40,29 +50,69 @@ export function useAdminSettings() {
 export function SettingsList({
   title,
   body,
+  bodyVisible,
   include,
   testId,
+  groups,
+  searchable = false,
+  find = '',
 }: {
   title: string;
   body?: string;
+  /** For a text that protects money or access: it stays in sight instead of waiting behind the «?». */
+  bodyVisible?: boolean;
   include: (key: SettingKey) => boolean;
   testId?: string;
+  /** Subheadings for a long list. Keys no group takes go under "Other". */
+  groups?: readonly SettingGroup[];
+  /** A filter by name or key, for a list too long to scan on a phone. */
+  searchable?: boolean;
+  /** What the filter starts with, for a link to one setting. */
+  find?: string;
 }) {
   const e = useEconomyText();
   const query = useAdminSettings();
   const [editing, setEditing] = useState<SettingKey | null>(null);
   const [history, setHistory] = useState<AdminSetting | null>(null);
-  const items = query.data?.items.filter(({ key }) => include(key));
+  const [search, setSearch] = useState(find);
+  const needle = search.trim().toLowerCase();
+  const included = query.data?.items.filter(({ key }) => include(key));
+  const items = included?.filter(
+    (setting) =>
+      !needle ||
+      setting.key.toLowerCase().includes(needle) ||
+      settingLabel(e, setting.key, setting.description).toLowerCase().includes(needle),
+  );
+  const sections = items && groupSettings(items, groups, e('settingsGroupOther'));
+  const row = (setting: AdminSetting) => (
+    <SettingRow
+      key={setting.key}
+      setting={setting}
+      onEdit={() => setEditing(setting.key)}
+      onHistory={() => setHistory(setting)}
+    />
+  );
   const current = editing ? query.data?.items.find(({ key }) => key === editing) : undefined;
 
   return (
     <section aria-labelledby={`${testId ?? title}-title`} data-testid={testId} className="grid gap-3">
-      <header>
-        <h2 id={`${testId ?? title}-title`} className="type-title-md">
+      <header className="flex flex-wrap items-center gap-x-1">
+        <h2
+          id={`${testId ?? title}-title`}
+          className={clsx('min-w-0 type-title-md', body && !bodyVisible && BESIDE_HELP)}
+        >
           {title}
         </h2>
-        {body && <p className="mt-1 max-w-reading text-body-sm text-fg-muted">{body}</p>}
+        {body && !bodyVisible && <HelpTip about={title}>{body}</HelpTip>}
+        {body && bodyVisible && (
+          <p className="mt-1 max-w-reading basis-full text-body-sm text-fg-muted">{body}</p>
+        )}
       </header>
+      {searchable && included && included.length > 0 && (
+        <FormField label={e('settingsSearch')}>
+          <Input type="search" value={search} onChange={setSearch} autoComplete="off" />
+        </FormField>
+      )}
       {query.isError && !query.data ? (
         <ErrorState error={query.error} compact onRetry={() => void query.refetch()} />
       ) : !items ? (
@@ -72,28 +122,48 @@ export function SettingsList({
           <Skeleton shape="row" />
         </LoadingRegion>
       ) : items.length === 0 ? (
-        <EmptyState
-          compact
-          variant="permission"
-          title={e('settingsNoneTitle')}
-          body={e('settingsNoneBody')}
-        />
-      ) : (
-        <ul className="divide-y divide-line-subtle border-y border-line-subtle">
-          {items.map((setting) => (
-            <SettingRow
-              key={setting.key}
-              setting={setting}
-              onEdit={() => setEditing(setting.key)}
-              onHistory={() => setHistory(setting)}
-            />
+        needle ? (
+          <EmptyState compact title={e('settingsSearchNone')} body={e('settingsSearchNoneBody')} />
+        ) : (
+          <EmptyState
+            compact
+            variant="permission"
+            title={e('settingsNoneTitle')}
+            body={e('settingsNoneBody')}
+          />
+        )
+      ) : sections ? (
+        <div className="grid gap-6">
+          {sections.map((group) => (
+            <div key={group.id} className="grid gap-2" data-testid="app-setting-group">
+              <h3 className="type-title-sm">{group.title}</h3>
+              <ul className="divide-y divide-line-subtle border-y border-line-subtle">
+                {group.items.map(row)}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
+      ) : (
+        <ul className="divide-y divide-line-subtle border-y border-line-subtle">{items.map(row)}</ul>
       )}
       {current && <EditSetting key={current.key} setting={current} onClose={() => setEditing(null)} />}
       <VersionsSheet setting={history} onClose={() => setHistory(null)} />
     </section>
   );
+}
+
+function groupSettings(
+  items: readonly AdminSetting[],
+  groups: readonly SettingGroup[] | undefined,
+  other: string,
+): { id: string; title: string; items: AdminSetting[] }[] | null {
+  if (!groups) return null;
+  const sections = [...groups, { id: 'other', title: other, match: () => true }].map((group) => ({
+    ...group,
+    items: [] as AdminSetting[],
+  }));
+  for (const item of items) sections.find((group) => group.match(item.key))!.items.push(item);
+  return sections.filter((group) => group.items.length > 0);
 }
 
 function SettingRow({
@@ -116,8 +186,10 @@ function SettingRow({
       data-key={setting.key}
     >
       <div className="min-w-0 flex-[1_1_16rem]">
-        <p className="text-body-md">{label}</p>
-        <p className="type-mono-md break-all text-caption text-fg-subtle">{setting.key}</p>
+        <p className="text-body-md" title={setting.key}>
+          {label}
+        </p>
+        <SettingHint settingKey={setting.key} />
       </div>
       <div className="min-w-0 flex-[1_1_12rem]">
         {setting.managedBy ? (
@@ -163,6 +235,31 @@ function SettingRow({
         )}
       </div>
     </li>
+  );
+}
+
+/** Where a setting is easy to confuse with another one, a line under its name that says which is which. */
+const HINTS: Partial<
+  Record<SettingKey, { text: 'hintAutoUnlockDaily'; link: string; linkText: 'hintAutoUnlockLink' }>
+> = {
+  'access.auto_unlock_daily_max': {
+    text: 'hintAutoUnlockDaily',
+    link: '/admin/rewards',
+    linkText: 'hintAutoUnlockLink',
+  },
+};
+
+function SettingHint({ settingKey }: { settingKey: SettingKey }) {
+  const e = useEconomyText();
+  const hint = HINTS[settingKey];
+  if (!hint) return null;
+  return (
+    <p className="text-caption text-fg-muted" data-testid="app-setting-hint">
+      {e(hint.text)}{' '}
+      <Link href={hint.link} className="text-link underline underline-offset-4">
+        {e(hint.linkText)}
+      </Link>
+    </p>
   );
 }
 
@@ -385,6 +482,23 @@ function VersionsSheet({ setting, onClose }: { setting: AdminSetting | null; onC
           <Skeleton shape="row" />
           <Skeleton shape="row" />
         </LoadingRegion>
+      ) : rows.length === 0 && setting.version >= 1 ? (
+        // The value was set without a recorded change (the seed, version 1): show that version from the setting itself.
+        <ol className="divide-y divide-line-subtle" data-testid="app-setting-versions">
+          <li className="grid gap-1 py-3" data-testid="app-setting-version-initial">
+            <p className="text-label-lg">{e('versionNumber', { version: setting.version })}</p>
+            <p className="text-body-md break-words tabular-nums">
+              {displayValue(setting.value, shape, e, format)}
+            </p>
+            <p className="text-caption text-fg-muted">
+              {e('changedByAt', {
+                name: setting.updatedBy?.displayName ?? e('system'),
+                when: setting.updatedAt ? format.date(setting.updatedAt, 'dateTime') : '',
+              })}
+            </p>
+            <p className="text-body-sm text-fg-muted">{e('historyInitialNote')}</p>
+          </li>
+        </ol>
       ) : rows.length === 0 ? (
         <EmptyState compact title={e('historyEmptyTitle')} body={e('historyEmptyBody')} />
       ) : (

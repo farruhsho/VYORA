@@ -251,6 +251,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         ),
         lockedBuilder: (context, item) => LockedOffers(
           item: item,
+          freeEpisodeCount: item.freeEpisodeCount,
           returnTo: item.seriesSlug == null ? null : episodePath(item.seriesSlug!, item.episodeNumber ?? 1),
           onDismiss: () => _notNow(item),
           onOpened: () => player.replace(item.copyWith(isOpen: true)),

@@ -90,6 +90,64 @@ describe('PaymentProviders', () => {
     expect(options).toEqual(['Keep: Connected', 'Connected', 'Off']);
   });
 
+  it('says that a provider without code cannot take payments and offers only to switch it off', async () => {
+    stubApi(() =>
+      json(
+        list([
+          provider(),
+          provider({
+            id: FINIK,
+            key: 'finik',
+            adapterKey: 'finik',
+            displayName: 'Finik',
+            methods: ['BANK_QR'],
+          }),
+        ]),
+      ),
+    );
+    renderAs(owner(), <PaymentProviders environment="DEV" />);
+    const cards = await screen.findAllByTestId('app-payment-provider');
+    const freedom = cards.find((card) => card.dataset.key === 'freedom-pay')!;
+    const finik = cards.find((card) => card.dataset.key === 'finik')!;
+    expect(within(freedom).queryByTestId('app-provider-not-built')).toBeNull();
+    expect(within(finik).getByTestId('app-provider-not-built')).toHaveTextContent(
+      'Not built in this version',
+    );
+    fireEvent.click(within(finik).getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByTestId('app-edit-provider');
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Status' }));
+    const options = within(dialog)
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    expect(options).toEqual(['Keep: Awaiting configuration', 'Off']);
+  });
+
+  it('speaks of a provider in words, with its key and its numbers behind «Подробнее» (ru)', async () => {
+    const seeded = { key: 'finik', displayName: 'Finik', adapterKey: 'finik', id: FINIK };
+    stubApi(() =>
+      json(
+        list([
+          provider({
+            ...seeded,
+            methods: ['BANK_QR', 'STORE_ACCOUNT'],
+            notes: 'Second choice, for QR payments.',
+          }),
+          provider({ key: 'own-bank', displayName: 'Own bank', notes: 'Звонить по будням.' }),
+        ]),
+      ),
+    );
+    renderAs(owner(), <PaymentProviders environment="DEV" />, 'ru');
+    const [finik, own] = await screen.findAllByTestId('app-payment-provider');
+    expect(finik).toHaveTextContent('Второй выбор: оплата по QR');
+    expect(finik).not.toHaveTextContent('Second choice');
+    expect(finik).toHaveTextContent('QR банка, Аккаунт магазина');
+    expect(within(finik!).getByText('finik')).not.toBeVisible();
+    fireEvent.click(within(finik!).getByText('Подробнее'));
+    expect(within(finik!).getByText('finik')).toBeVisible();
+    // A provider without words of ours keeps its own note.
+    expect(own).toHaveTextContent('Звонить по будням.');
+  });
+
   it('refuses a route whose priority was emptied instead of putting it first', async () => {
     const calls = stubApi(({ route }) =>
       route.startsWith('GET')

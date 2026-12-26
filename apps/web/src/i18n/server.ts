@@ -29,6 +29,35 @@ export function getI18n(locale: Locale): I18n {
 /** Namespaces sent to the browser, per shell. Add one here when a client component of that shell uses it. */
 export const CLIENT_NAMESPACES = {
   viewer: ['common', 'errors', 'nav', 'access', 'player', 'viewer', 'auth', 'account'],
-  // `economy`: the owner's money and platform screens. `account`: the fresh confirmation (G-REAUTH) of their changes.
-  staff: ['common', 'errors', 'nav', 'staff', 'player', 'access', 'auth', 'account', 'economy'],
+  // `economy`: the owner's money and platform screens. `content`: the content screens of the admin. `account`: the fresh
+  // confirmation (G-REAUTH) of their changes. `legalAdmin`: the legal texts and the tester list.
+  // `staffRoles`: staff, roles and the permission matrix.
+  staff: [
+    'common',
+    'errors',
+    'nav',
+    'staff',
+    'player',
+    'access',
+    'auth',
+    'account',
+    'economy',
+    'content',
+    'legalAdmin',
+    'staffRoles',
+    // `people`: users and guests.
+    'people',
+    // `trust`: moderation, support tickets, copyright notices and refund requests.
+    'trust',
+    // `insights`: the reports (A01, A05, A20, A21, A30).
+    'insights',
+    // `studio`, `studioScreens`, `studioActors`, `studioShoot`: the Video Studio (generator, board, actors, queue, models,
+    // an episode shot scene after scene).
+    'studio',
+    'studioScreens',
+    'studioActors',
+    // `studioCaptions`: the subtitles of a film.
+    'studioCaptions',
+    'studioShoot',
+  ],
 } as const satisfies Record<string, readonly Namespace[]>;

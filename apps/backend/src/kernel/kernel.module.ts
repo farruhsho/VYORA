@@ -47,6 +47,7 @@ import { stopTelemetry } from './telemetry/telemetry';
 export class KernelShutdown implements OnApplicationShutdown {
   constructor(
     private readonly jobs: JobsService,
+    private readonly runner: JobsRunner,
     private readonly security: SecurityEventsService,
     private readonly metrics: MetricsService,
     private readonly prisma: PrismaService,
@@ -54,6 +55,7 @@ export class KernelShutdown implements OnApplicationShutdown {
 
   async onApplicationShutdown(): Promise<void> {
     await this.jobs.stop();
+    this.runner.abortRunning();
     await this.security.flush();
     await this.metrics.close();
     await this.prisma.close();

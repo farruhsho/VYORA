@@ -2,8 +2,9 @@
 
 import type { AdminPricePoint, AdminProduct, BillingStore, ProductType } from '@platform/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { Tag } from 'lucide-react';
+import { ChevronDown, CircleCheck, Tag, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { Badge } from '@/components/ui/Badge';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Choice';
@@ -35,7 +36,8 @@ export function openWebPrices(product: AdminProduct, now: number): AdminPricePoi
 
 /**
  * App stores with a switched-on route that sells this kind of product in the app. Null when the person may not read the
- * payment routes: then nobody knows here whether a store product is needed.
+ * payment routes, or the API wants the password first: then nobody knows here whether a store product is needed. That is
+ * worth a note beside the product, not a window for the password over the prices.
  */
 export function useStoreRoutes(type: ProductType): BillingStore[] | null {
   const { can } = useSession();
@@ -89,30 +91,87 @@ function blockerText(e: EconomyText, blocker: Blocker, product: AdminProduct): s
   }
 }
 
-/** Whether a product can go on sale now, and if not, why: shown beside it, not only after a refusal. */
+/**
+ * Whether a product can go on sale now, and if not, why: shown beside it, not only after a refusal. A short badge that
+ * opens the reasons, so a list of products that are all off sale does not repeat the same banner on every row.
+ */
 function SaleState({ product, blockers }: { product: AdminProduct; blockers: Blocker[] }) {
   const e = useEconomyText();
   // Only STORES_UNKNOWN left: the API decides, so this is a note and not a stop.
   const stops = blockers.filter((blocker) => blocker.kind !== 'STORES_UNKNOWN');
   return (
-    <div data-testid="app-sale-state">
+    <details data-testid="app-sale-state" className="group text-body-sm">
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-sm [&::-webkit-details-marker]:hidden">
+        <Badge
+          variant={stops.length > 0 ? 'warning' : 'info'}
+          icon={stops.length > 0 ? TriangleAlert : CircleCheck}
+          label={stops.length > 0 ? e('notReadyTitle') : e('readyTitle')}
+        />
+        <span className="text-fg-muted underline-offset-2 group-open:hidden hover:underline">
+          {e('saleWhy')}
+        </span>
+        <ChevronDown
+          aria-hidden
+          className="size-4 text-fg-muted transition-transform group-open:rotate-180"
+        />
+      </summary>
+      <div className="mt-2 ps-1 text-fg-muted">
+        {blockers.length > 0 ? (
+          <ul className="grid list-disc gap-1 ps-5">
+            {blockers.map((blocker) => (
+              <li key={blocker.kind === 'STORE' ? blocker.store : blocker.kind}>
+                {blockerText(e, blocker, product)}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>{e('readyBody')}</p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+/** One line above a list of products: how many are off sale and the most common reason, instead of a banner per row. */
+export function OffSaleSummary({ products, type }: { products: readonly AdminProduct[]; type: ProductType }) {
+  const storeRoutes = useStoreRoutes(type);
+  const [now] = useState(Date.now);
+  const off = products.filter((product) => !product.isActive);
+  if (off.length === 0) return null;
+  const noPrice = off.filter((product) =>
+    saleBlockers(product, storeRoutes, now).some((blocker) => blocker.kind === 'NO_WEB_PRICE'),
+  ).length;
+  return <OffSaleBanner off={off.length} total={products.length} noPrice={noPrice} />;
+}
+
+/**
+ * The summary line itself. `off` of `total` rows are not on sale; `noProduct` of them have nothing to sell yet and
+ * `noPrice` have no web price. It counts the rows the screen shows (packs, or plans), not the products under them.
+ */
+export function OffSaleBanner({
+  off,
+  total,
+  noPrice,
+  noProduct = 0,
+}: {
+  off: number;
+  total: number;
+  noPrice: number;
+  noProduct?: number;
+}) {
+  const e = useEconomyText();
+  if (off === 0) return null;
+  const reasons = [
+    noProduct > 0 && e('offSaleNoProduct', { n: noProduct }),
+    noPrice > 0 && e('offSaleNoPrice', { n: noPrice }),
+  ].filter(Boolean);
+  return (
+    <div data-testid="app-off-sale-summary">
       <Banner
-        variant={stops.length > 0 ? 'warning' : 'info'}
+        variant="warning"
         live={false}
-        title={stops.length > 0 ? e('notReadyTitle') : e('readyTitle')}
-        body={
-          blockers.length > 0 ? (
-            <ul className="grid list-disc gap-1 ps-5">
-              {blockers.map((blocker) => (
-                <li key={blocker.kind === 'STORE' ? blocker.store : blocker.kind}>
-                  {blockerText(e, blocker, product)}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            e('readyBody')
-          )
-        }
+        title={e('offSaleCount', { n: off, total })}
+        body={reasons.length > 0 ? reasons.join(' ') : e('offSaleOpenRow')}
       />
     </div>
   );

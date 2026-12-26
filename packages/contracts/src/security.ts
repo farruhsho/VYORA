@@ -73,13 +73,21 @@ export const SecurityCenterOverviewSchema = z.object({
       firstBrokenEntryId: z.string().nullable(),
     })
     .nullable(),
-  /** AWAITING_CONFIGURATION: files stay NOT_SCANNED and external uploads are refused. */
+  /**
+   * AWAITING_CONFIGURATION: files stay NOT_SCANNED and external uploads are refused. UNKNOWN: a scanner is configured
+   * but no file was scanned yet, so nothing proves that it answers.
+   */
   uploadScanner: z.object({
-    status: z.enum(['OK', 'DOWN', 'AWAITING_CONFIGURATION']),
+    status: z.enum(['OK', 'DOWN', 'AWAITING_CONFIGURATION', 'UNKNOWN']),
     engine: z.string().nullable(),
     signatureVersion: z.string().nullable(),
   }),
+  /** Security events of the last 7 days with HIGH or CRITICAL severity, newest first (at most 10). */
   latestCriticalEvents: z.array(SecurityLogItemSchema),
+  /** Security events by type and severity: the last 24 hours and the last 7 days. Types without events are left out. */
+  eventCounts: z.array(
+    z.object({ type: SecurityEventTypeSchema, severity: SecuritySeveritySchema, last24Hours: count, last7Days: count }),
+  ),
 });
 export type SecurityCenterOverview = z.infer<typeof SecurityCenterOverviewSchema>;
 
@@ -264,8 +272,10 @@ export const SecurityWebhookSourceSchema = z.object({
   lastVerifiedAt: IsoDateTimeSchema.nullable(),
   last24Hours: z.object({
     received: count,
+    /** Refused signatures, from the security events, which keep one row per minute and network: a lower bound. */
     signatureFailures: count,
-    duplicatesIgnored: count,
+    /** Null: repeated callbacks are answered and not stored, so nothing counts them yet. */
+    duplicatesIgnored: count.nullable(),
     failed: count,
   }),
   /** Events that used up their retries and wait for a person. */

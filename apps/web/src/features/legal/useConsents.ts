@@ -4,6 +4,7 @@ import type { ConsentState, RecordConsentsRequest } from '@platform/contracts';
 import { usersRoutes } from '@platform/contracts/dist/routes/users.routes';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { asAction } from '@/features/account/request';
+import { linkLanding } from '@/lib/analytics/landing';
 import { apiFor } from '@/lib/api/client';
 import { useSession } from '@/lib/session/provider';
 
@@ -49,6 +50,7 @@ export function useConsents({ enabled = true }: { enabled?: boolean } = {}) {
       client.setQueryData(CONSENTS_KEY, state);
       // The sender remembers the last answer for minutes. A "no" has to count from this moment.
       void import('@/lib/analytics/sender').then(({ forgetConsent }) => forgetConsent());
+      if (state.cmpRequired && allows(state, 'ANALYTICS')) void linkLanding();
     },
   });
   return { query, record };

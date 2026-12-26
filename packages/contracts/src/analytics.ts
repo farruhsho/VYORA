@@ -31,6 +31,7 @@ import {
   queryInt,
   queryList,
   sortBy,
+  text,
 } from './common';
 import { EVENT_NAMES, type EventName } from './events';
 import {
@@ -565,6 +566,83 @@ export const AnalyticsFunnelSchema = z.object({
 });
 export type AnalyticsFunnel = z.infer<typeof AnalyticsFunnelSchema>;
 
+/** CAMPAIGN is the `utm_campaign` of the first link: one clip or one post. */
+export const ViewerFunnelGroupSchema = z.enum(['DAY', 'SERIES', 'SOURCE', 'CAMPAIGN']);
+export type ViewerFunnelGroup = z.infer<typeof ViewerFunnelGroupSchema>;
+
+/**
+ * Where a person came from first, in lower case: the `utm_source` of the link, else the host of the page before, else
+ * `direct`. `unknown` = no consent to tie the link to this person, or the visit is older than the measuring.
+ */
+const viewerSource = text(1, 255).toLowerCase();
+
+export const AnalyticsViewerFunnelQuerySchema = z.object({
+  ...DATE_RANGE_SHAPE,
+  timeZone: TimeZoneSchema.default('UTC'),
+  groupBy: ViewerFunnelGroupSchema.default('DAY'),
+  /** Only people who came to this title; the steps up to `opened` then count this title alone. */
+  seriesId: IdSchema.optional(),
+  source: viewerSource.optional(),
+  includeTest: queryBoolean().default(false),
+});
+export type AnalyticsViewerFunnelQuery = z.infer<typeof AnalyticsViewerFunnelQuerySchema>;
+
+const people = z.int().min(0);
+/** Distinct people in every field. The steps are measured on their own, so a later one can be larger than an earlier one. */
+const VIEWER_FUNNEL_COUNTS = {
+  /**
+   * New people, counted on the day of the first visit. An account and the guest visits before it are one person, and so
+   * is an account that existed already and signs in from a new browser: that is nobody new.
+   */
+  visitors: people,
+  startedFirst: people,
+  finishedFirst: people,
+  reachedLocked: people,
+  /** By ad, coins or plan. Somebody who used two of them is one person here and counts in both parts. */
+  opened: people,
+  openedByAd: people,
+  openedByCoins: people,
+  /** Watched a closed episode with a plan. A plan opens everything at once, so there is no unlock to count. */
+  openedByPlan: people,
+  signedUp: people,
+  /**
+   * An order was made, or a payment outside of our own checkout. Null without `finance.report.read`, as `paid`. Both are
+   * numbers of people and no amounts, so the owner does not have to confirm the password for them.
+   */
+  startedPayment: people.nullable(),
+  paid: people.nullable(),
+} as const;
+export const ViewerFunnelCountsSchema = z.object(VIEWER_FUNNEL_COUNTS);
+export type ViewerFunnelCounts = z.infer<typeof ViewerFunnelCountsSchema>;
+
+/**
+ * From the first visit to a payment, for the people who came for the first time in the period; what they did later counts
+ * too, so the numbers of the last days still grow. Staff never count. Test accounts and test rows count only with
+ * `includeTest`.
+ */
+export const AnalyticsViewerFunnelSchema = z.object({
+  meta: AnalyticsMetaSchema,
+  groupBy: ViewerFunnelGroupSchema,
+  /** Everybody once. With groupBy SERIES the rows can add up to more: one person may have come to several titles. */
+  total: ViewerFunnelCountsSchema,
+  /** Days newest first, everything else largest first. At most 100 rows. */
+  rows: z.array(
+    z.object({
+      /** The day, the id of the title, the source or the campaign. Null = no title or no campaign. */
+      key: z.string().nullable(),
+      /** Name of the title; null for the other groups. */
+      label: z.string().nullable(),
+      ...VIEWER_FUNNEL_COUNTS,
+    }),
+  ),
+  /**
+   * Visits whose link may not be tied to a person: no consent to statistics (UR-08). They are visits and not more people:
+   * the new people among them are in `visitors` already, with the source `unknown`.
+   */
+  unlinkedVisits: z.int().min(0),
+});
+export type AnalyticsViewerFunnel = z.infer<typeof AnalyticsViewerFunnelSchema>;
+
 // ---- content (A05, A30, studio) ----------------------------------------------------------------
 
 /**
@@ -595,14 +673,20 @@ const PERFORMANCE_SHAPE = {
   validViews: z.int().min(0),
   viewsByAccess: AnalyticsViewsByAccessSchema,
   suspiciousViews: z.int().min(0),
+  /** People and guests with a valid view: the same definition as the metric `unique_viewers`. */
   viewers: z.int().min(0),
   watchSeconds: z.int().min(0),
   averageWatchSeconds: z.number().nullable(),
   completionRatio: z.number().nullable(),
-  unlocks: z.int().min(0),
-  /** Parts of `unlocks`. */
-  rewardedUnlocks: z.int().min(0),
-  coinUnlocks: z.int().min(0),
+  /** Null when a filter is set that one of its parts cannot apply. */
+  unlocks: z.int().min(0).nullable(),
+  /**
+   * Parts of `unlocks`. Unlock rows know no audio language, and coin unlocks no platform or country either: with such a
+   * filter the part is null instead of a number for everyone.
+   */
+  rewardedUnlocks: z.int().min(0).nullable(),
+  coinUnlocks: z.int().min(0).nullable(),
+  /** Null with no locked views, or when `unlocks` is null. */
   unlockConversion: z.number().nullable(),
   revenue: AnalyticsTitleRevenueSchema.nullable(),
 } as const;
@@ -627,7 +711,10 @@ export const AnalyticsSeriesPageSchema = pageOf(AnalyticsSeriesRowSchema);
 export const AnalyticsSeriesReportSchema = z.object({
   meta: AnalyticsMetaSchema,
   series: AnalyticsSeriesRowSchema,
-  daily: z.array(z.object({ date: IsoDateSchema, starts: z.int(), watchSeconds: z.int(), unlocks: z.int() })),
+  /** `unlocks` is null as in PERFORMANCE_SHAPE. */
+  daily: z.array(
+    z.object({ date: IsoDateSchema, starts: z.int(), watchSeconds: z.int(), unlocks: z.int().nullable() }),
+  ),
   episodes: z.array(z.object({ episode: AdminEpisodeRefSchema, ...PERFORMANCE_SHAPE })),
   countries: z.array(z.object({ countryCode: CountryCodeSchema, validViews: z.int().min(0) })),
   platforms: z.array(z.object({ platform: ClientPlatformSchema, validViews: z.int().min(0) })),
@@ -812,18 +899,21 @@ export const AnalyticsAdsReportSchema = z.object({
     creditedRewards: z.int().min(0),
     rejections: z.array(z.object({ reason: z.string(), count: z.int().min(0) })),
   }),
-  earnings: z.object({
-    status: MetricStatusSchema,
-    asOf: IsoDateTimeSchema.nullable(),
-    networks: z.array(
-      z.object({
-        network: AdNetworkSchema,
-        platform: ClientPlatformSchema,
-        confirmedMicrosUsd: UsdMicrosSchema.nullable(),
-        estimate: MetricUsdEstimateSchema.nullable(),
-      }),
-    ),
-  }),
+  /** What the networks reported: the owner's money. Null as `meta.money` explains. */
+  earnings: z
+    .object({
+      status: MetricStatusSchema,
+      asOf: IsoDateTimeSchema.nullable(),
+      networks: z.array(
+        z.object({
+          network: AdNetworkSchema,
+          platform: ClientPlatformSchema,
+          confirmedMicrosUsd: UsdMicrosSchema.nullable(),
+          estimate: MetricUsdEstimateSchema.nullable(),
+        }),
+      ),
+    })
+    .nullable(),
 });
 export type AnalyticsAdsReport = z.infer<typeof AnalyticsAdsReportSchema>;
 

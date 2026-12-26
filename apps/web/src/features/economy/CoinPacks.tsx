@@ -17,7 +17,7 @@ import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
 import { api, keys } from './api';
 import { Failure, Section, useOwnerChange } from './parts';
-import { ProductSale } from './products';
+import { OffSaleSummary, ProductSale } from './products';
 import { useEconomyText } from './useEconomyText';
 
 /**
@@ -71,11 +71,14 @@ export function CoinPacks() {
           }
         />
       ) : (
-        <ul className="divide-y divide-line-subtle border-y border-line-subtle">
-          {packs.map((pack) => (
-            <PackRow key={pack.id} pack={pack} canEdit={canEdit} />
-          ))}
-        </ul>
+        <>
+          <OffSaleSummary products={packs} type="COIN_PACK" />
+          <ul className="divide-y divide-line-subtle border-y border-line-subtle">
+            {packs.map((pack) => (
+              <PackRow key={pack.id} pack={pack} canEdit={canEdit} />
+            ))}
+          </ul>
+        </>
       )}
       {creating && <NewPack onClose={() => setCreating(false)} />}
     </Section>
@@ -94,14 +97,15 @@ function PackRow({ pack, canEdit }: { pack: AdminProduct; canEdit: boolean }) {
         heading={
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="type-title-sm tabular-nums">{name}</p>
+              <p className="type-title-sm tabular-nums" title={pack.sku}>
+                {name}
+              </p>
               <Badge
                 variant={pack.isActive ? 'success' : 'neutral'}
                 label={pack.isActive ? e('active') : e('inactive')}
               />
               {pack.isFirstPurchaseOffer && <Badge variant="coin" label={e('firstPurchase')} />}
             </div>
-            <p className="type-mono-md text-caption text-fg-subtle">{pack.sku}</p>
             <p className="text-caption text-fg-muted">
               {[
                 pack.displayBonusCoins ? e('bonusShown', { n: pack.displayBonusCoins }) : null,

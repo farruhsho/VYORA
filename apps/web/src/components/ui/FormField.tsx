@@ -20,17 +20,27 @@ export function useField(): Partial<FieldState> {
 
 export interface FormFieldProps {
   label: string;
-  /** Says "Required" in words. */
-  required?: boolean;
+  /** Says "Required" in words. `silent` says it to screen readers only: for a form where nothing can be left out. */
+  required?: boolean | 'silent';
   helper?: ReactNode;
   /** Starts with the name of the field: "Email: enter an address like name@example.com." */
   error?: string;
   counter?: { current: number; max: number };
+  /** One small button in the corner of the field, for example «Clear». */
+  action?: ReactNode;
   children: ReactNode;
 }
 
 /** Label, helper, error and counter of one control. The control inside picks up its ids by itself. */
-export function FormField({ label, required = false, helper, error, counter, children }: FormFieldProps) {
+export function FormField({
+  label,
+  required = false,
+  helper,
+  error,
+  counter,
+  action,
+  children,
+}: FormFieldProps) {
   const { t } = useI18n();
   const id = useId();
   const hasHelper = Boolean(helper);
@@ -40,7 +50,7 @@ export function FormField({ label, required = false, helper, error, counter, chi
       describedBy:
         [hasHelper && `${id}-helper`, error && `${id}-error`].filter(Boolean).join(' ') || undefined,
       invalid: Boolean(error),
-      required,
+      required: Boolean(required),
     }),
     [id, hasHelper, error, required],
   );
@@ -51,11 +61,13 @@ export function FormField({ label, required = false, helper, error, counter, chi
           <label htmlFor={id} id={`${id}-label`} className="text-title-sm text-(--vy-input-label)">
             {label}
           </label>
-          {required && (
+          {required === true && (
             <span className="text-caption text-fg-subtle" aria-hidden>
               {t('common.required')}
             </span>
           )}
+          {/* It takes no room of its own: the field must not move when the button comes. */}
+          {action && <span className="-my-2 shrink-0">{action}</span>}
         </div>
         {children}
         {error && (

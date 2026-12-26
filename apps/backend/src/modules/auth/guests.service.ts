@@ -180,8 +180,8 @@ export class GuestsService {
   }
 
   /** GUEST-005. Everything a guest owns goes with the row. */
-  async erase(id: string): Promise<void> {
-    await this.prisma.guestSession.deleteMany({ where: { id } });
+  async erase(id: string, tx?: Tx): Promise<void> {
+    await (tx ?? this.prisma).guestSession.deleteMany({ where: { id } });
   }
 }
 

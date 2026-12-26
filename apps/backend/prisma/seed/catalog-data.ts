@@ -37,4 +37,6 @@ export const GENRES: readonly { slug: string; names: { 'en-US': string; ru: stri
   { slug: 'family', names: { 'en-US': 'Family', ru: 'Семейный' } },
   { slug: 'comedy', names: { 'en-US': 'Comedy', ru: 'Комедия' } },
   { slug: 'horror', names: { 'en-US': 'Horror', ru: 'Ужасы' } },
+  // Founder, 2026-12-20: «категории аниме, фантазия, топ 10». Hidden on the viewer until a title has it.
+  { slug: 'anime', names: { 'en-US': 'Anime', ru: 'Аниме' } },
 ];

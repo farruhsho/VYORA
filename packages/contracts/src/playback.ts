@@ -47,7 +47,7 @@ export const AccessDurationSchema = z.discriminatedUnion('mode', [
 ]);
 export type AccessDuration = z.infer<typeof AccessDurationSchema>;
 
-/** "14 of 15 rewarded unlocks left today". Counts the account, not the device or the platform (BR-216). */
+/** "9 of 10 rewarded unlocks left today". Counts the account, not the device or the platform (BR-216). */
 export const AccessRewardQuotaSchema = z.object({
   dailyLimit: z.int().min(0),
   usedToday: z.int().min(0),
@@ -232,6 +232,34 @@ export const PlaybackGrantSchema = z.object({
   thumbnailsUrl: UrlSchema.nullable(),
 });
 export type PlaybackGrant = z.infer<typeof PlaybackGrantSchema>;
+
+// ---- download (VIP) ----------------------------------------------------------------------------------------------
+
+/** One episode as a file to keep, for plans with `downloadsAllowed`. */
+export const EpisodeDownloadRequestSchema = z.strictObject({
+  /** A published sound of the episode, from `PlaybackGrant.audioTracks`. Left out: the default sound. */
+  audioTrackId: IdSchema.optional(),
+});
+export type EpisodeDownloadRequest = z.infer<typeof EpisodeDownloadRequestSchema>;
+
+/**
+ * A signed link to an MP4 of the episode: the best picture that the plan allows, with one sound. Subtitles are not
+ * burned in. Open it before `expiresAt`; asking again gives a fresh link and counts as another download.
+ */
+export const EpisodeDownloadSchema = z.object({
+  episodeId: IdSchema,
+  url: UrlSchema,
+  expiresAt: IsoDateTimeSchema,
+  /** Suggested name of the file, also sent as Content-Disposition. */
+  fileName: z.string(),
+  height: z.int(),
+  /** Null: the episode has no published sound yet, the file is picture only. */
+  audioLanguageCode: LanguageCodeSchema.nullable(),
+  sizeBytes: z.int().min(0),
+  /** Downloads left today, this one counted. */
+  remainingToday: z.int().min(0),
+});
+export type EpisodeDownload = z.infer<typeof EpisodeDownloadSchema>;
 
 /**
  * Staff preview (BR-206). Plays unpublished work and lists every finished track, published or not. It never counts as a

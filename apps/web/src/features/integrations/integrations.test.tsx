@@ -43,7 +43,7 @@ describe('Integrations', () => {
     });
     renderAs(owner(), <Integrations />);
     const card = await screen.findByTestId('app-integration');
-    expect(card).toHaveTextContent('Bank gateway freedom-pay');
+    expect(card).toHaveTextContent('Bank gateway Freedom Pay');
     expect(card).toHaveTextContent('Awaiting configuration');
     expect(card).toHaveTextContent('Nothing is sent to this service until they are entered.');
     expect(within(card).getByRole('button', { name: 'Test connection' })).toBeDisabled();

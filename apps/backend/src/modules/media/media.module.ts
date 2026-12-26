@@ -11,6 +11,7 @@ import { RenderHandlers } from './media.types';
 import { QcService } from './qc.service';
 import { RenderService } from './render.service';
 import { AudioPackageHandler } from './render/audio-package.handler';
+import { EpisodePictures } from './render/episode-pictures.service';
 import { PreviewClipHandler, ThumbnailsHandler } from './render/pictures.handler';
 import { QcAnalysisHandler } from './render/qc-analysis.handler';
 import { RenderRequests } from './render/render-requests.service';
@@ -39,6 +40,7 @@ import { UploadsService } from './upload/uploads.service';
     UploadsService,
     // Encodes
     AudioPackageHandler,
+    EpisodePictures,
     PreviewClipHandler,
     QcAnalysisHandler,
     RenderHandlers,
@@ -60,6 +62,7 @@ import { UploadsService } from './upload/uploads.service';
   ],
   exports: [
     EpisodeMediaService,
+    EpisodePictures,
     MediaAssetsService,
     MediaTools,
     QcService,

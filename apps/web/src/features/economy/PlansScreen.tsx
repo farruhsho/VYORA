@@ -34,17 +34,21 @@ import { useI18n } from '@/i18n/provider';
 import { useSession } from '@/lib/session/provider';
 import { api, keys } from './api';
 import { Failure, Section, useOwnerChange } from './parts';
-import { openWebPrices, ProductSale } from './products';
+import { OffSaleBanner, openWebPrices, ProductSale } from './products';
 import type { EconomyText } from './text';
+import { Subscribers } from '@/features/finance/Subscribers';
 import { useEconomyText } from './useEconomyText';
 
+/** The code of English in the list of languages: a bare «en» is not in it, and the API refuses it. */
+const ENGLISH = 'en-US';
 /** Languages whose plan names the owner types here; the others follow in the translation work. */
-const LANGUAGES = ['en', 'ru'] as const;
+const LANGUAGES = [ENGLISH, 'ru'] as const;
 const QUALITIES = [360, 540, 720, 1080] as const;
 
 /** A21, the plans: Free, Basic, Standard, Premium and the owner's own. Subscribers keep what they paid for. */
 export function PlansScreen() {
   const e = useEconomyText();
+  const { locale } = useI18n();
   const { can } = useSession();
   const canEdit = can('economy.price.edit');
   const [editing, setEditing] = useState<AdminPlan | 'new' | null>(null);
@@ -53,6 +57,11 @@ export function PlansScreen() {
     queryFn: ({ signal }) => api.admin.listPlans(undefined, { signal }),
   });
   const plans = query.data?.items;
+  const language = locale.code.slice(0, 2);
+  const planLabel = (id: string) => {
+    const plan = plans?.find((item) => item.id === id);
+    return plan ? planName(plan, language, e) : undefined;
+  };
   return (
     <>
       <PageHeader title={e('plansTitle')} body={e('plansBody')} />
@@ -82,18 +91,22 @@ export function PlansScreen() {
         ) : plans.length === 0 ? (
           <EmptyState compact variant="first-use" title={e('plansEmptyTitle')} body={e('plansEmptyBody')} />
         ) : (
-          <ul className="divide-y divide-line-subtle border-y border-line-subtle">
-            {plans.map((plan) => (
-              <PlanRow
-                key={plan.id}
-                plan={plan}
-                canEdit={canEdit}
-                onEdit={canEdit ? () => setEditing(plan) : undefined}
-              />
-            ))}
-          </ul>
+          <>
+            <PlansOffSale plans={plans} />
+            <ul className="divide-y divide-line-subtle border-y border-line-subtle">
+              {plans.map((plan) => (
+                <PlanRow
+                  key={plan.id}
+                  plan={plan}
+                  canEdit={canEdit}
+                  onEdit={canEdit ? () => setEditing(plan) : undefined}
+                />
+              ))}
+            </ul>
+          </>
         )}
       </Section>
+      <Subscribers planLabel={planLabel} />
       {editing && (
         <PlanDialog plan={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />
       )}
@@ -101,12 +114,16 @@ export function PlansScreen() {
   );
 }
 
-function planName(plan: AdminPlan, language: string): string {
-  return (
-    plan.translations.find((item) => item.languageCode === language)?.name ??
-    plan.translations.find((item) => item.languageCode === 'en')?.name ??
-    plan.code
-  );
+/** The typed name of the plan; without one, its tier and period in words ("Premium · Year"), never the raw code. */
+function planName(plan: AdminPlan, language: string, e: EconomyText): string {
+  const typed =
+    plan.translations.find((item) => item.languageCode.split('-')[0] === language)?.name ??
+    plan.translations.find((item) => item.languageCode === ENGLISH)?.name;
+  if (typed) return typed;
+  if (plan.period === 'NONE') return e(`tier_${plan.tier}`);
+  const period =
+    plan.period === 'CUSTOM' ? e('periodDays', { n: plan.periodDays ?? 0 }) : e(`period_${plan.period}`);
+  return `${e(`tier_${plan.tier}`)} · ${period}`;
 }
 
 function benefitsLine(e: EconomyText, benefits: AdminPlanBenefits): string {
@@ -135,7 +152,7 @@ function PlanRow({
   const e = useEconomyText();
   const { locale, format } = useI18n();
   const [adding, setAdding] = useState(false);
-  const name = planName(plan, locale.code.slice(0, 2));
+  const name = planName(plan, locale.code.slice(0, 2), e);
   const [now] = useState(Date.now);
   const prices = plan.products.flatMap((product) => openWebPrices(product, now));
   const paid = plan.tier !== 'FREE';
@@ -145,14 +162,15 @@ function PlanRow({
       <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
         <div className="min-w-0 flex-[1_1_18rem]">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="type-title-sm">{name}</p>
+            <p className="type-title-sm" title={plan.code}>
+              {name}
+            </p>
             <Badge variant={plan.tier === 'FREE' ? 'free' : 'premium'} label={e(`tier_${plan.tier}`)} />
             <Badge
               variant={plan.isActive ? 'success' : 'neutral'}
               label={plan.isActive ? e('active') : e('inactive')}
             />
           </div>
-          <p className="type-mono-md text-caption text-fg-subtle">{plan.code}</p>
           <p className="mt-1 text-body-sm text-fg-muted">{benefitsLine(e, plan.benefits)}</p>
         </div>
         <div className="min-w-0 flex-[1_1_14rem] text-body-sm">
@@ -228,6 +246,29 @@ function PlanRow({
 }
 
 /** A paid plan goes on sale with an active subscription product, which itself needs a web price (BR-413). */
+/**
+ * One line above the plans: how many paid plans are not on sale. It counts plans, the rows below, not their store
+ * products. A plan without a product of its own cannot be sold, so it counts too.
+ */
+function PlansOffSale({ plans }: { plans: readonly AdminPlan[] }) {
+  const [now] = useState(Date.now);
+  const paid = plans.filter((plan) => plan.tier !== 'FREE');
+  const off = paid.filter((plan) => !plan.isActive || !sellable(plan));
+  const noProduct = off.filter((plan) => !plan.products.some((product) => product.type === 'SUBSCRIPTION'));
+  const noPrice = off.filter(
+    (plan) =>
+      !noProduct.includes(plan) && plan.products.every((product) => openWebPrices(product, now).length === 0),
+  );
+  return (
+    <OffSaleBanner
+      off={off.length}
+      total={paid.length}
+      noPrice={noPrice.length}
+      noProduct={noProduct.length}
+    />
+  );
+}
+
 const sellable = (plan: AdminPlan) =>
   plan.products.some((product) => product.type === 'SUBSCRIPTION' && product.isActive);
 
@@ -362,7 +403,7 @@ function PlanDialog({ plan, onClose }: { plan: AdminPlan | undefined; onClose: (
     ...(plan?.translations.filter((item) => !(LANGUAGES as readonly string[]).includes(item.languageCode)) ??
       []),
   ];
-  const namesOk = names.en!.name.trim() !== '';
+  const namesOk = names[ENGLISH]!.name.trim() !== '';
   // The API refuses a paid plan on sale without a product on sale; say so before it does.
   const activeOk = !plan || !isActive || plan.isActive || plan.tier === 'FREE' || sellable(plan);
   const edit: Required<Omit<AdminUpdatePlanRequest, 'note'>> = {
@@ -488,11 +529,13 @@ function PlanDialog({ plan, onClose }: { plan: AdminPlan | undefined; onClose: (
           )}
           {LANGUAGES.map((language) => (
             <fieldset key={language} className="grid gap-3">
-              <legend className="mb-2 text-label-lg">{e(`language_${language}`)}</legend>
+              <legend className="mb-2 text-label-lg">
+                {e(language === ENGLISH ? 'language_en' : 'language_ru')}
+              </legend>
               <FormField
                 label={e('planName')}
-                required={language === 'en'}
-                error={checked && language === 'en' && !namesOk ? e('planNameError') : undefined}
+                required={language === ENGLISH}
+                error={checked && language === ENGLISH && !namesOk ? e('planNameError') : undefined}
               >
                 <Input
                   value={names[language]!.name}

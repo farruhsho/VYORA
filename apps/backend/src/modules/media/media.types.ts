@@ -186,6 +186,8 @@ export interface RenderHandler {
 export interface RenderResult {
   outputs?: RenderOutput[];
   commit(tx: Tx): Promise<void>;
+  /** Takes away what `run` stored, when `commit` did not happen: the job was cancelled in its last moment. */
+  discard?(): Promise<void>;
 }
 
 /** Kinds of render work. `studio` adds assembly and mixing. */
@@ -297,6 +299,6 @@ export interface EpisodeDirectoryPort {
     episodeId: string,
     cut: { videoAssetId: string; contentHash: string; durationMs: number; isSameCut: boolean },
   ): Promise<void>;
-  /** The poster was set through the episode files of the media routes. */
-  setPoster(tx: Tx, episodeId: string, assetId: string): Promise<void>;
+  /** The poster was set through the episode files of the media routes, or taken from the video. Null: there is none. */
+  setPoster(tx: Tx, episodeId: string, assetId: string | null): Promise<void>;
 }

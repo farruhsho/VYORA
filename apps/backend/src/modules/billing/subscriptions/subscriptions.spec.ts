@@ -208,8 +208,10 @@ describe('buying a web plan (BR-611, BR-626)', () => {
       subscriptionId: subscription.id,
       planId: premium.id,
       store: 'GATEWAY',
+      providerKey: subscription.providerKey,
       autoRenew: true,
     });
+    expect(subscription.providerKey).toEqual(expect.any(String));
   });
 
   it('[B6-22] refuses a second renewing web plan without a fresh quote', async () => {
@@ -706,6 +708,20 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     const start = upgraded.currentPeriodStart;
     expect(upgraded).toMatchObject({ currentPeriodEnd: addMs(start, 67 * DAY), periodValueMinor: 335_000 });
     const oldPayment = await app.prisma.payment.findFirstOrThrow({ where: { subscriptionId: old.id } });
+    const firstPayment = await app.prisma.payment.findFirstOrThrow({
+      where: { subscriptionId: upgraded.id },
+    });
+    // The credit lives in columns of the new subscription, with the payment that started it.
+    const credit = () =>
+      app.prisma.subscription.findUniqueOrThrow({
+        where: { id: upgraded.id },
+        select: { upgradeCreditDays: true, upgradeCreditPaymentId: true, upgradeCreditTakenMs: true },
+      });
+    expect(await credit()).toEqual({
+      upgradeCreditDays: 60,
+      upgradeCreditPaymentId: firstPayment.id,
+      upgradeCreditTakenMs: BigInt(0),
+    });
 
     // Within the 7 paid days the refund shortens the new plan and ends nothing.
     bank.refundMode = 'refuse';
@@ -725,6 +741,7 @@ describe('cancellation and change of plan (BR-613, BR-614)', () => {
     expect(await app.prisma.refund.findFirstOrThrow({ where: { paymentId: oldPayment.id } })).toMatchObject({
       status: 'FAILED',
     });
+    expect((await credit()).upgradeCreditTakenMs).toBe(BigInt(0));
     expect(await reload(upgraded)).toMatchObject({
       currentPeriodEnd: addMs(start, 67 * DAY),
       nextChargeAt: addMs(start, 67 * DAY),

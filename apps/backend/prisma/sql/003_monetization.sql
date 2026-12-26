@@ -7,7 +7,7 @@
 --
 -- Runs after 001 and 002, uses their helpers and SQLSTATEs, and is idempotent like them.
 --
--- The daily limit (default 15) is held by four independent locks:
+-- The daily limit (default 10 since D-036; it was 15) is held by four independent locks:
 --   a. app_take_reward_slot serializes all slot changes of one user with an advisory lock;
 --   b. its UPDATE is conditional: ... SET used = used + 1 WHERE used < limit;
 --   c. CHECK (used <= daily_limit) on daily_reward_counters;
@@ -529,7 +529,7 @@ ALTER TABLE ad_sessions ADD CONSTRAINT ck_ad_sessions_slot CHECK (
 
 ALTER TABLE ad_providers DROP CONSTRAINT IF EXISTS ck_ad_providers_values;
 ALTER TABLE ad_providers ADD CONSTRAINT ck_ad_providers_values CHECK (
-  (platform = 'WEB') = (network IN ('GAM_WEB', 'YANDEX_WEB', 'APPLIXIR_WEB')) AND jsonb_typeof(config) = 'object'
+  (platform = 'WEB') = (network IN ('GAM_WEB', 'YANDEX_WEB', 'APPLIXIR_WEB', 'TEST_WEB')) AND jsonb_typeof(config) = 'object'
   AND (NOT content_unlock_approved
        OR ((verification_method <> 'NONE' OR client_attested_allowed) AND policy_checked_at IS NOT NULL AND policy_source_url IS NOT NULL))
   -- The owner took the risk by name. A network that proves its views does not need this (BR-521).
@@ -613,6 +613,11 @@ ALTER TABLE subscriptions ADD CONSTRAINT ck_subscriptions_gateway CHECK (
   AND (renewal_amount_minor IS NULL OR renewal_amount_minor > 0) AND (renewal_currency IS NULL OR app_is_currency(renewal_currency))
   AND (period_value_minor IS NULL OR (period_value_minor >= 0 AND renewal_currency IS NOT NULL))
   AND (next_plan_id IS NULL OR (next_plan_id <> plan_id AND auto_renew)));
+-- BR-613: the extra days of an upgrade and the time taken back are never negative; the payment goes with the days
+ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS ck_subscriptions_upgrade_credit;
+ALTER TABLE subscriptions ADD CONSTRAINT ck_subscriptions_upgrade_credit CHECK (
+  upgrade_credit_days >= 0 AND upgrade_credit_taken_ms >= 0
+  AND (upgrade_credit_payment_id IS NOT NULL OR (upgrade_credit_days = 0 AND upgrade_credit_taken_ms = 0)));
 
 -- 4.4 finance ---------------------------------------------------------------------
 ALTER TABLE finance_imports DROP CONSTRAINT IF EXISTS ck_finance_imports_values;
@@ -691,9 +696,9 @@ CREATE INDEX IF NOT EXISTS ix_payments_unsettled_p ON payments (captured_at) WHE
 -- -----------------------------------------------------------------------------
 -- 6. DEFAULT POLICY AND RECONCILIATION
 -- -----------------------------------------------------------------------------
--- The platform always has a default: 15 unlocks per account and day, each for 48 hours (brief 6; the owner changes it).
+-- The platform always has a default: 10 unlocks per account and day since D-036 (brief 6 said 15; the owner changes it).
 INSERT INTO rewarded_unlock_policies (id, reason_text)
-SELECT gen_random_uuid(), 'Default of founder brief 6: 15 successful unlocks per account and day'
+SELECT gen_random_uuid(), 'Default: 10 successful unlocks per account and day (D-036)'
  WHERE NOT EXISTS (SELECT 1 FROM rewarded_unlock_policies WHERE country_code = 'ZZ' AND platform IS NULL AND retired_at IS NULL);
 
 -- Nightly REWARD_COUNTERS reconciliation: counters whose number differs from the slots that rows really hold.
@@ -710,3 +715,15 @@ $$;
 -- REVOKE UPDATE, DELETE, TRUNCATE ON payment_events FROM app_runtime;
 
 COMMENT ON SCHEMA public IS 'prisma schema + prisma/sql/001_integrity.sql + 002_growth_identity.sql + 003_monetization.sql + 004_money_guards.sql';
+
+-- Rewarded ads of guests (migration 0011, BR-757, D-035).
+-- A TEST ad is always a test row; an open row has its slot day; one running attempt per guest session.
+ALTER TABLE guest_ad_unlocks DROP CONSTRAINT IF EXISTS ck_guest_ad_unlocks_values;
+ALTER TABLE guest_ad_unlocks ADD CONSTRAINT ck_guest_ad_unlocks_values CHECK (
+  (network <> 'TEST_WEB' OR is_test)
+  AND scope IN ('EPISODE', 'FILM')
+  AND ((scope = 'EPISODE') = (episode_id IS NOT NULL))
+  AND (status <> 'UNLOCKED' OR (unlocked_at IS NOT NULL AND reward_day IS NOT NULL))
+  AND daily_limit BETWEEN 1 AND 1000);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_guest_ad_unlocks_starting ON guest_ad_unlocks (guest_session_id)
+  WHERE status IN ('PENDING', 'AD_REQUESTED');

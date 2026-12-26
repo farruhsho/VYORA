@@ -10,6 +10,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toast';
 import { routes } from '@/config/routes';
 import { useI18n } from '@/i18n/provider';
+import { copyText } from '@/lib/clipboard';
 import { ledgerIcon, ledgerLabel } from './ledger';
 
 /** Rows of the history (COMPONENTS LedgerRow). A row opens its details: what was paid with, the reference for support. */
@@ -104,7 +105,7 @@ function LedgerDetail({ entry, onClose }: { entry: LedgerEntry; onClose: () => v
   if (entry.expiresAt) rows.push([t('access.detailExpires'), format.date(entry.expiresAt, 'dateTime')]);
 
   const copy = () =>
-    navigator.clipboard.writeText(entry.operationId).then(
+    copyText(entry.operationId).then(
       () => toast.show({ variant: 'success', message: t('common.copied') }),
       () => toast.show({ variant: 'error', message: t('account.copyFailed') }),
     );

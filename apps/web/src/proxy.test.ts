@@ -37,10 +37,30 @@ describe('proxy', () => {
     expect(b).not.toContain(nonce);
     expect(call('/en').headers.get('x-middleware-request-x-app-path')).toBe('/en');
   });
+  it('sends the opener policy only where a browser obeys it: https and this computer', () => {
+    const policy = (address: string, headers: Record<string, string> = {}) =>
+      proxy(new NextRequest(`${address}/en`, { headers })).headers.get('cross-origin-opener-policy');
+    const set = 'same-origin-allow-popups';
+    expect(policy('https://dastovia.example')).toBe(set);
+    expect(policy('http://10.0.0.5:3000', { 'x-forwarded-proto': 'https' })).toBe(set);
+    for (const own of ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000'])
+      expect(policy(own)).toBe(set);
+    expect(policy('http://192.168.1.20:3000')).toBeNull();
+    expect(policy('http://localhost.example.com')).toBeNull();
+  });
   it('runs for documents only', () => {
     const pattern = new RegExp(`^${config.matcher[0]}$`);
-    for (const path of ['/', '/ru', '/admin/audit', '/apiary']) expect(pattern.test(path)).toBe(true);
-    for (const path of ['/api/v1/me', '/_next/static/x.js', '/icons/icon-192.png', '/go/abc']) {
+    for (const path of ['/', '/ru', '/admin/audit', '/apiary', '/series/x-4bf3rz', '/ru/search'])
+      expect(pattern.test(path)).toBe(true);
+    for (const path of [
+      '/api/v1/me',
+      '/_next/static/x.js',
+      '/icons/icon-192.png',
+      '/go/abc',
+      '/s/4bf3rz/1',
+      '/.well-known/apple-app-site-association',
+      '/app-ads.txt',
+    ]) {
       expect(pattern.test(path)).toBe(false);
     }
   });

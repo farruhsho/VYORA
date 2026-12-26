@@ -1,0 +1,214 @@
+# iOS release build on a GitHub macOS runner (there is no Mac in the team). It runs ONLY when started by hand:
+# Actions -> "iOS build" -> Run workflow. macOS minutes are paid beyond the free allowance (about $0.062 a minute; one run
+# takes about 15-25 minutes), so nothing starts it automatically.
+#
+# Unsigned run (signed = false): needs no secrets. Proves the iOS project builds; the .ipa cannot be installed or uploaded.
+#
+# Signed run (signed = true): the owner adds these repository secrets first (Settings -> Secrets and variables -> Actions):
+#   APPLE_TEAM_ID                     10-character Team ID of the Apple Developer account
+#   IOS_DIST_CERT_P12                 the "Apple Distribution" certificate with its private key, exported as .p12, base64
+#   IOS_DIST_CERT_PASSWORD            password of that .p12
+#   IOS_PROVISIONING_PROFILE          App Store provisioning profile of com.dastovia.app (with Sign in with Apple), base64
+#   APP_STORE_CONNECT_API_KEY_ID      App Store Connect API key (Users and Access -> Integrations), only for the upload
+#   APP_STORE_CONNECT_ISSUER_ID       issuer id of that key
+#   APP_STORE_CONNECT_API_KEY_P8      the .p8 file of that key (its text)
+# and these repository variables (not secret):
+#   API_BASE_URL                      https://api.<domain>   (required for a signed build)
+#   WEB_BASE_URL                      https://<domain>
+#   GOOGLE_IOS_CLIENT_ID              iOS OAuth client id; empty = no Google button on iOS
+#   GOOGLE_REVERSED_CLIENT_ID         optional: derived from GOOGLE_IOS_CLIENT_ID; if set, the build fails unless it matches
+#   ADMOB_APP_ID                      ca-app-pub-...~... of the iOS app in AdMob; empty = no ads (awaiting configuration)
+# Base64 on Windows:  [Convert]::ToBase64String([IO.File]::ReadAllBytes("dist.p12")) | Set-Clipboard
+name: iOS build
+
+on:
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: 'Sign and export an App Store .ipa (needs the Apple secrets)'
+        type: boolean
+        default: false
+      upload:
+        description: 'Upload the signed .ipa to App Store Connect / TestFlight'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build
+  cancel-in-progress: false
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      SIGNED: ${{ inputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # App Store Connect accepts only builds made with Xcode 26 and the iOS 26 SDK (since 28 Apr 2026).
+      - name: Select Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XCODE" ]; then echo "::error::No Xcode 26 on this runner image"; exit 1; fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.7'
+          channel: stable
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Generated files must be current
+        working-directory: .
+        run: |
+          npm ci
+          npm run build:packages
+          node apps/mobile/tool/generate.mjs --check
+
+      - run: flutter pub get
+
+      # The Google button (GOOGLE_IOS_CLIENT_ID, --dart-define) and its URL scheme (GOOGLE_REVERSED_CLIENT_ID, Info.plist)
+      # must belong to the same client: with the button but no matching scheme, Google's iOS SDK ends the app on tap.
+      # So the scheme is derived from the client id here, and a separately set reversed id must equal it.
+      - name: Machine settings (Local.xcconfig, AdMob.xcconfig)
+        env:
+          GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
+          GOOGLE_REVERSED_CLIENT_ID: ${{ vars.GOOGLE_REVERSED_CLIENT_ID }}
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+        run: |
+          : > ios/Flutter/Local.xcconfig
+          if [ -n "$GOOGLE_IOS_CLIENT_ID" ]; then
+            if ! [[ "$GOOGLE_IOS_CLIENT_ID" =~ ^([0-9]+-[a-z0-9]+)\.apps\.googleusercontent\.com$ ]]; then
+              echo "::error::GOOGLE_IOS_CLIENT_ID must look like <number>-<id>.apps.googleusercontent.com"; exit 1
+            fi
+            DERIVED="com.googleusercontent.apps.${BASH_REMATCH[1]}"
+            if [ -n "$GOOGLE_REVERSED_CLIENT_ID" ] && [ "$GOOGLE_REVERSED_CLIENT_ID" != "$DERIVED" ]; then
+              echo "::error::GOOGLE_REVERSED_CLIENT_ID is not GOOGLE_IOS_CLIENT_ID reversed (expected $DERIVED)"; exit 1
+            fi
+            echo "GOOGLE_REVERSED_CLIENT_ID = $DERIVED" >> ios/Flutter/Local.xcconfig
+          elif [ -n "$GOOGLE_REVERSED_CLIENT_ID" ]; then
+            echo "::warning::GOOGLE_REVERSED_CLIENT_ID is set without GOOGLE_IOS_CLIENT_ID: no Google sign-in on iOS"
+          fi
+          if [ -n "$ADMOB_APP_ID" ]; then
+            echo "ADMOB_APP_ID = $ADMOB_APP_ID" > ios/Flutter/AdMob.xcconfig
+          fi
+
+      - name: Unsigned build
+        if: ${{ !inputs.signed }}
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.example.invalid' }}
+        run: |
+          flutter build ios --release --flavor prod --no-codesign \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+          mkdir -p build/unsigned/Payload
+          cp -R build/ios/iphoneos/Runner.app build/unsigned/Payload/
+          (cd build/unsigned && zip -qr ../app-unsigned.ipa Payload)
+          echo "::warning::UNSIGNED build: it proves the project builds; it cannot be installed or uploaded."
+
+      - name: Signing keychain and profile
+        if: ${{ inputs.signed }}
+        env:
+          P12: ${{ secrets.IOS_DIST_CERT_P12 }}
+          P12_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in P12 P12_PASSWORD PROFILE TEAM_ID; do
+            if [ -z "${!name}" ]; then echo "::error::Secret for $name is missing: see the top of this file"; exit 1; fi
+          done
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/dist.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/dist.p12"
+
+          PROFILES="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$PROFILES"
+          echo "$PROFILE" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/app.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$RUNNER_TEMP/profile.plist")
+          NAME=$(/usr/libexec/PlistBuddy -c 'Print Name' "$RUNNER_TEMP/profile.plist")
+          cp "$RUNNER_TEMP/app.mobileprovision" "$PROFILES/$UUID.mobileprovision"
+
+          {
+            echo "DEVELOPMENT_TEAM = $TEAM_ID"
+            echo "CODE_SIGN_STYLE = Manual"
+            echo "CODE_SIGN_IDENTITY = Apple Distribution"
+            echo "PROVISIONING_PROFILE_SPECIFIER = $NAME"
+          } >> ios/Flutter/Local.xcconfig
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict><key>com.dastovia.app</key><string>$NAME</string></dict>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          PLIST
+
+      - name: Signed build
+        if: ${{ inputs.signed }}
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          WEB_BASE_URL: ${{ vars.WEB_BASE_URL }}
+          GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
+        run: |
+          if [ -z "$API_BASE_URL" ]; then echo "::error::Repository variable API_BASE_URL is missing"; exit 1; fi
+          flutter build ipa --release --flavor prod \
+            --export-options-plist="$RUNNER_TEMP/ExportOptions.plist" \
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=WEB_BASE_URL="$WEB_BASE_URL" \
+            --dart-define=GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID"
+          ls -la build/ios/ipa
+
+      - name: Upload to App Store Connect
+        if: ${{ inputs.signed && inputs.upload }}
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: |
+          for name in KEY_ID ISSUER_ID KEY_P8; do
+            if [ -z "${!name}" ]; then echo "::error::Secret for $name is missing: see the top of this file"; exit 1; fi
+          done
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
+          xcrun altool --upload-app --type ios --file build/ios/ipa/*.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
+          rm ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
+
+      - name: Keep the result
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-${{ inputs.signed && 'signed' || 'unsigned' }}-${{ github.run_number }}
+          path: |
+            apps/mobile/build/app-unsigned.ipa
+            apps/mobile/build/ios/ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove the signing keychain
+        if: ${{ always() && inputs.signed }}
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

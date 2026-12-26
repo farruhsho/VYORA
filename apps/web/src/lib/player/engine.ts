@@ -7,6 +7,11 @@ export interface Engine {
   /** Buffers as far ahead as a playing video needs. Before that only the first seconds are loaded. */
   setActive(active: boolean): void;
   setAudio(track: Pick<PlaybackAudioTrack, 'languageCode' | 'label'> | undefined): void;
+  /**
+   * Highest rendition the person chose; null = automatic. Only renditions that are in the manifest exist: the server
+   * already left out what the plan does not allow. The system player of an older iPhone picks on its own.
+   */
+  setMaxHeight(height: number | null): void;
   /** Goes on after the media server refused an old token. */
   resume(): void;
   /** A new token arrived while the old one still works. Only a player that cannot change the address of a request acts. */
@@ -68,6 +73,30 @@ export async function createEngine(options: EngineOptions): Promise<Engine> {
   });
   let recovered = 0;
   let wantedAudio: Pick<PlaybackAudioTrack, 'languageCode' | 'label'> | undefined;
+  let wantedHeight: number | null = null;
+
+  const applyHeight = () => {
+    if (hls.levels.length === 0) return;
+    if (wantedHeight === null) {
+      hls.config.capLevelToPlayerSize = true;
+      hls.nextLevel = -1;
+      return;
+    }
+    // The highest rendition up to the chosen height, else the lowest one.
+    let best = -1;
+    hls.levels.forEach((level, index) => {
+      if (level.height <= wantedHeight! && (best < 0 || level.height > hls.levels[best]!.height))
+        best = index;
+    });
+    if (best < 0)
+      best = hls.levels.reduce(
+        (low, level, index) => (level.height < hls.levels[low]!.height ? index : low),
+        0,
+      );
+    hls.config.capLevelToPlayerSize = false;
+    hls.nextLevel = best;
+  };
+  hls.on(Hls.Events.MANIFEST_PARSED, applyHeight);
 
   const applyAudio = () => {
     if (!wantedAudio) return;
@@ -104,6 +133,10 @@ export async function createEngine(options: EngineOptions): Promise<Engine> {
       wantedAudio = track;
       applyAudio();
     },
+    setMaxHeight(height) {
+      wantedHeight = height;
+      applyHeight();
+    },
     resume() {
       if (hls.levels.length > 0) hls.startLoad();
       else hls.loadSource(withToken(manifestUrl, token()));
@@ -139,7 +172,7 @@ function createNativeEngine({
 }: EngineOptions): Engine {
   if (!video.canPlayType('application/vnd.apple.mpegurl')) {
     onError('UNSUPPORTED');
-    return { setActive() {}, setAudio() {}, resume() {}, renew() {}, destroy() {} };
+    return { setActive() {}, setAudio() {}, setMaxHeight() {}, resume() {}, renew() {}, destroy() {} };
   }
   let startAt = startPositionMs / 1000;
   let loaded = '';
@@ -182,6 +215,7 @@ function createNativeEngine({
       wantedAudio = track;
       applyAudio();
     },
+    setMaxHeight() {},
     resume: () => load(true),
     renew() {
       if (video.duration - video.currentTime <= ENDS_BEFORE_THE_TOKEN) return;

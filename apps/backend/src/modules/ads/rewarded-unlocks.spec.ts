@@ -118,14 +118,14 @@ async function unlockAll(channel: Channel, person: SignedIn, episodeIds: readonl
 describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s', (name) => {
   const channel = (): Channel => (name === 'service' ? serviceChannel(app) : httpChannel(app));
 
-  it('[B6-01] opens the episode for 72 hours after the first verified ad, 14 remaining (TV-35)', async () => {
+  it('[B6-01] opens the episode for 72 hours after the first verified ad, 9 remaining (TV-35)', async () => {
     const person = await viewer(app);
     const { id: seriesId, episodes } = await title(2);
     const episode = episodes[0]!;
     expect(adOffer(await accessOf(person, episode.id))).toMatchObject({
       scope: 'EPISODE',
       duration: { mode: 'PERIOD', hours: 72 },
-      quota: { dailyLimit: 15, usedToday: 0, remainingToday: 15 },
+      quota: { dailyLimit: 10, usedToday: 0, remainingToday: 10 },
       blockedBy: null,
     });
 
@@ -136,7 +136,7 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
       scope: 'EPISODE',
       episodeId: episode.id,
       failureCode: null,
-      quota: { usedToday: 1, remainingToday: 14 },
+      quota: { usedToday: 1, remainingToday: 9 },
       accessUntil: iso(addMs(now, 72 * HOUR)),
     });
     expect(done.status).toBe('CREDITED');
@@ -152,7 +152,7 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     ).toMatchObject({ episodeId: episode.id, accessSource: 'AD_UNLOCK' });
     // The other episode stays locked: one ad, one episode.
     expect((await accessOf(person, episodes[1]!.id)).status).toBe('LOCKED');
-    expect(await counterOf(app, person.user)).toMatchObject([{ used: 1, dailyLimit: 15 }]);
+    expect(await counterOf(app, person.user)).toMatchObject([{ used: 1, dailyLimit: 10 }]);
     const events = await app.prisma.analyticsEvent.findMany({
       where: { userId: person.user.id, eventName: { in: ['reward_verified', 'reward_credited', 'episode_unlocked'] } },
       orderBy: { eventName: 'asc' },
@@ -167,57 +167,57 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     ]);
   });
 
-  it('[B6-02] gives the fifteenth unlock and leaves none for the day (TV-36)', async () => {
+  it('[B6-02] gives the tenth unlock and leaves none for the day (TV-36)', async () => {
     const person = await viewer(app);
-    const { episodes } = await title(15);
+    const { episodes } = await title(10);
     const done = await unlockAll(channel(), person, episodes.map(({ id }) => id));
-    expect(done.map(({ unlock: u }) => u?.status)).toEqual(Array(15).fill('UNLOCKED'));
-    expect(done[14]!.unlock!.quota).toMatchObject({ usedToday: 15, remainingToday: 0 });
-    const last = (await unlocksOf(app, person.user)).find((row) => row.requestedEpisodeId === episodes[14]!.id);
-    expect(last).toMatchObject({ counterBefore: 14, counterAfter: 15, status: 'UNLOCKED' });
-    expect(await counterOf(app, person.user)).toMatchObject([{ used: 15 }]);
+    expect(done.map(({ unlock: u }) => u?.status)).toEqual(Array(10).fill('UNLOCKED'));
+    expect(done[9]!.unlock!.quota).toMatchObject({ usedToday: 10, remainingToday: 0 });
+    const last = (await unlocksOf(app, person.user)).find((row) => row.requestedEpisodeId === episodes[9]!.id);
+    expect(last).toMatchObject({ counterBefore: 9, counterAfter: 10, status: 'UNLOCKED' });
+    expect(await counterOf(app, person.user)).toMatchObject([{ used: 10 }]);
   });
 
-  it('[B6-03] refuses the sixteenth at the start, and a proof that still arrives opens nothing (TV-36)', async () => {
+  it('[B6-03] refuses the eleventh at the start, and a proof that still arrives opens nothing (TV-36)', async () => {
     const person = await viewer(app);
-    const { episodes } = await title(17);
-    await unlockAll(channel(), person, episodes.slice(0, 14).map(({ id }) => id));
-    // Two ads started at 14: the second replaces the first, whose proof may still arrive (BR-507).
-    const first = await channel().start(person, episodes[14]!.id);
-    const second = await channel().start(person, episodes[15]!.id);
+    const { episodes } = await title(12);
+    await unlockAll(channel(), person, episodes.slice(0, 9).map(({ id }) => id));
+    // Two ads started at 9: the second replaces the first, whose proof may still arrive (BR-507).
+    const first = await channel().start(person, episodes[9]!.id);
+    const second = await channel().start(person, episodes[10]!.id);
     await channel().prove(second);
-    const refused = await channel().refusal(person, episodes[16]!.id);
+    const refused = await channel().refusal(person, episodes[11]!.id);
     expect(refused).toMatchObject({
       status: 429,
       code: 'REWARD_LIMIT_REACHED',
-      details: { period: 'DAY', limit: 15, used: 15 },
+      details: { period: 'DAY', limit: 10, used: 10 },
     });
-    expect(adOffer(await accessOf(person, episodes[16]!.id))).toMatchObject({ blockedBy: 'LIMIT_DAILY' });
+    expect(adOffer(await accessOf(person, episodes[11]!.id))).toMatchObject({ blockedBy: 'LIMIT_DAILY' });
 
     await channel().prove(first);
     expect((await channel().session(person, first.id)).unlock).toMatchObject({
       status: 'REJECTED',
       failureCode: 'LIMIT_REACHED',
     });
-    expect((await accessOf(person, episodes[14]!.id)).status).toBe('LOCKED');
-    expect(await counterOf(app, person.user)).toMatchObject([{ used: 15 }]);
-    expect(await app.prisma.rewardedUnlock.count({ where: { userId: person.user.id, status: 'UNLOCKED' } })).toBe(15);
+    expect((await accessOf(person, episodes[9]!.id)).status).toBe('LOCKED');
+    expect(await counterOf(app, person.user)).toMatchObject([{ used: 10 }]);
+    expect(await app.prisma.rewardedUnlock.count({ where: { userId: person.user.id, status: 'UNLOCKED' } })).toBe(10);
   });
 
-  it('[B6-04] starts a new day at the reset with 15 again', async () => {
+  it('[B6-04] starts a new day at the reset with 10 again', async () => {
     const person = await viewer(app);
-    const { episodes } = await title(16);
-    await unlockAll(channel(), person, episodes.slice(0, 15).map(({ id }) => id));
-    const refused = await channel().refusal(person, episodes[15]!.id);
+    const { episodes } = await title(11);
+    await unlockAll(channel(), person, episodes.slice(0, 10).map(({ id }) => id));
+    const refused = await channel().refusal(person, episodes[10]!.id);
     const resetsAt = new Date((refused.details as { resetsAt: string }).resetsAt);
 
     app.clock.set(addMs(resetsAt, -SECOND));
     const later = await signInAgain(person);
-    expect((await channel().refusal(later, episodes[15]!.id)).code).toBe('REWARD_LIMIT_REACHED');
+    expect((await channel().refusal(later, episodes[10]!.id)).code).toBe('REWARD_LIMIT_REACHED');
     app.clock.set(resetsAt);
-    const done = await unlock(channel(), later, episodes[15]!.id);
-    expect(done.unlock).toMatchObject({ status: 'UNLOCKED', quota: { usedToday: 1, remainingToday: 14 } });
-    expect((await counterOf(app, person.user)).map(({ used }) => used)).toEqual([15, 1]);
+    const done = await unlock(channel(), later, episodes[10]!.id);
+    expect(done.unlock).toMatchObject({ status: 'UNLOCKED', quota: { usedToday: 1, remainingToday: 9 } });
+    expect((await counterOf(app, person.user)).map(({ used }) => used)).toEqual([10, 1]);
   });
 
   it('[B6-05] resets at midnight of Asia/Bishkek, 18:00 UTC (TV-37)', async () => {
@@ -228,24 +228,24 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
       while (boundary - 7 * HOUR < now) boundary += DAY;
       app.clock.set(new Date(boundary - 6 * HOUR));
       const person = await viewer(app);
-      const { episodes } = await title(16);
-      await unlockAll(channel(), person, episodes.slice(0, 15).map(({ id }) => id));
+      const { episodes } = await title(11);
+      await unlockAll(channel(), person, episodes.slice(0, 10).map(({ id }) => id));
 
       app.clock.set(new Date(boundary - SECOND));
       const evening = await signInAgain(person);
-      expect(await channel().refusal(evening, episodes[15]!.id)).toMatchObject({
+      expect(await channel().refusal(evening, episodes[10]!.id)).toMatchObject({
         status: 429,
         details: { resetsAt: iso(new Date(boundary)) },
       });
       app.clock.set(new Date(boundary));
-      const session = await channel().start(evening, episodes[15]!.id);
-      expect(session.unlock!.quota).toMatchObject({ usedToday: 0, remainingToday: 15 });
+      const session = await channel().start(evening, episodes[10]!.id);
+      expect(session.unlock!.quota).toMatchObject({ usedToday: 0, remainingToday: 10 });
     } finally {
       await setZone(null);
     }
   });
 
-  it('[B6-06] unlocks exactly 15 of 40 proofs completed on 40 connections at the same moment (TV-39)', async () => {
+  it('[B6-06] unlocks exactly 10 of 40 proofs completed on 40 connections at the same moment (TV-39)', async () => {
     const person = await viewer(app);
     const { episodes } = await title(40);
     // Each start replaces the one before; a proof signed in time still completes it (BR-507).
@@ -263,14 +263,14 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
 
     const rows = await unlocksOf(app, person.user);
     const unlocked = rows.filter(({ status }) => status === 'UNLOCKED');
-    expect(unlocked).toHaveLength(15);
+    expect(unlocked).toHaveLength(10);
     expect(unlocked.map(({ counterAfter }) => counterAfter).sort((a, b) => a! - b!)).toEqual(
-      Array.from({ length: 15 }, (_, index) => index + 1),
+      Array.from({ length: 10 }, (_, index) => index + 1),
     );
     expect(rows.filter(({ status, failureCode }) => status === 'REJECTED' && failureCode === 'LIMIT_REACHED')).toHaveLength(
-      25,
+      30,
     );
-    expect(await counterOf(app, person.user)).toMatchObject([{ used: 15 }]);
+    expect(await counterOf(app, person.user)).toMatchObject([{ used: 10 }]);
   });
 
   it('[B6-07] counts one slot for the same provider event sent 40 times (TV-40)', async () => {
@@ -319,7 +319,7 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     expect((await channel().report(person, dismissed.id, 'DISMISSED')).unlock).toMatchObject({
       status: 'FAILED',
       failureCode: 'AD_DISMISSED',
-      quota: { usedToday: 0, remainingToday: 15 },
+      quota: { usedToday: 0, remainingToday: 10 },
     });
     const empty = await channel().start(person, episodeId);
     expect((await channel().report(person, empty.id, 'NO_FILL')).unlock).toMatchObject({
@@ -356,38 +356,38 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
 
   it('[B6-11] counts the account on every device, platform and address (TV-38)', async () => {
     const phone = await viewer(app);
-    const { episodes } = await title(16);
+    const { episodes } = await title(11);
     const tablet = await app.make.signIn(phone.user, { countryCode: COUNTRY, platform: 'ANDROID' });
     const iphone = await app.make.signIn(phone.user, { countryCode: COUNTRY, platform: 'IOS' });
-    await unlockAll(channel(), phone, episodes.slice(0, 8).map(({ id }) => id));
-    await unlockAll(channel(), tablet, episodes.slice(8, 15).map(({ id }) => id));
+    await unlockAll(channel(), phone, episodes.slice(0, 5).map(({ id }) => id));
+    await unlockAll(channel(), tablet, episodes.slice(5, 10).map(({ id }) => id));
     for (const device of [phone, tablet, iphone]) {
-      expect(await channel().refusal(device, episodes[15]!.id)).toMatchObject({
+      expect(await channel().refusal(device, episodes[10]!.id)).toMatchObject({
         status: 429,
         code: 'REWARD_LIMIT_REACHED',
-        details: { used: 15, limit: 15 },
+        details: { used: 10, limit: 10 },
       });
     }
     // A reinstall: a new install id and a new session of the same account.
     const reinstalled = await app.make.signIn(phone.user, { countryCode: COUNTRY, platform: 'ANDROID' });
-    expect((await channel().refusal(reinstalled, episodes[15]!.id)).code).toBe('REWARD_LIMIT_REACHED');
-    expect(await counterOf(app, phone.user)).toMatchObject([{ used: 15 }]);
+    expect((await channel().refusal(reinstalled, episodes[10]!.id)).code).toBe('REWARD_LIMIT_REACHED');
+    expect(await counterOf(app, phone.user)).toMatchObject([{ used: 10 }]);
   });
 
   it('[B6-12] keeps the count after a logout and a new login', async () => {
     const person = await viewer(app);
-    const { episodes } = await title(16);
-    await unlockAll(channel(), person, episodes.slice(0, 15).map(({ id }) => id));
+    const { episodes } = await title(11);
+    await unlockAll(channel(), person, episodes.slice(0, 10).map(({ id }) => id));
     await person.client.call(auth.logout);
     const again = await app.make.signIn(person.user, { countryCode: COUNTRY, platform: 'ANDROID' });
-    expect((await channel().refusal(again, episodes[15]!.id)).code).toBe('REWARD_LIMIT_REACHED');
+    expect((await channel().refusal(again, episodes[10]!.id)).code).toBe('REWARD_LIMIT_REACHED');
     const eligibility = await again.client.call(wallet.getAdEligibility, {
-      query: { purpose: 'CONTENT_UNLOCK', episodeId: episodes[15]!.id },
+      query: { purpose: 'CONTENT_UNLOCK', episodeId: episodes[10]!.id },
     });
     expect(eligibility).toMatchObject({
       isEligible: false,
       reason: 'LIMIT_DAILY',
-      quota: { usedToday: 15, remainingToday: 0 },
+      quota: { usedToday: 10, remainingToday: 0 },
     });
   });
 
@@ -437,21 +437,21 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     expect(await counterOf(app, person.user)).toMatchObject([{ used: 1 }]);
   });
 
-  it('shares the 15 with coin ads: 10 unlocks and 5 coin slots refuse the next (TV-46)', async () => {
+  it('shares the 10 with coin ads: 6 unlocks and 4 coin slots refuse the next (TV-46)', async () => {
     const person = await viewer(app);
-    const { episodes } = await title(11);
-    await unlockAll(channel(), person, episodes.slice(0, 10).map(({ id }) => id));
+    const { episodes } = await title(7);
+    await unlockAll(channel(), person, episodes.slice(0, 6).map(({ id }) => id));
     // Coin ads are off in this release; their slots are taken the way the rewards module will take them.
-    for (let slot = 0; slot < 5; slot++) {
+    for (let slot = 0; slot < 4; slot++) {
       await app.prisma.$transaction(
         (tx) =>
-          tx.$queryRaw`SELECT * FROM app_take_reward_slot(${person.user.id}::uuid, ${app.clock.now()}::timestamptz, 'UTC', 15)`,
+          tx.$queryRaw`SELECT * FROM app_take_reward_slot(${person.user.id}::uuid, ${app.clock.now()}::timestamptz, 'UTC', 10)`,
       );
     }
-    expect(await channel().refusal(person, episodes[10]!.id)).toMatchObject({
+    expect(await channel().refusal(person, episodes[6]!.id)).toMatchObject({
       status: 429,
       code: 'REWARD_LIMIT_REACHED',
-      details: { used: 15 },
+      details: { used: 10 },
     });
   });
 
@@ -548,20 +548,20 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
     const windowEnd = new Date(Math.floor(evening / DAY) * DAY + DAY);
     app.clock.set(new Date(evening));
     const person = await viewer(app);
-    const { episodes } = await title(16);
-    await unlockAll(channel(), person, episodes.slice(0, 15).map(({ id }) => id));
+    const { episodes } = await title(11);
+    await unlockAll(channel(), person, episodes.slice(0, 10).map(({ id }) => id));
     const elsewhere = await app.make.signIn(person.user, { countryCode: COUNTRY, platform: 'IOS' });
-    const refused = { status: 429, code: 'REWARD_LIMIT_REACHED', details: { used: 15, resetsAt: iso(windowEnd) } };
+    const refused = { status: 429, code: 'REWARD_LIMIT_REACHED', details: { used: 10, resetsAt: iso(windowEnd) } };
     try {
       await setZone('Asia/Bishkek');
-      expect(await channel().refusal(elsewhere, episodes[15]!.id)).toMatchObject(refused);
+      expect(await channel().refusal(elsewhere, episodes[10]!.id)).toMatchObject(refused);
       await setZone('UTC');
-      expect(await channel().refusal(elsewhere, episodes[15]!.id)).toMatchObject(refused);
+      expect(await channel().refusal(elsewhere, episodes[10]!.id)).toMatchObject(refused);
       await setZone('Asia/Bishkek');
       app.clock.set(windowEnd);
-      const done = await unlock(channel(), await signInAgain(person), episodes[15]!.id);
-      expect(done.unlock).toMatchObject({ status: 'UNLOCKED', quota: { usedToday: 1, remainingToday: 14 } });
-      expect((await counterOf(app, person.user)).map(({ used }) => used)).toEqual([15, 1]);
+      const done = await unlock(channel(), await signInAgain(person), episodes[10]!.id);
+      expect(done.unlock).toMatchObject({ status: 'UNLOCKED', quota: { usedToday: 1, remainingToday: 9 } });
+      expect((await counterOf(app, person.user)).map(({ used }) => used)).toEqual([10, 1]);
     } finally {
       await setZone(null);
     }
@@ -570,30 +570,30 @@ describe.each([['service'], ['http']] as const)('rewarded unlocks through the %s
   it('holds the limit of the reward country against a country with more, and moves the country after 30 days (TV-55)', async () => {
     await publish({ countryCode: 'KZ', dailyLimit: 25 });
     const person = await viewer(app);
-    const { episodes } = await title(32);
-    await unlockAll(channel(), person, episodes.slice(0, 15).map(({ id }) => id));
+    const { episodes } = await title(22);
+    await unlockAll(channel(), person, episodes.slice(0, 10).map(({ id }) => id));
     const travelling = await app.make.signIn(person.user, { countryCode: 'KZ', platform: 'ANDROID' });
-    expect(await channel().refusal(travelling, episodes[15]!.id)).toMatchObject({
+    expect(await channel().refusal(travelling, episodes[10]!.id)).toMatchObject({
       status: 429,
       code: 'REWARD_LIMIT_REACHED',
-      details: { limit: 15, used: 15 },
+      details: { limit: 10, used: 10 },
     });
 
     // The first attempt set Kyrgyzstan; a second before 30 days have passed changes nothing.
     app.clock.advance(30 * DAY - SECOND);
     const early = await app.make.signIn(person.user, { countryCode: 'KZ', platform: 'ANDROID' });
-    expect((await channel().start(early, episodes[15]!.id)).unlock!.quota.dailyLimit).toBe(15);
+    expect((await channel().start(early, episodes[10]!.id)).unlock!.quota.dailyLimit).toBe(10);
     app.clock.advance(SECOND);
     const home = await signInAgain(person);
-    await unlockAll(channel(), home, episodes.slice(16, 31).map(({ id }) => id));
-    // Now the request from Kazakhstan moves the country, and the 15 of the day stay counted.
+    await unlockAll(channel(), home, episodes.slice(11, 21).map(({ id }) => id));
+    // Now the request from Kazakhstan moves the country, and the 10 of the day stay counted.
     const moved = await app.make.signIn(person.user, { countryCode: 'KZ', platform: 'ANDROID' });
-    const done = await unlock(channel(), moved, episodes[31]!.id);
+    const done = await unlock(channel(), moved, episodes[21]!.id);
     expect(done.unlock).toMatchObject({
       status: 'UNLOCKED',
-      quota: { dailyLimit: 25, usedToday: 16, remainingToday: 9 },
+      quota: { dailyLimit: 25, usedToday: 11, remainingToday: 14 },
     });
-    expect((await counterOf(app, person.user)).map(({ used }) => used)).toEqual([15, 16]);
+    expect((await counterOf(app, person.user)).map(({ used }) => used)).toEqual([10, 11]);
   });
 
   it('lets one of two devices that start at once take the last slot of the week (TV-59)', async () => {
@@ -728,7 +728,7 @@ describe('what the module refuses before an ad', () => {
       expect(adOffer(await accessOf(person, episodes[0]!.id))).toMatchObject({
         blockedBy: null,
         consentRequired: true,
-        quota: { remainingToday: 15 },
+        quota: { remainingToday: 10 },
       });
       // The units come too: the app shows the form first.
       expect(await person.client.call(wallet.getAdConfig)).toMatchObject({

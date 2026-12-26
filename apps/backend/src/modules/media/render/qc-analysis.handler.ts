@@ -7,7 +7,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { PermanentJobError } from '../../../kernel/jobs/job-handler';
 import { StorageService } from '../../../kernel/storage/storage.service';
 import { MINUTE } from '../../../kernel/util/time';
-import { MediaToolError, MediaToolTimeout, MediaTools, localInput } from '../ffmpeg/media-tools';
+import { MediaTools, isFaultOfFile, localInput } from '../ffmpeg/media-tools';
 import {
   RenderHandlers,
   type QcCheck,
@@ -154,7 +154,7 @@ export class QcAnalysisHandler implements RenderHandler, OnModuleInit {
         problem: isComplete ? null : 'The package ends too early',
       };
     } catch (error) {
-      if (error instanceof MediaToolTimeout || !(error instanceof MediaToolError)) throw error;
+      if (!isFaultOfFile(error)) throw error;
       return { decodedMs, black: [], frozen: [], problem: 'The package cannot be decoded to its end' };
     }
   }

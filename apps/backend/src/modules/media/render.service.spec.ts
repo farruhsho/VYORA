@@ -1,13 +1,17 @@
 import { routes } from '@platform/contracts';
 import { Module, type OnModuleInit } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import path from 'node:path';
 import { PermanentJobError } from '../../kernel/jobs/job-handler';
 import { StorageService } from '../../kernel/storage/storage.service';
 import { MINUTE } from '../../kernel/util/time';
 import { Clips } from './clips.fixture-spec';
+import { MediaTools } from './ffmpeg/media-tools';
 import { MediaTestApp } from './media.fixture-spec';
 import { MediaModule } from './media.module';
 import { RenderHandlers, type RenderCommand, type RenderHandler, type RenderWork } from './media.types';
@@ -15,11 +19,12 @@ import { RenderService } from './render.service';
 
 const { media } = routes;
 
-/** Stands for the assembly of an episode, which another module brings. */
+/** Stands for a kind that another module brings. Nobody renders this one yet. */
 class TestHandler implements RenderHandler {
-  readonly kind = 'EPISODE_ASSEMBLY' as const;
+  readonly kind = 'AUDIO_MIX' as const;
   readonly started: RenderWork[] = [];
   readonly committed: string[] = [];
+  readonly discarded: string[] = [];
   readonly lost: { code: string }[] = [];
   work: (work: RenderWork) => Promise<void> = () => Promise.resolve();
 
@@ -30,6 +35,10 @@ class TestHandler implements RenderHandler {
       outputs: [],
       commit: () => {
         this.committed.push(work.job.id);
+        return Promise.resolve();
+      },
+      discard: () => {
+        this.discarded.push(work.job.id);
         return Promise.resolve();
       },
     };
@@ -69,12 +78,13 @@ describe('render jobs', () => {
   beforeEach(() => {
     handler.started.length = 0;
     handler.committed.length = 0;
+    handler.discarded.length = 0;
     handler.lost.length = 0;
     handler.work = () => Promise.resolve();
   });
 
   const command = (patch: Partial<RenderCommand> = {}): RenderCommand => ({
-    kind: 'EPISODE_ASSEMBLY',
+    kind: 'AUDIO_MIX',
     targetId: randomUUID(),
     inputHash: 'a'.repeat(64),
     params: {},
@@ -137,10 +147,37 @@ describe('render jobs', () => {
     await expect(row(renderJobId)).resolves.toMatchObject({ status: 'SUCCEEDED', errorCode: null });
   });
 
+  it('starts again by its id with the same work, but only after it failed or was cancelled', async () => {
+    const restart = (id: string) => test.inTransaction((tx) => renders.restart(tx, id));
+    handler.work = () => Promise.reject(new PermanentJobError('NO_PICTURE', 'There is no picture'));
+    const { renderJobId } = await enqueue(command({ params: { takes: 3 } }));
+    await expect(restart(renderJobId)).rejects.toMatchObject({
+      code: 'INVALID_STATE',
+      details: { currentState: 'QUEUED' },
+    });
+    await drain();
+    const before = await row(renderJobId);
+    handler.work = () => Promise.resolve();
+    await restart(renderJobId);
+    await expect(row(renderJobId)).resolves.toMatchObject({
+      status: 'QUEUED',
+      attempts: 0,
+      errorCode: null,
+      finishedAt: null,
+      idempotencyKey: before.idempotencyKey,
+      params: { takes: 3 },
+    });
+    await drain();
+    await expect(row(renderJobId)).resolves.toMatchObject({ status: 'SUCCEEDED', attempts: 1 });
+    await expect(restart(renderJobId)).rejects.toMatchObject({ details: { currentState: 'SUCCEEDED' } });
+    await expect(restart(randomUUID())).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   it('is continued by another worker in the same row when its worker dies, and the dead one changes nothing later', async () => {
     let wakeUp = () => {};
     const asleep = new Promise<void>((resolve) => (wakeUp = resolve));
-    handler.work = async () => {
+    handler.work = async ({ directory }) => {
+      await writeFile(path.join(directory, 'v001.mp4'), 'x');
       if (handler.started.length === 1) await asleep;
     };
     const { renderJobId } = await enqueue(command());
@@ -153,9 +190,13 @@ describe('render jobs', () => {
     await test.app.jobs.runCron('media.sweep');
     await drain();
     expect(handler.started).toHaveLength(1);
+    const { directory } = handler.started[0]!;
+    expect(existsSync(directory)).toBe(true);
     test.app.clock.advance(4 * MINUTE);
     await test.app.jobs.runCron('media.sweep');
     await expect(row(renderJobId)).resolves.toMatchObject({ status: 'QUEUED', errorCode: 'WORKER_LOST' });
+    // The next attempt needs the same space on the disk.
+    expect(existsSync(directory)).toBe(false);
     await drain();
     const finished = await row(renderJobId);
     expect(finished).toMatchObject({ status: 'SUCCEEDED', attempts: 2 });
@@ -166,6 +207,51 @@ describe('render jobs', () => {
     expect(handler.committed).toEqual([renderJobId]);
     await expect(row(renderJobId)).resolves.toEqual(finished);
     expect(await test.app.prisma.renderJob.count({ where: { id: renderJobId } })).toBe(1);
+  });
+
+  it('starts again soon after its process was killed, but only when that was a process of this computer', async () => {
+    const gone = spawnSync(process.execPath, ['--eval', '0']).pid;
+    const isWorkedOnBy = async (workerId: string) => {
+      const { renderJobId } = await enqueue(command());
+      await test.app.prisma.renderJob.update({
+        where: { id: renderJobId },
+        data: { status: 'RUNNING', attempts: 1, workerId, updatedAt: test.app.clock.now() },
+      });
+      return renderJobId;
+    };
+    const computer = hostname().slice(0, 64);
+    const [killed, alive, elsewhere] = [
+      await isWorkedOnBy(`${computer}:${gone}:${randomUUID()}`),
+      await isWorkedOnBy(`${computer}:${process.pid}:${randomUUID()}`),
+      await isWorkedOnBy(`another-computer:${gone}:${randomUUID()}`),
+    ];
+    const statuses = async () =>
+      Promise.all([killed, alive, elsewhere].map(async (id) => (await row(id)).status));
+    await expect(renders.recover()).resolves.toBe(0);
+    test.app.clock.advance(MINUTE);
+    await expect(renders.recover()).resolves.toBe(1);
+    await expect(statuses()).resolves.toEqual(['QUEUED', 'RUNNING', 'RUNNING']);
+    // Silent for minutes: then nobody waits for them any more.
+    test.app.clock.advance(3 * MINUTE);
+    await expect(renders.recover()).resolves.toBe(2);
+    await drain();
+    await expect(statuses()).resolves.toEqual(['SUCCEEDED', 'SUCCEEDED', 'SUCCEEDED']);
+  });
+
+  it('goes on when the database does not answer one heartbeat', async () => {
+    const { renderJob } = test.app.prisma;
+    handler.work = async ({ progress }) => {
+      const spy = jest
+        .spyOn(renderJob, 'updateMany')
+        .mockRejectedValueOnce(new Error('The connection is gone'));
+      await progress(40);
+      expect(spy).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
+      await progress(50);
+    };
+    const { renderJobId } = await enqueue(command());
+    await drain();
+    await expect(row(renderJobId)).resolves.toMatchObject({ status: 'SUCCEEDED', attempts: 1 });
   });
 
   it('removes its files, also after a failure', async () => {
@@ -199,6 +285,58 @@ describe('render jobs', () => {
     expect(handler.started).toHaveLength(1);
     expect(handler.committed).toEqual([]);
     await expect(cancel(running.renderJobId)).resolves.toBeUndefined();
+    // It never had a result, so there is nothing to take away.
+    expect(handler.discarded).toEqual([]);
+  });
+
+  it('goes on when somebody asks for it again before it has stopped', async () => {
+    const cancel = (id: string) => test.inTransaction((tx) => renders.cancel(tx, id));
+    // The worker has not noticed yet.
+    const quick = command();
+    handler.work = async ({ job, progress }) => {
+      await cancel(job.id);
+      await expect(enqueue(quick)).resolves.toEqual({ renderJobId: job.id, duplicate: true });
+      await progress(50);
+    };
+    const first = await enqueue(quick);
+    await drain();
+    await expect(row(first.renderJobId)).resolves.toMatchObject({ status: 'SUCCEEDED' });
+    expect(handler.started).toHaveLength(1);
+
+    // It has noticed, and is about to say so. Also when it was the last attempt.
+    const late = command();
+    handler.work = async ({ job, progress }) => {
+      if (handler.started.length > 2) return;
+      await test.app.prisma.renderJob.update({ where: { id: job.id }, data: { attempts: 2 } });
+      await cancel(job.id);
+      const stopped = await progress(50).catch((error: unknown) => error);
+      await enqueue(late);
+      throw stopped;
+    };
+    const second = await enqueue(late);
+    await drain();
+    await expect(row(second.renderJobId)).resolves.toMatchObject({
+      status: 'SUCCEEDED',
+      errorCode: null,
+      cancelRequestedAt: null,
+    });
+    expect(handler.started).toHaveLength(3);
+    expect(handler.lost).toEqual([]);
+  });
+
+  it('takes a finished result away when the job was cancelled in its last moment', async () => {
+    handler.work = ({ job }) => test.inTransaction((tx) => renders.cancel(tx, job.id));
+    const { renderJobId } = await enqueue(command());
+    await drain();
+    await expect(row(renderJobId)).resolves.toMatchObject({ status: 'CANCELLED' });
+    expect(handler.committed).toEqual([]);
+    expect(handler.discarded).toEqual([renderJobId]);
+
+    handler.work = () => Promise.resolve();
+    const good = await enqueue(command());
+    await drain();
+    await expect(row(good.renderJobId)).resolves.toMatchObject({ status: 'SUCCEEDED' });
+    expect(handler.discarded).toEqual([renderJobId]);
   });
 
   it('never shows half of a package when the worker is killed in the middle of the upload', async () => {
@@ -273,4 +411,39 @@ describe('render jobs', () => {
     expect(repaired.videoAssets).toMatchObject([{ id, status: 'READY', isCurrent: true }]);
     expect(repaired.audioTracks.map(({ state }) => state)).toEqual(['IN_REVIEW', 'QC_FAILED']);
   }, 180_000);
+
+  // The last one: this process renders nothing afterwards.
+  it('stops its program when the process ends, and the next process starts it as if nothing had happened', async () => {
+    const tools = test.app.get(MediaTools);
+    const args = ['-re', '-f', 'lavfi', '-i', 'testsrc=d=60', '-f', 'null', '-'];
+    let encoding: Promise<unknown> | undefined;
+    handler.work = async ({ signal, progress }) => {
+      await progress(30);
+      encoding = tools.ffmpeg(args, { signal, timeoutMs: MINUTE });
+      await encoding;
+    };
+    const { renderJobId } = await enqueue(command());
+    const running = test.app.jobs.drain(['media.render']);
+    while (!encoding) await new Promise((resolve) => setTimeout(resolve, 10));
+
+    await renders.beforeApplicationShutdown();
+    await expect(encoding).rejects.toThrow('The process ends');
+    expect(existsSync(handler.started[0]!.directory)).toBe(false);
+    await expect(row(renderJobId)).resolves.toMatchObject({
+      status: 'QUEUED',
+      attempts: 0,
+      progressPct: 0,
+      errorCode: null,
+    });
+    // This process does not take it again on its way out.
+    await expect(running).resolves.toEqual({ completed: { 'media.render': 1 }, failed: [] });
+    expect(handler.started).toHaveLength(1);
+    expect(handler.lost).toEqual([]);
+
+    handler.work = () => Promise.resolve();
+    const next = await test.app.nest.select(MediaModule).get(ModuleRef).create(RenderService);
+    await expect(test.app.jobs.waiting('media.render')).resolves.toEqual([{ renderJobId }]);
+    await next.run(renderJobId, new AbortController().signal);
+    await expect(row(renderJobId)).resolves.toMatchObject({ status: 'SUCCEEDED', attempts: 1 });
+  });
 });

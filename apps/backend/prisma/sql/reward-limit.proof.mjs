@@ -22,7 +22,7 @@ const open = async () => {
   return c;
 };
 
-const LIMIT = 15;
+const LIMIT = 10; // founder decision D-036 (it was 15 in brief 6)
 const CONNECTIONS = 40;
 const db0 = await open();
 const q = async (sql, params) => (await db0.query(sql, params)).rows;
@@ -41,7 +41,7 @@ await q(
 const [policy] = await q(
   `select * from rewarded_unlock_policies where country_code = 'ZZ' and platform is null and retired_at is null`,
 );
-assert.equal(policy.daily_limit, LIMIT, 'the default policy of brief 6 allows 15');
+assert.equal(policy.daily_limit, LIMIT, `the default policy allows ${LIMIT} (D-036)`);
 const series = id();
 const season = id();
 const placement = id();
@@ -154,14 +154,14 @@ try {
       [0, 1, 'UNLOCKED'],
     );
     assert.deepEqual(
-      [results[14].counter_before, results[14].counter_after, results[14].outcome],
-      [14, 15, 'UNLOCKED'],
+      [results[LIMIT - 1].counter_before, results[LIMIT - 1].counter_after, results[LIMIT - 1].outcome],
+      [LIMIT - 1, LIMIT, 'UNLOCKED'],
     );
     assert.deepEqual(
-      [results[15].counter_before, results[15].counter_after, results[15].outcome],
-      [15, 15, 'LIMIT_REACHED'],
+      [results[LIMIT].counter_before, results[LIMIT].counter_after, results[LIMIT].outcome],
+      [LIMIT, LIMIT, 'LIMIT_REACHED'],
     );
-    pass('1st unlock 0 -> 1, 15th unlock 14 -> 15, 16th LIMIT_REACHED at 15');
+    pass(`1st unlock 0 -> 1, unlock ${LIMIT} ${LIMIT - 1} -> ${LIMIT}, unlock ${LIMIT + 1} LIMIT_REACHED at ${LIMIT}`);
   }
   // 2. 40 different verified ads of one account at the same moment on 40 connections, five rounds
   for (let round = 1; round <= 5; round++) {
@@ -222,12 +222,12 @@ try {
     const [c] = await q('select id from daily_reward_counters where user_id = $1', [user]);
     await refused(
       `update rewarded_unlocks set status = 'UNLOCKED', unlocked_at = $2, access_expires_at = $2::timestamptz + interval '48 hours',
-         counter_id = $3, counter_before = 15, counter_after = 16 where id = $1`,
+         counter_id = $3, counter_before = ${LIMIT}, counter_after = ${LIMIT + 1} where id = $1`,
       [forged, noon, c.id],
       'VY002',
     );
     pass(
-      `${CONNECTIONS} raw increments stop at ${LIMIT} (check constraint); decrease, delete and a forged 16th unlock are refused`,
+      `${CONNECTIONS} raw increments stop at ${LIMIT} (check constraint); decrease, delete and a forged unlock ${LIMIT + 1} are refused`,
     );
   }
   // 6. an ad that the provider did not verify can not unlock
@@ -236,7 +236,7 @@ try {
     const unlock = id();
     await q(
       `insert into rewarded_unlocks (id, user_id, scope, series_id, episode_id, platform, network, policy_id, daily_limit, duration_mode,
-         duration_hours, idempotency_key, expires_at) values ($1, $2, 'EPISODE', $3, $4, 'WEB', 'GAM_WEB', $5, 15, 'PERIOD', $6, 'k', now() + interval '30 minutes')`,
+         duration_hours, idempotency_key, expires_at) values ($1, $2, 'EPISODE', $3, $4, 'WEB', 'GAM_WEB', $5, ${LIMIT}, 'PERIOD', $6, 'k', now() + interval '30 minutes')`,
       [unlock, user, series, episodes[0], policy.id, policy.duration_hours],
     );
     await assert.rejects(complete(db0, unlock), (e) => e.code === 'VY006');
@@ -379,7 +379,7 @@ try {
       q(
         `insert into rewarded_unlocks (id, user_id, scope, series_id, episode_id, platform, network, policy_id, daily_limit,
            duration_mode, duration_hours, idempotency_key, expires_at)
-         values ($1::uuid, $2, 'EPISODE', $3, $4, 'ANDROID', 'ADMOB', $5, 15, 'PERIOD', $6, $1::uuid::text, now() + interval '1 hour')`,
+         values ($1::uuid, $2, 'EPISODE', $3, $4, 'ANDROID', 'ADMOB', $5, ${LIMIT}, 'PERIOD', $6, $1::uuid::text, now() + interval '1 hour')`,
         [id(), user, series, e, policy.id, policy.duration_hours],
       );
     await start(episodes[0]);

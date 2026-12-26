@@ -92,7 +92,7 @@ class _GalleryPlayerState extends ConsumerState<GalleryPlayer> {
             episodeNumber: item.episodeNumber,
             price: 60,
             balance: 140,
-            ad: const AppAdOffer(left: 14, limit: 15, hours: 48),
+            ad: const AppAdOffer(left: 9, limit: 10, hours: 48),
             hasPlans: true,
           ),
           onUnlock: (_) {},

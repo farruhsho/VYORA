@@ -3,13 +3,19 @@
 import type { AccessResult, CatalogImage, SeriesCard } from '@platform/contracts';
 import { playbackRoutes } from '@platform/contracts/dist/routes/playback.routes';
 import { useQuery } from '@tanstack/react-query';
-import { Languages } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { Ellipsis, Settings2 } from 'lucide-react';
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { LockedEpisodeSheet } from '@/components/media/LockedEpisodeSheet';
 import type { PagerSlot } from '@/components/player/PlayerPager';
-import { TracksSheet } from '@/components/player/sheets';
 import { StreamLimit } from '@/components/player/StreamLimit';
-import { OFFLINE_TOP, VerticalVideoPlayer, type PlayerEvent } from '@/components/player/VerticalVideoPlayer';
+import {
+  canPictureInPicture,
+  OFFLINE_TOP,
+  PLAYER_WAKE_EVENT,
+  VerticalVideoPlayer,
+  type PlayerEvent,
+  type PlayerHandle,
+} from '@/components/player/VerticalVideoPlayer';
 import { OfflineBanner } from '@/components/shell/OfflineBanner';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { IconButton } from '@/components/ui/IconButton';
@@ -19,12 +25,15 @@ import { localeFromCode } from '@/i18n/locales';
 import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
 import { apiFor } from '@/lib/api/client';
-import { ApiError } from '@/lib/api/errors';
+import { ApiError, describeError } from '@/lib/api/errors';
+import { useEpisodeDownload } from '@/features/downloads/useEpisodeDownload';
 import { usePlayback } from '@/lib/player/usePlayback';
 import { useSession } from '@/lib/session/provider';
+import { PlayerMenu } from './PlayerMenu';
 import type { PlayerSettings } from './usePlayerSettings';
 
 const api = apiFor({ playback: playbackRoutes });
+const noChange = () => () => {};
 
 /** The player asked for a token and the server said no: the resolver explains why, in the sheet of the episode. */
 const REFUSALS = [
@@ -56,7 +65,11 @@ export interface EpisodeStageProps extends PagerSlot {
   rail?: ReactNode;
   caption: ReactNode;
   controls?: ReactNode;
-  keepChrome?: boolean;
+  /**
+   * Bar under the picture on a phone, as the comment field of a feed of short videos: the main action of the episode.
+   * The picture ends above it, so nothing of the film lies under it.
+   */
+  below?: ReactNode;
   onExpand?: () => void;
   onLike?: () => void;
   onEnded?: () => void;
@@ -65,6 +78,10 @@ export interface EpisodeStageProps extends PagerSlot {
   /** "Not now" in the feed goes on to the next item. */
   onDismissLock?: () => void;
   onAccess?: (access: AccessResult) => void;
+  /** Rows the screen adds at the end of the "more" menu of the player. */
+  menuExtra?: ReactNode;
+  /** See PlayerMenu: wired to nothing until the backend has its download route. */
+  onDownload?: (episodeId: string) => void;
 }
 
 /**
@@ -83,17 +100,26 @@ export function EpisodeStage({
   rail,
   caption,
   controls,
-  keepChrome,
+  below,
   onExpand,
   onLike,
   onEnded,
   card,
   onDismissLock,
   onAccess,
+  menuExtra,
+  onDownload,
 }: EpisodeStageProps) {
   const { t, path } = useI18n();
   const { ready, status, error: sessionError, retry: retrySession } = useSession();
   const toast = useToast();
+  const download = useEpisodeDownload();
+  const downloadError = download.error;
+  useEffect(() => {
+    if (!downloadError) return;
+    toast.show({ message: describeError(t, downloadError).message });
+    download.reset();
+  }, [downloadError, download, t, toast]);
   const film = series.contentType === 'FILM';
   const near = active || (preload && !settings.dataSaver);
 
@@ -139,7 +165,6 @@ export function EpisodeStage({
   const locked = decision !== 'ALLOW' && (refused || episode.canWatch === false || decision !== undefined);
 
   // ---- languages: what the person picked in this visit, else what the server picked ----
-  const [sheet, setSheet] = useState(false);
   const chosenAudio = grant?.audioTracks.find((item) => item.languageCode === settings.audio);
   const audioTrackId = chosenAudio?.id ?? grant?.selectedAudioTrackId ?? null;
   const chosenSubtitles = grant?.subtitleTracks.find((item) => item.languageCode === settings.subtitles);
@@ -231,6 +256,27 @@ export function EpisodeStage({
     if (active && result) onLockSeen(result);
   }, [active, result]);
 
+  // ---- the "more" menu: speed, dub, subtitles, quality, download, share, small window, feedback ----
+  const [menu, setMenu] = useState(false);
+  const handle = useRef<PlayerHandle>(null);
+  // Known only in the browser: the server and the first render offer no small window.
+  const pip = useSyncExternalStore(noChange, canPictureInPicture, () => false);
+  const shareUrl = path(
+    film || episode.number === null ? routes.series(series) : routes.episode(series, episode.number),
+  );
+  const menuButton = (
+    <IconButton
+      icon={Ellipsis}
+      variant="rail"
+      // Not "Settings": the sliders of the control bar have that name, and this menu also shares and sends feedback.
+      label={t('player.more')}
+      hasPopup="dialog"
+      expanded={menu}
+      onClick={() => setMenu(true)}
+      testId="app-player-menu-open"
+    />
+  );
+
   const failed = status === 'error' ? sessionError : !locked ? (error ?? access.error) : null;
   const overlay = locked ? (
     <LockedEpisodeSheet
@@ -266,67 +312,116 @@ export function EpisodeStage({
     card
   );
 
+  const player = (
+    <VerticalVideoPlayer
+      title={t('player.label', {
+        title: series.title,
+        episode:
+          episode.number === null || film
+            ? t(film ? 'access.film' : 'player.trailer')
+            : t('access.episode', { n: episode.number }),
+      })}
+      poster={episode.still ?? series.poster}
+      grant={locked ? null : grant}
+      active={active}
+      preload={preload && !settings.dataSaver}
+      muted={settings.muted}
+      onMutedChange={settings.setMuted}
+      audioTrackId={audioTrackId}
+      subtitleTrackId={subtitleTrackId}
+      onSubtitleToggle={toggleSubtitles}
+      onProgress={({ positionMs, watchedMs, final }) =>
+        playback.report({ positionMs, watchedMs, audioLanguage, final })
+      }
+      onEnded={onEnded}
+      onTokenRefreshNeeded={playback.renew}
+      onLike={onLike}
+      overlay={overlay || undefined}
+      top={top}
+      rail={
+        rail ? (
+          <>
+            {rail}
+            <span className="contents player-frame:hidden">{menuButton}</span>
+          </>
+        ) : undefined
+      }
+      caption={caption}
+      controls={
+        <>
+          <IconButton
+            icon={Settings2}
+            variant="player"
+            label={t('player.settings')}
+            onClick={() => setMenu(true)}
+            hasPopup="dialog"
+            testId="app-player-settings"
+          />
+          {controls}
+        </>
+      }
+      playbackRate={settings.rate}
+      rateLocked={settings.rateLocked}
+      onRateLockChange={settings.setRateLocked}
+      maxHeight={settings.maxHeight}
+      handle={handle}
+      rating={series.rating}
+      markKey={episode.id}
+      onExpand={onExpand}
+      onEvent={onEvent}
+      priority={active}
+    />
+  );
+
   return (
     <>
-      <VerticalVideoPlayer
-        title={t('player.label', {
-          title: series.title,
-          episode:
-            episode.number === null || film
-              ? t(film ? 'access.film' : 'player.trailer')
-              : t('access.episode', { n: episode.number }),
-        })}
-        poster={episode.still ?? series.poster}
-        grant={locked ? null : grant}
-        active={active}
-        preload={preload && !settings.dataSaver}
-        muted={settings.muted}
-        onMutedChange={settings.setMuted}
-        audioTrackId={audioTrackId}
-        subtitleTrackId={subtitleTrackId}
-        onSubtitleToggle={toggleSubtitles}
-        onProgress={({ positionMs, watchedMs, final }) =>
-          playback.report({ positionMs, watchedMs, audioLanguage, final })
-        }
-        onEnded={onEnded}
-        onTokenRefreshNeeded={playback.renew}
-        onLike={onLike}
-        overlay={overlay || undefined}
-        top={top}
-        rail={rail}
-        caption={caption}
-        controls={
-          <>
-            {grant && grant.audioTracks.length + grant.subtitleTracks.length > 1 && (
-              <IconButton
-                icon={Languages}
-                variant="player"
-                label={t('player.languages')}
-                onClick={() => setSheet(true)}
-                hasPopup="dialog"
-                testId="app-player-languages"
-              />
-            )}
-            {controls}
-          </>
-        }
-        rating={series.rating}
-        keepChrome={keepChrome}
-        onExpand={onExpand}
-        onEvent={onEvent}
-        priority={active}
-      />
-      {grant && (
-        <TracksSheet
-          open={sheet && active}
-          onClose={() => setSheet(false)}
-          grant={grant}
-          audioTrackId={audioTrackId}
-          subtitleTrackId={subtitleTrackId}
-          onAudioChange={changeAudio}
-          onSubtitleChange={changeSubtitles}
-        />
+      {below ? (
+        <div className="flex size-full flex-col">
+          {/* The bar below keeps the home indicator free: the player adds nothing at its bottom. A low window has no room
+              for the bar. */}
+          <div className="relative min-h-0 flex-1 player-full:[--app-player-inset-bottom:0px] low:[--app-player-inset-bottom:env(safe-area-inset-bottom,0px)]">
+            {player}
+          </div>
+          {/* It leaves with the bars over the film; a tap on its place brings them back and does nothing else. */}
+          <div
+            className="transition-opacity duration-(--vy-duration-fade) in-data-[chrome=hidden]:opacity-0 player-frame:hidden low:hidden"
+            onClickCapture={(event) => {
+              if (document.documentElement.dataset.chrome !== 'hidden') return;
+              event.preventDefault();
+              event.stopPropagation();
+              window.dispatchEvent(new Event(PLAYER_WAKE_EVENT));
+            }}
+          >
+            {below}
+          </div>
+        </div>
+      ) : (
+        player
       )}
+      <PlayerMenu
+        open={menu && active}
+        onClose={() => setMenu(false)}
+        grant={locked ? null : grant}
+        episodeId={episode.id}
+        shareTitle={series.title}
+        shareUrl={shareUrl}
+        rate={settings.rate}
+        rateLocked={settings.rateLocked}
+        onRateChange={settings.setRate}
+        audioTrackId={audioTrackId}
+        onAudioChange={changeAudio}
+        subtitleTrackId={subtitleTrackId}
+        onSubtitleChange={changeSubtitles}
+        maxHeight={settings.maxHeight}
+        onMaxHeightChange={settings.setMaxHeight}
+        autoplay={settings.autoplay}
+        onAutoplayChange={settings.setAutoplay}
+        onPictureInPicture={
+          pip && grant && !locked ? () => void handle.current?.pictureInPicture() : undefined
+        }
+        onDownload={onDownload ?? ((id) => download.onDownload(id, audioTrackId ? { audioTrackId } : {}))}
+        extra={menuExtra}
+      />
     </>
   );
 }

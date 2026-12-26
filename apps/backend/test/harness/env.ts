@@ -34,6 +34,8 @@ Object.assign(process.env, {
   EMAIL_DRIVER: 'dev-outbox',
   MALWARE_SCANNER: 'none',
   ENABLE_DEV_MOCK_PROVIDERS: 'false',
+  // Set by a file that tests it (test-ad-network.fixture-spec.ts); the files after it in the same worker start without it.
+  ADS_TEST_NETWORK: 'false',
   THROTTLE_LIMIT: '100000',
 });
 // A test must never reach a real service by accident.

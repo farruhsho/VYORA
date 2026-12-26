@@ -537,6 +537,7 @@ Each row: ID | Priority | Requirement. Acceptance criteria are inline after the 
 | GUEST-004 | P0 | Guests cannot buy, earn or spend coins, buy premium, or claim rewards (BR-757). They are prompted to register on locked content. |
 | GUEST-005 | P1 | Guest data deletable from settings ("Clear data on this device"). |
 | GUEST-006 | P2 | Feature flag `guest.wallet_enabled` (default false): guest IAP wallet bound to the guest session, merged on registration. Kept only as a fallback if App Review objects to requiring an account for purchases (see MR-20). |
+| GUEST-007 | P2 | Owner switch `guest.rewarded_unlocks_enabled` (default false, D-035): a guest opens a locked episode or film with one verified rewarded ad, limits per guest session and per device; the account keeps live guest unlocks after the merge. Founder decision needed before production. |
 
 ### 4.3 FEED - Vertical feed (brief section 9.1)
 | ID | Pri | Requirement |

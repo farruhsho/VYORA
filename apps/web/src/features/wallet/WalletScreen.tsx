@@ -115,7 +115,7 @@ function Recent() {
         </h2>
         <Link
           href={path(routes.walletHistory)}
-          className="text-label-lg text-link underline-offset-4 hover:underline"
+          className="text-label-lg text-link underline-offset-4 hit-area hover:underline"
           data-testid="app-wallet-history"
         >
           {t('common.seeAll')}

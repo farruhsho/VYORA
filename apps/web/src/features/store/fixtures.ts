@@ -104,6 +104,7 @@ export const entitlement = (change: Partial<PremiumEntitlement> = {}): PremiumEn
   state: 'ACTIVE',
   tier: 'BASIC',
   planId: PLANS[0]!.id,
+  providerKey: 'freedom',
   planName: 'Basic',
   store: 'GATEWAY',
   autoRenew: true,

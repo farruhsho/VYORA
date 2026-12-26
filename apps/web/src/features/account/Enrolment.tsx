@@ -13,6 +13,7 @@ import { isCode } from '@/features/auth/fields';
 import { StepError } from '@/features/auth/parts';
 import { useI18n } from '@/i18n/provider';
 import { apiFor } from '@/lib/api/client';
+import { copyText } from '@/lib/clipboard';
 import { QrCode } from './QrCode';
 import { RecoveryCodes } from './RecoveryCodes';
 import { asForm } from './request';
@@ -84,7 +85,19 @@ export function Enrolment({ enrolment, onClose }: { enrolment: TotpEnrollment; o
       {step === 0 && (
         <div className="grid gap-5">
           <p className="text-body-md text-fg-muted">{t('account.enrolScanBody')}</p>
-          <QrCode text={enrolment.otpauthUri} label={t('account.enrolQr')} />
+          {/* On the phone itself there is no second camera: the link hands the key over to the app with the codes. */}
+          <div className="grid gap-2 pointer-fine:hidden">
+            <Button
+              size="lg"
+              fullWidth
+              label={t('account.enrolOpenApp')}
+              href={enrolment.otpauthUri}
+            />
+            <p className="text-body-sm text-fg-muted">{t('account.enrolNoApp')}</p>
+          </div>
+          <div className="hidden pointer-fine:block">
+            <QrCode text={enrolment.otpauthUri} label={t('account.enrolQr')} />
+          </div>
           <div>
             <p className="text-body-sm text-fg-muted">{t('account.enrolKey')}</p>
             <p
@@ -98,7 +111,7 @@ export function Enrolment({ enrolment, onClose }: { enrolment: TotpEnrollment; o
               <Button
                 label={t('account.enrolKeyCopy')}
                 onClick={() => {
-                  navigator.clipboard.writeText(enrolment.secret).then(
+                  copyText(enrolment.secret).then(
                     () => toast.show({ variant: 'success', message: t('common.copied') }),
                     () => toast.show({ variant: 'error', message: t('account.copyFailed') }),
                   );

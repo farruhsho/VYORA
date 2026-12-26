@@ -169,6 +169,7 @@ export const AdminUserListQuerySchema = pageQuery({
   isTestAccount: queryBoolean().optional(),
   /** Window of `createdAt`. */
   ...DATE_RANGE_SHAPE,
+  /** `lastActiveAt` orders by the last sign-in (or the creation without one), which an index serves at any size. */
   sort: sortBy(['createdAt', 'lastActiveAt'], '-createdAt'),
 });
 
@@ -211,7 +212,10 @@ export const AdminUserDetailSchema = AdminUserListItemSchema.extend({
     state: EntitlementStateSchema.nullable(),
     accessUntil: IsoDateTimeSchema.nullable(),
   }),
-  /** Null without `finance.user_billing.read`. Details: finance.getWallet. */
+  /**
+   * Null without `finance.user_billing.read`, and also when the account has no coin wallet yet (then `coinBalance` is 0,
+   * not null). Details: finance.getWallet.
+   */
   wallet: z.object({ status: WalletStatusSchema, balance: CoinsSchema, coinDebt: CoinsSchema }).nullable(),
   counts: z.object({
     activeSessions: z.int().min(0),
@@ -230,7 +234,28 @@ export const AdminUserSessionSchema = SessionSummarySchema.omit({ isCurrent: tru
   revokeReason: SessionRevokeReasonSchema.nullable(),
 });
 export type AdminUserSession = z.infer<typeof AdminUserSessionSchema>;
-export const AdminUserSessionListSchema = z.object({ items: z.array(AdminUserSessionSchema) });
+/** A device the account signed in on (DeviceAccountLink), with the signals the fraud rules set on it. */
+export const AdminUserDeviceSchema = z.object({
+  id: IdSchema,
+  platform: ClientPlatformSchema,
+  model: z.string().nullable(),
+  osVersion: z.string().nullable(),
+  appVersion: z.string().nullable(),
+  riskScore: z.int(),
+  /** Rewarded unlocks are refused on this device until then (set by the risk rules, BR-217). */
+  rewardsBlockedUntil: IsoDateTimeSchema.nullable(),
+  firstLinkedAt: IsoDateTimeSchema,
+  lastSeenAt: IsoDateTimeSchema,
+  /** Other accounts that signed in on the same device. */
+  otherAccounts: z.int().min(0),
+});
+export type AdminUserDevice = z.infer<typeof AdminUserDeviceSchema>;
+/** The last 50 sessions, open ones first, and every linked device. */
+export const AdminUserSessionListSchema = z.object({
+  items: z.array(AdminUserSessionSchema),
+  devices: z.array(AdminUserDeviceSchema),
+});
+export type AdminUserSessionList = z.infer<typeof AdminUserSessionListSchema>;
 
 export const AdminSuspendUserRequestSchema = z.strictObject({
   duration: z.enum(['DAYS_7', 'DAYS_30', 'INDEFINITE']),
@@ -1186,6 +1211,7 @@ export const AdminHomeRailSchema = z.discriminatedUnion('source', [
     source: z.literal('SYSTEM'),
     key: z.enum([
       'CONTINUE_WATCHING',
+      'TOP_10',
       'TRENDING',
       'NEW_RELEASES',
       'FILMS',
@@ -1526,7 +1552,7 @@ const REWARD_POLICY_SHAPE = {
   /** Null = every platform without its own rule. */
   platform: ClientPlatformSchema.nullable(),
   isEnabled: z.boolean(),
-  /** Successful unlocks per account and day over all devices and platforms. 15 by default. */
+  /** Successful unlocks per account and day over all devices and platforms. 10 by default (D-036). */
   dailyLimit: z.int().min(0).max(100),
   /** Monday to Sunday. Null = no weekly limit. */
   weeklyLimit: z.int().min(1).max(700).nullable(),
@@ -2300,7 +2326,7 @@ export const AdminPublishLegalVersionResultSchema = z.object({
 
 // ---- integrations (A32) ------------------------------------------------------------------------
 
-/** Everything outside the AI gateway that needs credentials (D-007), with the permission that may touch it. */
+/** Services that need credentials (D-007), with the permission that may touch them. */
 export const ADMIN_INTEGRATIONS = {
   stripe: 'platform.payment_provider.manage',
   'apple-app-store': 'platform.payment_provider.manage',
@@ -2323,6 +2349,9 @@ export const ADMIN_INTEGRATIONS = {
   'google-search-console': 'platform.integration.manage',
   'bing-webmaster': 'platform.integration.manage',
   'google-analytics': 'platform.integration.manage',
+  // The two sellers of the paid model HappyWan (D-045). Owner only, like every provider key of the AI gateway.
+  'fal-ai': 'ai.credential.manage',
+  'alibaba-model-studio': 'ai.credential.manage',
 } as const satisfies Record<string, PermissionName>;
 
 /** A key of ADMIN_INTEGRATIONS, or `gateway-{key}` for the bank gateway with that key in payment_providers. */
@@ -2448,6 +2477,8 @@ export const AdminAuditListQuerySchema = pageQuery(
     flagged: queryBoolean().optional(),
     requestId: z.string().max(128).optional(),
     ...DATE_RANGE_SHAPE,
+    /** The calendar of `from` and `to`: the staff member's own zone. Without it the days are UTC days. */
+    timeZone: TimeZoneSchema.optional(),
     sort: sortBy(['seq'], '-seq'),
   },
   { defaultLimit: 50 },

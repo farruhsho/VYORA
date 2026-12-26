@@ -1,0 +1,67 @@
+# Staging behind a Cloudflare Tunnel, for a server at home or in an office: no public IP, no open ports, no router setup.
+# Use it on top of the staging file:
+#
+#   docker compose --env-file deploy/.env.staging -f docker-compose.staging.yml -f deploy/docker-compose.tunnel.yml ...
+#
+# Two ways (docs/DEPLOYMENT.md, "Behind a Cloudflare Tunnel"):
+# - Quick tunnel (service `tunnel-quick`): no account, no domain. Cloudflare gives a random https://<words>.trycloudflare.com
+#   address, which changes whenever the tunnel restarts. For tests only: at most 200 requests at once, no server-sent events
+#   (the live progress of Studio renders and AI jobs does not update).
+# - Named tunnel (service `tunnel`): a domain on Cloudflare and a tunnel token from its dashboard; the address stays.
+#
+# Cloudflare ends HTTPS, so Caddy only speaks HTTP inside the Docker network and publishes no port.
+
+services:
+  caddy:
+    ports: !reset []
+    configs: !override
+      - source: caddyfile_tunnel
+        target: /etc/caddy/Caddyfile
+
+  # Named tunnel: CLOUDFLARE_TUNNEL_TOKEN from Zero Trust > Networks > Tunnels; its public hostname points to http://caddy:80.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: ['tunnel', '--no-autoupdate', 'run']
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    restart: unless-stopped
+    profiles: ['tunnel']
+
+  # Quick tunnel: the address is in `docker compose ... logs tunnel-quick`.
+  tunnel-quick:
+    image: cloudflare/cloudflared:latest
+    command: ['tunnel', '--no-autoupdate', '--url', 'http://caddy:80']
+    restart: unless-stopped
+    profiles: ['tunnel-quick']
+
+configs:
+  caddyfile_tunnel:
+    content: |
+      {
+        auto_https off
+        servers {
+          # Only cloudflared reaches Caddy: keep the X-Forwarded-Proto (https) that it sends.
+          trusted_proxies static private_ranges
+        }
+      }
+
+      :80 {
+        # Cloudflare overwrites Cf-Connecting-IP with the visitor's address. Without this, the API would see the address of
+        # the cloudflared container for everybody and its per-address limits would hit all visitors together.
+        handle /api/* {
+          reverse_proxy api:4000 {
+            header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+          }
+        }
+        handle /media/* {
+          reverse_proxy api:4000 {
+            header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+          }
+        }
+        handle {
+          encode zstd gzip
+          reverse_proxy web:3000 {
+            header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+          }
+        }
+      }

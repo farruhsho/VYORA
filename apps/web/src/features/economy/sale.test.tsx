@@ -74,7 +74,7 @@ const plan = (change: Partial<AdminPlan> = {}): AdminPlan => ({
   contentItems: [],
   isActive: false,
   sortOrder: 3,
-  translations: [{ languageCode: 'en', name: 'Premium', description: null, extraBenefits: [] }],
+  translations: [{ languageCode: 'en-US', name: 'Premium', description: null, extraBenefits: [] }],
   products: [],
   activeSubscribers: 0,
   ...change,
@@ -231,6 +231,104 @@ describe('PlansScreen, the sale of a plan (B-10)', () => {
     expect(calls.filter(({ route }) => route.startsWith('PATCH'))).toHaveLength(0);
   });
 
+  it('saves the names of a plan under the language codes that the platform knows', async () => {
+    const calls = stubApi(({ route }) => {
+      if (route === 'GET /api/v1/admin/plans') return json({ items: [plan({ products: [product()] })] });
+      if (route === 'GET /api/v1/admin/payment-providers') return json(providers(false));
+      if (route === `PATCH /api/v1/admin/plans/${PLAN}`) return json(plan());
+      return apiError('NOT_FOUND', 404);
+    });
+    renderAs(owner(), <PlansScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Premium' }));
+    const edit = await dialog('app-plan-dialog');
+    const russian = within(within(edit).getByRole('group', { name: 'Russian' }));
+    fireEvent.change(russian.getByLabelText(/^Name/), { target: { value: 'Премиум' } });
+    fireEvent.click(within(edit).getByRole('button', { name: 'Save plan' }));
+    const saved = () => calls.filter(({ route }) => route.startsWith('PATCH'));
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    // A bare «en» is refused by the API: it is not one of the languages.
+    expect((saved()[0]!.body as { translations: unknown }).translations).toEqual([
+      { languageCode: 'en-US', name: 'Premium', description: null, extraBenefits: [] },
+      { languageCode: 'ru', name: 'Премиум', description: null, extraBenefits: [] },
+    ]);
+  });
+
+  it('names a plan without a typed name by its tier and period, and sums up what is off sale once', async () => {
+    stubApi(({ route }) =>
+      route === 'GET /api/v1/admin/plans'
+        ? json({ items: [plan({ translations: [], products: [product()] })] })
+        : apiError('NOT_FOUND', 404),
+    );
+    renderAs(owner(['economy.config.read', 'economy.price.edit']), <PlansScreen />);
+    const row = await screen.findByTestId('app-plan-row');
+    expect(row).toHaveTextContent('Premium · Month');
+    expect(screen.getByTestId('app-off-sale-summary')).toHaveTextContent('Not on sale: 1 of 1');
+    expect(screen.getAllByTestId('app-off-sale-summary')).toHaveLength(1);
+  });
+
+  it('names the plan of a subscriber as the plans list does, never by its code', async () => {
+    stubApi(({ route }) => {
+      if (route === 'GET /api/v1/admin/plans') return json({ items: [plan({ translations: [] })] });
+      if (route.startsWith('GET /api/v1/admin/subscriptions'))
+        return json({
+          items: [
+            {
+              id: '0192f0c1-0000-7000-8000-0000000000b9',
+              user: {
+                id: '0192f0c1-0000-7000-8000-0000000000a2',
+                displayName: 'Bakyt',
+                isTestAccount: false,
+              },
+              plan: { id: PLAN, code: 'premium_monthly' },
+              provider: 'GOOGLE_PLAY',
+              providerKey: '',
+              storeProductId: 'premium_monthly',
+              nextChargeAt: null,
+              status: 'ACTIVE',
+              autoRenew: true,
+              currentPeriodStart: '2026-12-21T00:00:00.000Z',
+              currentPeriodEnd: '2027-01-21T00:00:00.000Z',
+              graceUntil: null,
+              holdUntil: null,
+              pausedUntil: null,
+              trialEndsAt: null,
+              isTrial: false,
+              cancelReason: null,
+              environment: 'PRODUCTION',
+              isTest: false,
+              lastSyncedAt: null,
+              createdAt: '2026-12-21T00:00:00.000Z',
+            },
+          ],
+          nextCursor: null,
+        });
+      return apiError('NOT_FOUND', 404);
+    });
+    renderAs(owner(['economy.config.read', 'finance.user_billing.read']), <PlansScreen />);
+    const user = await screen.findAllByText('Bakyt');
+    const section = user[0]!.closest('section')!;
+    expect(section).toHaveTextContent('Premium · Month');
+    expect(section).not.toHaveTextContent('premium_monthly');
+  });
+
+  it('counts plans, not their products, and counts a plan that has no product yet', async () => {
+    const active = (sku: string) => ({ ...product(), id: `${PLAN.slice(0, -2)}${sku}`, sku, isActive: true });
+    stubApi(({ route }) =>
+      route === 'GET /api/v1/admin/plans'
+        ? json({
+            items: [
+              plan({ isActive: true, products: [active('p1'), active('p2')] }),
+              plan({ id: `${PLAN.slice(0, -2)}f2`, code: 'premium_yearly', period: 'ANNUAL', products: [] }),
+            ],
+          })
+        : apiError('NOT_FOUND', 404),
+    );
+    renderAs(owner(['economy.config.read', 'economy.price.edit']), <PlansScreen />);
+    const summary = await screen.findByTestId('app-off-sale-summary');
+    expect(summary).toHaveTextContent('Not on sale: 1 of 2');
+    expect(summary).toHaveTextContent('1 plan has no product to sell yet.');
+  });
+
   it('starts a new plan off sale, without a switch that the API would refuse', async () => {
     stubApi(({ route }) =>
       route === 'GET /api/v1/admin/plans' ? json({ items: [plan()] }) : apiError('NOT_FOUND', 404),
@@ -305,7 +403,7 @@ describe('CoinPacks, what stops a pack from going on sale', () => {
     const toggle = await dialog('app-toggle-product');
     fireEvent.click(within(toggle).getByRole('button', { name: 'Put on sale' }));
     expect(await within(toggle).findByRole('alert')).toHaveTextContent(
-      'Not put on sale. It needs a web price, and a product in every app store whose route sells coin packs',
+      'Not put on sale. It needs a web price, and a product in every app store that sells coin packs',
     );
     expect(calls.some(({ route }) => route === 'GET /api/v1/admin/payment-providers')).toBe(false);
   });

@@ -9,6 +9,7 @@ import type { EpisodeAccessFacts } from '../catalog/catalog.types';
 import type { ViewerContext } from '../users/users.types';
 import { AdFreePlans } from './ad-free-plans';
 import type { RewardPolicyView } from './ads.types';
+import { GuestRewardedUnlocks } from './guest-rewarded-unlocks.service';
 import { RewardCountries } from './reward-countries';
 import { RewardedUnlocksService, durationOf, type OfferGate } from './rewarded-unlocks.service';
 import { limitRefusal, quotaView } from './reward-quota';
@@ -29,6 +30,7 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly context: ContextService,
     private readonly plans: AdFreePlans,
+    private readonly guests: GuestRewardedUnlocks,
   ) {}
 
   onModuleInit(): void {
@@ -52,6 +54,37 @@ export class AdOffers implements OfferPolicy<'REWARDED_AD'>, OnModuleInit {
     const offered = episodes.filter((facts) => gate.policy.allowedScopes.includes(facts.adUnlockScope));
     if (offered.length === 0) return new Map();
     const { actor } = viewer;
+    // A guest whom the owner lets watch rewarded ads (D-035): a real offer with the limits of its session and device.
+    if (actor.kind === 'guest' && locked === undefined) {
+      const limits = await this.guests.offerLimits(tx ?? this.prisma, actor, gate, viewer.countryCode, at, [
+        ...new Set(offered.map((facts) => facts.seriesId)),
+      ]);
+      if (limits !== null) {
+        const quota = quotaView(limits.day, limits.policy);
+        return new Map(
+          offered.map((facts) => {
+            const limit = limitRefusal(limits.quotas.get(facts.seriesId) ?? limits.day, limits.policy, at);
+            const isRunning = limits.running.some((row) =>
+              row.scope === 'FILM' ? row.seriesId === facts.seriesId : row.episodeId === facts.episodeId,
+            );
+            const blockedBy: AccessRewardBlock | null = isRunning ? 'ATTEMPT_IN_PROGRESS' : (limit?.block ?? null);
+            return [
+              facts.episodeId,
+              {
+                type: 'REWARDED_AD',
+                scope: facts.adUnlockScope,
+                duration: durationOf(limits.policy),
+                quota,
+                blockedBy,
+                consentRequired: gate.isConsentRequired,
+                retryAt: blockedBy !== null && limit && blockedBy === limit.block ? isoOrNull(limit.retryAt) : null,
+              },
+            ];
+          }),
+        );
+      }
+    }
+    // Other guests: `quota` null says "with an account" (BR-757), the sheet then offers to sign up.
     if (actor.kind !== 'user' || locked !== undefined) {
       const offer = { quota: null, blockedBy: null, consentRequired: gate.isConsentRequired };
       return new Map(

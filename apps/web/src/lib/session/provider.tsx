@@ -12,6 +12,7 @@ import { splitLocale } from '@/i18n/locales';
 import { useI18n } from '@/i18n/provider';
 import { apiFor } from '@/lib/api/client';
 import { ApiError, describeError } from '@/lib/api/errors';
+import { forgetDrafts } from '@/lib/utils/storage';
 import { onSessionEnd } from './events';
 
 const api = apiFor({ auth: authRoutes, users: usersRoutes });
@@ -106,6 +107,7 @@ export function SessionProvider({
 
   const signOut = useCallback(async () => {
     await api.auth.logout();
+    forgetDrafts();
     // A full load drops every cached answer of the old session.
     window.location.assign(path('/'));
   }, [path]);

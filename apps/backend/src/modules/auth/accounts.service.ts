@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma, User } from '@prisma/client';
 import { notFound } from '../../common/errors/app-error';
 import { PrismaService, type Tx } from '../../prisma/prisma.service';
-import { AuditService } from '../../kernel/audit/audit.service';
+import { AuditService, type OverrideReason } from '../../kernel/audit/audit.service';
 import { CacheService } from '../../kernel/cache/cache.service';
 import { Clock } from '../../kernel/clock/clock';
 import { ContextService } from '../../kernel/context/request-context';
@@ -138,13 +138,15 @@ export class AccountsService {
   }
 
   /** BR-804: only the owner, and for good. The database refuses to set it back. */
-  async markAsTest(tx: Tx, userId: string): Promise<void> {
+  async markAsTest(tx: Tx, userId: string, reason?: OverrideReason): Promise<void> {
     await tx.user.update({ where: { id: userId }, data: { isTestAccount: true } });
     this.audit.record(tx, {
       action: 'users.test-account',
       entityType: 'user',
       entityId: userId,
+      before: { isTest: false },
       after: { isTest: true },
+      ...(reason ? { reasonCode: reason.reasonCode, reasonText: reason.reasonText } : {}),
     });
     this.prisma.afterCommit(tx, () => this.cache.invalidateTag(`user:${userId}`));
   }

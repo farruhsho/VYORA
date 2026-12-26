@@ -162,8 +162,19 @@ export function buildUrl<R extends RouteDef>(
   return `${baseUrl.replace(/\/+$/, '')}${API_PREFIX}${path}${search ? `?${search}` : ''}`;
 }
 
-/** New key for an idempotent call. Create it when the user starts the action, not on each retry. */
-export const newIdempotencyKey = (): string => globalThis.crypto.randomUUID();
+/**
+ * New key for an idempotent call. Create it when the user starts the action, not on each retry. Browsers offer
+ * `crypto.randomUUID` only on https and localhost, so a page on a plain home address makes the UUID from random bytes.
+ */
+export function newIdempotencyKey(): string {
+  const { crypto } = globalThis;
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
 
 /**
  * `const api = createClient(routes, { baseUrl })` -> `await api.auth.login({ body })`.

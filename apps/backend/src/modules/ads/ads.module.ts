@@ -20,13 +20,15 @@ import { AdsAdminController, AdsController } from './ads.controller';
 import { AdsData } from './ads.data';
 import { CounterCheckHandler, ExpireAttemptsHandler, RevenueImportHandler } from './ads.jobs';
 import { AdsService } from './ads.service';
+import { GuestRewardedUnlocks } from './guest-rewarded-unlocks.service';
 import { RewardCountries } from './reward-countries';
 import { RewardPoliciesService } from './reward-policies.service';
 import { RewardedUnlockList } from './rewarded-unlock-list';
 import { RewardedUnlocksAdmin } from './rewarded-unlocks.admin';
 import { RewardedUnlocksService } from './rewarded-unlocks.service';
+import { TestAdNetwork } from './test-ad-network';
 
-/** Rewarded ads: one verified ad opens one episode, film or season, 15 a day per account (layer 7, ARCHITECTURE 9.4). */
+/** Rewarded ads: one verified ad opens one episode, film or season, 10 a day per account by default (D-036, layer 7). */
 @Module({
   imports: [
     AccessModule,
@@ -53,12 +55,14 @@ import { RewardedUnlocksService } from './rewarded-unlocks.service';
     AdsService,
     CounterCheckHandler,
     ExpireAttemptsHandler,
+    GuestRewardedUnlocks,
     RevenueImportHandler,
     RewardCountries,
     RewardPoliciesService,
     RewardedUnlockList,
     RewardedUnlocksAdmin,
     RewardedUnlocksService,
+    TestAdNetwork,
     { provide: REWARDED_UNLOCK_LIST, useExisting: RewardedUnlockList },
   ],
   exports: [RewardPoliciesService, RewardedUnlocksService],

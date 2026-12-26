@@ -357,7 +357,7 @@ describe('finance', () => {
         status: 'UNLOCKED',
         verificationState: 'VERIFIED',
         counterAfter: 1,
-        dailyLimit: 15,
+        dailyLimit: 10,
         requestedEpisode: { id: episodes[0]!.id, episodeNumber: 1 },
       },
     ]);

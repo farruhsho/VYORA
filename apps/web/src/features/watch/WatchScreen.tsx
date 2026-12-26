@@ -13,7 +13,13 @@ import { IconButton } from '@/components/ui/IconButton';
 import { routes } from '@/config/routes';
 import { SITE } from '@/config/site';
 import { useEpisodes } from '@/features/series/useEpisodes';
-import { useFavorite, useLike, useSeriesState, useShare } from '@/features/series/useSeriesActions';
+import {
+  useFavorite,
+  useFollow,
+  useLike,
+  useSeriesState,
+  useShare,
+} from '@/features/series/useSeriesActions';
 import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
 import { CALM, PHONE, useMediaQuery } from '@/lib/utils/useMediaQuery';
@@ -23,6 +29,7 @@ import { isDirectVisit, leaveWatch } from './entry';
 import { EpisodeStage, type StageEpisode } from './EpisodeStage';
 import { EpisodeText } from './EpisodeText';
 import { PlayerTopBar } from './PlayerTopBar';
+import { ReelBar, ReelCaption } from './ReelCaption';
 import { usePlayerSettings } from './usePlayerSettings';
 
 type Entry = StageEpisode & { number: number };
@@ -34,8 +41,8 @@ const numberOf = (pathname: string): number | undefined => {
 
 /**
  * V10 and V31: a series as a strip of episodes, or one film. The address follows the strip without loading the page
- * again. On a phone a visitor from inside of the site gets the player alone; somebody who opened the address itself gets
- * a page with text, and the player fills the screen on a tap.
+ * again. On a phone the player fills the screen at once, also for somebody who opened the address itself (founder,
+ * 2026-12-20): the text of the page stays under it for search engines and for wide screens.
  */
 export function WatchScreen({ page }: { page: EpisodePage }) {
   const { t, path } = useI18n();
@@ -50,16 +57,13 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
   const seriesPath = path(routes.series(series));
 
   const [direct] = useState(isDirectVisit);
-  const [full, setFull] = useState(!direct);
-  const embedded = !full;
   useEffect(() => leaveWatch, []);
   useEffect(() => {
-    if (!full) return;
     document.documentElement.dataset.immersive = 'full';
     return () => {
       delete document.documentElement.dataset.immersive;
     };
-  }, [full]);
+  }, []);
 
   // ---- the strip ----
   const list = useEpisodes(series.id);
@@ -133,6 +137,7 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
     count: listed ? listed.likeCount - Number(listed.isLiked) + Number(liked.on) : undefined,
   };
   const favorite = useFavorite(series.id, state.data?.isFavorite);
+  const follow = useFollow(series.id, state.data?.isFollowing);
   const shareIt = () =>
     void share({
       url: film ? seriesPath : path(routes.episode(series, current.number)),
@@ -141,6 +146,10 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
       episodeId: current.id,
     });
   const actions = <ActionRail series={series} like={like} favorite={favorite} onShare={shareIt} />;
+  const openEpisodes = () => {
+    track('episode_list_open', { seriesId: series.id, source: 'player' });
+    setSheet(true);
+  };
 
   // ---- episodes: a sheet on a phone, a panel beside the player on a wide screen ----
   const asked = useSearchParams().get('sheet');
@@ -164,12 +173,12 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
     return () => document.removeEventListener('fullscreenchange', changed);
   }, []);
   const toggleFullScreen = () => {
-    if (phone) return setFull(true);
     if (document.fullscreenElement) void document.exitFullscreen();
     else void frame.current?.requestFullscreen?.().catch(() => {});
   };
 
-  const back = direct ? (phone && full ? () => setFull(false) : undefined) : () => router.back();
+  // Somebody who opened the address itself goes back to the page of the series: there is nothing behind it on the site.
+  const back = direct ? undefined : () => router.back();
 
   const card = (position: number) => {
     const entry = entries[position]!;
@@ -210,30 +219,25 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
   };
 
   return (
-    <div className="md:px-8 md:pb-12">
-      <div className="md:flex md:justify-center md:gap-6 md:pt-2 lg:gap-8">
+    <div className="media-compact player-frame:px-8 player-frame:pb-12">
+      <div className="player-frame:flex player-frame:justify-center player-frame:gap-6 player-frame:pt-2 player-frame:lg:gap-8">
         <div
           ref={frame}
           className={clsx(
-            'relative bg-canvas md:me-18 md:h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] md:bg-transparent',
+            'relative bg-canvas player-frame:me-18 player-frame:h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] player-frame:bg-transparent',
             'fullscreen:me-0! fullscreen:grid fullscreen:h-dvh! fullscreen:place-items-center fullscreen:bg-canvas',
-            full
-              ? 'max-md:fixed max-md:inset-0 max-md:z-(--vy-z-player-controls) max-md:h-dvh'
-              : page.isFree
-                ? 'max-md:h-[max(70svh,27rem)]'
-                : 'max-md:h-[calc(100svh-var(--vy-size-topbar-height))]',
+            'player-full:fixed player-full:inset-0 player-full:z-(--vy-z-player-controls) player-full:h-dvh',
           )}
           data-testid="app-watch"
-          data-full={full || undefined}
+          data-full
         >
-          <div className="h-full md:aspect-cover">
+          <div className="h-full player-frame:aspect-cover">
             <PlayerPager
               label={series.title}
               items={entries}
               itemKey={(entry) => String(entry.number)}
               index={index}
               onIndexChange={go}
-              embedded={embedded}
               aside={actions}
               renderItem={(entry, slot) => {
                 const position = entries.indexOf(entry);
@@ -247,7 +251,6 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
                     settings={settings}
                     source="series"
                     onLike={() => !like.on && like.set(true)}
-                    onExpand={embedded && phone ? () => setFull(true) : undefined}
                     onEnded={() => onEnded(position)}
                     card={card(position)}
                     top={
@@ -265,50 +268,108 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
                         onBack={back}
                       />
                     }
-                    rail={<span className="contents md:hidden">{actions}</span>}
-                    caption={
-                      <>
-                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 type-title-md" dir="auto">
-                          {film ? series.title : entry.title ? `${name(entry)}. ${entry.title}` : name(entry)}
-                          {series.isAiGenerated && (
-                            <Badge variant="ai" label={t('common.aiGenerated')} onMedia />
+                    rail={
+                      <span className="contents player-frame:hidden">
+                        <ActionRail series={series} like={like} favorite={favorite} onShare={shareIt}>
+                          {!film && (
+                            <IconButton
+                              icon={ListVideo}
+                              variant="rail"
+                              label={t('player.episodes')}
+                              caption={t('player.episodes')}
+                              hasPopup="dialog"
+                              onClick={openEpisodes}
+                              testId="app-rail-episodes"
+                            />
                           )}
-                        </p>
-                        {next && (
-                          <button
-                            type="button"
-                            className="-mx-1 inline-flex min-h-11 items-center gap-1 rounded-control px-1 text-label-lg text-media-fg"
-                            data-testid="app-next-episode"
-                            onClick={() => {
-                              track('next_episode_click', { seriesId: series.id, episodeId: next.id });
-                              go(position + 1);
-                            }}
-                          >
-                            {t('player.next')}
-                            <ChevronRight size={20} strokeWidth={2} className="flip-rtl" aria-hidden />
-                          </button>
-                        )}
-                      </>
+                        </ActionRail>
+                      </span>
+                    }
+                    caption={
+                      <ReelCaption
+                        poster={series.poster}
+                        title={series.title}
+                        href={seriesPath}
+                        follow={follow}
+                        line={
+                          <span className="inline-flex max-w-full items-center gap-2">
+                            <span className="truncate">
+                              {film
+                                ? t('access.film')
+                                : entry.title
+                                  ? `${name(entry)}. ${entry.title}`
+                                  : name(entry)}
+                            </span>
+                            {series.isAiGenerated && (
+                              <Badge variant="ai" label={t('common.aiGenerated')} onMedia />
+                            )}
+                          </span>
+                        }
+                        // The page knows the text of the episode it was opened with.
+                        description={entry.number === page.episode.number ? page.recap : null}
+                        descriptionLanguage={page.textLanguage}
+                        tags={series.genres}
+                        facts={{
+                          // The place in a Top-10 from the ranking of the catalog; nothing without it.
+                          topRank: page.topRank,
+                          badges: series.badges,
+                          access: list.data?.items.find((item) => item.number === entry.number)?.access,
+                          genre: series.genres[0],
+                        }}
+                        extra={
+                          next && (
+                            <button
+                              type="button"
+                              className="-mx-1 mt-1 inline-flex min-h-11 items-center gap-1 rounded-control px-1 text-label-lg text-media-fg"
+                              data-testid="app-next-episode"
+                              onClick={() => {
+                                track('next_episode_click', { seriesId: series.id, episodeId: next.id });
+                                go(position + 1);
+                              }}
+                            >
+                              {t('player.next')}
+                              <ChevronRight size={20} strokeWidth={2} className="flip-rtl" aria-hidden />
+                            </button>
+                          )
+                        }
+                      />
+                    }
+                    below={
+                      phone ? (
+                        <ReelBar
+                          safe
+                          label={
+                            film
+                              ? t('access.backToFilm')
+                              : `${t('player.position', {
+                                  n: entry.number,
+                                  total: list.data?.totalCount ?? series.episodeCount,
+                                })} · ${t('viewer.allEpisodes')}`
+                          }
+                          href={film ? seriesPath : undefined}
+                          onClick={film ? undefined : openEpisodes}
+                          testId="app-watch-episodes-bar"
+                        />
+                      ) : undefined
                     }
                     controls={
                       <>
                         {!film && (
-                          <span className="lg:hidden">
+                          // On a phone the list is in the action column; from 840 px that column stands beside the
+                          // frame, and up to 1200 px no panel of episodes does.
+                          <span className="player-full:hidden lg:hidden">
                             <IconButton
                               icon={ListVideo}
                               variant="player"
                               directional
                               label={t('player.episodes')}
                               hasPopup="dialog"
-                              onClick={() => {
-                                track('episode_list_open', { seriesId: series.id, source: 'player' });
-                                setSheet(true);
-                              }}
+                              onClick={openEpisodes}
                               testId="app-player-episodes"
                             />
                           </span>
                         )}
-                        <span className={clsx(full && 'max-md:hidden')}>
+                        <span className="player-full:hidden">
                           <IconButton
                             icon={wide ? Minimize : Maximize}
                             variant="player"
@@ -328,7 +389,7 @@ export function WatchScreen({ page }: { page: EpisodePage }) {
         {!film && list.data && (
           <aside
             aria-label={t('player.episodes')}
-            className="hidden h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] w-90 shrink-0 overflow-y-auto overscroll-contain rounded-card bg-surface-1 p-4 lg:block"
+            className="hidden h-[calc(100dvh-var(--vy-size-topbar-height)-1.5rem)] w-90 shrink-0 overflow-y-auto overscroll-contain rounded-card bg-surface-1 p-4 player-frame:lg:block"
           >
             <h2 className="type-title-md">{t('player.episodes')}</h2>
             <p className="mt-1 mb-4 text-body-sm text-fg-muted">

@@ -22,10 +22,13 @@ export function SearchResults({
   text,
   languages,
   genres,
+  onSearch,
 }: {
   text: string;
   languages: readonly CatalogLanguageCount[];
   genres: readonly CatalogGenre[];
+  /** Runs another search, for "Did you mean". */
+  onSearch: (text: string) => void;
 }) {
   const { t, path, locale } = useI18n();
   const session = useSession();
@@ -45,6 +48,7 @@ export function SearchResults({
   const first = list.data?.pages[0];
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
   const count = first?.totalCount;
+  const suggestion = first?.suggestion;
 
   const names = Object.entries(used)
     .filter(([, value]) => value !== undefined)
@@ -74,6 +78,19 @@ export function SearchResults({
       <p className="mt-4 text-body-sm text-fg-muted" role="status">
         {count !== undefined && t('viewer.resultCount', { n: count, query: text })}
       </p>
+      {suggestion !== undefined && (
+        <p className="mt-2 text-body-md" data-testid="app-did-you-mean">
+          {t('viewer.didYouMean')}{' '}
+          <button
+            type="button"
+            className="min-h-11 font-medium text-link underline underline-offset-4 hover:no-underline"
+            onClick={() => onSearch(suggestion)}
+            dir="auto"
+          >
+            {suggestion}
+          </button>
+        </p>
+      )}
       {first?.matching === 'TITLE_PREFIX' && (
         <div className="mt-3">
           <Banner body={t('viewer.titleMatchesOnly')} />

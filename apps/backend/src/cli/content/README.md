@@ -1,12 +1,13 @@
 # Content importer and demo catalogue
 
-Two commands put finished films and series on the platform through the real upload path: the same services, checks and audit log as the panel. Nothing here writes a table that the panel would not write.
+Two commands put finished films and series on the platform through the real upload path: the same services, checks and audit log as the panel. A third one gives episodes without a picture a frame of their video. Nothing here writes a table that the platform would not write.
 
 | Command                                                                      | What it does                                                               | Ends with                                                                                                                   |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `import.js <folder> --as <staff e-mail>`                                     | Imports one title from a folder with `manifest.json`                       | Episodes in `READY_FOR_REVIEW`. The producer confirms the rights (G6), the owner approves the publication (G8) in the panel |
 | `import.js <folder> --demo [--as <test account>]`                            | The same for test material, then publishes it                              | Public, `is_test` everywhere. Refused in production                                                                         |
 | `demo.js <kit folder> --clips <folder> [--clips <folder>] [--work <folder>]` | Makes the demo catalogue from generated clips and imports it with `--demo` | Three public demo titles. A second run changes nothing, new clips replace the old ones. Refused in production               |
+| `pictures.js [--series <slug>] [--dry-run]`                                  | Takes a picture from the video for every episode that has none             | Every tile with a picture, or a list of the episodes whose opening is too dark. A second run changes nothing                |
 
 Build first (`npm run build -w apps/backend`), then run from the repository root, for example:
 
@@ -19,9 +20,27 @@ node apps/backend/dist/cli/content/demo.js C:/project/vyora-lab/kit-cinematic \
 
 The commands read `apps/backend/.env` like the application. A second run of either command continues where the first one stopped and repeats nothing: files are recognised by their SHA-256, episodes by their number, texts by their language. It never overwrites what somebody changed in the panel, and it does not touch an episode that left the state `DRAFT`. When the folder has another video for such an episode, the result says so in a note, and a producer replaces the video in the panel. Only a demo replaces it by itself (see below).
 
+**Pictures of episodes.** The media worker takes one frame when the video of an episode is finished and the episode has no picture: sharp, bright, with a person or movement, from the first third and never from the first seconds (BR-114). `pictures.js` does the same for episodes from before that step, also in production; it runs beside the workers and starts no encodes. A picture that a person chose is never touched. The site shows the new ones within half a minute.
+
 **Encodes.** The import waits until every episode is packaged and checked (G5). In development the command does that work itself (`PROCESS_ROLE=all` unless the environment says otherwise). In production it starts with `PROCESS_ROLE=api`, and a process with `PROCESS_ROLE=worker-media` must run. After two hours without a result the import stops with that hint.
 
 **Permissions.** `--as` names an existing, active staff account. Its roles decide what the import may do: `content_manager` or `creator` for the title and the files. Only an owner (`economy.config.edit`) sets the number of free episodes; for anybody else the automatic number of BR-101 stays, and the result says so. Nobody signs in and no session is made; the audit log names the account with the user agent `cli:content`.
+
+## A script for the video studio
+
+`script.js` puts a finished script into the video studio: the project, the episode and a frozen version of the script.
+
+```sh
+node apps/backend/dist/cli/content/script.js docs/series/<slug>/e01.studio.txt --title "<title>" \
+  [--logline <text>] [--language ru] [--episode 1] [--episode-title <text>] [--as <staff e-mail>]
+```
+
+- **Text.** The format of the script editor (`packages/contracts/src/script-text.ts`): a heading starts a scene, «ШОТ 07 · 5 с · крупный · название» starts a shot, the lines below describe it, and «ПРОМПТ: …» is the text for the video model. A blank line ends the shot.
+- **Checks first.** A shot without a prompt, a shot over 4000 characters and a prompt that the safety rules refuse are all named before anything is written.
+- **It stops at G1.** A person reads the script in the studio and approves it. Then «Сцены и шоты из сценария» on the board makes every scene and shot with its prompt. Neither step generates anything or costs money.
+- **Account.** Without `--as` the test account `demo-producer@dastovia.test` is the author, so a real person can approve; refused in production. With `--as` the author is that member of staff, and somebody else approves.
+- **Repeat.** The same text changes nothing. A changed text becomes the next version. When a person has frozen a newer version in the studio, the old text is refused. An open draft that a person is writing is never replaced.
+- **Encoding.** The file must be UTF-8. Windows-1251 and UTF-16 are refused.
 
 ## The folder
 
@@ -81,7 +100,7 @@ Checked with zod before anything is created (`manifest.ts`). All problems of the
     // one entry for EVERY file above, and none for another file
     "e01/video.mp4": {
       "rightsType": "ORIGINAL_AI",
-      "notes": "Wan 2.2 TI2V-5B (Apache-2.0), voices Qwen3-TTS (Apache-2.0)",
+      "notes": "Wan 2.2 I2V A14B with the lightx2v 4-step LoRAs (Apache-2.0), voices Qwen3-TTS (Apache-2.0)",
     },
     "poster.jpg": {
       "rightsType": "LICENSED",

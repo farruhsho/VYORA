@@ -23,7 +23,10 @@ export const DEMO_PRODUCER: DemoAccount = {
   ],
 };
 
-/** The second pair of eyes of the demo: rights (G6), publication (G8) and the free episodes of its own titles. */
+/**
+ * The second pair of eyes of the demo: rights (G6), the other languages (G7), publication (G8) and the free episodes of
+ * its own titles.
+ */
 export const DEMO_REVIEWER: DemoAccount = {
   email: 'demo-reviewer@dastovia.test',
   displayName: 'Demo reviewer',
@@ -31,6 +34,7 @@ export const DEMO_REVIEWER: DemoAccount = {
     'content.preview:any',
     'content.publish',
     'studio.rights.verify',
+    'localization.approve:any',
     'economy.config.read',
     'economy.config.edit',
   ],

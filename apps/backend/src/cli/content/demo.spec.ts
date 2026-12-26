@@ -177,6 +177,15 @@ describe('the demo catalogue', () => {
     const reviewer = makers.find(({ email }) => email === DEMO_REVIEWER.email)!;
     expect(approvals.length).toBe(8);
     expect(approvals.every(({ decidedById }) => decidedById === reviewer.id)).toBe(true);
+    // The second language passed G7 by the reviewer, not by the producer, and is public (K-013).
+    const others = await app.prisma.subtitleTrack.findMany({ where: { languageCode: 'ru' } });
+    expect(others.length).toBe(4);
+    expect(others.map(({ state, approvedById }) => [state, approvedById])).toEqual(
+      others.map(() => ['PUBLISHED', reviewer.id]),
+    );
+    expect(
+      await app.prisma.auditLog.count({ where: { action: 'localization.version.decide', actorUserId: reviewer.id } }),
+    ).toBe(4);
 
     // A viewer sees it: two free episodes and the third behind its lock.
     const client = app.client({ countryCode: 'KG' });
@@ -227,13 +236,13 @@ describe('the demo catalogue', () => {
     const after = await cuts();
     expect([...after].every(([id, cut]) => cut !== null && cut !== before.get(id))).toBe(true);
 
-    // Viewers get the new cuts, with the sound and the subtitles of the original language.
+    // Viewers get the new cuts, with the sound and the subtitles of both languages.
     const tracks = await app.get(TracksService).published([...after.keys()]);
     const counts = [...after.keys()].map((id) => [
       tracks.get(id)?.audio.length,
       tracks.get(id)?.subtitles.length,
     ]);
-    expect(counts).toEqual([...after.keys()].map(() => [1, 1]));
+    expect(counts).toEqual([...after.keys()].map(() => [1, 2]));
     const [{ real }] = await app.prisma.$queryRaw<{ real: number }[]>`
       SELECT count(*) FILTER (WHERE NOT is_test)::int AS real FROM media_assets`;
     expect(real).toBe(0);

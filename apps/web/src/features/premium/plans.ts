@@ -96,3 +96,13 @@ export function planOf<P extends Plan>(item: PremiumEntitlement, plans: readonly
   const fitting = named.filter((plan) => daysOf(plan) <= days);
   return fitting.sort((a, b) => daysOf(b) - daysOf(a))[0] ?? named[0];
 }
+
+/**
+ * The way to pay that a failed renewal is paid again with: the one the subscription already runs on (`providerKey`),
+ * because the server refuses any other provider for it. Undefined when that provider is not offered here now.
+ */
+export const payAgainOption = <O extends { key: string }>(
+  item: { providerKey: string | null } | undefined,
+  options: readonly O[],
+): O | undefined =>
+  item?.providerKey ? options.find((option) => option.key === item.providerKey) : undefined;

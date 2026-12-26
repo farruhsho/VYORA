@@ -50,9 +50,10 @@ export function ContinueList() {
           }
           return (
             <>
-              <ul className="flex flex-wrap gap-x-4 gap-y-8 max-sm:justify-between md:gap-x-6">
+              {/* On a phone two or three equal columns, as on the other tabs, instead of two cards and a gap. */}
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:flex md:flex-wrap md:gap-x-6 md:gap-y-8">
                 {items.map((item) => (
-                  <li key={idOf(item)}>
+                  <li key={idOf(item)} className="max-md:*:w-full!">
                     <ContinueWatchingCard
                       item={item}
                       href={path(routes.episode(item.series, item.episode.number))}

@@ -17,7 +17,9 @@ import {
   Cpu,
   CreditCard,
   FileClock,
+  FileLock,
   Film,
+  Filter,
   FlaskConical,
   Gauge,
   Gift,
@@ -26,8 +28,10 @@ import {
   History,
   House,
   Images,
+  HandCoins,
   KeyRound,
   Languages,
+  LifeBuoy,
   LayoutDashboard,
   ListVideo,
   Megaphone,
@@ -35,8 +39,11 @@ import {
   Mic,
   Network,
   Palette,
+  Percent,
   Plus,
   Receipt,
+  Scale,
+  ScrollText,
   Search,
   SearchCheck,
   Settings,
@@ -53,6 +60,7 @@ import {
   UsersRound,
   Wallet,
   type LucideIcon,
+  Wand2,
 } from 'lucide-react';
 import type { SourceMessages } from '@/i18n/messages';
 
@@ -90,7 +98,7 @@ export const VIEWER_EXTRA: readonly NavItem[] = [
   { href: '/notifications', label: 'nav.notifications', icon: Bell, ready: false },
 ];
 export const VIEWER_FOOTER: readonly NavItem[] = [
-  { href: '/support', label: 'nav.support', icon: CircleHelp, ready: false },
+  { href: '/support', label: 'nav.support', icon: CircleHelp, ready: true },
 ];
 
 export const STUDIO_NAV: readonly NavGroup[] = [
@@ -101,6 +109,13 @@ export const STUDIO_NAV: readonly NavGroup[] = [
         label: 'nav.projects',
         icon: Clapperboard,
         permission: ['studio.project.read'],
+        ready: true,
+      },
+      {
+        href: '/studio/generate',
+        label: 'nav.generator',
+        icon: Wand2,
+        permission: ['studio.generate'],
         ready: true,
       },
       {
@@ -121,8 +136,15 @@ export const STUDIO_NAV: readonly NavGroup[] = [
         href: '/studio/queue',
         label: 'nav.queue',
         icon: ListVideo,
-        permission: ['ai.queue.manage'],
-        ready: false,
+        permission: ['studio.generate', 'ai.queue.manage'],
+        ready: true,
+      },
+      {
+        href: '/studio/models',
+        label: 'nav.models',
+        icon: Boxes,
+        permission: ['studio.generate', 'ai.registry.read'],
+        ready: true,
       },
       {
         href: '/studio/history',
@@ -156,6 +178,17 @@ export const STUDIO_NAV: readonly NavGroup[] = [
   },
 ];
 
+/** Whoever holds one of these finds at least one report on /admin/reports (its tabs ask for the same). */
+export const REPORT_PERMISSIONS: readonly PermissionName[] = [
+  'analytics.platform.read',
+  'analytics.content.read',
+  'platform.ads.edit',
+  'economy.reward_limit.edit',
+  'economy.config.read',
+  'economy.config.edit',
+  'finance.operations.read',
+];
+
 const admin = (
   path: string,
   label: NavItem['label'],
@@ -169,48 +202,70 @@ export const ADMIN_NAV: readonly NavGroup[] = [
   {
     label: 'nav.groupOverview',
     items: [
-      admin('', 'nav.dashboard', LayoutDashboard, ['analytics.platform.read']),
-      admin('/approvals', 'nav.approvals', ClipboardCheck, [
-        'ai.spend.approve',
-        'finance.refund.manage',
-        'marketing.campaign.approve',
-        'brand.corporate.approve',
-      ]),
+      // The owner's money block, or the viewer block for staff who read the viewer reports (admin/page.tsx).
+      admin('', 'nav.dashboard', LayoutDashboard, ['finance.report.read', 'analytics.platform.read'], true),
+      admin(
+        '/approvals',
+        'nav.approvals',
+        ClipboardCheck,
+        [
+          'ai.spend.approve',
+          'finance.refund.manage',
+          'marketing.campaign.approve',
+          'brand.corporate.approve',
+        ],
+        true,
+      ),
     ],
   },
   {
     label: 'nav.groupContent',
     items: [
-      admin('/series', 'nav.series', Film, ['content.edit', 'economy.config.read']),
-      admin('/episodes', 'nav.episodes', ListVideo, ['content.edit']),
-      admin('/publishing', 'nav.publishing', CalendarDays, ['content.publish', 'content.unpublish']),
-      admin('/categories', 'nav.categories', Tags, ['content.taxonomy.edit']),
-      admin('/languages', 'nav.languages', Languages, ['platform.languages.edit']),
-      admin('/assets', 'nav.assets', Boxes, ['content.edit']),
+      admin('/series', 'nav.series', Film, ['content.edit', 'content.publish', 'content.preview'], true),
+      admin(
+        '/episodes',
+        'nav.episodes',
+        ListVideo,
+        ['content.edit', 'content.publish', 'content.preview'],
+        true,
+      ),
+      admin('/publishing', 'nav.publishing', CalendarDays, ['content.publish'], true),
+      admin('/categories', 'nav.categories', Tags, ['content.taxonomy.edit'], true),
+      admin('/languages', 'nav.languages', Languages, ['platform.languages.edit'], true),
+      admin(
+        '/assets',
+        'nav.assets',
+        Boxes,
+        ['studio.project.read', 'content.edit', 'brand.production.manage'],
+        true,
+      ),
     ],
   },
   {
     label: 'nav.groupPeople',
     items: [
-      admin('/users', 'nav.users', UsersRound, ['users.read']),
-      admin('/guests', 'nav.guests', UserRound, ['users.read']),
-      admin('/roles', 'nav.roles', UserRoundCog, ['roles.manage']),
+      admin('/users', 'nav.users', UsersRound, ['users.read'], true),
+      admin('/guests', 'nav.guests', UserRound, ['users.read'], true),
+      admin('/roles', 'nav.roles', UserRoundCog, ['roles.manage'], true),
+      admin('/privacy', 'nav.privacyRequests', FileLock, ['users.privacy.manage'], true),
     ],
   },
   {
     label: 'nav.groupTrust',
     items: [
-      admin('/moderation', 'nav.moderation', ShieldAlert, ['moderation.case.manage']),
-      admin('/copyright', 'nav.copyright', Copyright, ['moderation.copyright.manage']),
+      admin('/moderation', 'nav.moderation', ShieldAlert, ['moderation.case.manage'], true),
+      admin('/copyright', 'nav.copyright', Copyright, ['moderation.copyright.manage'], true),
+      admin('/support', 'nav.supportTickets', LifeBuoy, ['users.support.manage'], true),
     ],
   },
   {
     label: 'nav.groupAi',
     items: [
       admin('/ai/providers', 'nav.aiProviders', Network, ['ai.registry.read']),
-      admin('/ai/models', 'nav.aiModels', Bot, ['ai.registry.read']),
+      admin('/ai/models', 'nav.aiModels', Bot, ['ai.registry.read'], true),
       admin('/ai/keys', 'nav.aiKeys', KeyRound, ['ai.credential.manage']),
-      admin('/ai/settings', 'nav.aiSettings', SlidersHorizontal, ['ai.registry.read', 'ai.budget.read']),
+      // The owner's limits on paid generation; the other parts of A12 are not built.
+      admin('/ai/settings', 'nav.aiSettings', SlidersHorizontal, ['ai.budget.edit'], true),
       admin('/ai/prompts', 'nav.aiPrompts', MessageSquareText, ['ai.prompt.read']),
       admin('/ai/jobs', 'nav.aiJobs', Cpu, ['ai.queue.manage']),
       admin('/ai/benchmarks', 'nav.aiBenchmarks', Gauge, ['ai.benchmark.read']),
@@ -235,16 +290,25 @@ export const ADMIN_NAV: readonly NavGroup[] = [
   {
     label: 'nav.groupFinance',
     items: [
-      admin('/payments', 'nav.payments', CreditCard, [
-        'finance.user_billing.read',
-        'finance.operations.read',
-      ]),
-      admin('/refunds', 'nav.refunds', Undo2, ['finance.refund.manage']),
-      admin('/finance/revenue', 'nav.revenue', TrendingUp, ['finance.report.read']),
-      admin('/finance/expenses', 'nav.expenses', Receipt, [
-        'finance.operations.read',
-        'finance.expense.record',
-      ]),
+      admin('/payments', 'nav.payments', CreditCard, ['finance.user_billing.read'], true),
+      admin('/refunds', 'nav.refunds', Undo2, ['finance.user_billing.read'], true),
+      admin('/refund-requests', 'nav.refundRequests', HandCoins, ['finance.refund.manage'], true),
+      admin('/finance/revenue', 'nav.revenue', TrendingUp, ['finance.report.read'], true),
+      admin(
+        '/finance/expenses',
+        'nav.expenses',
+        Receipt,
+        ['finance.operations.read', 'finance.expense.record', 'finance.report.read'],
+        true,
+      ),
+      admin(
+        '/finance/reconciliation',
+        'nav.reconciliation',
+        Scale,
+        ['finance.reconciliation.manage', 'finance.operations.read'],
+        true,
+      ),
+      admin('/finance/tax-rates', 'nav.taxRates', Percent, ['finance.operations.read'], true),
       admin('/finance/profitability', 'nav.profitability', ChartColumn, ['finance.report.read']),
     ],
   },
@@ -285,7 +349,8 @@ export const ADMIN_NAV: readonly NavGroup[] = [
   {
     label: 'nav.groupInsights',
     items: [
-      admin('/reports', 'nav.reports', ChartColumn, ['analytics.platform.read', 'analytics.content.read']),
+      admin('/reports', 'nav.reports', ChartColumn, REPORT_PERMISSIONS, true),
+      admin('/funnel', 'nav.funnel', Filter, ['analytics.platform.read'], true),
     ],
   },
   {
@@ -298,6 +363,7 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         ['audit.read', 'audit.moderation.read', 'audit.finance.read'],
         true,
       ),
+      admin('/legal', 'nav.legalDocuments', ScrollText, ['platform.legal.edit'], true),
       admin(
         '/settings',
         'nav.platformSettings',
@@ -310,13 +376,51 @@ export const ADMIN_NAV: readonly NavGroup[] = [
           'platform.payment_provider.manage',
           'platform.ads.edit',
           'platform.integration.manage',
+          'testing.account.read',
+          'testing.account.manage',
         ],
         true,
       ),
-      admin('/security', 'nav.securityCenter', ShieldCheck, ['security.center']),
-      admin('/system/health', 'nav.systemHealth', Activity, ['system.health.read']),
+      admin(
+        '/security',
+        'nav.securityCenter',
+        ShieldCheck,
+        ['security.center', 'security.risk.read', 'security.risk.payment.read'],
+        true,
+      ),
+      admin('/system/health', 'nav.systemHealth', Activity, ['system.health.read'], true),
     ],
   },
+];
+
+/**
+ * Screens of the studio that the admin menu offers too, so the owner reaches his series in one tap. They are not part of
+ * ADMIN_NAV: their address belongs to the menu of the studio.
+ */
+export const ADMIN_SHORTCUTS: readonly NavItem[] = [
+  {
+    href: '/studio',
+    label: 'nav.projects',
+    icon: Clapperboard,
+    permission: ['studio.project.read'],
+    ready: true,
+  },
+  {
+    href: '/studio/generate',
+    label: 'nav.generator',
+    icon: Wand2,
+    permission: ['studio.generate'],
+    ready: true,
+  },
+];
+
+/**
+ * The menu of the admin: the overview and the studio shortcuts on top, always in sight, then the groups, which open with
+ * a press (SIMPLE_UI, Admin).
+ */
+export const ADMIN_MENU: readonly NavGroup[] = [
+  { items: [...ADMIN_NAV[0]!.items, ...ADMIN_SHORTCUTS] },
+  ...ADMIN_NAV.slice(1),
 ];
 
 /** Items of the groups this person may open. Empty groups disappear. */

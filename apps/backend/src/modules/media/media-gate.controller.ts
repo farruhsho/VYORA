@@ -7,8 +7,9 @@ import { loggedPath } from '../../config/logging';
 import { Clock } from '../../kernel/clock/clock';
 import { InternalRoute } from '../../kernel/http/route.decorator';
 import { MetricsService } from '../../kernel/metrics/metrics.service';
+import { byteRange } from '../../kernel/storage/byte-range';
 import { StorageService, type ObjectRef } from '../../kernel/storage/storage.service';
-import { byteRange, openGate, publicObject } from './gate/media-gate';
+import { openGate, publicObject } from './gate/media-gate';
 import { StreamService } from './stream.service';
 
 /** Packages are written once and never changed. */

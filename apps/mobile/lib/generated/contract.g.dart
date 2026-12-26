@@ -202,6 +202,8 @@ enum ApiErrorCode {
   insufficientCoins('INSUFFICIENT_COINS', 402),
   unlockMethodUnavailable('UNLOCK_METHOD_UNAVAILABLE', 409),
   sequenceLocked('SEQUENCE_LOCKED', 409),
+  downloadsNotInPlan('DOWNLOADS_NOT_IN_PLAN', 403),
+  downloadLimitReached('DOWNLOAD_LIMIT_REACHED', 429),
   walletFrozen('WALLET_FROZEN', 423),
   claimNotOpen('CLAIM_NOT_OPEN', 409),
   deviceAlreadyClaimed('DEVICE_ALREADY_CLAIMED', 409),

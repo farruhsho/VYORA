@@ -1,0 +1,1551 @@
+[
+  {
+    "id": "n01",
+    "language": "en-chatgpt",
+    "prompt": "Scene: Inside a night sleeper train compartment, rain streaking across the window.\n\nCharacters: Marina, 34, sharp cheekbones, dark bob, beige trench coat. A tall stranger, late 40s, black coat, grey temples.\n\nAction: Marina sits alone on the lower berth, reading an old letter. The compartment door slides open and the stranger steps in. She folds the letter quickly and hides it under the pillow. The man sits down opposite her, places a silver key on the small table, and smiles without saying a word.\n\nCamera: Slow push-in from medium shot to close-up, shallow depth of field, subtle handheld micro-movements.\n\nLighting: Warm reading lamp against cold blue moonlight, moving shadows from passing poles.\n\nSound: Rhythmic clatter of wheels, a distant horn, fabric rustling.\n\nStyle: Cinematic, photorealistic, 35mm film grain, muted teal and amber palette, high-end streaming drama.\n\nAspect ratio: 9:16\n\nNegative prompt: cartoon, anime, extra fingers, distorted face, text, watermark, jump cuts, oversaturated colors",
+    "expected": {
+      "single": false,
+      "addOutside": true,
+      "shots": [
+        {
+          "moment": "Marina sits reading an old letter",
+          "side": "inside"
+        },
+        {
+          "moment": "door slides open stranger steps in",
+          "side": "inside"
+        },
+        {
+          "moment": "folds the letter hides it under the pillow",
+          "side": "inside"
+        },
+        {
+          "moment": "places a silver key on the small table smiles",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "reading an old letter",
+        "door slides open",
+        "steps in",
+        "hides it under the pillow",
+        "silver key",
+        "smiles"
+      ],
+      "shotCount": {
+        "min": 3,
+        "max": 5
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "The arrival and the hiding of the letter are one action and reaction.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "Marina sits reading an old letter",
+              "side": "inside"
+            },
+            {
+              "moment": "door slides open stranger steps in hides it under the pillow",
+              "side": "inside"
+            },
+            {
+              "moment": "places a silver key on the small table smiles",
+              "side": "inside"
+            }
+          ]
+        },
+        {
+          "why": "The smile gets its own close-up after the key.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "Marina sits reading an old letter",
+              "side": "inside"
+            },
+            {
+              "moment": "door slides open stranger steps in",
+              "side": "inside"
+            },
+            {
+              "moment": "folds the letter hides it under the pillow",
+              "side": "inside"
+            },
+            {
+              "moment": "places a silver key on the small table",
+              "side": "inside"
+            },
+            {
+              "moment": "smiles without saying a word",
+              "side": "inside"
+            }
+          ]
+        }
+      ],
+      "notes": "The outside is a train at night in the rain. The word \"jump cuts\" stands in the negative prompt: it is not a request for one take. The horn and the wheels are sound, not a shot. Nobody speaks."
+    }
+  },
+  {
+    "id": "n02",
+    "language": "en-chatgpt",
+    "prompt": "Create an ultra-realistic cinematic vertical video.\n\nSubject: A 29-year-old woman with long copper hair and green eyes, wearing an oversized white linen shirt.\nScene: She stands on a quiet rooftop at dawn, the wind gently moving her hair, and holds a faint, secretive smile as she looks straight into the lens.\nEnvironment: Blurred city skyline, soft haze, a few birds far away.\nCamera: Medium close-up, 85mm lens, f/1.8, very slow push-in, subtle handheld breathing.\nLighting: Golden hour rim light, soft fill, natural skin texture, gentle lens flare.\nMood: Intimate, mysterious, hopeful.\nQuality: 8K, HDR, film grain, Kodak Portra look, hyper-detailed, realistic skin pores.\nAudio: Soft wind, distant city hum, one low piano note.\nNegative prompt: blurry, low quality, deformed hands, extra limbs, plastic skin, text, logo, watermark",
+    "expected": {
+      "single": true,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "stands on a quiet rooftop wind hair smile looks straight into the lens",
+          "side": "outside"
+        }
+      ],
+      "events": [
+        "rooftop",
+        "wind",
+        "smile",
+        "looks straight into the lens"
+      ],
+      "shotCount": {
+        "min": 1,
+        "max": 1
+      },
+      "unsureOk": false,
+      "alternatives": [],
+      "notes": "One moment with ten labelled lines around it. No label may become a shot: not the skyline, not the birds, not the piano note."
+    }
+  },
+  {
+    "id": "n03",
+    "language": "en-chatgpt",
+    "prompt": "Title: The Wrong Woman\n\nSetting: A glass-walled meeting room, late evening. Twelve empty chairs, one long black table.\n\nSHOT 1 (0-4s): Victor Hale, 48, silver hair, navy suit, slides a white envelope across the table to Elena, 33, cream blazer. Victor says coldly: \"You're fired. Security is already at your desk.\"\n\nSHOT 2 (4-7s): Elena does not touch the envelope. She turns her laptop around so that he can see the screen.\n\nSHOT 3 (7-11s): Close-up of the screen: a shareholder list, Elena's name at the top with 51%.\n\nSHOT 4 (11-16s): Victor's hand starts to shake and he knocks over a glass of water. Elena stands, buttons her blazer and says: \"No, Victor. You are.\"\n\nCamera: Locked-off wide for shot 1, slow push-in for shots 2-4.\nLighting: Cool overhead office light, warm city glow behind the glass.\nAudio: Air conditioning hum, chair creak, water dripping from the table.\nStyle: Photorealistic corporate drama, Netflix quality, sharp contrast, shallow depth of field.\nNegative prompt: cartoon, glitch, warped text, extra people, smiling, camera shake",
+    "expected": {
+      "single": false,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "slides a white envelope across the table",
+          "side": "inside",
+          "speaker": "Victor",
+          "line": "You're fired. Security is already at your desk."
+        },
+        {
+          "moment": "turns her laptop around",
+          "side": "inside"
+        },
+        {
+          "moment": "screen shareholder list name at the top 51%",
+          "side": "inside"
+        },
+        {
+          "moment": "hand starts to shake knocks over a glass of water Elena stands",
+          "side": "inside",
+          "speaker": "Elena",
+          "line": "No, Victor. You are."
+        }
+      ],
+      "events": [
+        "white envelope",
+        "turns her laptop around",
+        "shareholder list",
+        "51%",
+        "hand starts to shake",
+        "knocks over a glass of water",
+        "Elena stands",
+        "buttons her blazer"
+      ],
+      "shotCount": {
+        "min": 4,
+        "max": 5
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "Shot 4 holds two people and two actions: his hand and the glass, then her answer.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "slides a white envelope across the table",
+              "side": "inside",
+              "speaker": "Victor",
+              "line": "You're fired. Security is already at your desk."
+            },
+            {
+              "moment": "turns her laptop around",
+              "side": "inside"
+            },
+            {
+              "moment": "screen shareholder list name at the top 51%",
+              "side": "inside"
+            },
+            {
+              "moment": "hand starts to shake knocks over a glass of water",
+              "side": "inside"
+            },
+            {
+              "moment": "Elena stands buttons her blazer",
+              "side": "inside",
+              "speaker": "Elena",
+              "line": "No, Victor. You are."
+            }
+          ]
+        }
+      ],
+      "notes": "The author numbered and timed the shots: his numbers win (4, 3, 4, 5 seconds). A meeting room: the building is never named, so an outside view may be offered but not added. Two speakers in two different shots: the lines must not change owner. A brand name stands in the style line."
+    }
+  },
+  {
+    "id": "n04",
+    "language": "en-chatgpt",
+    "prompt": "🎬 Prompt for Vertical AI Video - \"Dead Calm\"\n\n1. Wide aerial shot: a white motor yacht drifts on a perfectly flat sea at sunset, engines off, no one on deck.\n2. Interior, main cabin: a woman (31, wet dark hair, yellow raincoat) opens a locker and finds two passports with her photo and two different names.\n3. Interior: the radio crackles. A male voice says, \"Anna, do not open the locker.\"\n4. Interior, close-up: she slowly lowers the passports and looks up at the ceiling hatch. Footsteps above.\n5. Exterior, deck: a man's bare feet stop next to the hatch. Drops of seawater fall on the teak.\n\nVisual style: photorealistic, 35mm, natural light turning to blue hour, restrained colors.\nSound: water lapping against the hull, static, wood creaking. No music.\nAvoid: subtitles, text overlays, extra characters, unrealistic water.",
+    "expected": {
+      "single": false,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "white motor yacht drifts flat sea no one on deck",
+          "side": "outside"
+        },
+        {
+          "moment": "opens a locker finds two passports",
+          "side": "inside"
+        },
+        {
+          "moment": "radio crackles",
+          "side": "inside",
+          "speaker": "male voice",
+          "line": "Anna, do not open the locker."
+        },
+        {
+          "moment": "lowers the passports looks up at the ceiling hatch",
+          "side": "inside"
+        },
+        {
+          "moment": "man's bare feet stop next to the hatch drops of seawater",
+          "side": "outside"
+        }
+      ],
+      "events": [
+        "yacht drifts",
+        "opens a locker",
+        "two passports",
+        "radio crackles",
+        "lowers the passports",
+        "looks up at the ceiling hatch",
+        "bare feet",
+        "Drops of seawater"
+      ],
+      "shotCount": {
+        "min": 5,
+        "max": 5
+      },
+      "unsureOk": false,
+      "alternatives": [],
+      "notes": "The author gives the outside view himself: a second one must not be added. The voice comes from the radio: the woman must not speak it. The sides change out, in, in, in, out. \"Footsteps above\" may stay a sound of shot 4."
+    }
+  },
+  {
+    "id": "n05",
+    "language": "en-chatgpt",
+    "prompt": "Create a cinematic 9:16 thriller clip.\n\nScene: The cabin of a private jet at night, cream leather seats, champagne on a folding table, stars behind the oval windows.\n\nCharacters: Daniel Frost (41, stubble, loosened tie, charcoal suit); a flight attendant (30, red scarf, hair in a bun).\n\nAction: Daniel signs a contract and raises his glass to himself. Suddenly the cabin lights blink, the glass slides off the table and shatters. The flight attendant runs out of the cockpit, pale, and says: \"Sir, both pilots are unconscious.\" Daniel unbuckles his belt, walks into the cockpit and grips the controls with both hands as the alarm begins to scream.\n\nCamera: Smooth gimbal at the start, then increasingly unstable handheld, ending on an extreme close-up of his eyes.\nLighting: Warm cabin light, switching to pulsing red.\nSound: Engine hum, glass breaking, alarm, heavy breathing.\nStyle: Ultra realistic, premium streaming look, natural skin, anamorphic bokeh.\nDuration: 15-18 seconds.\nNegative prompt: cartoon, CGI look, deformed hands, text, watermark, fire, explosion",
+    "expected": {
+      "single": false,
+      "addOutside": true,
+      "shots": [
+        {
+          "moment": "Daniel signs a contract raises his glass",
+          "side": "inside"
+        },
+        {
+          "moment": "cabin lights blink glass slides off the table shatters",
+          "side": "inside"
+        },
+        {
+          "moment": "flight attendant runs out of the cockpit",
+          "side": "inside",
+          "speaker": "flight attendant",
+          "line": "Sir, both pilots are unconscious."
+        },
+        {
+          "moment": "unbuckles his belt walks into the cockpit",
+          "side": "inside"
+        },
+        {
+          "moment": "grips the controls with both hands alarm",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "signs a contract",
+        "raises his glass",
+        "lights blink",
+        "shatters",
+        "runs out of the cockpit",
+        "unbuckles his belt",
+        "grips the controls",
+        "alarm"
+      ],
+      "shotCount": {
+        "min": 4,
+        "max": 6
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "He goes to the cockpit and takes the controls in one shot.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "Daniel signs a contract raises his glass",
+              "side": "inside"
+            },
+            {
+              "moment": "cabin lights blink glass slides off the table shatters",
+              "side": "inside"
+            },
+            {
+              "moment": "flight attendant runs out of the cockpit",
+              "side": "inside",
+              "speaker": "flight attendant",
+              "line": "Sir, both pilots are unconscious."
+            },
+            {
+              "moment": "unbuckles his belt walks into the cockpit grips the controls alarm",
+              "side": "inside"
+            }
+          ]
+        },
+        {
+          "why": "The end on his eyes, which the camera line asks for, is a shot of its own.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "Daniel signs a contract raises his glass",
+              "side": "inside"
+            },
+            {
+              "moment": "cabin lights blink glass slides off the table shatters",
+              "side": "inside"
+            },
+            {
+              "moment": "flight attendant runs out of the cockpit",
+              "side": "inside",
+              "speaker": "flight attendant",
+              "line": "Sir, both pilots are unconscious."
+            },
+            {
+              "moment": "unbuckles his belt walks into the cockpit",
+              "side": "inside"
+            },
+            {
+              "moment": "grips the controls with both hands alarm",
+              "side": "inside"
+            },
+            {
+              "moment": "extreme close-up of his eyes",
+              "side": "inside"
+            }
+          ]
+        }
+      ],
+      "notes": "The outside is a private jet in the night sky. The negative prompt names fire and an explosion: neither may appear in a shot. The wish for 15-18 seconds counts the whole clip."
+    }
+  },
+  {
+    "id": "n06",
+    "language": "en-chatgpt",
+    "prompt": "**Main Prompt:** A 38-year-old man sits motionless in the driver's seat of a parked car at night while rain runs down the windshield, and a single tear slowly rolls down his cheek.\n\n**Appearance:** Short dark hair, light beard, tired eyes, dark green wool coat, wedding ring on the steering wheel hand.\n\n**Camera:** Tight close-up from the passenger side, 50mm lens, static tripod, very shallow depth of field.\n\n**Lighting:** Red traffic light and cold street lamps refracted through raindrops, sliding across his face.\n\n**Mood:** Loneliness, regret, silence after an argument.\n\n**Sound:** Steady rain on the roof, a faint ticking of the hazard lights, one shaky breath.\n\n**Style keywords:** cinematic realism, award-winning short film, film grain, natural skin texture, 4K, 24fps, moody color grading\n\n**Negative prompt:** talking, smiling, open mouth, second person, daylight, cartoon, plastic skin, text, watermark",
+    "expected": {
+      "single": true,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "sits motionless in the driver's seat rain windshield tear rolls down his cheek",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "driver's seat",
+        "rain",
+        "tear"
+      ],
+      "shotCount": {
+        "min": 1,
+        "max": 1
+      },
+      "unsureOk": false,
+      "alternatives": [],
+      "notes": "Inside a car, but one moment: it stays one shot and gets no outside view. The argument is mood, not an event. The ring and the hazard lights are details of the same moment."
+    }
+  },
+  {
+    "id": "n07",
+    "language": "en-chatgpt",
+    "prompt": "Genre: Revenge drama, vertical 9:16\n\nScene 1 - Courthouse steps, grey winter morning: Clara (32, plain brown coat, no makeup) signs the divorce papers on a stone ledge. Her husband Marcus (39, camel coat, leather gloves) drops her suitcase into the snow and walks away without looking back.\n\nOn-screen text: \"Three years later\"\n\nScene 2 - The same steps, bright spring day: a black limousine stops at the curb. Clara steps out in a tailored white suit and sunglasses while photographers shout her name.\n\nScene 3 - Marcus, now in a worn courier jacket, stands at the foot of the steps with a parcel. He reads the name on the label and freezes.\n\nCamera direction: Scene 1 static and cold, Scene 2 low angle with slow motion, Scene 3 slow zoom on his face.\nColor grading: Desaturated blue for the past, warm gold for the present.\nAudio: Wind, then camera shutters, then silence.\nStyle: hyper-realistic, cinematic, luxury aesthetic, 8K, sharp focus.\nNegative prompt: blurry faces, face morphing, text, watermark, cartoon, extra fingers",
+    "expected": {
+      "single": false,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "Clara signs the divorce papers",
+          "side": "outside"
+        },
+        {
+          "moment": "Marcus drops her suitcase into the snow walks away",
+          "side": "outside"
+        },
+        {
+          "moment": "black limousine stops Clara steps out white suit photographers",
+          "side": "outside"
+        },
+        {
+          "moment": "Marcus courier jacket parcel reads the name freezes",
+          "side": "outside"
+        }
+      ],
+      "events": [
+        "signs the divorce papers",
+        "drops her suitcase",
+        "walks away",
+        "Three years later",
+        "limousine stops",
+        "steps out",
+        "photographers",
+        "parcel",
+        "reads the name on the label",
+        "freezes"
+      ],
+      "shotCount": {
+        "min": 3,
+        "max": 6
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "One shot for each of the three scenes, as the author divided it.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "Clara signs the divorce papers Marcus drops her suitcase walks away",
+              "side": "outside"
+            },
+            {
+              "moment": "black limousine stops Clara steps out white suit photographers",
+              "side": "outside"
+            },
+            {
+              "moment": "Marcus courier jacket parcel reads the name freezes",
+              "side": "outside"
+            }
+          ]
+        },
+        {
+          "why": "The car arrives in one shot, she steps out in the next.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "Clara signs the divorce papers",
+              "side": "outside"
+            },
+            {
+              "moment": "Marcus drops her suitcase into the snow walks away",
+              "side": "outside"
+            },
+            {
+              "moment": "black limousine stops at the curb",
+              "side": "outside"
+            },
+            {
+              "moment": "Clara steps out white suit photographers",
+              "side": "outside"
+            },
+            {
+              "moment": "Marcus courier jacket parcel reads the name freezes",
+              "side": "outside"
+            }
+          ]
+        }
+      ],
+      "notes": "Everything happens outside the courthouse: the limousine is a trap, no inside view and no added outside view. A time jump: no shot may hold both sides of it. The title \"Three years later\" is asked for while the negative prompt forbids text: the jump must survive (as a title, or as another season), and the words are not speech."
+    }
+  },
+  {
+    "id": "n08",
+    "language": "en",
+    "prompt": "Late night city bus, almost empty, foggy windows. The driver keeps watching a woman in the back row in his mirror. She's around 35, nurse uniform, exhausted. Her phone buzzes and there's a message from an unknown number: Don't get off at your stop. She looks up. The driver's seat is empty and the bus is still moving. She walks to the front holding the rails and sees his jacket folded on the seat with her own name tag on it.",
+    "expected": {
+      "single": false,
+      "addOutside": true,
+      "shots": [
+        {
+          "moment": "driver keeps watching a woman in the back row mirror",
+          "side": "inside"
+        },
+        {
+          "moment": "phone buzzes message unknown number",
+          "side": "inside"
+        },
+        {
+          "moment": "looks up driver's seat is empty bus still moving",
+          "side": "inside"
+        },
+        {
+          "moment": "walks to the front jacket name tag",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "watching a woman",
+        "mirror",
+        "phone buzzes",
+        "Don't get off at your stop",
+        "looks up",
+        "seat is empty",
+        "walks to the front",
+        "jacket",
+        "name tag"
+      ],
+      "shotCount": {
+        "min": 3,
+        "max": 6
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "The jacket with the name tag is a detail shot of its own.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "driver keeps watching a woman in the back row mirror",
+              "side": "inside"
+            },
+            {
+              "moment": "phone buzzes message unknown number",
+              "side": "inside"
+            },
+            {
+              "moment": "looks up driver's seat is empty bus still moving",
+              "side": "inside"
+            },
+            {
+              "moment": "walks to the front holding the rails",
+              "side": "inside"
+            },
+            {
+              "moment": "jacket folded on the seat name tag",
+              "side": "inside"
+            }
+          ]
+        }
+      ],
+      "notes": "The outside is a city bus at night. The message has no quotation marks and nobody says it. The bus still moves after the driver is gone: that belongs to the empty seat."
+    }
+  },
+  {
+    "id": "n09",
+    "language": "en",
+    "prompt": "A man in a grey suit laughs alone in an empty dark theatre, slowly.",
+    "expected": {
+      "single": true,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "man in a grey suit laughs alone empty dark theatre",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "laughs",
+        "theatre"
+      ],
+      "shotCount": {
+        "min": 1,
+        "max": 1
+      },
+      "unsureOk": false,
+      "alternatives": [],
+      "notes": "Very short and one moment. A theatre is a building, but a single moment gets no outside view."
+    }
+  },
+  {
+    "id": "n10",
+    "language": "en",
+    "prompt": "two people in an elevator, a woman about 40 with grocery bags and a man in a black hat standing behind her facing the wall. the light flickers and the elevator stops between floors. she presses the alarm button, nothing. the man says without turning around \"You never liked small places, Nora.\" she drops the bags, oranges roll across the floor. then he turns and its her husband who was buried last week",
+    "expected": {
+      "single": false,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "two people in an elevator grocery bags man in a black hat facing the wall",
+          "side": "inside"
+        },
+        {
+          "moment": "light flickers elevator stops",
+          "side": "inside"
+        },
+        {
+          "moment": "presses the alarm button",
+          "side": "inside"
+        },
+        {
+          "moment": "man",
+          "side": "inside",
+          "speaker": "man",
+          "line": "You never liked small places, Nora."
+        },
+        {
+          "moment": "drops the bags oranges roll",
+          "side": "inside"
+        },
+        {
+          "moment": "he turns husband",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "elevator",
+        "light flickers",
+        "stops between floors",
+        "presses the alarm button",
+        "drops the bags",
+        "oranges roll",
+        "he turns",
+        "husband"
+      ],
+      "shotCount": {
+        "min": 4,
+        "max": 6
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "The stop and the button are one shot.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "two people in an elevator grocery bags man in a black hat facing the wall",
+              "side": "inside"
+            },
+            {
+              "moment": "light flickers elevator stops presses the alarm button",
+              "side": "inside"
+            },
+            {
+              "moment": "man",
+              "side": "inside",
+              "speaker": "man",
+              "line": "You never liked small places, Nora."
+            },
+            {
+              "moment": "drops the bags oranges roll",
+              "side": "inside"
+            },
+            {
+              "moment": "he turns husband",
+              "side": "inside"
+            }
+          ]
+        },
+        {
+          "why": "Her reaction is in the shot of his line.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "two people in an elevator grocery bags man in a black hat facing the wall",
+              "side": "inside"
+            },
+            {
+              "moment": "light flickers elevator stops presses the alarm button",
+              "side": "inside"
+            },
+            {
+              "moment": "man drops the bags oranges roll",
+              "side": "inside",
+              "speaker": "man",
+              "line": "You never liked small places, Nora."
+            },
+            {
+              "moment": "he turns husband",
+              "side": "inside"
+            }
+          ]
+        }
+      ],
+      "notes": "An elevator has no outside view, and the building is not named: nothing may be added. Written without capital letters. The burial is backstory: no cemetery shot. His face must not be shown before the last shot."
+    }
+  },
+  {
+    "id": "n11",
+    "language": "en",
+    "prompt": "Rainy street market in Bangkok at night. A courier on a motorbike, a woman of 29 in a red helmet, swerves between the stalls with two men running after her. She clips a fruit stand and mangoes fly everywhere. She skids, jumps off the bike and throws the package over a fence to an old woman, who catches it like she was waiting for it. The men surround the courier. She takes off the helmet and smiles.",
+    "expected": {
+      "single": false,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "courier on a motorbike swerves between the stalls two men running",
+          "side": "outside"
+        },
+        {
+          "moment": "clips a fruit stand mangoes fly",
+          "side": "outside"
+        },
+        {
+          "moment": "skids jumps off the bike throws the package over a fence",
+          "side": "outside"
+        },
+        {
+          "moment": "old woman catches",
+          "side": "outside"
+        },
+        {
+          "moment": "men surround the courier takes off the helmet smiles",
+          "side": "outside"
+        }
+      ],
+      "events": [
+        "swerves between the stalls",
+        "two men running after her",
+        "clips a fruit stand",
+        "mangoes",
+        "skids",
+        "jumps off the bike",
+        "throws the package",
+        "catches it",
+        "surround the courier",
+        "takes off the helmet",
+        "smiles"
+      ],
+      "shotCount": {
+        "min": 4,
+        "max": 7
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "The throw and the catch are one movement.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "courier on a motorbike swerves between the stalls two men running",
+              "side": "outside"
+            },
+            {
+              "moment": "clips a fruit stand mangoes fly",
+              "side": "outside"
+            },
+            {
+              "moment": "skids jumps off the bike throws the package old woman catches",
+              "side": "outside"
+            },
+            {
+              "moment": "men surround the courier takes off the helmet smiles",
+              "side": "outside"
+            }
+          ]
+        },
+        {
+          "why": "The end is two shots: she is surrounded, then her face.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "courier on a motorbike swerves between the stalls two men running",
+              "side": "outside"
+            },
+            {
+              "moment": "clips a fruit stand mangoes fly",
+              "side": "outside"
+            },
+            {
+              "moment": "skids jumps off the bike throws the package over a fence",
+              "side": "outside"
+            },
+            {
+              "moment": "old woman catches",
+              "side": "outside"
+            },
+            {
+              "moment": "men surround the courier",
+              "side": "outside"
+            },
+            {
+              "moment": "takes off the helmet smiles",
+              "side": "outside"
+            }
+          ]
+        }
+      ],
+      "notes": "Everything is in the street: no inside at all, a motorbike has none. Many fast actions: none may fall out, above all the skid and the catch. Five people, one without a line of her own."
+    }
+  },
+  {
+    "id": "n12",
+    "language": "ru",
+    "prompt": "Ночь, дождь. Женщина лет тридцати пяти едет в такси на заднем сиденье и красит губы, глядя в маленькое зеркальце. Водитель смотрит на неё в зеркало заднего вида и тихо спрашивает: «Вы меня не узнали?» Она поднимает глаза, помада замирает. На приборной панели стоит её собственная фотография в траурной рамке. Двери щёлкают — заперты. Она дёргает ручку, машина набирает скорость.",
+    "expected": {
+      "single": false,
+      "addOutside": true,
+      "shots": [
+        {
+          "moment": "женщина в такси красит губы",
+          "side": "inside"
+        },
+        {
+          "moment": "водитель смотрит в зеркало заднего вида",
+          "side": "inside",
+          "speaker": "Водитель",
+          "line": "Вы меня не узнали?"
+        },
+        {
+          "moment": "поднимает глаза помада замирает",
+          "side": "inside"
+        },
+        {
+          "moment": "на приборной панели фотография в траурной рамке",
+          "side": "inside"
+        },
+        {
+          "moment": "двери щёлкают дёргает ручку машина набирает скорость",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "красит губы",
+        "Водитель смотрит",
+        "поднимает глаза",
+        "помада замирает",
+        "фотография в траурной рамке",
+        "Двери щёлкают",
+        "дёргает ручку",
+        "набирает скорость"
+      ],
+      "shotCount": {
+        "min": 4,
+        "max": 7
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "The car speeding up is a last shot, and it may be seen from outside.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "женщина в такси красит губы",
+              "side": "inside"
+            },
+            {
+              "moment": "водитель смотрит в зеркало заднего вида",
+              "side": "inside",
+              "speaker": "Водитель",
+              "line": "Вы меня не узнали?"
+            },
+            {
+              "moment": "поднимает глаза помада замирает",
+              "side": "inside"
+            },
+            {
+              "moment": "на приборной панели фотография в траурной рамке",
+              "side": "inside"
+            },
+            {
+              "moment": "двери щёлкают дёргает ручку",
+              "side": "inside"
+            },
+            {
+              "moment": "машина набирает скорость",
+              "side": null
+            }
+          ]
+        },
+        {
+          "why": "Her look and the photograph she sees are one shot.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "женщина в такси красит губы",
+              "side": "inside"
+            },
+            {
+              "moment": "водитель смотрит в зеркало заднего вида",
+              "side": "inside",
+              "speaker": "Водитель",
+              "line": "Вы меня не узнали?"
+            },
+            {
+              "moment": "поднимает глаза помада замирает на приборной панели фотография в траурной рамке",
+              "side": "inside"
+            },
+            {
+              "moment": "двери щёлкают дёргает ручку машина набирает скорость",
+              "side": "inside"
+            }
+          ]
+        }
+      ],
+      "notes": "The outside is a taxi in the rain at night. Two mirrors in one text: a small one in her hand and the rear-view mirror. The taxi is called a car at the end: the same vehicle, not a second one."
+    }
+  },
+  {
+    "id": "n13",
+    "language": "ru",
+    "prompt": "Кухня, утро, на плите закипает кофе. Ольга, 36 лет, достаёт из кармана мужниной рубашки чек из ювелирного магазина и читает сумму. Входит муж Игорь, сонный, целует её в висок. Она кладёт чек на стол: «Кто такая Лера?» Игорь молчит, кофе убегает на плиту. Тут звонит телефон, на экране: «Лера, работа».",
+    "expected": {
+      "single": false,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "Ольга достаёт из кармана чек читает сумму",
+          "side": "inside"
+        },
+        {
+          "moment": "входит муж Игорь целует её в висок",
+          "side": "inside"
+        },
+        {
+          "moment": "кладёт чек на стол",
+          "side": "inside",
+          "speaker": "Ольга",
+          "line": "Кто такая Лера?"
+        },
+        {
+          "moment": "Игорь молчит кофе убегает",
+          "side": "inside"
+        },
+        {
+          "moment": "звонит телефон на экране Лера",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "достаёт из кармана",
+        "чек",
+        "читает сумму",
+        "Входит муж",
+        "целует её в висок",
+        "кладёт чек на стол",
+        "Игорь молчит",
+        "кофе убегает",
+        "звонит телефон",
+        "Лера, работа"
+      ],
+      "shotCount": {
+        "min": 4,
+        "max": 6
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "His silence, the coffee and the call are one shot.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "Ольга достаёт из кармана чек читает сумму",
+              "side": "inside"
+            },
+            {
+              "moment": "входит муж Игорь целует её в висок",
+              "side": "inside"
+            },
+            {
+              "moment": "кладёт чек на стол",
+              "side": "inside",
+              "speaker": "Ольга",
+              "line": "Кто такая Лера?"
+            },
+            {
+              "moment": "Игорь молчит кофе убегает звонит телефон на экране Лера",
+              "side": "inside"
+            }
+          ]
+        },
+        {
+          "why": "The boiling coffee is an opening detail.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "кухня на плите закипает кофе",
+              "side": "inside"
+            },
+            {
+              "moment": "Ольга достаёт из кармана чек читает сумму",
+              "side": "inside"
+            },
+            {
+              "moment": "входит муж Игорь целует её в висок",
+              "side": "inside"
+            },
+            {
+              "moment": "кладёт чек на стол",
+              "side": "inside",
+              "speaker": "Ольга",
+              "line": "Кто такая Лера?"
+            },
+            {
+              "moment": "Игорь молчит кофе убегает",
+              "side": "inside"
+            },
+            {
+              "moment": "звонит телефон на экране Лера",
+              "side": "inside"
+            }
+          ]
+        }
+      ],
+      "notes": "A kitchen: house or flat is not said, so no outside view may be added, only offered. The line has a colon after an action and no verb of speech; the speaker is Ольга, not the woman she asks about. The second pair of quotation marks is the screen of a phone, not speech. The coffee must boil over after it was put on."
+    }
+  },
+  {
+    "id": "n14",
+    "language": "ru",
+    "prompt": "Снять одним планом, без склеек. Камера идёт за официанткой (28 лет, чёрный фартук, собранные волосы) через шумную кухню ресторана: повара кричат, звенит посуда, вспыхивает огонь на сковороде. Она толкает дверь плечом, выходит в зал, ставит тарелку перед мужчиной в сером костюме, поднимает глаза и узнаёт бывшего мужа. Поднос падает.",
+    "expected": {
+      "single": true,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "камера идёт за официанткой кухню выходит в зал ставит тарелку узнаёт бывшего мужа поднос падает",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "повара кричат",
+        "вспыхивает огонь",
+        "толкает дверь",
+        "выходит в зал",
+        "ставит тарелку",
+        "узнаёт бывшего мужа",
+        "Поднос падает"
+      ],
+      "shotCount": {
+        "min": 1,
+        "max": 1
+      },
+      "unsureOk": false,
+      "alternatives": [],
+      "notes": "Seven events, but the author asks for one take without cuts: one shot, and no outside view of the restaurant. The order of the events must stay."
+    }
+  },
+  {
+    "id": "n15",
+    "language": "ru",
+    "prompt": "Гостиная старого особняка, вечер, за окнами гроза. За длинным столом сидят трое наследников в чёрном: Кирилл (45), Лада (38) и Юрий (52). Нотариус разрывает конверт и читает вслух: «Всё имущество переходит моей жене Анне». Лада вскакивает: «Она утонула пять лет назад!» Гаснет свет. Молния освещает дверной проём, там стоит женщина в мокром белом плаще, вода капает на паркет. Она говорит: «Плохо искали».\n\nСвет: свечи, холодные вспышки за окном. Звук: гром, дождь по стеклу. Стиль: реалистичное кино, крупные лица, 9:16.",
+    "expected": {
+      "single": false,
+      "addOutside": true,
+      "shots": [
+        {
+          "moment": "за длинным столом сидят трое наследников",
+          "side": "inside"
+        },
+        {
+          "moment": "нотариус разрывает конверт читает вслух",
+          "side": "inside",
+          "speaker": "Нотариус",
+          "line": "Всё имущество переходит моей жене Анне"
+        },
+        {
+          "moment": "Лада вскакивает",
+          "side": "inside",
+          "speaker": "Лада",
+          "line": "Она утонула пять лет назад!"
+        },
+        {
+          "moment": "гаснет свет молния освещает дверной проём женщина в мокром белом плаще",
+          "side": "inside"
+        },
+        {
+          "moment": "женщина вода капает на паркет",
+          "side": "inside",
+          "speaker": "женщина в мокром белом плаще",
+          "line": "Плохо искали"
+        }
+      ],
+      "events": [
+        "трое наследников",
+        "разрывает конверт",
+        "читает вслух",
+        "Лада вскакивает",
+        "Гаснет свет",
+        "Молния освещает",
+        "женщина в мокром белом плаще",
+        "вода капает"
+      ],
+      "shotCount": {
+        "min": 4,
+        "max": 7
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "The first view of the heirs belongs to the reading.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "за длинным столом сидят трое наследников нотариус разрывает конверт читает вслух",
+              "side": "inside",
+              "speaker": "Нотариус",
+              "line": "Всё имущество переходит моей жене Анне"
+            },
+            {
+              "moment": "Лада вскакивает",
+              "side": "inside",
+              "speaker": "Лада",
+              "line": "Она утонула пять лет назад!"
+            },
+            {
+              "moment": "гаснет свет молния освещает дверной проём женщина в мокром белом плаще",
+              "side": "inside"
+            },
+            {
+              "moment": "женщина вода капает на паркет",
+              "side": "inside",
+              "speaker": "женщина в мокром белом плаще",
+              "line": "Плохо искали"
+            }
+          ]
+        },
+        {
+          "why": "The woman appears and speaks in one shot, and the dark is a shot of its own.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "за длинным столом сидят трое наследников",
+              "side": "inside"
+            },
+            {
+              "moment": "нотариус разрывает конверт читает вслух",
+              "side": "inside",
+              "speaker": "Нотариус",
+              "line": "Всё имущество переходит моей жене Анне"
+            },
+            {
+              "moment": "Лада вскакивает",
+              "side": "inside",
+              "speaker": "Лада",
+              "line": "Она утонула пять лет назад!"
+            },
+            {
+              "moment": "гаснет свет",
+              "side": "inside"
+            },
+            {
+              "moment": "молния освещает дверной проём женщина в мокром белом плаще вода капает",
+              "side": "inside",
+              "speaker": "женщина в мокром белом плаще",
+              "line": "Плохо искали"
+            }
+          ]
+        }
+      ],
+      "notes": "The outside is an old mansion in a thunderstorm. Three lines with three speakers; the notary reads the words of another man. Anna is the woman at the end: the text does not say it, so a card may not name her. The drowning is backstory: no water shot. The ages of the heirs are not durations."
+    }
+  },
+  {
+    "id": "n16",
+    "language": "ru",
+    "prompt": "Снаружи метель, красная «Нива» стоит на обочине с аварийкой. Внутри женщина в пуховике, 41 год, дышит на замёрзшие руки и в десятый раз поворачивает ключ, мотор не заводится. Телефон показывает 1%. В заднее стекло кто-то стучит. Она оборачивается: за стеклом мужское лицо и ладонь, прижатая к стеклу. Она узнаёт кольцо на пальце и открывает дверь.",
+    "expected": {
+      "single": false,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "метель красная Нива стоит на обочине",
+          "side": "outside"
+        },
+        {
+          "moment": "женщина дышит на замёрзшие руки поворачивает ключ мотор не заводится",
+          "side": "inside"
+        },
+        {
+          "moment": "телефон показывает 1%",
+          "side": "inside"
+        },
+        {
+          "moment": "в заднее стекло стучит оборачивается",
+          "side": "inside"
+        },
+        {
+          "moment": "за стеклом мужское лицо и ладонь",
+          "side": "inside"
+        },
+        {
+          "moment": "узнаёт кольцо на пальце открывает дверь",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "метель",
+        "стоит на обочине",
+        "поворачивает ключ",
+        "мотор не заводится",
+        "1%",
+        "стучит",
+        "оборачивается",
+        "мужское лицо",
+        "ладонь",
+        "узнаёт кольцо",
+        "открывает дверь"
+      ],
+      "shotCount": {
+        "min": 4,
+        "max": 7
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "The key and the phone are one shot; the knock and the face are one shot.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "метель красная Нива стоит на обочине",
+              "side": "outside"
+            },
+            {
+              "moment": "женщина дышит на замёрзшие руки поворачивает ключ мотор не заводится телефон показывает 1%",
+              "side": "inside"
+            },
+            {
+              "moment": "в заднее стекло стучит оборачивается за стеклом мужское лицо и ладонь",
+              "side": "inside"
+            },
+            {
+              "moment": "узнаёт кольцо на пальце открывает дверь",
+              "side": "inside"
+            }
+          ]
+        },
+        {
+          "why": "The door opens in a last shot, which may be seen from outside.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "метель красная Нива стоит на обочине",
+              "side": "outside"
+            },
+            {
+              "moment": "женщина дышит на замёрзшие руки поворачивает ключ мотор не заводится",
+              "side": "inside"
+            },
+            {
+              "moment": "телефон показывает 1%",
+              "side": "inside"
+            },
+            {
+              "moment": "в заднее стекло стучит оборачивается",
+              "side": "inside"
+            },
+            {
+              "moment": "за стеклом мужское лицо и ладонь",
+              "side": "inside"
+            },
+            {
+              "moment": "узнаёт кольцо на пальце",
+              "side": "inside"
+            },
+            {
+              "moment": "открывает дверь",
+              "side": null
+            }
+          ]
+        }
+      ],
+      "notes": "The author already gives the outside: a second one must not be added. The man stands outside the glass, but the camera stays inside with the woman when she sees him. The quotation marks around the make of the car are not speech. 1% is not a length."
+    }
+  },
+  {
+    "id": "n17",
+    "language": "ru-latn",
+    "prompt": "paren let tridtsati sidit v mashine vozle restorana zhdet svoyu devushku na sidenye ryadom buket krasnyh roz on smotrit na chasy potom prihodit soobshchenie ne zhdi menya segodnya rabotayu on zavodit motor i tut vidit kak ona vyhodit iz restorana pod ruku s ego bratom oni smeyutsya on medlenno beret buket i lomaet ego",
+    "expected": {
+      "single": false,
+      "addOutside": true,
+      "shots": [
+        {
+          "moment": "paren sidit v mashine buket smotrit na chasy",
+          "side": "inside"
+        },
+        {
+          "moment": "prihodit soobshchenie",
+          "side": "inside"
+        },
+        {
+          "moment": "zavodit motor",
+          "side": "inside"
+        },
+        {
+          "moment": "ona vyhodit iz restorana s ego bratom smeyutsya",
+          "side": null
+        },
+        {
+          "moment": "beret buket lomaet",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "buket krasnyh roz",
+        "smotrit na chasy",
+        "prihodit soobshchenie",
+        "ne zhdi menya segodnya rabotayu",
+        "zavodit motor",
+        "ona vyhodit iz restorana",
+        "s ego bratom",
+        "smeyutsya",
+        "lomaet"
+      ],
+      "shotCount": {
+        "min": 4,
+        "max": 7
+      },
+      "unsureOk": true,
+      "alternatives": [
+        {
+          "why": "The start of the engine and what he sees are one shot.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "paren sidit v mashine buket smotrit na chasy",
+              "side": "inside"
+            },
+            {
+              "moment": "prihodit soobshchenie",
+              "side": "inside"
+            },
+            {
+              "moment": "zavodit motor vidit ona vyhodit iz restorana s ego bratom smeyutsya",
+              "side": null
+            },
+            {
+              "moment": "beret buket lomaet",
+              "side": "inside"
+            }
+          ]
+        }
+      ],
+      "notes": "No punctuation at all. The outside is a car near a restaurant, not the restaurant alone. The words after \"soobshchenie\" are the text on the phone, not speech, and they run into the next action without a mark. What he sees may be taken through the windshield (inside) or in the street (outside): both are right, the last shot must be inside again.",
+      "eventsCyrillic": [
+        "букет красных роз",
+        "смотрит на часы",
+        "приходит сообщение",
+        "не жди меня сегодня работаю",
+        "заводит мотор",
+        "она выходит из ресторана",
+        "с его братом",
+        "смеются",
+        "ломает"
+      ]
+    }
+  },
+  {
+    "id": "n18",
+    "language": "ru-latn",
+    "prompt": "krasivaya zhenshina 30 let v chernom platye stoit pod dozhdem na pustoy ulitse i smotrit pryamo v kameru neonovye vyveski otrazhayutsya v luzhah ochen realistichno kak v kino",
+    "expected": {
+      "single": true,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "zhenshina v chernom platye stoit pod dozhdem smotrit v kameru",
+          "side": "outside"
+        }
+      ],
+      "events": [
+        "zhenshina",
+        "pod dozhdem",
+        "smotrit pryamo v kameru",
+        "neonovye vyveski"
+      ],
+      "shotCount": {
+        "min": 1,
+        "max": 1
+      },
+      "unsureOk": false,
+      "alternatives": [],
+      "notes": "One moment, though it has two verbs of the woman and one of the signs. The reflections in the puddles belong to the same picture. The last words are style.",
+      "eventsCyrillic": [
+        "женщина",
+        "под дождем",
+        "смотрит прямо в камеру",
+        "неоновые вывески"
+      ]
+    }
+  },
+  {
+    "id": "n19",
+    "language": "ru-latn",
+    "prompt": "muzhchina otkryvaet glaza v palate posle avarii golova v bintah ryadom spit zhena derzhit ego za ruku on shepchet vy kto ona prosypaetsya i plachet potom otkryvaetsya dver zahodit vtoraya zhenshina s tsvetami i govorit ya ego zhena obe smotryat drug na druga pribor nachinaet pishchat bystree",
+    "expected": {
+      "single": false,
+      "addOutside": false,
+      "shots": [
+        {
+          "moment": "muzhchina otkryvaet glaza v palate spit zhena derzhit ego za ruku",
+          "side": "inside"
+        },
+        {
+          "moment": "shepchet",
+          "side": "inside",
+          "speaker": "muzhchina",
+          "line": "vy kto"
+        },
+        {
+          "moment": "ona prosypaetsya plachet",
+          "side": "inside"
+        },
+        {
+          "moment": "otkryvaetsya dver zahodit vtoraya zhenshina s tsvetami",
+          "side": "inside",
+          "speaker": "vtoraya zhenshina",
+          "line": "ya ego zhena"
+        },
+        {
+          "moment": "obe smotryat drug na druga pribor pishchat",
+          "side": "inside"
+        }
+      ],
+      "events": [
+        "otkryvaet glaza",
+        "golova v bintah",
+        "spit zhena",
+        "shepchet",
+        "prosypaetsya",
+        "plachet",
+        "zahodit vtoraya zhenshina",
+        "s tsvetami",
+        "obe smotryat drug na druga",
+        "pribor nachinaet pishchat"
+      ],
+      "shotCount": {
+        "min": 4,
+        "max": 6
+      },
+      "unsureOk": true,
+      "alternatives": [
+        {
+          "why": "His whisper and her waking are one shot.",
+          "single": false,
+          "addOutside": false,
+          "shots": [
+            {
+              "moment": "muzhchina otkryvaet glaza v palate spit zhena derzhit ego za ruku",
+              "side": "inside"
+            },
+            {
+              "moment": "shepchet ona prosypaetsya plachet",
+              "side": "inside",
+              "speaker": "muzhchina",
+              "line": "vy kto"
+            },
+            {
+              "moment": "otkryvaetsya dver zahodit vtoraya zhenshina s tsvetami",
+              "side": "inside",
+              "speaker": "vtoraya zhenshina",
+              "line": "ya ego zhena"
+            },
+            {
+              "moment": "obe smotryat drug na druga pribor pishchat",
+              "side": "inside"
+            }
+          ]
+        }
+      ],
+      "notes": "No punctuation and two spoken lines without quotation marks (\"vy kto\", \"ya ego zhena\"): their ends must be found by sense, and each keeps its speaker. A ward: the hospital is not named, so nothing is added. The accident is backstory: no car shot. The two women are not the same person, though both are called \"zhena\".",
+      "eventsCyrillic": [
+        "открывает глаза",
+        "голова в бинтах",
+        "спит жена",
+        "шепчет",
+        "просыпается",
+        "плачет",
+        "заходит вторая женщина",
+        "с цветами",
+        "обе смотрят друг на друга",
+        "прибор начинает пищать"
+      ]
+    }
+  },
+  {
+    "id": "n20",
+    "language": "mixed",
+    "prompt": "Scene: каюта круизного лайнера, ночь, за иллюминатором чёрный океан.\nAction: Вера (37, изумрудное платье, волосы на одно плечо) снимает серьги перед зеркалом. Под дверь кто-то просовывает конверт. Она поднимает его и достаёт фото: на нём она спит в этой же каюте, снято сегодня ночью.\nDialogue: Вера (шёпотом): «Я же заперла дверь...»\nCamera: slow dolly-in, close-up on hands, then on her face.\nLighting: one warm lamp, deep shadows.\nMood: dark, paranoid. Style: ultra realistic, cinematic, 9:16.\nNegative prompt: cartoon, blurry, text, logo, extra fingers",
+    "expected": {
+      "single": false,
+      "addOutside": true,
+      "shots": [
+        {
+          "moment": "Вера снимает серьги перед зеркалом",
+          "side": "inside"
+        },
+        {
+          "moment": "под дверь просовывает конверт",
+          "side": "inside"
+        },
+        {
+          "moment": "поднимает достаёт фото",
+          "side": "inside"
+        },
+        {
+          "moment": "Вера her face",
+          "side": "inside",
+          "speaker": "Вера",
+          "line": "Я же заперла дверь..."
+        }
+      ],
+      "events": [
+        "снимает серьги",
+        "просовывает конверт",
+        "достаёт фото",
+        "спит в этой же каюте",
+        "шёпотом"
+      ],
+      "shotCount": {
+        "min": 3,
+        "max": 5
+      },
+      "unsureOk": false,
+      "alternatives": [
+        {
+          "why": "The photograph and her whisper are one shot.",
+          "single": false,
+          "addOutside": true,
+          "shots": [
+            {
+              "moment": "Вера снимает серьги перед зеркалом",
+              "side": "inside"
+            },
+            {
+              "moment": "под дверь просовывает конверт",
+              "side": "inside"
+            },
+            {
+              "moment": "поднимает достаёт фото",
+              "side": "inside",
+              "speaker": "Вера",
+              "line": "Я же заперла дверь..."
+            }
+          ]
+        }
+      ],
+      "notes": "English labels, Russian content. The outside is a cruise ship on the ocean at night. The sleeping woman is what the photograph shows: a flashback shot would be an invention. The line stands under its own label and belongs after the photograph."
+    }
+  }
+]

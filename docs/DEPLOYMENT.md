@@ -3,8 +3,11 @@
 How to run DASTOVIA on one Linux server with Docker for staging. Production is a separate step with stricter checks
 (see the end of this guide).
 
-The guide was written on 2026-12-19 without a Docker daemon: the images and the compose file have not been built or
-started yet. `docker compose config` parses the compose file. The first real build is the first test, so read its output.
+First build and start on 2026-12-20 (cloud container, Docker 29): both images build, `migrate` ends with exit code 0,
+every service turns healthy, `bootstrap-owner` creates the owner, and sign-in, two-step setup and the admin API work
+behind Caddy. That run found and fixed K-020 (every sign-in failed). Idle, the whole stack used about 750 MB of RAM.
+Not covered by that run: the `apt-get` step of the runtime images (the container could not reach the Debian mirrors, so
+it was skipped there), Let's Encrypt (the test used `localhost`) and the pages in a real browser.
 
 ## What runs
 
@@ -118,6 +121,36 @@ curl -fsS -o /dev/null -w '%{http_code}\n' https://<STAGING_DOMAIN>/en
 
 The compose shortcut used below: `alias dc='docker compose --env-file deploy/.env.staging -f docker-compose.staging.yml'`.
 
+## Behind a Cloudflare Tunnel (server without a public IP)
+
+For a server at home or in an office: no public IP, no open ports, no router setup. `deploy/docker-compose.tunnel.yml`
+takes the ports off Caddy, makes it speak plain HTTP inside the Docker network, and adds `cloudflared`. Cloudflare ends
+HTTPS. Caddy copies the visitor's address from `Cf-Connecting-Ip` into `X-Forwarded-For`, so the API's per-address limits
+see each visitor and not the tunnel (checked on 2026-12-22: two addresses gave two `ip_hash` values).
+
+```sh
+alias dc='docker compose --env-file deploy/.env.staging -f docker-compose.staging.yml -f deploy/docker-compose.tunnel.yml'
+```
+
+**Quick tunnel** (tests only, no account, no domain): the address is random and changes when the tunnel restarts; at most
+200 requests at once; no server-sent events, so the live progress of Studio renders and AI jobs does not update.
+
+```sh
+# 1. STAGING_DOMAIN=pending.invalid in deploy/.env.staging for now (compose needs a value), then:
+dc --profile tunnel-quick up -d tunnel-quick
+dc logs tunnel-quick | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+# 2. STAGING_DOMAIN=<that host, without https://>, then build and start everything:
+dc --profile tunnel-quick up -d --build
+```
+
+After a restart of `tunnel-quick` the address is new: set `STAGING_DOMAIN` again and run `dc --profile tunnel-quick up -d
+--build` (the web image takes `MEDIA_ORIGINS` at build time).
+
+**Named tunnel** (stable address): a domain on Cloudflare; in Zero Trust > Networks > Tunnels create a tunnel, give its
+public hostname (`STAGING_DOMAIN`) the service `http://caddy:80`, and put its token into `CLOUDFLARE_TUNNEL_TOKEN`. Then
+`dc --profile tunnel up -d --build`. Behind Cloudflare `TRUSTED_COUNTRY_HEADER=cf-ipcountry` can replace
+`DEV_COUNTRY_CODE`, when the zone sends that header.
+
 ## Create the first owner (super admin)
 
 A fresh deployment has no staff. Two ways, both refuse when an owner exists already; later owners are appointed by an
@@ -200,8 +233,9 @@ dc up -d
 
 ## Not ready on this staging
 
-- **Payments**: FreedomPay, Stripe, Google Play and Apple adapters exist but have no credentials: "awaiting
-  configuration", sandbox only outside production. No real money moves.
+- **Payments**: only the Freedom Pay adapter exists, and it has no merchant ID or secret key: "awaiting
+  configuration", test mode only outside production. Finik, KICB, Stripe, Google Play and Apple have database rows
+  but no code (U-01); the admin page marks them "Not built in this version". No real money moves.
 - **Ads**: no AdMob units and no verified callbacks configured, so no rewarded unlocks are credited.
 - **Cloudflare R2 / Stream**: not configured; media is on the local `storage` volume of one server.
 - **Mail provider**: no SMTP; `dev-outbox` keeps mails in the database. Registration of testers cannot confirm e-mail
@@ -211,8 +245,8 @@ dc up -d
   by one process can be seen by another only after the entry expires.
 - **Legal texts**: placeholders until the owner publishes real ones.
 - **AI providers**: no keys, no generation.
-- **Images not built yet**: written without a Docker daemon. Expect to fix small things on the first build. The images
-  keep the development dependencies (the deploy commands run through ts-node), so they are larger than necessary.
+- **Image size**: the images keep the development dependencies (the deploy commands run through ts-node), so they are
+  larger than necessary.
 
 ## Production differs
 

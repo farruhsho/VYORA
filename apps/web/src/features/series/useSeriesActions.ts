@@ -9,6 +9,7 @@ import { authPaths } from '@/features/auth/addresses';
 import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
 import { apiFor } from '@/lib/api/client';
+import { copyText } from '@/lib/clipboard';
 import { useSession } from '@/lib/session/provider';
 import { useOnline } from '@/lib/utils/useOnline';
 
@@ -88,8 +89,11 @@ export function useFavorite(seriesId: string, initial?: boolean): Toggle {
   );
 }
 
-/** Following needs an account. A guest goes to the sign-in page and comes back here. */
-export function useFollow(seriesId: string, initial?: boolean): Toggle {
+/**
+ * Following needs an account. With `onNeedsSignIn` a guest's tap calls it, so the page can say why and stay where it is;
+ * without it a guest goes to the sign-in page and comes back here.
+ */
+export function useFollow(seriesId: string, initial?: boolean, onNeedsSignIn?: () => void): Toggle {
   const { status } = useSession();
   const { path } = useI18n();
   const router = useRouter();
@@ -113,6 +117,10 @@ export function useFollow(seriesId: string, initial?: boolean): Toggle {
     known: guest || toggle.known,
     disabled: toggle.disabled,
     set: (on) => {
+      if (guest && onNeedsSignIn) {
+        onNeedsSignIn();
+        return;
+      }
       if (guest) {
         const { pathname, search } = window.location;
         router.push(path(authPaths.login(pathname + search, 'follow')));
@@ -152,14 +160,23 @@ export function useShare() {
     track('share_initiated', event);
     try {
       if (native) await navigator.share({ title, url });
-      else await navigator.clipboard.writeText(url);
+      else await copyText(url);
     } catch (error) {
       // Closing the share sheet is not a failure.
       if (error instanceof DOMException && error.name === 'AbortError') return;
-      toast.show({ variant: 'error', message: t('viewer.shareFailed', { url }) });
+      toast.show({ variant: 'error', message: t('viewer.shareFailed', { url: readable(url) }) });
       return;
     }
     track('share_completed', event);
     if (!native) toast.show({ variant: 'success', message: t('viewer.linkCopied') });
   };
+}
+
+/** The address as people read it: Cyrillic, not percent signs. */
+function readable(url: string): string {
+  try {
+    return decodeURI(url);
+  } catch {
+    return url;
+  }
 }

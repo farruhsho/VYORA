@@ -76,7 +76,7 @@ export function ContentLanguages({
         <p className="text-body-md text-fg-muted">{t('account.watchInEmpty')}</p>
       )}
       {free.length > 0 && (
-        <div className="max-w-80">
+        <div className="w-full md:max-w-80">
           <Select
             ariaLabel={t('account.languageAdd')}
             placeholder={t('account.languageAdd')}

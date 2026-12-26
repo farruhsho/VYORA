@@ -3,7 +3,8 @@
 Python scripts run with the lab's ComfyUI venv (DASTOVIA_LAB_PYTHON overrides),
 shell scripts with bash. stdout and stderr go to a log file, redacted line by line.
 Only file names that exist in tools-series are accepted (no paths, no traversal).
-GPU scripts must be run by a task with "gpu": true so the runner takes the GPU lock.
+GPU scripts must be run by a task with "gpu": true so the runner takes the GPU lock,
+except SELF_LOCKING_SCRIPTS, which take it themselves ("gpu": false).
 """
 from __future__ import annotations
 
@@ -19,7 +20,11 @@ from .. import paths
 from ..secrets import SECRET_NAME_RE, redact_text
 
 GPU_SCRIPTS = {"wan14b_batch.py", "wan_batch.py", "wan_fast.py", "recipe_stills.py", "tts_ru.py", "stt.py",
-               "lipsync_ls15.py", "lipsync_muse15.py", "seedvr2.py", "judge.py", "syncnet_score.py", "talk.sh"}
+               "lipsync_ls15.py", "lipsync_muse15.py", "seedvr2.py", "judge.py", "syncnet_score.py", "talk.sh",
+               "lips.sh", "retime.py", "up_esr.py"}
+# These take GPU_LOCK.txt themselves and do not know DASTOVIA_GPU_LOCK_OWNER: under a runner that already
+# holds the lock they would wait up to 12 hours for their own runner.
+SELF_LOCKING_SCRIPTS = {"shoot14b.py", "decode14b.py", "locked.py"}
 
 
 class LabScriptError(Exception):

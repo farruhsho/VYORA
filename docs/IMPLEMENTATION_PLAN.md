@@ -2,7 +2,7 @@
 
 _2026-12-17, amended the same day after the architecture review (ARCHITECTURE 27). Waves 1 to 5 on top of wave 0 (backend kernel, web and mobile foundation). Scope: [MVP_SCOPE.md](MVP_SCOPE.md). Design: [ARCHITECTURE.md](ARCHITECTURE.md). Rules: [BUSINESS_RULES.md](BUSINESS_RULES.md)._
 
-**In short.** 30 packages in 5 waves, 6 per wave; four large ones have two parts, each for one engineer. The contract has 866 routes: 602 are built, 264 stay unbound with a reason (section 8). Each package has one owner, its own paths, and acceptance criteria that a reviewer can run. Where this plan and ARCHITECTURE.md or the contract differ, those two win.
+**In short.** 30 packages in 5 waves, 6 per wave; four large ones have two parts, each for one engineer. The contract has 872 routes: 612 are built, 260 stay unbound with a reason (section 8). Each package has one owner, its own paths, and acceptance criteria that a reviewer can run. Where this plan and ARCHITECTURE.md or the contract differ, those two win.
 
 Contents: [1 Rules](#1-rules-for-every-package) · [2 Integrator](#2-work-of-the-integrator) · [3 Overview](#3-overview) · [4 Packages](#4-packages) · [5 The 24 tests](#5-the-24-tests-of-brief-6) · [6 Release gate](#6-release-gate) · [7 Test vectors and legal points](#7-test-vectors-legal-points-packages-to-install) · [8 Unbound routes](#8-unbound-routes) · [9 Requests](#9-requests-to-schema-contract-and-architecture) · [10 Founder](#10-what-only-the-founder-can-do) · [11 Risks](#11-risks)
 
@@ -25,7 +25,7 @@ At the end of each wave, besides the steps of the workflow:
 
 1. Register modules, jobs, publication checks and menu entries from the `changeRequests`.
 2. **Routes.** `packages/contracts/src/route-plan.ts` exists and holds the routes of section 8 by group. The start-up test fails when a bound route is in that list. In wave 1 add `scripts/check-routes.mjs`, which reads the route lists of this document. It fails when: a route of a finished wave is not bound, a route is neither in a package nor in section 8, a route has two owners, or code in `apps/web/src` or `apps/mobile/lib` calls a route that is not bound yet. It runs in CI with the number of the last finished wave. OpenAPI lists only bound routes; the others answer 404 in the normal error format.
-3. **Wave 1 also checks wave 0**: the 73 routes of the list below are bound, and TV-34 passes. What is missing is repaired here.
+3. **Wave 1 also checks wave 0**: the 74 routes of the list below are bound, and TV-34 passes. What is missing is repaired here.
 4. **Prepare the next wave** before it starts: install the packages of section 7, create the text files named in `owns` as `{}` in `en` and `ru` and register them, create missing route groups.
 5. The menu test compares `ready` with the pages that exist. It must ignore folder names in parentheses.
 6. The requests of section 9 that name a wave are tasks of that wave, with the integrator as owner.
@@ -35,11 +35,11 @@ At the end of each wave, besides the steps of the workflow:
 - `analytics.rollup` does not exist yet, and `AnalyticsService.seriesStats` is missing. W1-4 needs both for the ranking. The integrator builds the part for `series_stats_daily` and `episode_stats_daily` in `modules/analytics/series-stats.*`: views, starts, completions and saves per title and day, without test rows. The other reports stay in W3-2, which finds these files there.
 - Public pages send `WEB_SERVER_TOKEN` (ARCHITECTURE 20.2), otherwise all visitors share one limit.
 
-**Routes of wave 0 (73)**
+**Routes of wave 0 (74)**
 
 - `auth` (21): config, createGuestSession, deleteGuestSession, register, login, oauthSignIn, completeOAuth, mfaChallenge, resolveDeviceLimit, refresh, logout, logoutAll, reauth, verifyEmail, resendVerification, forgotPassword, resetPassword, enrollTotp, verifyTotp, replaceRecoveryCodes, disableTotp
 - `users` (25): getMe, updateMe, getPreferences, updatePreferences, changeRewardTimeZone, previewGuestMerge, mergeGuest, listSessions, revokeSession, getSecurity, listSecurityEvents, changePassword, requestEmailChange, confirmEmailChange, linkAccount, unlinkAccount, getConsents, recordConsents, getLegalDocument, acceptLegalDocuments, listExports, requestExport, getExportDownload, requestDeletion, restoreAccount
-- `webhooks` (8): receiveStripe, receiveGooglePlay, receiveAppStore, receivePaymentGateway, receiveAdVerification, receiveCloudflareStream, receiveAiProvider, receiveEmailProvider
+- `webhooks` (9): receiveAppleSignIn, receiveStripe, receiveGooglePlay, receiveAppStore, receivePaymentGateway, receiveAdVerification, receiveCloudflareStream, receiveAiProvider, receiveEmailProvider
 - `analytics` (1): ingestEvents
 - `security` (2): getLiveness, getReadiness
 - `admin` (16): listApprovals, getApprovalSummary, getApproval, decideApproval, cancelApproval, listDataRequests, resolveDataRequest, listLegalDocuments, createLegalDocument, getLegalDocument, updateLegalDocument, deleteLegalDocument, publishLegalVersion, listTesters, addTester, removeTester
@@ -54,7 +54,7 @@ A stranger finds a series, watches, signs up and continues on another device, on
 |---|---|---|---|---|---|
 | 1 | [W1-1 Media: from upload to a protected HLS stream](#w1-1) | backend | A clip plays through the signed address in a browser | - | 17 |
 | 2 | [W1-2 Catalog, publication and the gates an uploaded episode needs](#w1-2) | backend | An uploaded episode goes live only after its gates | W1-1 | 39 |
-| 3 | [W1-3 Access decision, playback and progress](#w1-3) | backend | A free episode plays, a locked one answers with its reason | W1-1, W1-2 | 15 |
+| 3 | [W1-3 Access decision, playback and progress](#w1-3) | backend | A free episode plays, a locked one answers with its reason | W1-1, W1-2 | 16 |
 | 4 | [W1-4 Discovery, search, favourites and the content importer](#w1-4) | backend | A filled catalogue with photoreal demo titles | W1-1, W1-2, W1-3, rollup of the integrator | 30 |
 | 5 | [W1-5 Web viewer: from the first visit to the last second](#w1-5) | web, wiring | The whole viewer journey in Chrome | W1-1, W1-2, W1-3, W1-4 | - |
 | 5 | [W1-6 Android viewer: the same journey in the app](#w1-6) | mobile | The same journey in the Android app | W1-1, W1-2, W1-3, W1-4 | - |
@@ -67,7 +67,7 @@ A locked episode opens with one verified ad, with coins or with a plan. The owne
 |---|---|---|---|---|---|
 | 1 | [W2-1 Wallet, ledger and coin unlock](#w2-1) | backend | Coins open episode 11 once | W1-2, W1-3 | 5 |
 | 2 | [W2-2 Rewarded ads: one verified ad, one unlock, fifteen a day](#w2-2) | backend | Ad 15 opens, ad 16 is refused | W1-3, W2-1 | 15 |
-| 3 | [W2-3 Billing: coin packs, plans, Freedom Pay, renewals, refunds](#w2-3) | backend | A test purchase, renewal and refund against a fake bank | W1-3, W2-1, W2-2 | 35 |
+| 3 | [W2-3 Billing: coin packs, plans, Freedom Pay, renewals, refunds](#w2-3) | backend | A test purchase, renewal and refund against a fake bank | W1-3, W2-1, W2-2 | 38 |
 | 4 | [W2-4 Web: locked episode, wallet, shop and plans](#w2-4) | web, wiring | The locked sheet, wallet, shop and plans | W1-5, W2-1, W2-2, W2-3 | - |
 | 4 | [W2-5 Owner control: prices, limits, plans, providers, switches](#w2-5) | web | The owner changes 15 to 12 and it works at once | W1-2, W2-1, W2-2, W2-3 | 13 |
 | 4 | [W2-6 Android: rewarded ad, coins and plans in the app](#w2-6) | mobile | The ad flow in the app with a fake SDK | W1-6, W2-1, W2-2, W2-3 | - |
@@ -79,7 +79,7 @@ The owner sees what comes in and what it costs. The team runs content, users, su
 | Step | Package | Area | Visible result | Needs | Routes |
 |---|---|---|---|---|---|
 | 1 | [W3-1 Finance: money in, money out, money on the account](#w3-1) | web | Captured, settled and received money side by side | W2-2, W2-3, W2-5 | 24 |
-| 2 | [W3-2 Owner dashboard, analytics and exports](#w3-2) | web | The first page of the owner, with exports | W1-4, W2-2, W2-3, W3-1 | 17 |
+| 2 | [W3-2 Owner dashboard, analytics and exports](#w3-2) | web | The first page of the owner, with exports | W1-4, W2-2, W2-3, W3-1 | 18 |
 | 1 | [W3-3 People, roles, corrections and the role matrix](#w3-3) | web | A user page with corrections, and the role matrix | W2-1, W2-5 | 25 |
 | 1 | [W3-4 Security center and system health](#w3-4) | web | Security center and health page | W2-2 | 16 |
 | 1 | [W3-5 Content desk: upload, rights, gates and removal in the panel](#w3-5) | web, wiring | Upload to published without a command line | W1-2, W1-4, W2-1 | 8 |
@@ -271,9 +271,9 @@ ProgressService.report(actor: GuestActor | UserActor, batch: ProgressBatchReques
 ProgressService.continueCandidates(actor: GuestActor | UserActor, limit: number): Promise<{ seriesId: string; nextEpisodeId: string; positionMs: number; lastWatchedAt: Date }[]>;
 ```
 
-**Routes (15)**
+**Routes (16)**
 
-- `playback` (13): getEpisodeAccess, createPlaybackToken, createPreviewToken, reportProgress, sendHeartbeat, endPlaybackSession, listStreams, stopOtherStreams, listHistory, deleteHistoryItem, clearHistory, listContinueWatching, deleteContinueWatching
+- `playback` (14): createEpisodeDownload, getEpisodeAccess, createPlaybackToken, createPreviewToken, reportProgress, sendHeartbeat, endPlaybackSession, listStreams, stopOtherStreams, listHistory, deleteHistoryItem, clearHistory, listContinueWatching, deleteContinueWatching
 - `admin` (2): updateSeriesAccess, updateEpisodeAccess
 
 **Decisions**
@@ -496,6 +496,7 @@ RiskService.raise(tx: Tx, flag: { userId?: string; deviceId?: string; kind: Risk
 - Tests sign callbacks with a test key pair in the exact format of the network, so the real verification code runs. There is no switch that skips the signature.
 - Coin ads stay off (`ads.coin_rewards.enabled = false`), so `ads` does not import `rewards` in the MVP. A request with the coin purpose gets `FEATURE_DISABLED`.
 - No network with a proven callback exists for the web. The resolver lists no ad offer there (TV-44), and the web client says nothing about ads.
+- Development stands only (2026-12-20): the TEST ad network `TEST_WEB` (`ads/test-ad-network.ts`) lets a stand without an ad account walk the whole rewarded unlock. The web shows a full-screen ad labelled TEST for 12 s; on EARNED the server, which saw it SHOWN at least 10 s before, hands its own proof to `complete`, the path of a signed callback, so ledger, quota, audit and limits run as usual. Its unit is a test unit, so every row is `is_test`; on the stand only those TEST unlocks open content for any viewer (exception to BR-801, never in production). It needs `ADS_TEST_NETWORK=1` outside production; production refuses the variable at the start, `isConfigured`/`forUnlock` leave the network out, the grants count no test unlock, and the proof is refused.
 - Kyrgyz law: no ads on days of mourning (B-16). The setting `ads.days_without_ads` lists the days (BR-513).
 - A network without a server proof opens nothing (BR-521). `updateAdProvider` takes `clientAttestedAllowed` only from a person with the role `owner`, writes person and time, and A20 shows the level and the warning of BR-521. The database checks the same.
 - The limits are those of the reward country of the account, the offer is that of the country of the request (BR-217).
@@ -544,10 +545,10 @@ export interface FiscalReceiptPort {
 }
 ```
 
-**Routes (35)**
+**Routes (38)**
 
-- `monetization` (12): listCoinPacks, listPlans, createCoinCheckout, getCheckout, listPayments, getPayment, getEntitlements, createSubscriptionCheckout, previewPlanChange, changePlan, cancelSubscription, resumeSubscription
-- `admin` (11): listProducts, createProduct, updateProduct, createProductPrice, endProductPrice, listPlans, createPlan, updatePlan, listPaymentProviders, updatePaymentProvider, setPaymentRoutes
+- `monetization` (14): submitApplePurchase, submitGooglePurchase, listCoinPacks, listPlans, createCoinCheckout, getCheckout, listPayments, getPayment, getEntitlements, createSubscriptionCheckout, previewPlanChange, changePlan, cancelSubscription, resumeSubscription
+- `admin` (12): setProductStoreSkus, listProducts, createProduct, updateProduct, createProductPrice, endProductPrice, listPlans, createPlan, updatePlan, listPaymentProviders, updatePaymentProvider, setPaymentRoutes
 - `finance` (12): listSubscriptions, getSubscription, listPayments, getPayment, verifyPayment, getRefundPreview, refundPayment, listRefunds, getRefund, listDisputes, recordDispute, closeDispute
 
 **Decisions**
@@ -744,9 +745,9 @@ AnalyticsService.track<E extends ServerEventName>(tx: Tx | null, name: E, props:
 AnalyticsService.seriesStats(seriesIds: readonly string[], days: number): Promise<Map<string, SeriesStats>>;
 ```
 
-**Routes (17)**
+**Routes (18)**
 
-- `analytics` (13): getOverview, getTimeseries, getBreakdown, getRetention, getFunnel, listSeriesPerformance, getSeriesReport, getEpisodeReport, getGuestReport, getRewardedUnlockReport, getAdsReport, getSubscriptionsReport, listAlerts
+- `analytics` (14): getViewerFunnel, getOverview, getTimeseries, getBreakdown, getRetention, getFunnel, listSeriesPerformance, getSeriesReport, getEpisodeReport, getGuestReport, getRewardedUnlockReport, getAdsReport, getSubscriptionsReport, listAlerts
 - `admin` (4): listExports, createExport, getExport, createExportDownload
 
 **Decisions**
@@ -1047,9 +1048,9 @@ voiceFor(characterId: string, languageCode: string): Promise<VoiceView>;
 RightsService.requireVoiceConsent(consentId: string, scope: { projectId: string; languageCode: string; use: 'CLONE' | 'TRANSLATE' | 'LIP_SYNC' }): Promise<void>;
 ```
 
-**Routes (33)**
+**Routes (34)**
 
-- `characters` (30): listCharacters, createCharacter, getCharacter, updateCharacter, listReferences, addReference, generateReferences, updateReference, deleteReference, createOutfit, updateOutfit, approveOutfit, listIdentityVersions, createIdentityVersion, getIdentityVersion, updateIdentityVersion, getIdentityImpact, submitIdentityVersion, decideIdentityVersion, lockIdentityVersion, listConsistencyChecks, runConsistencyChecks, recordConsistencyCheck, resolveConsistencyCheck, getVoiceCasting, listVoices, createVoice, auditionVoice, setCharacterVoice, decideCharacterVoice
+- `characters` (31): listCharacters, createCharacter, getCharacter, updateCharacter, deleteCharacter, listReferences, addReference, generateReferences, updateReference, deleteReference, createOutfit, updateOutfit, approveOutfit, listIdentityVersions, createIdentityVersion, getIdentityVersion, updateIdentityVersion, getIdentityImpact, submitIdentityVersion, decideIdentityVersion, lockIdentityVersion, listConsistencyChecks, runConsistencyChecks, recordConsistencyCheck, resolveConsistencyCheck, getVoiceCasting, listVoices, createVoice, auditionVoice, setCharacterVoice, decideCharacterVoice
 - `moderation` (3): listVoiceConsents, createVoiceConsent, revokeVoiceConsent
 
 **Decisions**
@@ -1090,9 +1091,9 @@ next(shot: { id: string; stage: QualityStage; regenerations: number }): Promise<
 export class ShotsService { selectedTakes(episodeId: string): Promise<{ shotId: string; sceneId: string; position: number; assetId: string; durationMs: number; resultHash: string }[]> }
 ```
 
-**Routes (22)**
+**Routes (25)**
 
-- `studio` (15): getStoryboard, setStoryboard, generateStoryboard, generateScene, generateEpisodeShots, listShots, generateShotPrompts, createShot, getShot, updateShot, deleteShot, setShotPrompt, generateShot, listTakes, selectTake
+- `studio` (18): getStoryboard, setStoryboard, generateStoryboard, generateScene, generateEpisodeShots, listShots, generateShotPrompts, createShot, getShot, updateShot, deleteShot, setShotPrompt, generateShot, listTakes, selectTake, getShoot, startShoot, stopShoot
 - `quality` (7): getRubric, getBoard, listReviews, createReview, runReview, startPremium, acceptDraft
 
 **Decisions**
@@ -1130,9 +1131,10 @@ The chosen takes, voices, music and effects become one finished episode in 9:16,
 export class StemsService { ofEpisode(episodeId: string): Promise<{ dialogue: string | null; music: string | null; effects: string | null; mixHash: string | null }> } // asset ids, used by localization
 ```
 
-**Routes (17)**
+**Routes (19)**
 
 - `studio` (14): getAudio, updateAudio, generateAudioLines, mixAudio, getTimeline, saveTimeline, assembleTimeline, createRender, listRenders, getRender, cancelRender, retryRender, getPublication, submitPublication
+- `captions` (2): getEpisodeCaptions, saveEpisodeCaptions
 - `quality` (3): startQc, listQcReports, getQcReport
 
 **Decisions**
@@ -1528,7 +1530,7 @@ A package that is found missing during a wave goes into `changeRequests`. A miss
 | U-08 | Creator disputes | 17 | Only our own team publishes, so there are no strikes and no takedown appeals. A suspended viewer writes a ticket |
 | U-09 | Media administration | 10 | Done in the provider console until storage costs matter |
 | U-10 | AI comfort and benchmarks | 31 | One model per step is enough for the first series. Comparing models waits for a second paid one |
-| U-11 | Studio teamwork and comfort | 64 | One team of a few people. Members, comments, locks, history and the edit agent come with outside creators |
+| U-11 | Studio teamwork and comfort | 63 | One team of a few people. Members, comments, locks, history and the edit agent come with outside creators |
 | U-12 | Automatic language publishing, lip sync | 11 | A person approves every language. Lip sync waits for a model with a commercial licence |
 | U-13 | Automatic posting, social connections, experiments | 37 | MVP_SCOPE: waits. Posts are downloaded and published by hand |
 | U-14 | Editorial pages, search console figures | 10 | No articles are planned; the console needs an account |
@@ -1586,7 +1588,7 @@ A package that is found missing during a wave goes into `changeRequests`. A miss
 **U-11 Studio teamwork and comfort**
 
 - `studio` (38): listPeople, setMember, removeMember, listComments, createComment, updateComment, deleteComment, acquireEditLock, releaseEditLock, keepStaleStage, listBibleVersions, getBibleVersion, restoreBibleVersion, proposeBibleUpdate, getLocation, deleteLocation, setLocationReferences, generateLocationReferences, setScriptBrief, getScriptContext, restoreScriptVersion, getScriptImpact, overrideScriptCheck, assignShotModel, setShotOrder, previewShotPrompt, listShotPromptHistory, listAudioLibrary, listTimelineVersions, streamRender, getRenderLog, listAgentEdits, createAgentEdit, getAgentEdit, streamAgentEdit, reviseAgentEdit, cancelAgentEdit, applyAgentEdit
-- `characters` (20): extractCharacters, listProposals, applyProposals, compareCharacters, deleteCharacter, listRelationships, setRelationships, listCharacterScenes, deleteOutfit, listCandidates, generateCandidates, decideCandidate, compareIdentityVersions, getContinuity, setContinuity, updateVoice, generateVoice, listVoiceConsents, requestVoiceConsent, listLikenessReleases
+- `characters` (19): extractCharacters, listProposals, applyProposals, compareCharacters, listRelationships, setRelationships, listCharacterScenes, deleteOutfit, listCandidates, generateCandidates, decideCandidate, compareIdentityVersions, getContinuity, setContinuity, updateVoice, generateVoice, listVoiceConsents, requestVoiceConsent, listLikenessReleases
 - `quality` (6): listQueue, getReview, listMasters, createMaster, getQcChecklist, setQcChecklist
 
 **U-12 Automatic language publishing, lip sync**

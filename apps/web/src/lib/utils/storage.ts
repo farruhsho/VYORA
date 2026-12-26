@@ -17,3 +17,18 @@ export function writeStorage(key: string, value: string): void {
     // Private mode or no space left.
   }
 }
+
+/** Keys of the storage that hold words a person typed and has not sent yet. The id of the person follows. */
+export const DRAFTS = 'video-studio.draft.';
+
+/** At the sign-out: the next person at this computer finds nothing of them. */
+export function forgetDrafts(): void {
+  try {
+    // The tab has a copy of its own.
+    for (const store of [localStorage, sessionStorage]) {
+      for (const key of Object.keys(store)) if (key.startsWith(DRAFTS)) store.removeItem(key);
+    }
+  } catch {
+    // Blocked storage: then nothing was kept.
+  }
+}

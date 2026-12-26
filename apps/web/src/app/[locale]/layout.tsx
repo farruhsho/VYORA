@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
+import { NavigationSplash } from '@/components/brand/NavigationSplash';
 import { LOCALES, localeFromSegment } from '@/i18n/locales';
 import { resolveMessages } from '@/i18n/resolve';
 import { CLIENT_NAMESPACES } from '@/i18n/server';
@@ -32,6 +33,7 @@ export default async function ViewerRoot({ children, params }: LayoutProps<'/[lo
           session={{ ...(await sessionHints()), allowGuest: true }}
         >
           {children}
+          <NavigationSplash />
         </Providers>
       </body>
     </html>

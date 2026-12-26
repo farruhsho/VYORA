@@ -4,7 +4,8 @@ import type { TestClient } from '../../../test/harness/client';
 import { CacheService } from '../../kernel/cache/cache.service';
 import { DAY, addMs } from '../../kernel/util/time';
 import { CatalogReadService } from '../catalog/catalog-read.service';
-import { CATALOG_TAG } from '../catalog/catalog.service';
+import { CATALOG_TAG, seriesTag } from '../catalog/catalog.service';
+import { SeriesStats } from './popularity/series-stats';
 import { SixTitles } from './six-titles.fixture-spec';
 
 const { catalog, engagement } = routes;
@@ -31,6 +32,27 @@ describe('search', () => {
       id: titles.id('crystal'),
       title: locale === 'ru' ? 'Кристалл молчит' : 'The Silent Crystal',
     });
+  });
+
+  it.each([
+    ['ru', 'кристлал', 'кристалл'],
+    ['ru', 'КИРСТАЛЛ', 'кристалл'],
+    ['en-US', 'silnet crystal', 'silent crystal'],
+  ])('finds a title with a typing error in %s by "%s" and suggests "%s"', async (locale, q, suggestion) => {
+    const { client } = await titles.guest();
+    const page = await client.call(catalog.search, { query: { q, locale } });
+    expect(page).toMatchObject({ matching: 'FULL', fallback: [], suggestion });
+    expect(page.items[0]?.id).toBe(titles.id('crystal'));
+  });
+
+  it('suggests nothing when the text is right, or far from every title', async () => {
+    const { client } = await titles.guest();
+    const right = await client.call(catalog.search, { query: { q: 'кристалл', locale: 'ru' } });
+    expect(right.suggestion).toBeUndefined();
+    const far = await client.call(catalog.search, { query: { q: 'кофеварка', locale: 'ru' } });
+    expect(far).toMatchObject({ items: [], totalCount: 0 });
+    expect(far.suggestion).toBeUndefined();
+    expect(far.fallback.length).toBeGreaterThan(0);
   });
 
   it('offers popular titles when nothing matches', async () => {
@@ -227,14 +249,69 @@ describe('the first screens', () => {
     const { client } = await titles.guest();
     const home = await client.call(catalog.getHome);
     expect(home.rails.map(({ kind }) => kind)).toEqual(
-      expect.arrayContaining(['TRENDING', 'NEW_RELEASES', 'FILMS', 'PREMIUM']),
+      expect.arrayContaining(['NEW_RELEASES', 'FILMS', 'PREMIUM']),
     );
     const russian = await client.call(catalog.getHome, { query: { locale: 'ru' } });
-    expect(russian.rails.find(({ kind }) => kind === 'TRENDING')?.title).toBe('Сейчас смотрят');
+    expect(russian.rails.find(({ kind }) => kind === 'NEW_RELEASES')?.title).toBe('Новинки');
 
     const landing = await app.client().call(catalog.getLanding, { query: { locale: 'ru' } });
     expect(landing).toMatchObject({ freeEpisodeCount: 10 });
     expect(landing.languages.find(({ code }) => code === 'ru')).toMatchObject({ audioSeriesCount: 1 });
+  });
+
+  it('ranks a top of titles that somebody chose, and names it by its real size', async () => {
+    const counted = await app.prisma.series.findMany({
+      select: { id: true, likeCount: true, favoriteCount: true, followCount: true },
+    });
+    const top = async () => {
+      // The counters live in the cached copy of each title, too.
+      for (const { id } of counted) await app.get(CacheService).invalidateTag(seriesTag(id));
+      await app.get(CacheService).invalidateTag(CATALOG_TAG);
+      const { client } = await titles.guest();
+      return (await client.call(catalog.getHome, { query: { locale: 'ru' } })).rails.find(
+        ({ kind }) => kind === 'TOP_10',
+      );
+    };
+    const signals = (viewers: number) => ({
+      viewers,
+      previousViewers: 0,
+      starts: 0,
+      completes: 0,
+      rewatchRate: 0,
+    });
+    // Viewers of 7 days: two titles were watched, the others by nobody.
+    const stats = jest.spyOn(app.get(SeriesStats), 'latest').mockResolvedValue({
+      computedAt: app.clock.now(),
+      bySeries: { [titles.id('night')]: signals(2), [titles.id('film')]: signals(5) },
+    });
+    try {
+      const rail = (await top())!;
+      expect(rail.items.map(({ title }) => title)).toEqual(['One Last Letter', 'Night Shift']);
+      // Two titles cannot be a «Топ-10», and a title nobody watched is not in it.
+      expect(rail.title).toBe('Топ недели');
+      expect(rail.subtitle).toBe('По зрителям за 7 дней');
+      expect(rail.path).toBe('/discover/trending');
+
+      // Nobody watched anything: no top at all rather than a list of titles nobody chose.
+      stats.mockResolvedValue({ computedAt: app.clock.now(), bySeries: {} });
+      const film = titles.id('film');
+      await app.prisma.series.updateMany({ data: { likeCount: 0, favoriteCount: 0, followCount: 0 } });
+      try {
+        expect(await top()).toBeUndefined();
+        await app.prisma.series.update({ where: { id: film }, data: { likeCount: 3 } });
+        expect(await top()).toMatchObject({
+          subtitle: 'По лайкам и сохранениям',
+          items: [{ title: 'One Last Letter' }],
+        });
+      } finally {
+        for (const { id, ...counts } of counted)
+          await app.prisma.series.update({ where: { id }, data: counts });
+      }
+    } finally {
+      stats.mockRestore();
+      for (const { id } of counted) await app.get(CacheService).invalidateTag(seriesTag(id));
+      await app.get(CacheService).invalidateTag(CATALOG_TAG);
+    }
   });
 
   it('follows the order of the editor, with a row only for members', async () => {
@@ -348,5 +425,14 @@ describe('popularity and counters', () => {
     const query = { sort: '-popularity', limit: 2 } as const;
     const { items } = await client.call(catalog.listSeries, { query });
     expect(items.map(({ title }) => title)).toEqual(['The Vault', 'Night Shift']);
+    // The chips of the player and the feed: the same places, «Топ недели» while fewer than ten titles have viewers.
+    const pageOf = (slug: string) =>
+      client.call(catalog.getEpisodePage, { params: { slug, episodeNumber: 1 } });
+    expect((await pageOf('night')).topRank).toMatchObject({ position: 2, scope: 'all' });
+    expect((await pageOf('night')).topRank?.scopeLabel).toMatch(/^(Top of the week|Топ недели)$/);
+    expect((await pageOf('crystal')).topRank).toBeNull();
+    const feed = await client.call(catalog.getFeed, { query: { mode: 'TRENDING' } });
+    const night = feed.items.find(({ series }) => series.id === titles.id('night'));
+    expect(night?.topRank).toMatchObject({ position: 2, scope: 'all' });
   });
 });

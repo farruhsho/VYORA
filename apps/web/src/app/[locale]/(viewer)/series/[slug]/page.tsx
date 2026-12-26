@@ -19,16 +19,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: series.title,
     }),
     description: series.synopsis ?? series.tagline,
-    image: series.cover ?? series.poster,
+    image: [series.cover, series.poster],
     type: 'video.tv_show',
   });
 }
 
-export default async function SeriesPage({ params }: Props) {
+export default async function SeriesPage({ params, searchParams }: Props) {
   const { locale, t } = await pageI18n(params);
   const { slug } = await params;
   const series = await loadSeries(decodeURIComponent(slug), locale.code);
-  requireSlug(slug, series.slug, locale, routes.series(series));
+  requireSlug(slug, series.slug, locale, routes.series(series), await searchParams);
   const related = await loadRelated(series.id, locale.code);
   const [genre] = series.genres;
   const { trailer } = series;

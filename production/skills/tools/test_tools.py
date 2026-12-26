@@ -101,6 +101,20 @@ class LintShots(unittest.TestCase):
         self.assertNotIn("A01", codes(r, "errors"))
         self.assertIn("A01", codes(r, "warnings"))
 
+    def test_tool_format_of_e01_v2(self):
+        def t(sid, line="", **kw):
+            return {"id": sid, "scene": 1, "frames": 60, "faceHeightPct": 42, "characters": ["mira"], "refFiles": ["f.png"],
+                    "framing": "Close-up", "keyPrompt": "A woman, lips closed.", "keyFile": "k.png", "keyVariants": 3,
+                    "motionPrompt": GOOD_MOTION, "renderFrames": 49, "takes": 1, "lipVisible": bool(line), "transition": "cut",
+                    "speaker": "mira" if line else None, "lineRu": line or None, **kw}
+        voiced = {"lineEn": "I won't.", "voiceAt": 0.2, "newVoiceFile": "v.wav"}
+        r = lint.lint({"shots": [t("a07", "Я не забуду", **voiced), t("a08b")]}, {})
+        self.assertEqual(r["errors"], [])
+        self.assertNotIn("S01", codes(r, "warnings"))
+        self.assertEqual((r["shots"], r["scenes"], r["seconds"], r["lipVisibleLines"]), (2, 1, 5.0, 1))
+        r = lint.lint({"shots": [t("a07", "Я не забуду"), t("s1", **{"frames": 100})]}, {})
+        self.assertEqual(codes(r, "errors"), {"F01", "F02", "S03"})
+
     def test_cli_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
             good = Path(d) / "good.json"

@@ -29,6 +29,12 @@ import { PurchaseRules } from './purchase-rules.service';
 import { coinsToTake, estimatedFee, unitMicros } from './refund-math';
 
 const PLAN_KINDS: readonly Payment['kind'][] = ['SUBSCRIPTION_INITIAL', 'SUBSCRIPTION_RENEWAL', 'PREMIUM_PASS'];
+/** The `payment_providers` row of each store, for fees and the owner's switch (stores/store-purchases.service.ts). */
+const STORE_PROVIDER_ROWS: Partial<Record<Payment['provider'], string>> = {
+  APPLE: 'apple-app-store',
+  GOOGLE: 'google-play',
+  STRIPE: 'stripe',
+};
 /** Payment states after the money was captured. */
 const CAPTURED_STATES: readonly Payment['status'][] = [
   'COMPLETED',
@@ -553,7 +559,8 @@ export class BillingService {
   }
 
   private async upsertPayment(tx: Tx, order: CheckoutSession, truth: PurchaseTruth): Promise<Payment> {
-    const provider = await this.providers.byKey(order.providerKey, tx);
+    // Store rows carry no provider key (ck_*_provider_key); their contract row is named after the store.
+    const provider = await this.providers.byKey(order.providerKey || (STORE_PROVIDER_ROWS[order.provider] ?? ''), tx);
     const purchasedAt = truth.capturedAt ?? truth.authorizedAt ?? this.clock.now();
     const rate = await this.rules.rate(tx, order.currency, purchasedAt);
     const fee = estimatedFee(order.amountMinor, provider.feeBps, provider.feeFixedMinor);

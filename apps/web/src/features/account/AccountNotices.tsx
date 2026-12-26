@@ -27,7 +27,7 @@ export function AccountNotices({ me }: { me: Me }) {
   const unverified = !me.emailVerified && me.email !== null;
   if (!unverified && me.pendingDocuments.length === 0) return null;
   return (
-    <div className="mt-6 grid max-w-160 gap-3">
+    <div className="grid max-w-160 gap-3">
       {unverified &&
         (resend.isSuccess ? (
           <Banner variant="success" body={t('auth.verificationSent', { email: me.email! })} />

@@ -1,21 +1,24 @@
 import { RightsChecklistItemKeySchema, routes, type AdminPublicationReview } from '@platform/contracts';
+import { AuditService } from '../../kernel/audit/audit.service';
 import { AccessConfigService } from '../../modules/access/access-config.service';
 import { SeriesService } from '../../modules/catalog/series.service';
+import { TracksService } from '../../modules/media/tracks.service';
 import { PublicationService } from '../../modules/studio/publication/publication.service';
 import { RightsChecklistService } from '../../modules/studio-core/rights-checklist.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import type { Desk } from './desk';
-import type { ImportedEpisode, ImportResult } from './importer';
+import { chosenCut, type ImportedEpisode, type ImportResult } from './importer';
 import type { ImportManifest } from './manifest';
 
-const { admin, studio } = routes;
+const { admin, studio, localization } = routes;
 
 /** Written on every decision, so nobody takes a demo approval for a real one. */
 const NOTE =
   'Demo catalogue: test material of the licensed lab kit. The rights of every file are in its record';
 
 /**
- * Finishes an import of the demo catalogue: the producer confirms the rights, the reviewer verifies them and publishes
- * (G6, G8). Two accounts, so the rule that nobody approves their own work holds here too. Real titles never come here:
+ * Finishes an import of the demo catalogue: the producer confirms the rights, the reviewer verifies them, approves the
+ * other languages (G7) and publishes (G6, G8). Two accounts, so the rule that nobody approves their own work holds here too. Real titles never come here:
  * their producer and the owner decide in the panel.
  */
 export class DemoPublisher {
@@ -42,7 +45,10 @@ export class DemoPublisher {
     const now: ImportedEpisode[] = [];
     for (const episode of episodes) {
       const { id, number, status } = episode;
+      const languages = await this.approveLanguages(id, number, manifest.series.originalLanguage);
       if (status === 'PUBLISHED') {
+        // A dub or subtitles that came to a public episode later go live on their own (BR-1001).
+        if (languages > 0) await this.publishEpisode(id, number);
         now.push(episode);
         continue;
       }
@@ -94,6 +100,61 @@ export class DemoPublisher {
       (actor, body) => this.reviewer.get(PublicationService).verifyRights(actor, episodeId, body),
     );
     this.changed(`Episode ${number}: rights verified`);
+  }
+
+  /**
+   * Gate G7 of the demo: the reviewer approves the dubs and subtitles of other languages that passed their automated check
+   * (BR-1106: a track that failed it is QC_FAILED, never IN_REVIEW). Only tracks of the cut the episode gets: a track of an
+   * older cut can never go live. The decision names the reviewer on the track and in the audit log, with the note that
+   * it is a demo. Real titles get G7 from a person in the localization desk (W4-6). Returns how many were approved.
+   */
+  private async approveLanguages(episodeId: string, number: number, original: string): Promise<number> {
+    const review: AdminPublicationReview = await this.reviewer.do(
+      admin.getPublicationReview,
+      undefined,
+      (actor) => this.reviewer.get(PublicationService).review(actor, episodeId),
+    );
+    const cut = chosenCut(review.media.videoAssets);
+    const waiting = [
+      ...review.media.audioTracks.map((track) => ({ ...track, trackType: 'AUDIO' as const })),
+      ...review.media.subtitleTracks.map((track) => ({ ...track, trackType: 'SUBTITLE' as const })),
+    ].filter(
+      ({ state, languageCode, videoAssetId }) =>
+        state === 'IN_REVIEW' && languageCode !== original && cut !== null && videoAssetId === cut.id,
+    );
+    const byLanguage = new Map<string, typeof waiting>();
+    for (const track of waiting)
+      byLanguage.set(track.languageCode, [...(byLanguage.get(track.languageCode) ?? []), track]);
+    for (const [languageCode, tracks] of [...byLanguage].sort(([a], [b]) => a.localeCompare(b))) {
+      await this.reviewer.do(
+        localization.decideVersion,
+        {
+          tracks: tracks.map(({ trackType, id }) => ({ trackType, trackId: id })),
+          decision: 'APPROVED',
+          comment: NOTE,
+        },
+        (actor, body) =>
+          this.reviewer.get(PrismaService).inTransaction(async (tx) => {
+            for (const { trackType, trackId } of body.tracks)
+              await this.reviewer
+                .get(TracksService)
+                .transition(tx, { type: trackType, id: trackId }, 'APPROVED', { userId: actor.userId });
+            this.reviewer.get(AuditService).record(tx, {
+              action: 'localization.version.decide',
+              entityType: 'episode',
+              entityId: episodeId,
+              after: {
+                languageCode,
+                decision: body.decision,
+                tracks: body.tracks.map(({ trackType, trackId }) => ({ trackType, trackId })),
+              },
+              reasonText: NOTE,
+            });
+          }),
+      );
+      this.changed(`Episode ${number}: ${languageCode} approved (G7)`);
+    }
+    return waiting.length;
   }
 
   /** With the tracks of other languages that passed their own gate (G7). The others wait for it. */

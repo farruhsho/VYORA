@@ -142,11 +142,18 @@ void main() {
     app.answers.addAll({
       'GET /feed': feedPageJson([]),
       'GET /me': meJson(mfa: true),
+      'GET /me/security': {
+        'hasPassword': true,
+        'passwordChangedAt': null,
+        'linkedAccounts': <Object?>[],
+        'mfa': {'enabled': true, 'enrolledAt': null, 'recoveryCodesLeft': 8, 'canDisable': true},
+      },
       'POST /auth/reauth': {'validUntil': at(const Duration(minutes: 5))},
       'POST /me/deletion': {'deletionScheduledFor': at(const Duration(days: 30))},
       'POST /auth/logout': 204,
     });
-    await app.start();
+    // Taller: the page also points to the store's subscriptions before the form.
+    await app.start(size: const Size(390, 1200));
     await app.go('/settings/delete-account');
     expect(find.text('6-digit code'), findsOneWidget, reason: 'the account says it uses a code');
     await tester.enterText(find.byType(EditableText).at(0), 'long enough password');

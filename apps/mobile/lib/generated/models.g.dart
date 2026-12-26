@@ -436,6 +436,7 @@ enum AdNetwork implements WireEnum {
   gamWeb('GAM_WEB'),
   yandexWeb('YANDEX_WEB'),
   applixirWeb('APPLIXIR_WEB'),
+  testWeb('TEST_WEB'),
   unknown('');
 
   const AdNetwork(this.wire);
@@ -727,16 +728,18 @@ final class AuthConfigPassword {
 }
 
 final class AuthConfigProvidersItem {
-  const AuthConfigProvidersItem({required this.provider, required this.status, this.clientId});
+  const AuthConfigProvidersItem({required this.provider, required this.status, this.clientId, this.tokenRevokedOnDeletion});
 
   final OAuthProviderParam provider;
   final AuthConfigProvidersItemStatus status;
   final String? clientId;
+  final bool? tokenRevokedOnDeletion;
 
   factory AuthConfigProvidersItem.fromJson(JsonMap json) => AuthConfigProvidersItem(
     provider: readField(json, 'provider', OAuthProviderParam.decode),
     status: readField(json, 'status', AuthConfigProvidersItemStatus.decode),
     clientId: readField(json, 'clientId', nullable(asString)),
+    tokenRevokedOnDeletion: readField(json, 'tokenRevokedOnDeletion', nullable(asBool)),
   );
   static AuthConfigProvidersItem decode(Object? value) => AuthConfigProvidersItem.fromJson(asMap(value));
 }
@@ -1703,6 +1706,40 @@ enum EpisodeAccessStateLabel implements WireEnum {
   static EpisodeAccessStateLabel decode(Object? value) => asEnum(values, value, EpisodeAccessStateLabel.unknown);
 }
 
+final class EpisodeDownload {
+  const EpisodeDownload({required this.episodeId, required this.url, required this.expiresAt, required this.fileName, required this.height, this.audioLanguageCode, required this.sizeBytes, required this.remainingToday});
+
+  final String episodeId;
+  final String url;
+  final DateTime expiresAt;
+  final String fileName;
+  final int height;
+  final String? audioLanguageCode;
+  final int sizeBytes;
+  final int remainingToday;
+
+  factory EpisodeDownload.fromJson(JsonMap json) => EpisodeDownload(
+    episodeId: readField(json, 'episodeId', asString),
+    url: readField(json, 'url', asString),
+    expiresAt: readField(json, 'expiresAt', asDateTime),
+    fileName: readField(json, 'fileName', asString),
+    height: readField(json, 'height', asInt),
+    audioLanguageCode: readField(json, 'audioLanguageCode', nullable(asString)),
+    sizeBytes: readField(json, 'sizeBytes', asInt),
+    remainingToday: readField(json, 'remainingToday', asInt),
+  );
+  static EpisodeDownload decode(Object? value) => EpisodeDownload.fromJson(asMap(value));
+}
+
+final class EpisodeDownloadRequest {
+  const EpisodeDownloadRequest({this.audioTrackId});
+
+  final String? audioTrackId;
+  JsonMap toJson() => {
+    'audioTrackId': ?audioTrackId,
+  };
+}
+
 final class EpisodeList {
   const EpisodeList({required this.items, this.nextCursor, required this.totalCount, required this.freeEpisodeCount});
 
@@ -1752,7 +1789,7 @@ final class EpisodeListItem {
 }
 
 final class EpisodePage {
-  const EpisodePage({required this.series, this.seriesSynopsis, required this.episode, required this.isFree, this.recap, required this.textLanguage, required this.isTextMachineTranslated, this.transcriptExcerpt, this.previous, this.next});
+  const EpisodePage({required this.series, this.seriesSynopsis, required this.episode, required this.isFree, this.recap, required this.textLanguage, required this.isTextMachineTranslated, this.transcriptExcerpt, this.previous, this.next, this.topRank});
 
   final SeriesCard series;
   final String? seriesSynopsis;
@@ -1764,6 +1801,7 @@ final class EpisodePage {
   final EpisodePageTranscriptExcerpt? transcriptExcerpt;
   final EpisodeRef? previous;
   final EpisodeRef? next;
+  final TopRank? topRank;
 
   factory EpisodePage.fromJson(JsonMap json) => EpisodePage(
     series: readField(json, 'series', SeriesCard.decode),
@@ -1776,6 +1814,7 @@ final class EpisodePage {
     transcriptExcerpt: readField(json, 'transcriptExcerpt', nullable(EpisodePageTranscriptExcerpt.decode)),
     previous: readField(json, 'previous', nullable(EpisodeRef.decode)),
     next: readField(json, 'next', nullable(EpisodeRef.decode)),
+    topRank: readField(json, 'topRank', nullable(TopRank.decode)),
   );
   static EpisodePage decode(Object? value) => EpisodePage.fromJson(asMap(value));
 }
@@ -1958,7 +1997,7 @@ final class FeedHiddenSeriesPageItemsItem {
 }
 
 final class FeedItem {
-  const FeedItem({required this.kind, required this.series, required this.episode, this.caption, required this.access, this.resumePositionMs, this.nextEpisodeNumber, required this.likeCount, required this.isLiked, required this.isFavorite, required this.isFollowing, required this.freeEpisodeCount});
+  const FeedItem({required this.kind, required this.series, required this.episode, this.caption, required this.access, this.resumePositionMs, this.nextEpisodeNumber, required this.likeCount, required this.isLiked, required this.isFavorite, required this.isFollowing, required this.freeEpisodeCount, this.topRank});
 
   final FeedItemKind kind;
   final SeriesCard series;
@@ -1972,6 +2011,7 @@ final class FeedItem {
   final bool isFavorite;
   final bool isFollowing;
   final int freeEpisodeCount;
+  final TopRank? topRank;
 
   factory FeedItem.fromJson(JsonMap json) => FeedItem(
     kind: readField(json, 'kind', FeedItemKind.decode),
@@ -1986,6 +2026,7 @@ final class FeedItem {
     isFavorite: readField(json, 'isFavorite', asBool),
     isFollowing: readField(json, 'isFollowing', asBool),
     freeEpisodeCount: readField(json, 'freeEpisodeCount', asInt),
+    topRank: readField(json, 'topRank', nullable(TopRank.decode)),
   );
   static FeedItem decode(Object? value) => FeedItem.fromJson(asMap(value));
 }
@@ -2321,6 +2362,7 @@ final class HomeRail {
 
 enum HomeRailKind implements WireEnum {
   collection('COLLECTION'),
+  top10('TOP_10'),
   trending('TRENDING'),
   newReleases('NEW_RELEASES'),
   films('FILMS'),
@@ -3313,7 +3355,7 @@ final class Preferences {
 }
 
 final class PremiumEntitlement {
-  const PremiumEntitlement({required this.id, required this.source, required this.state, required this.tier, this.planId, this.planName, this.store, required this.autoRenew, required this.isTrial, required this.startsAt, required this.periodEnd, this.graceEndsAt, this.pausedUntil, this.accessUntil, this.subscriptionId, this.nextPlanName, this.manageUrl});
+  const PremiumEntitlement({required this.id, required this.source, required this.state, required this.tier, this.planId, this.planName, this.providerKey, this.store, required this.autoRenew, required this.isTrial, required this.startsAt, required this.periodEnd, this.graceEndsAt, this.pausedUntil, this.accessUntil, this.subscriptionId, this.nextPlanName, this.manageUrl});
 
   final String id;
   final EntitlementSource source;
@@ -3321,6 +3363,7 @@ final class PremiumEntitlement {
   final PlanTier tier;
   final String? planId;
   final String? planName;
+  final String? providerKey;
   final BillingStore? store;
   final bool autoRenew;
   final bool isTrial;
@@ -3340,6 +3383,7 @@ final class PremiumEntitlement {
     tier: readField(json, 'tier', PlanTier.decode),
     planId: readField(json, 'planId', nullable(asString)),
     planName: readField(json, 'planName', nullable(asString)),
+    providerKey: readField(json, 'providerKey', nullable(asString)),
     store: readField(json, 'store', nullable(BillingStore.decode)),
     autoRenew: readField(json, 'autoRenew', asBool),
     isTrial: readField(json, 'isTrial', asBool),
@@ -3698,6 +3742,26 @@ final class Purchase {
   static Purchase decode(Object? value) => Purchase.fromJson(asMap(value));
 }
 
+final class PurchaseAppleRequest {
+  const PurchaseAppleRequest({required this.signedTransaction});
+
+  final String signedTransaction;
+  JsonMap toJson() => {
+    'signedTransaction': signedTransaction,
+  };
+}
+
+final class PurchaseGoogleRequest {
+  const PurchaseGoogleRequest({required this.storeProductId, required this.purchaseToken});
+
+  final String storeProductId;
+  final String purchaseToken;
+  JsonMap toJson() => {
+    'storeProductId': storeProductId,
+    'purchaseToken': purchaseToken,
+  };
+}
+
 final class PurchasePage {
   const PurchasePage({required this.items, this.nextCursor});
 
@@ -3731,6 +3795,36 @@ final class PurchaseRefundResult {
     wallet: readField(json, 'wallet', Wallet.decode),
   );
   static PurchaseRefundResult decode(Object? value) => PurchaseRefundResult.fromJson(asMap(value));
+}
+
+final class PurchaseVerification {
+  const PurchaseVerification({required this.status, this.payment, required this.wallet, required this.premium});
+
+  final PurchaseVerificationStatus status;
+  final Purchase? payment;
+  final Wallet wallet;
+  final PremiumOverview premium;
+
+  factory PurchaseVerification.fromJson(JsonMap json) => PurchaseVerification(
+    status: readField(json, 'status', PurchaseVerificationStatus.decode),
+    payment: readField(json, 'payment', nullable(Purchase.decode)),
+    wallet: readField(json, 'wallet', Wallet.decode),
+    premium: readField(json, 'premium', PremiumOverview.decode),
+  );
+  static PurchaseVerification decode(Object? value) => PurchaseVerification.fromJson(asMap(value));
+}
+
+enum PurchaseVerificationStatus implements WireEnum {
+  completed('COMPLETED'),
+  pending('PENDING'),
+  creditedOtherAccount('CREDITED_OTHER_ACCOUNT'),
+  unknown('');
+
+  const PurchaseVerificationStatus(this.wire);
+  @override
+  final String wire;
+
+  static PurchaseVerificationStatus decode(Object? value) => asEnum(values, value, PurchaseVerificationStatus.unknown);
 }
 
 /// One of: PASSWORD, OAUTH.
@@ -4077,13 +4171,14 @@ enum RewardedUnlockStatus implements WireEnum {
 }
 
 final class SearchResultPage {
-  const SearchResultPage({required this.items, this.nextCursor, required this.totalCount, required this.matching, required this.fallback});
+  const SearchResultPage({required this.items, this.nextCursor, required this.totalCount, required this.matching, required this.fallback, this.suggestion});
 
   final List<SeriesCard> items;
   final String? nextCursor;
   final int totalCount;
   final SearchResultPageMatching matching;
   final List<SeriesCard> fallback;
+  final String? suggestion;
 
   factory SearchResultPage.fromJson(JsonMap json) => SearchResultPage(
     items: readField(json, 'items', listOf(SeriesCard.decode)),
@@ -4091,6 +4186,7 @@ final class SearchResultPage {
     totalCount: readField(json, 'totalCount', asInt),
     matching: readField(json, 'matching', SearchResultPageMatching.decode),
     fallback: readField(json, 'fallback', listOf(SeriesCard.decode)),
+    suggestion: readField(json, 'suggestion', nullable(asString)),
   );
   static SearchResultPage decode(Object? value) => SearchResultPage.fromJson(asMap(value));
 }
@@ -4922,6 +5018,21 @@ enum TicketRequestRelatedToType implements WireEnum {
   const TicketRequestRelatedToType(this.wire);
   @override
   final String wire;
+}
+
+final class TopRank {
+  const TopRank({required this.position, required this.scope, required this.scopeLabel});
+
+  final int position;
+  final String scope;
+  final String scopeLabel;
+
+  factory TopRank.fromJson(JsonMap json) => TopRank(
+    position: readField(json, 'position', asInt),
+    scope: readField(json, 'scope', asString),
+    scopeLabel: readField(json, 'scopeLabel', asString),
+  );
+  static TopRank decode(Object? value) => TopRank.fromJson(asMap(value));
 }
 
 final class TotpEnrollment {
