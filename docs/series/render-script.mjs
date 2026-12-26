@@ -76,7 +76,13 @@ function promptOf(scene, withPictures) {
   out.push(`Setting: ${dot(where.passportEn)} ${dot(capital(video.setting))}`);
   out.push(`Opening state: ${dot(video.opening)}`);
   out.push(`Action: ${dot(video.action)}`);
-  if (!line) out.push(scene.noFace ? 'Nobody speaks.' : 'Nobody speaks. All lips stay closed.');
+  // `video.lips` and `video.others`: only where the usual sentence would be untrue in this shot.
+  if (!line)
+    out.push(
+      scene.noFace
+        ? 'Nobody speaks.'
+        : `Nobody speaks. ${video.lips ? dot(video.lips) : 'All lips stay closed.'}`,
+    );
   else {
     const { nameEn, voiceEn } = person(line.who);
     const how = one(line.deliveryEn).replace(/\.$/, '');
@@ -94,7 +100,9 @@ function promptOf(scene, withPictures) {
   }
   out.push(`Camera: ${dot(video.camera)}`);
   out.push(`Audio: ${dot(video.audio)} No music.`);
-  out.push('Single continuous shot, no cuts. No other people. No subtitles, no on-screen text.');
+  out.push(
+    `Single continuous shot, no cuts. ${video.others ? dot(video.others) : 'No other people.'} No subtitles, no on-screen text.`,
+  );
   return out.join('\n');
 }
 
