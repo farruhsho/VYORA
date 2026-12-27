@@ -330,7 +330,7 @@ Rules: no wordmark or text in the icon, no seasonal variants without founder app
 | Poster | 2:3, radius 8, rail width 112 (mobile) / 176 (desktop). Badge inset 8. Title `title-sm`, meta `caption` |
 | Chip | Height 32, pill, surface.2 with border.default. Selected = inverse (Ink 50 on Ink 950), not Lumen |
 | Badge | Height 20, radius 4, `label-sm`. Variants: neutral, premium, coin, new, free, hot, ai |
-| Player | Rail icons 28 in 48px hit targets, gap 20, inset 12 (mirrored in RTL). Scrims 120px top (48%) and 280px bottom (72%). Track 3px (6px while scrubbing), played Lumen 400, thumb 14. Subtitles `subtitle` role on a black 60% box, radius 4 |
+| Player | Rail icons 28 in 48px hit targets, gap 20, inset 12 (mirrored in RTL). Scrims 120px top (48%) and 280px bottom (72%). Track 3px (6px while scrubbing), played Lumen 400, thumb 14. Subtitles `subtitle` role in the middle of the film, web: no box, a dark edge and soft shadow (`text-outline`), even lines; apps: a black 60% box, radius 4 |
 | Locked episode | Solid ink-950 82% scrim (no blur). Sheet surface.2, radius 24, padding 24. Lock badge 64 with a Lumen lock icon. Coin price in `numeric-md` Lumen. CTAs 52 high, gap 12: Unlock (primary) / Watch ad (secondary) / Premium (ghost) |
 
 Layout: 4px grid. Breakpoints are compact (<600), sm 600, md 840 (desktop type scale), lg 1200, xl 1600. On desktop the feed stays a centred 9:16 column at full viewport height, with the action rail beside it, not over it.

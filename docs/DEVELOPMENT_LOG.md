@@ -330,3 +330,8 @@ The founder opened the studio and the panel for the first time and found them co
 - **iOS ads:** Apple's tracking question comes before personal ads for the answers `personalized` and `notNeeded`; `NSUserTrackingUsageDescription` is in Info.plist (merge notes of `apps/mobile/RELEASE.md`).
 - **Web:** the audit log knows `stage_run`; the fixture of a script draft in `ShootPage.test.tsx` has the shape of the contract.
 - **Not tried:** the shoot in order with a real paid take, the apps on a device, the browser walks.
+
+## 2026-12-27: the look of the subtitles in the web player
+
+- **Founder:** the subtitles look ugly. The grey box behind each line is gone; white text with a dark edge and a soft shadow (`text-outline` in `globals.css`). The lines stand in the middle of the film, not left of it, and break into even lines: the breaks of the file are ignored, except between two speakers (`VerticalVideoPlayer.tsx`).
+- **Checked:** the kit in Chrome at phone and desktop size with Russian lines, also over a brightened picture; 53 tests of the player and the watch screen, tsc, eslint. Not changed: the apps and the preview in the studio.

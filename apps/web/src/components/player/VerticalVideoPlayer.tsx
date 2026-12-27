@@ -927,17 +927,22 @@ export function VerticalVideoPlayer({
                 <OfflineBanner body={t('player.offlineBody')} className="pointer-events-auto mb-3" />
               )}
               {cue.length > 0 && (
+                // As wide at the start as the action column is at the end: the lines stand in the middle of the film.
                 <div
-                  className="mb-3 text-center low:ps-40 low:*:mx-auto low:*:max-w-[66cqw]"
+                  className={clsx(
+                    'mb-3 text-center low:ps-40 low:*:mx-auto low:*:max-w-[66cqw]',
+                    rail ? 'ps-14' : 'px-6',
+                  )}
                   lang={subtitles?.languageCode}
                   dir="auto"
                   data-testid="app-player-cue"
                 >
-                  {cue.map((line) => (
-                    <p key={line}>
-                      <span className="box-decoration-clone rounded-(--vy-player-subtitle-radius) bg-(--vy-player-subtitle-bg) px-(--vy-player-subtitle-padding-x) py-(--vy-player-subtitle-padding-y) type-subtitle whitespace-pre-line text-(--vy-player-subtitle-fg)">
-                        {line}
-                      </span>
+                  {cue.map((text, index) => (
+                    <p
+                      key={index}
+                      className="type-subtitle text-balance whitespace-pre-line text-(--vy-player-subtitle-fg) text-outline"
+                    >
+                      {cueLines(text)}
                     </p>
                   ))}
                 </div>
@@ -1126,6 +1131,12 @@ export function VerticalVideoPlayer({
     </section>
   );
 }
+
+/**
+ * The line breaks of a file are made for a wide film. Here the text breaks by itself into even lines; only the lines of
+ * two speakers, which start with a dash, stay apart.
+ */
+const cueLines = (text: string): string => text.replace(/\s*\n\s*(?![-–—\s])/g, ' ');
 
 /**
  * The browser parses the WebVTT file; we draw the text, so that it looks like our subtitles everywhere. The address is
