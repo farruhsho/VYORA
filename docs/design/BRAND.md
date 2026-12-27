@@ -203,7 +203,7 @@ Why this pairing: a high-contrast condensed serif gives the prestige drama tone 
 | numeric-lg (wallet balance) | Inter, tabular | 700 | 32/36 | 40/44 | -0.02em |
 | numeric-md (prices, timers) | Inter, tabular | 700 | 20/24 | 24/28 | -0.01em |
 | mono-md | JetBrains Mono | 500 | 13/18 | 13/20 | 0 |
-| subtitle (player captions) | Inter | 600 | 17/24 | 22/30 | 0 |
+| subtitle (player captions; the web player sets 14 on a phone and 16 to 22 by the height of the frame) | Inter | 600 | 17/24 | 22/30 | 0 |
 
 Rules: the display serif is used only at 24px and above, never for UI controls. Text is never below 12px except `label-sm` badges at 11px. Body lines run 45–75 characters (`size.reading-max` 680px). Use sentence case. No ALL CAPS except badge labels in Latin or Cyrillic, and never by CSS `text-transform` for Turkish (dotted/dotless i) or for scripts without case. No faux bold or italic. Coins, prices and timecodes always use tabular figures. Users can scale text to 200%: web sizes are in `rem` and Flutter honours `textScaler`.
 

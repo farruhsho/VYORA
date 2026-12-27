@@ -922,7 +922,7 @@ export function VerticalVideoPlayer({
         // `--app-player-inset-bottom`: a screen whose frame already ends above the tab bar and the home indicator sets 0.
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col pb-[var(--app-player-inset-bottom,env(safe-area-inset-bottom,0px))]">
           <div className="flex items-end gap-2 ps-[max(0.75rem,env(safe-area-inset-left,0px))] pe-[max(0.25rem,env(safe-area-inset-right,0px))]">
-            <div className="min-w-0 flex-1 pb-1">
+            <div className="min-w-0 flex-1">
               {active && (
                 <OfflineBanner body={t('player.offlineBody')} className="pointer-events-auto mb-3" />
               )}
@@ -930,7 +930,7 @@ export function VerticalVideoPlayer({
                 // As wide at the start as the action column is at the end: the lines stand in the middle of the film.
                 <div
                   className={clsx(
-                    'mb-3 text-center low:ps-40 low:*:mx-auto low:*:max-w-[66cqw]',
+                    'mb-1.5 text-center low:ps-40 low:*:mx-auto low:*:max-w-[66cqw]',
                     rail ? 'ps-14' : 'px-6',
                   )}
                   lang={subtitles?.languageCode}
@@ -940,7 +940,7 @@ export function VerticalVideoPlayer({
                   {cue.map((text, index) => (
                     <p
                       key={index}
-                      className="type-subtitle text-balance whitespace-pre-line text-(--vy-player-subtitle-fg) text-outline"
+                      className="cue-size type-subtitle text-balance whitespace-pre-line text-(--vy-player-subtitle-fg) text-outline"
                     >
                       {cueLines(text)}
                     </p>
@@ -959,15 +959,25 @@ export function VerticalVideoPlayer({
                 </button>
               )}
               {caption && (
+                // The text gives its place back when the bars leave, so the subtitles slide down to the bottom of the film.
+                // A held finger only clears the picture: nothing moves.
                 <div
                   className={clsx(
-                    'low:max-w-[max(16rem,calc(50cqw-28.125cqh-1.5rem))]',
-                    fading,
-                    (quiet || bare) && HIDDEN,
+                    'grid transition-[grid-template-rows] duration-(--vy-duration-base) ease-standard',
+                    bare ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]',
                   )}
-                  data-testid="app-player-caption"
                 >
-                  {caption}
+                  <div
+                    className={clsx(
+                      'min-h-0 min-w-0 low:max-w-[max(16rem,calc(50cqw-28.125cqh-1.5rem))]',
+                      fading,
+                      bare && 'overflow-hidden',
+                      (quiet || bare) && HIDDEN,
+                    )}
+                    data-testid="app-player-caption"
+                  >
+                    {caption}
+                  </div>
                 </div>
               )}
             </div>
@@ -987,7 +997,7 @@ export function VerticalVideoPlayer({
 
           {/* Our faint mark, in a line of its own between the text and the controls: it never lies on the caption, the
               action column, the subtitles or the time, and it stays when they leave. */}
-          <div aria-hidden className="pointer-events-none flex justify-center pt-1 pb-2">
+          <div aria-hidden className="pointer-events-none flex justify-center pt-0.5 pb-1.5">
             <Watermark />
           </div>
 
