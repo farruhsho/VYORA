@@ -33,7 +33,7 @@ export function Discover({ published }: { published: CatalogLanding | null }) {
     // The first visit opens a guest session before anything else.
     enabled: session.ready,
   });
-  // The same for everybody, so it needs no session. Without it the home still works, only without genre tiles.
+  // The same for everybody, so it needs no session. Without it the home still works, only without genres in the row.
   const genres = useQuery({
     queryKey: ['catalog', 'genres', locale.code],
     queryFn: ({ signal }) => api.catalog.listGenres({ query: { locale: locale.code } }, { signal }),
@@ -62,7 +62,7 @@ export function Discover({ published }: { published: CatalogLanding | null }) {
   return (
     <>
       {categories.length > 0 && (
-        <div className="pt-3 pb-4">
+        <div className="pt-1 pb-2">
           <CategoryStrip categories={categories} />
         </div>
       )}

@@ -59,13 +59,12 @@ export function HomeHeroes({ heroes }: { heroes: readonly HomeHero[] }) {
           <Button
             label={film ? t('viewer.playFilm') : t('viewer.playEpisode', { n: 1 })}
             variant="primary"
-            size="lg"
             iconStart={Play}
             href={path(routes.episode(series, 1))}
             onClick={click}
             testId="app-hero-watch"
           />
-          <Button label={t('viewer.details')} size="lg" href={path(routes.series(series))} onClick={click} />
+          <Button label={t('viewer.details')} href={path(routes.series(series))} onClick={click} />
         </div>
       </KeyArt>
     </section>

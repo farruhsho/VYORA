@@ -60,10 +60,11 @@ export function Rail({
           {seeAllHref && (
             <Link
               href={seeAllHref}
-              className="inline-flex min-h-11 items-center px-2 text-label-lg text-link hover:underline"
+              className="-me-1 inline-flex min-h-11 items-center gap-0.5 ps-2 text-label-lg text-fg-muted transition-colors hover:text-fg"
               aria-label={`${t('common.seeAll')}: ${title}`}
             >
               {t('common.seeAll')}
+              <ChevronRight size={16} strokeWidth={1.75} className="flip-rtl shrink-0" aria-hidden />
             </Link>
           )}
           {!(edges.start && edges.end) && (

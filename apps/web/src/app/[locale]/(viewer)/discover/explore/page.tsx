@@ -22,7 +22,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 }
 
 export default async function ExplorePage({ params, searchParams }: Props) {
-  const { locale, t } = await pageI18n(params);
+  const { locale } = await pageI18n(params);
   const { audio, subtitles, status, contentType, sort, allLanguages } = readFilters(from(await searchParams));
   const api = await catalog();
   const [published, genres, languages, collections] = await Promise.all([
@@ -51,7 +51,6 @@ export default async function ExplorePage({ params, searchParams }: Props) {
   return (
     <>
       <DiscoverCrumbs current="explore" />
-      <h1 className="sr-only">{t('viewer.exploreTitle')}</h1>
       <ExploreScreen published={published} genres={genres} languages={languages} collections={collections} />
     </>
   );

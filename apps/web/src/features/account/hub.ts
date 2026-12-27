@@ -26,7 +26,8 @@ export function maskEmail(email: string): string {
 
 /**
  * The number of a list from its first page. The lists have no total, so a full first page with more behind it reads
- * "24+": never a number the server did not give. Undefined while the list is not loaded.
+ * "24+": never a number the server did not give. Undefined while the list is not loaded, and for an empty list: a column
+ * of zeros tells nobody anything.
  */
 export function listCount(
   t: Translator,
@@ -34,6 +35,7 @@ export function listCount(
 ): string | undefined {
   if (!page) return undefined;
   const n = page.items.length;
+  if (n === 0) return undefined;
   return page.nextCursor ? t('account.hubCountMore', { n }) : String(n);
 }
 

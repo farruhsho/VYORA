@@ -19,7 +19,7 @@ import { SeriesGrid } from './SeriesGrid';
 import { browseApi, useBrowseFilters } from './useBrowse';
 
 /**
- * V05: the whole catalog as one list with filters. The coloured strip above it holds the genres; the languages are in
+ * V05: the whole catalog as one list with filters. The row above it holds the genres; the languages are in
  * the filters. Collections come after the list.
  */
 export function ExploreScreen({
@@ -66,6 +66,7 @@ export function ExploreScreen({
   const categories: Category[] =
     genres.length > 0
       ? [
+          { key: 'all', label: t('viewer.categoryAll'), href: path(routes.explore) },
           { key: 'top', label: t('viewer.categoryTop'), href: path(routes.trending) },
           { key: 'new', label: t('viewer.categoryNew'), href: path(`${routes.explore}?sort=-publishedAt`) },
           ...genreCategories(genres, path),
@@ -73,22 +74,27 @@ export function ExploreScreen({
       : [];
 
   return (
-    <div className="grid grid-cols-1 gap-11 px-4 pt-5 pb-10 md:px-8">
+    <div className="grid grid-cols-1 gap-11 px-4 pt-1 pb-10 md:px-8">
       {categories.length > 0 && (
-        <div className="-mx-4 -mb-4 md:-mx-8">
-          <CategoryStrip categories={categories} />
+        <div className="-mx-4 -mb-7 md:-mx-8">
+          <CategoryStrip categories={categories} current="all" />
         </div>
       )}
-      <Part title={t('viewer.allTitles')}>
-        <FilterBar
-          kinds={['sort', 'type', 'audio', 'subtitles', 'status']}
-          values={values}
-          onChange={set}
-          languages={languages}
-        />
-        <p className="mt-3 mb-5 text-body-sm text-fg-muted" role="status">
-          {t('viewer.titleCount', { n: totalCount })}
-        </p>
+      <section className="min-w-0">
+        <header className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            <h1 className="type-display-md text-balance md:type-display-lg">{t('viewer.tabExplore')}</h1>
+            <p className="mt-1 text-body-md text-fg-muted" role="status">
+              {t('viewer.titleCount', { n: totalCount })}
+            </p>
+          </div>
+          <FilterBar
+            kinds={['sort', 'type', 'audio', 'subtitles', 'status']}
+            values={values}
+            onChange={set}
+            languages={languages}
+          />
+        </header>
         <div aria-busy={pending} className={clsx('transition-opacity', pending && 'opacity-60')}>
           {items.length > 0 ? (
             <SeriesGrid items={items} hrefOf={(series) => path(routes.series(series))} />
@@ -114,7 +120,7 @@ export function ExploreScreen({
           onLoadMore={() => void list.fetchNextPage()}
           auto={false}
         />
-      </Part>
+      </section>
 
       {collections.length > 0 && (
         <Part title={t('viewer.collections')}>

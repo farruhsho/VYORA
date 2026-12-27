@@ -330,3 +330,7 @@ The founder opened the studio and the panel for the first time and found them co
 - **iOS ads:** Apple's tracking question comes before personal ads for the answers `personalized` and `notNeeded`; `NSUserTrackingUsageDescription` is in Info.plist (merge notes of `apps/mobile/RELEASE.md`).
 - **Web:** the audit log knows `stage_run`; the fixture of a script draft in `ShootPage.test.tsx` has the shape of the contract.
 - **Not tried:** the shoot in order with a real paid take, the apps on a device, the browser walks.
+
+## 2026-12-27: catalog and profile without the template look (D-050)
+
+- **Web only:** `CategoryStrip` (words, `aria-current`), `ExploreScreen` (one title, count and filters on one line), `GenreScreen`, `SeriesPoster` (place beside the title), `Rail`, `HomeHeroes` (both buttons on one line), `Profile` (two columns from `lg`, the «Continue watching» rail, no cards). `features/discover/categories.ts` is gone.

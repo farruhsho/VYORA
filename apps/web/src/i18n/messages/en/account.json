@@ -274,7 +274,6 @@
   "hubDownloadsVip": "For VIP",
   "hubDownloadsHow": "Download an episode in the player: ⋯ → Download. The file is saved to the Downloads folder of this device.",
   "hubHistory": "Watch history",
-  "hubContinue": "Continue watching",
   "hubFavorites": "Favorites",
   "hubVip": "VIP subscription",
   "hubVipUntil": "Active until {date}",
@@ -286,6 +285,5 @@
   "hubSignInBody": "No account needed: watch now, decide later.",
   "hubSignIn": "Sign in",
   "hubSecurity": "Password and sign-in",
-  "hubSecurityHint": "Sign-in methods, recent activity",
   "hubBalanceLabel": "Balance: {coins}. Open the wallet"
 }

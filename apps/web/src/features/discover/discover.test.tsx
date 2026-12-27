@@ -59,7 +59,7 @@ describe('Discover', () => {
     expect(screen.getAllByText('Letters to Osh').length).toBeGreaterThan(0);
   });
 
-  it('shows coloured categories only for what has titles, and a ranked top', async () => {
+  it('shows categories only for what has titles, and a ranked top', async () => {
     const top: HomeRail = { ...rail(), id: 'top_10', kind: 'TOP_10', title: 'Top this week' };
     const genre = (slug: string, name: string, seriesCount: number) => ({
       id: crypto.randomUUID(),
@@ -80,7 +80,7 @@ describe('Discover', () => {
     expect(fantasy).toHaveAttribute('href', '/en/discover/genre/fantasy');
     expect(fantasy).toHaveAttribute('data-category', 'fantasy');
     expect(screen.getByRole('link', { name: 'Top' })).toHaveAttribute('href', '/en/discover/trending');
-    // The whole catalog with its filters is the first tile, always in view.
+    // The whole catalog with its filters is the first entry, always in view.
     const all = screen.getByRole('link', { name: 'All titles' });
     expect(all).toHaveAttribute('href', '/en/discover/explore');
     expect(strip.querySelector('li:first-child [data-category="all"]')).toBe(all);

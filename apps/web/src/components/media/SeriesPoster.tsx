@@ -24,7 +24,7 @@ export interface SeriesPosterProps {
   variant?: 'rail' | 'grid' | 'row';
   /** 1 for the first place: a large numeral beside the poster. */
   rank?: number;
-  /** `top`: the numeral of a «Топ-10», large, golden and outlined. `quiet` (default): a grey numeral. */
+  /** `top`: a «Топ-10», larger posters with the place beside the title. `quiet` (default): a grey numeral. */
   rankTone?: 'quiet' | 'top';
   /** 0 to 1 of the episode the person is in. */
   progress?: number;
@@ -61,6 +61,7 @@ export function SeriesPoster({
   const shown = series.badges.find((one) => !hiddenBadges?.has(one));
   const badge = shown ? BADGE[shown] : undefined;
   const row = variant === 'row';
+  const top = rank !== undefined && rankTone === 'top';
 
   return (
     <Link
@@ -71,7 +72,10 @@ export function SeriesPoster({
         'group relative rounded-frame outline-offset-4',
         row ? 'flex items-center gap-4 py-2' : 'block',
         variant === 'rail' &&
-          'w-(--vy-poster-width-mobile) shrink-0 snap-start md:w-(--vy-poster-width-desktop)',
+          clsx(
+            'shrink-0 snap-start',
+            top ? 'w-38 md:w-52' : 'w-(--vy-poster-width-mobile) md:w-(--vy-poster-width-desktop)',
+          ),
         rank !== undefined && rankTone !== 'top' && 'ms-6 scroll-ms-6 md:ms-9 md:scroll-ms-9',
       )}
     >
@@ -91,34 +95,17 @@ export function SeriesPoster({
         )}
       >
         <LinkPending />
-        {rank !== undefined && rankTone === 'top' && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute end-1.5 top-0.5 z-10 bg-linear-to-b from-(--vy-feature-coin) to-amber-200 bg-clip-text font-display text-[2.5rem] leading-none! font-black tracking-[-0.06em] text-transparent drop-shadow-[0_2px_6px_rgb(0_0_0/0.85)] select-none md:text-[3.25rem]"
-          >
-            {format.number(rank)}
-          </span>
-        )}
         <MediaImage
           image={series.poster}
           alt=""
-          sizes={row ? '56px' : '(min-width: 840px) 176px, 33vw'}
+          sizes={row ? '56px' : top ? '(min-width: 840px) 208px, 40vw' : '(min-width: 840px) 176px, 33vw'}
           priority={priority}
           fallback={
             row ? undefined : <span className="line-clamp-4 text-center type-title-sm">{series.title}</span>
           }
         />
         {!row && badge && (
-          <span
-            className={clsx(
-              'absolute start-2 top-2 flex',
-              // The Top numeral owns the top-end corner; the badges stop short of it.
-              rank !== undefined && rankTone === 'top'
-                ? 'max-w-[calc(100%-3.5rem)]'
-                : 'max-w-[calc(100%-1rem)]',
-            )}
-            aria-hidden
-          >
+          <span className="absolute start-2 top-2 flex max-w-[calc(100%-1rem)]" aria-hidden>
             <Badge variant={badge.variant} label={t(badge.text)} onMedia />
           </span>
         )}
@@ -128,13 +115,25 @@ export function SeriesPoster({
           </span>
         )}
       </span>
-      <span className={clsx('min-w-0', row ? 'flex-1' : 'mt-(--vy-poster-gap) block')}>
+      <span
+        className={clsx('min-w-0', row ? 'flex-1' : 'mt-(--vy-poster-gap)', top ? 'flex gap-2.5' : 'block')}
+      >
         {rank !== undefined && <span className="sr-only">{t('access.rank', { n: rank })}, </span>}
-        <span className="line-clamp-2 type-title-sm text-(--vy-poster-title)" dir="auto">
-          {series.title}
+        {top && (
+          <span
+            aria-hidden
+            className="shrink-0 type-display-md leading-none! text-fg tabular-nums select-none"
+          >
+            {format.number(rank)}
+          </span>
+        )}
+        <span className="block min-w-0">
+          <span className="line-clamp-2 type-title-sm text-(--vy-poster-title)" dir="auto">
+            {series.title}
+          </span>
+          <span className="mt-0.5 block text-caption text-(--vy-poster-meta)">{meta}</span>
+          {badge && <span className="sr-only">, {t(badge.text)}</span>}
         </span>
-        <span className="mt-0.5 block text-caption text-(--vy-poster-meta)">{meta}</span>
-        {badge && <span className="sr-only">, {t(badge.text)}</span>}
       </span>
     </Link>
   );
