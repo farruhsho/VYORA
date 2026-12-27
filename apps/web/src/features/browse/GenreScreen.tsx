@@ -11,7 +11,6 @@ import { Tabs } from '@/components/ui/Tabs';
 import { routes } from '@/config/routes';
 import { useI18n } from '@/i18n/provider';
 import { track } from '@/lib/analytics/track';
-import { categoryLook } from '../discover/categories';
 import { FilterBar } from './FilterBar';
 import { GENRE_PAGE, isPlain, type SortName } from './filters';
 import { GenreLinks, LanguageLinks, PageLinks } from './links';
@@ -36,7 +35,6 @@ export function GenreScreen({ published }: { published: CatalogGenrePage }) {
   );
   useEffect(() => track('category_view', { slug, type: 'GENRE' }), [slug]);
 
-  const { icon: Icon, style } = categoryLook(slug);
   const address = path(routes.genre(slug));
   const hrefOf = (target: number) => {
     const next = new URLSearchParams(Object.entries(values).filter(([, value]) => value));
@@ -47,29 +45,9 @@ export function GenreScreen({ published }: { published: CatalogGenrePage }) {
 
   return (
     <div className="pb-10">
-      {/* The colour of the category, the same as its tile on the home. The text stays on the full colour in both
-          themes; only the space below it fades into the page. */}
-      <div
-        style={style}
-        data-category={slug}
-        className="relative overflow-hidden bg-linear-to-b from-(--from) via-(--to) via-70% to-transparent px-4 pb-12 text-white md:px-8"
-      >
-        <Icon
-          aria-hidden
-          strokeWidth={1.25}
-          className="pointer-events-none absolute -end-6 -top-4 size-40 rotate-[-12deg] opacity-15 md:size-56"
-        />
-        <PageHead
-          title={
-            <span className="flex items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/15 md:size-12">
-                <Icon aria-hidden className="size-5 md:size-6" />
-              </span>
-              <span className="min-w-0">{t('viewer.genreTitle', { name })}</span>
-            </span>
-          }
-        >
-          <p className="mt-2 text-body-md text-white/85">{t('viewer.titleCount', { n: data.totalCount })}</p>
+      <div className="px-4 md:px-8" data-category={slug}>
+        <PageHead title={t('viewer.genreTitle', { name })}>
+          <p className="mt-1 text-body-md text-fg-muted">{t('viewer.titleCount', { n: data.totalCount })}</p>
         </PageHead>
       </div>
 
@@ -91,7 +69,7 @@ export function GenreScreen({ published }: { published: CatalogGenrePage }) {
         </div>
       )}
 
-      <section className="mt-8 px-4 md:px-8" aria-label={t('viewer.allTitles')}>
+      <section className="mt-6 px-4 md:px-8" aria-label={t('viewer.allTitles')}>
         <Tabs
           label={t('viewer.sort')}
           value={values.sort || 'popular'}

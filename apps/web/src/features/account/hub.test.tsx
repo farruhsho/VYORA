@@ -11,6 +11,25 @@ const page = (n: number, more = false) => ({
   items: Array.from({ length: n }, (_, i) => ({ id: String(i) })),
   nextCursor: more ? 'next' : null,
 });
+const watching = {
+  items: [
+    {
+      series: {
+        id: 's1',
+        contentType: 'SERIES',
+        slug: 'letters-s1',
+        title: 'Letters to Osh',
+        poster: null,
+        isAiGenerated: false,
+      },
+      episode: { id: 'e2', number: 2, title: null, thumbnail: null, durationMs: 90_000 },
+      resume: { episodeId: 'e2', number: 2, positionMs: 30_000, reason: 'IN_PROGRESS' },
+      access: { canWatch: true, price: null },
+      lastWatchedAt: '2026-12-20T00:00:00.000Z',
+    },
+  ],
+  nextCursor: null,
+};
 const quota = {
   dailyLimit: 15,
   usedToday: 1,
@@ -28,7 +47,7 @@ function start(premium: PremiumOverview = overview()): Call[] {
     if (path.endsWith('/me/entitlements')) return json(premium);
     if (path.endsWith('/me/sessions')) return json({ items: [{}, {}], limit: 5 });
     if (path.endsWith('/history')) return json(page(24, true));
-    if (path.endsWith('/continue-watching')) return json(page(2));
+    if (path.endsWith('/continue-watching')) return json(watching);
     if (path.endsWith('/me/favorites')) return json(page(3));
     if (path.endsWith('/me/unlocks')) return json(page(1));
     if (path.endsWith('/wallet/ledger')) return json(page(0));
@@ -60,6 +79,14 @@ describe('Profile hub', () => {
     expect(await within(screen.getByTestId('app-profile-history')).findByText('24+')).toBeInTheDocument();
     expect(await within(screen.getByTestId('app-profile-favorites')).findByText('3')).toBeInTheDocument();
     expect(await screen.findByText('2 devices')).toBeInTheDocument();
+  });
+
+  it('shows no number for an empty list', async () => {
+    stubApi(({ route }) => (route.includes('/me/entitlements') ? json(overview()) : json(page(0))));
+    renderAs(null, <Profile />);
+    const history = await screen.findByTestId('app-profile-history');
+    expect(history).toHaveTextContent(/^Watch history$/);
+    expect(screen.queryByRole('heading', { name: 'Continue watching' })).toBeNull();
   });
 
   it('locks downloads behind VIP for a free plan', async () => {
@@ -109,12 +136,13 @@ describe('Profile hub', () => {
     expect(screen.getByTestId('app-profile-language')).toBeInTheDocument();
     expect(calls.some(({ route }) => route.includes('/wallet') || route.includes('/ads/'))).toBe(false);
     // What a guest can use comes first; the locked VIP feature comes last.
+    // What was started stands above as pictures.
+    expect(await screen.findByRole('heading', { name: 'Continue watching' })).toBeInTheDocument();
     const mine = screen.getByRole('region', { name: 'Mine' });
     const rows = within(mine)
       .getAllByRole('listitem')
       .map((item) => item.firstElementChild?.getAttribute('data-testid'));
     expect(rows).toEqual([
-      'app-profile-continue',
       'app-profile-history',
       'app-profile-favorites',
       'app-profile-vip',

@@ -274,7 +274,6 @@
   "hubDownloadsVip": "Для VIP",
   "hubDownloadsHow": "Скачайте серию в плеере: ⋯ → Скачать. Файл сохранится в папку «Загрузки» этого устройства.",
   "hubHistory": "История просмотров",
-  "hubContinue": "Продолжить просмотр",
   "hubFavorites": "Избранное",
   "hubVip": "Подписка VIP",
   "hubVipUntil": "Активна до {date}",
@@ -286,6 +285,5 @@
   "hubSignInBody": "Аккаунт не обязателен: смотрите сейчас, решите потом.",
   "hubSignIn": "Войти",
   "hubSecurity": "Пароль и вход",
-  "hubSecurityHint": "Способы входа, недавние действия",
   "hubBalanceLabel": "Баланс: {coins}. Открыть кошелёк"
 }
