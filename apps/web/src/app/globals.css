@@ -150,6 +150,11 @@
     scrollbar-color: var(--vy-border-strong) transparent;
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
+    /* Chrome with F7 (caret browsing) puts a blinking caret into any text that is clicked: only fields show one. */
+    caret-color: transparent;
+  }
+  :is(input, textarea, [contenteditable]):focus {
+    caret-color: auto;
   }
   body {
     @apply type-body-md;
