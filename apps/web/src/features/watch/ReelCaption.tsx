@@ -45,7 +45,7 @@ export interface ReelFacts {
 }
 
 const CHIP =
-  'inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-label-md font-semibold text-media-fg';
+  'inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-1.5 text-label-md font-semibold text-media-fg';
 const TONE = {
   top: 'bg-linear-to-r from-accent to-premium text-fg-on-accent',
   hot: 'bg-linear-to-r from-like/90 to-accent/80',
@@ -88,7 +88,7 @@ export function ReelChips({ topRank, badges = [], access, genre }: ReelFacts) {
   if (chips.length === 0) return null;
   return (
     <ul
-      className="mb-1.5 flex min-w-0 flex-wrap gap-1.5 [text-shadow:none] low:hidden"
+      className="mb-1 flex min-w-0 flex-wrap gap-1 [text-shadow:none] low:hidden"
       data-testid="app-reel-chips"
     >
       {chips.slice(0, 3).map(({ key, icon: Icon, tone, label, href }) => (
@@ -149,18 +149,18 @@ export function ReelCaption({
   const more = Boolean(description) || tags.length > 0 || Boolean(extra);
 
   return (
-    <div className="pb-1">
+    <div>
       {facts && <ReelChips {...facts} />}
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-2">
         <Link href={href} className="shrink-0 rounded-full" tabIndex={-1} aria-hidden>
           {/* A ring in the colours of the brand marks the series as the author of the story. */}
-          <span className="block size-10 rounded-full bg-linear-to-tr from-accent to-like p-0.5">
+          <span className="block size-8 rounded-full bg-linear-to-tr from-accent to-like p-0.5">
             <span className="relative block size-full overflow-hidden rounded-full border-2 border-black bg-surface-2">
-              <MediaImage image={poster} alt="" sizes="40px" />
+              <MediaImage image={poster} alt="" sizes="32px" />
             </span>
           </span>
         </Link>
-        <Link href={href} className={clsx('min-w-0 truncate text-title-sm', SHADOW)} dir="auto">
+        <Link href={href} className={clsx('min-w-0 truncate text-label-lg font-semibold', SHADOW)} dir="auto">
           {title}
         </Link>
         {follow && !follow.on && (
@@ -168,7 +168,7 @@ export function ReelCaption({
             type="button"
             disabled={follow.disabled}
             onClick={() => follow.set(true)}
-            className="inline-flex h-8 shrink-0 items-center rounded-control border border-media-fg/80 px-3 text-label-lg text-media-fg [text-shadow:0_1px_2px_rgb(0_0_0/0.4)] hit-area disabled:opacity-40"
+            className="inline-flex h-7 shrink-0 items-center rounded-control border border-media-fg/80 px-2.5 text-label-md text-media-fg [text-shadow:0_1px_2px_rgb(0_0_0/0.4)] hit-area disabled:opacity-40"
             data-testid="app-caption-follow"
           >
             {t('viewer.follow')}
@@ -176,7 +176,7 @@ export function ReelCaption({
         )}
       </div>
 
-      <div className={clsx('mt-1.5 flex min-w-0 items-baseline gap-2 text-body-md text-media-fg', SHADOW)}>
+      <div className={clsx('mt-1 flex min-w-0 items-baseline gap-2 text-body-sm text-media-fg', SHADOW)}>
         <div className={clsx('min-w-0', !open && 'truncate')} dir="auto">
           {line}
         </div>
@@ -201,7 +201,7 @@ export function ReelCaption({
           data-testid="app-player-description"
         >
           {description && (
-            <p className={clsx('text-body-md text-media-fg', SHADOW)} lang={descriptionLanguage} dir="auto">
+            <p className={clsx('text-body-sm text-media-fg', SHADOW)} lang={descriptionLanguage} dir="auto">
               {description}
             </p>
           )}
@@ -223,7 +223,7 @@ export function ReelCaption({
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="mt-1 text-body-md font-semibold text-media-fg-muted hit-area"
+            className="mt-1 text-body-sm font-semibold text-media-fg-muted hit-area"
           >
             {t('common.less')}
           </button>

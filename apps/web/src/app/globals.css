@@ -150,6 +150,11 @@
     scrollbar-color: var(--vy-border-strong) transparent;
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
+    /* Chrome with F7 (caret browsing) puts a blinking caret into any text that is clicked: only fields show one. */
+    caret-color: transparent;
+  }
+  :is(input, textarea, [contenteditable]):focus {
+    caret-color: auto;
   }
   body {
     @apply type-body-md;
@@ -267,6 +272,22 @@
     translate: -50% -50%;
   }
 }
+/* Subtitles without a box: a dark edge and a soft shadow keep white text readable on snow and on fire alike. */
+@utility text-outline {
+  text-shadow:
+    0 0 1px rgb(0 0 0 / 0.95),
+    0 0 2px rgb(0 0 0 / 0.95),
+    0 0 3px rgb(0 0 0 / 0.8),
+    0 1px 4px rgb(0 0 0 / 0.7),
+    0 2px 14px rgb(0 0 0 / 0.55);
+}
+/* Subtitles: small enough to leave the faces free, 14 px on a phone; on a big screen they grow with the frame. */
+@utility cue-size {
+  --vy-type-subtitle-size: clamp(1rem, 2.1cqh, 1.375rem);
+  @media (width < 52.5rem), (height < 30rem) {
+    --vy-type-subtitle-size: 0.875rem;
+  }
+}
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -288,6 +309,5 @@
     --vy-type-body-sm-size: 0.75rem;
     --vy-type-label-lg-size: 0.8125rem;
     --vy-type-label-md-size: 0.75rem;
-    --vy-type-subtitle-size: 1rem;
   }
 }

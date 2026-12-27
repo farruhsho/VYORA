@@ -648,13 +648,14 @@ describe('[W2-5] credentials', () => {
     });
     expect(owners.length).toBeGreaterThanOrEqual(2);
     const mails = () => app.prisma.emailOutbox.findMany({ where: { templateKey: 'owner.security-alert' } });
-    const before = (await mails()).length;
+    // By id, not by place: the outbox updates its rows, and the database returns them in no fixed order.
+    const before = new Set((await mails()).map(({ id }) => id));
 
     await boss.client.call(admin.disconnectIntegration, {
       params: { integrationKey: 'google-sign-in' },
       body: { reasonCode: 'OTHER', reasonText: 'The client id was replaced' },
     });
-    const sent = (await mails()).slice(before);
+    const sent = (await mails()).filter(({ id }) => !before.has(id));
     expect(sent.map(({ userId }) => userId).sort()).toEqual(owners.map(({ userId }) => userId).sort());
     expect(sent.every(({ params }) => (params as { kind: string }).kind === 'CREDENTIALS_REMOVED')).toBe(
       true,
@@ -668,7 +669,7 @@ describe('[W2-5] credentials', () => {
         }),
       ),
     ).rejects.toThrow('The change fails after the alert');
-    expect(await mails()).toHaveLength(before + owners.length);
+    expect(await mails()).toHaveLength(before.size + owners.length);
 
     const mail = await app.mail(boss.user.email!);
     expect(mail?.subject).toMatch(/security alert/);
