@@ -1,5 +1,7 @@
 # DASTOVIA production context pack
 
+> **2026-12-27 (D-049):** Wan 2.2 I2V A14B, Qwen3-TTS and the text encoder of FLUX.2 klein are deleted from the laptop. Everything here about shooting, stills and voices with them works only after a new download (sources: `production/models/registry.json`).
+
 Version 2, 2026-12-23. The router puts this file in front of any model that works on a film task. Then come the skill named in the task (`production/skills/<file>.md`) and the task's inputs. A person follows the same three things. Read this file whole. It is the shared memory of the production, written so that work goes on when Claude's usage quota runs out (founder brief 7).
 
 ## 1. What DASTOVIA is

@@ -1,5 +1,7 @@
 # Brief 7 status: production without Claude's quota
 
+> **2026-12-27 (D-049):** Wan 2.2 I2V A14B, Qwen3-TTS and the text encoder of FLUX.2 klein are deleted from the laptop. Everything here about shooting, stills and voices with them works only after a new download (sources: `production/models/registry.json`).
+
 Written 2026-12-18 (the work ran 2026-12-17 and 2026-12-18) after the review fixes. It covers each deliverable of the
 "Final requirement" of `docs/FOUNDER_BRIEF_7_MODELS_INDEPENDENCE.md`. The founder's answer on spending is recorded in
 `docs/DECISIONS.md` D-032: **free only** ("Только бесплатно"). So no grant is written, `production/authorizations.json`
