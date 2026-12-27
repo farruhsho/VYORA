@@ -1,5 +1,7 @@
 # DASTOVIA film production skills
 
+> **2026-12-27 (D-049):** Wan 2.2 I2V A14B, Qwen3-TTS and the text encoder of FLUX.2 klein are deleted from the laptop. Everything here about shooting, stills and voices with them works only after a new download (sources: `production/models/registry.json`).
+
 Version 2, 2026-12-23 (the shooting skills follow Wan 2.2 I2V A14B, the recipe of episode 1 v2). These files carry the production knowledge that until now lived only in the prompts of the Claude workflows `.claude/workflows/dastovia-rang-pepel.js`, `dastovia-rang-pepel-shoot.js` and `dastovia-rank-series.js`, in the lab recipe `C:/project/vyora-lab/results/RECIPE.md` and in the playbook `C:/project/vyora-lab/results/rank-playbook.md`.
 
 Anyone can follow them. That includes Qwen4-Max, a local Qwen model, Claude, or a person at the keyboard. No step needs a particular model. When a step needs a model, its "Task contract" section names the task from the shared list, and `production/models/profiles.json` resolves it to an exact registry key. The router never swaps in another version or family on its own.

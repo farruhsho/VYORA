@@ -330,3 +330,8 @@ The founder opened the studio and the panel for the first time and found them co
 - **iOS ads:** Apple's tracking question comes before personal ads for the answers `personalized` and `notNeeded`; `NSUserTrackingUsageDescription` is in Info.plist (merge notes of `apps/mobile/RELEASE.md`).
 - **Web:** the audit log knows `stage_run`; the fixture of a script draft in `ShootPage.test.tsx` has the shape of the contract.
 - **Not tried:** the shoot in order with a real paid take, the apps on a device, the browser walks.
+
+## 2026-12-27: the local Wan and Qwen models are deleted (D-049)
+
+- 35 files, 37.3 GB, on the founder's yes. Clips, stills, recorded voices, scripts and FLUX.2 klein itself stay. The stand works, episode 1 plays.
+- `production/models/registry.json`: the three entries of Wan and Qwen3-TTS are `installed: false` and `candidate`, so the runner skips them. FLUX.2 klein stays pinned with a note: the studio asks ComfyUI itself whether its files are there. The source of the two LoRA files is known now.

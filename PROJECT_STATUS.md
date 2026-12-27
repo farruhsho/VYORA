@@ -34,6 +34,8 @@ Branch `feature/player-reels-ads` (from `origin/main` plus the fixes of PR #2), 
 
 ## In flight
 
+- **2026-12-27 (D-049):** the founder had the local Wan and Qwen models deleted (37.3 GB). No free shooting, faces or voices on the laptop until they are downloaded again.
+
 - **One version (2026-12-26, branch `integration/all-in-one`, PR #9):** the founder asked for all versions, local and on GitHub, in one. It holds PRs #2 to #8 and the work that was only on the PC («Снять по очереди», D-048; THE LAST MESSAGE; the log of THE SIXTH TOWER). Work continues from here; the older branches are for reference. Not inside on purpose: `feature/one-prompt-form` (same change as `5c79bce`), `wave2-pc-integration` and `wave2-wip-from-pc` (superseded by PR #1), `wave2-assets-from-pc` (source clips).
 
 - **Video Studio MVP (2026-12-20, branch `feature/video-studio` from main + PR #2, draft PR):** founder asked for an editor «как на Higgsfield ... и как в Syntx» for our series. Built in 6 packages (W4-1 minimal AI gateway, ComfyUI local adapter, studio story, studio shots, web kit, web screens) and wired: `/studio/generate` (generator), `/studio/p/<project>/episodes/<episode>` (shooting board), `/studio/queue`, `/studio/models`, `/admin/ai/models`. Free local models only (D-032); paid models are listed disabled with their price. Decisions D-041 to D-044, spec `docs/design/VIDEO_STUDIO_SPEC.md`. Next: an end-to-end run against a real local ComfyUI, then the founder's review. Founder also asked (2026-12-20) to try Wan 2.2 I2V A14B (GGUF Q5_K_M) at maximum quality on the laptop: it is the only local video model since 2026-12-22 (D-038), used by the lab scripts; the studio has no graph for it yet.

@@ -1283,7 +1283,7 @@
         "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
       ],
       "lastVerified": "2026-12-17",
-      "notes": "Every portrait, reference and first frame of РАНГ: ПЕПЕЛ. Card: multi-reference editing; our client passes 1-2 references (STACK.md). Data-use terms of the BFL API do not apply: runs locally."
+      "notes": "On this laptop its text encoder qwen_3_4b_fp8_mixed is deleted since 2026-12-27 (D-049): it cannot draw until that file is downloaded again. The entry stays pinned, because the studio asks ComfyUI itself whether the files are there. Every portrait, reference and first frame of РАНГ: ПЕПЕЛ. Card: multi-reference editing; our client passes 1-2 references (STACK.md). Data-use terms of the BFL API do not apply: runs locally."
     },
     {
       "key": "local-oss.wan@2.2-i2v-a14b-gguf-q5_k_m+lightx2v-4step",
@@ -1301,6 +1301,7 @@
         "regions": [],
         "local": {
           "tool": "python",
+          "installed": false,
           "files": [
             {
               "name": "unet/Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf",
@@ -1387,7 +1388,7 @@
         "notes": "Runs on this laptop (8 GB VRAM, 15.6 GB RAM) only through tools-series/shoot14b.py: five passes, each in its own ComfyUI process, GGUF files memory-mapped, page file on C. Plan about 7 min a clip (576x1024, 49 frames, 4 steps) with 9-10 GB of free commit memory, about 10-11 min with 5-6 GB. Start with about 18 GB free on C: the page file took up to 15 GB of it; with 6-8 GB free the disk guard stopped runs again and again."
       },
       "availability": "callable",
-      "status": "pinned",
+      "status": "candidate",
       "benchmark": {
         "runs": [
           {
@@ -1427,7 +1428,7 @@
         "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
       ],
       "lastVerified": "2026-12-23",
-      "notes": "The film generator since 2026-12-22 (D-038): all 30 shots of episode 1 v2 of RANG: PEPEL. Recipe: production/skills/shoot-shot.md. Image to video only. 49 frames at 16 fps become 73 frames at 24 fps with RIFE, then 576x1024 is enlarged to 1080x1920 (up_esr.py). Not measured on it: face similarity, clips longer than 49 frames, sizes above 576x1024. An early 5 s clip at 480x832 took 654 s and looked worse than the 5B model (D-038, K-027). Where the files came from is not recorded: the GGUF sizes are byte for byte those of the QuantStack listing read on 2026-12-20 (docs/research/open-models-laptop-2026-12.md), the two LoRA files have the size of the 260412 rank-64 files in the listings read for that document (630,695,648 bytes each), but the repository they were taken from is not recorded; no sha256 was computed. Not usable in the web studio: its ComfyUI adapter has no graph for it (K-048), so the tool is python, not comfyui."
+      "notes": "Weights deleted from the laptop on 2026-12-27 (D-049); not usable until they are downloaded again. The film generator since 2026-12-22 (D-038): all 30 shots of episode 1 v2 of RANG: PEPEL. Recipe: production/skills/shoot-shot.md. Image to video only. 49 frames at 16 fps become 73 frames at 24 fps with RIFE, then 576x1024 is enlarged to 1080x1920 (up_esr.py). Not measured on it: face similarity, clips longer than 49 frames, sizes above 576x1024. An early 5 s clip at 480x832 took 654 s and looked worse than the 5B model (D-038, K-027). Where the files came from is not recorded: the GGUF sizes are byte for byte those of the QuantStack listing read on 2026-12-20 (docs/research/open-models-laptop-2026-12.md), the two LoRA files have the size of the 260412 rank-64 files in the listings read for that document (630,695,648 bytes each), and on 2026-12-27, before the deletion, all of them were byte for byte the files published on Hugging Face (LoRAs: Kijai/WanVideo_comfy, LoRAs/Wan22_Lightx2v). Not usable in the web studio: its ComfyUI adapter has no graph for it (K-048), so the tool is python, not comfyui."
     },
     {
       "key": "local-oss.wan@2.2-ti2v-5b-fp16+longlive-4step",
@@ -1573,6 +1574,7 @@
         "regions": [],
         "local": {
           "tool": "python",
+          "installed": false,
           "files": [
             {
               "name": "repos/qwen3-tts/weights/Qwen3-TTS-12Hz-1.7B-VoiceDesign/ (folder, resharded into 6 files)",
@@ -1632,7 +1634,7 @@
         "notes": "Measured: load 12.5-22 s, 10-41 s per line, 4.0-4.5 GB VRAM, about 6.8 GB private RAM after resharding (RECIPE.md section 5). Folder size measured with du; it holds the resharded copy."
       },
       "availability": "callable",
-      "status": "pinned",
+      "status": "candidate",
       "benchmark": {
         "runs": [
           {
@@ -1651,7 +1653,7 @@
         "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
       ],
       "lastVerified": "2026-12-17",
-      "notes": "Voices of Aren, Mira, Gast, Jorn, Ida and the crowd, designed from text only (no real person). Voice identity is locked to these anchors: never swap TTS model inside a series without re-casting."
+      "notes": "Weights deleted from the laptop on 2026-12-27 (D-049); not usable until they are downloaded again. Voices of Aren, Mira, Gast, Jorn, Ida and the crowd, designed from text only (no real person). Voice identity is locked to these anchors: never swap TTS model inside a series without re-casting."
     },
     {
       "key": "local-oss.latentsync@1.5-unet-fp16-local",
@@ -4497,6 +4499,7 @@
         "regions": [],
         "local": {
           "tool": "python",
+          "installed": false,
           "files": [
             {
               "name": "speaker encoder only (24 MB kept); main weights deleted",
@@ -4567,7 +4570,7 @@
         "file:///C:/project/vyora-lab/episodes/rang-pepel/LICENSES.md"
       ],
       "lastVerified": "2026-12-17",
-      "notes": "Zero-shot (cloning) variant. Lost the comparison to VoiceDesign continuation; only its speaker encoder is used, for QC."
+      "notes": "Weights deleted from the laptop on 2026-12-27 (D-049); not usable until they are downloaded again. Zero-shot (cloning) variant. Lost the comparison to VoiceDesign continuation; only its speaker encoder is used, for QC."
     },
     {
       "key": "local-oss.qwen3-asr@1.7b-hf",
